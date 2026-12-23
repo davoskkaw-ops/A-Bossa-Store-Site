@@ -44,11 +44,20 @@ export interface CheckoutSubmitInput {
   method: 'pix' | 'cartao';
   couponCode?: string;
   idempotencyKey: string;
+  /** Total que o cliente viu na revisão. Se o servidor calcular outro, o pedido não é criado. */
+  expectedTotalCents?: number;
 }
 
 export type CheckoutSubmitResult =
   | { ok: true; orderId: string; orderNumber: number }
-  | { ok: false; errors: string[]; fieldErrors?: Record<string, string>; shortages?: string[] };
+  | {
+      ok: false;
+      errors: string[];
+      fieldErrors?: Record<string, string>;
+      shortages?: string[];
+      totalChanged?: { totalCents: number };
+      retryable?: boolean;
+    };
 
 const KEY_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 
@@ -91,13 +100,16 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
   }
 
   const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
+  const expectedTotalCents =
+    typeof input.expectedTotalCents === 'number' && Number.isInteger(input.expectedTotalCents) ? input.expectedTotalCents : undefined;
   const result = await createCheckout({
-    customer: { id: user.id, name, email: user.email },
+    customer: { id: user.id, name, email: user.email, phone: phone.replace(/\D/g, '') },
     lines,
     address,
     method: input.method,
     couponCode: coupon || undefined,
     idempotencyKey: input.idempotencyKey,
+    expectedTotalCents,
     now: new Date(),
   });
 
@@ -106,6 +118,8 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
       ok: false,
       errors: result.errors,
       shortages: result.shortages?.map((s) => `${s.name}: restam ${s.available} unidade(s).`),
+      totalChanged: result.totalChanged,
+      retryable: result.retryable,
     };
   }
 

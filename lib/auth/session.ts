@@ -1,10 +1,12 @@
-// Sessão do servidor: lê o cookie, confere a assinatura e carrega a conta. Usado por layouts e páginas.
+// Sessão do servidor: lê o cookie, confere a assinatura, confere se a sessão não foi revogada e carrega a conta.
+// Usado por layouts, páginas e ações. Revogar uma sessão vale na próxima requisição, sem esperar a validade.
 import 'server-only';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { read } from '@/lib/data/repository';
+import { newId, read, write } from '@/lib/data/repository';
 import type { Role } from '@/lib/data/types';
-import { readSessionToken, resolveAuthSecret, SESSION_TTL_SECONDS } from './session-token';
+import { isAccountActive, isSessionActive, openSession, revokeSession, sessionTtlSeconds } from '@/lib/domain/sessions';
+import { readSessionToken, resolveAuthSecret, type SessionPayload, createSessionToken } from './session-token';
 
 export const SESSION_COOKIE = 'bossa_session';
 
@@ -13,18 +15,27 @@ export interface SessionUser {
   name: string;
   email: string;
   roles: Role[];
+  /** Id desta sessão, usado para encerrá-la. */
+  sessionId: string;
 }
 
-export async function getSessionUser(): Promise<SessionUser | null> {
+async function currentPayload(): Promise<SessionPayload | null> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
-  const payload = readSessionToken(token, resolveAuthSecret(process.env), Math.floor(Date.now() / 1000));
+  return readSessionToken(token, resolveAuthSecret(process.env), Math.floor(Date.now() / 1000));
+}
+
+export async function getSessionUser(): Promise<SessionUser | null> {
+  const payload = await currentPayload();
   if (!payload) return null;
-  const user = await read((s) => s.users.find((u) => u.id === payload.uid));
-  if (!user) return null;
-  // Os papéis valem como estão na conta agora, não como estavam quando o cookie foi emitido.
-  return { id: user.id, name: user.name, email: user.email, roles: user.roles };
+  return read((s) => {
+    const user = s.users.find((u) => u.id === payload.uid);
+    if (!user || !isAccountActive(user)) return null;
+    if (!isSessionActive(s.sessions ?? [], payload.sid, user.id)) return null;
+    // Os papéis valem como estão na conta agora, não como estavam quando o cookie foi emitido.
+    return { id: user.id, name: user.name, email: user.email, roles: user.roles, sessionId: payload.sid };
+  });
 }
 
 export async function requireUser(next = '/conta'): Promise<SessionUser> {
@@ -41,17 +52,36 @@ export async function requireRole(allowed: Role[], next: string): Promise<Sessio
   return user;
 }
 
+/** Abre uma sessão no servidor e grava o cookie com o sid. Validade menor para papéis internos. */
 export async function writeSessionCookie(userId: string, roles: Role[]): Promise<void> {
-  const { createSessionToken } = await import('./session-token');
-  const token = createSessionToken({ uid: userId, roles }, resolveAuthSecret(process.env), Math.floor(Date.now() / 1000));
+  const nowIso = new Date().toISOString();
+  const sid = newId('sess');
+  await write((s) => {
+    s.sessions = s.sessions ?? [];
+    openSession(s.sessions, sid, userId, nowIso);
+  });
+  const ttl = sessionTtlSeconds(roles);
+  const token = createSessionToken({ uid: userId, roles, sid }, resolveAuthSecret(process.env), Math.floor(Date.now() / 1000), ttl);
   const jar = await cookies();
   jar.set(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: ttl,
   });
+}
+
+/** Encerra a sessão deste navegador no servidor e apaga o cookie. Sem sessão válida, só apaga o cookie. */
+export async function endCurrentSession(): Promise<void> {
+  const payload = await currentPayload();
+  if (payload) {
+    const nowIso = new Date().toISOString();
+    await write((s) => {
+      if (s.sessions) revokeSession(s.sessions, payload.sid, payload.uid, nowIso);
+    });
+  }
+  await clearSessionCookie();
 }
 
 export async function clearSessionCookie(): Promise<void> {

@@ -128,6 +128,16 @@ export interface UserAccount {
   favorites: string[];
   addresses: Address[];
   createdAt: string;
+  /** Conta desativada: não entra e nenhuma sessão vale, mas os dados são mantidos. */
+  disabledAt?: string;
+}
+
+/** Sessão de acesso guardada no servidor. O cookie carrega só o id (sid); revogar vale na hora. */
+export interface SessionRecord {
+  id: string;
+  userId: string;
+  createdAt: string;
+  revokedAt?: string;
 }
 
 export type PaymentMethod = 'pix' | 'cartao';
@@ -192,6 +202,11 @@ export interface Order {
   shippingCents: number;
   totalCents: number;
   couponCode?: string;
+  /** Valores de desconto separados, para registro: Pix e cupom. */
+  pixDiscountCents?: number;
+  couponDiscountCents?: number;
+  /** Telefone com DDD informado no checkout (somente dígitos). */
+  customerPhone?: string;
   address: Address;
   shippingLabel: string;
   payment: {
@@ -200,6 +215,8 @@ export interface Order {
     providerRef: string;
     idempotencyKey: string;
     pixCopyPaste?: string;
+    /** QR Code do Pix como data URL (PNG). Gerado a partir do copia e cola, ou vindo do provedor. */
+    qrCodeImage?: string;
     expiresAt?: string;
   };
   fulfillment: FulfillmentStatus;
@@ -306,7 +323,7 @@ export interface SiteSettings {
 export interface AuditEntry {
   at: string;
   actor: string;
-  area: 'pedidos' | 'estoque' | 'produtos' | 'vitrine' | 'conteudo' | 'campanhas' | 'conta' | 'config';
+  area: 'pedidos' | 'estoque' | 'produtos' | 'vitrine' | 'conteudo' | 'campanhas' | 'conta' | 'config' | 'integracoes';
   text: string;
 }
 
@@ -324,4 +341,6 @@ export interface StoreState {
   settings: SiteSettings;
   processedWebhookEvents: string[];
   audit: AuditEntry[];
+  /** Sessões de acesso. Ausente em estados antigos da prévia: trate como lista vazia. */
+  sessions: SessionRecord[];
 }

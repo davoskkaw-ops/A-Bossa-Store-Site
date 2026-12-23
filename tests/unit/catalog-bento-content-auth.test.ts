@@ -91,11 +91,11 @@ describe('autenticação', () => {
   });
   it('token assinado aceita o original e recusa alteração ou expiração', () => {
     const now = 1_800_000_000;
-    const token = createSessionToken({ uid: 'u1', roles: ['gestao'] }, SECRET, now);
+    const token = createSessionToken({ uid: 'u1', roles: ['gestao'], sid: 'sess-1' }, SECRET, now);
     expect(readSessionToken(token, SECRET, now)?.uid).toBe('u1');
     expect(readSessionToken(token, 'outro-segredo-'.padEnd(40, 'x'), now)).toBeNull();
     const [body, sig] = token.split('.');
-    const forged = Buffer.from(JSON.stringify({ uid: 'u1', roles: ['gestao', 'cliente'], exp: now + 10 })).toString('base64url');
+    const forged = Buffer.from(JSON.stringify({ uid: 'u1', roles: ['gestao', 'cliente'], sid: 'sess-1', exp: now + 10 })).toString('base64url');
     expect(readSessionToken(`${forged}.${sig}`, SECRET, now)).toBeNull();
     expect(body).toBeTruthy();
     expect(readSessionToken(token, SECRET, now + 60 * 60 * 24 * 30)).toBeNull();

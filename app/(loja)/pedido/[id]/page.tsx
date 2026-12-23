@@ -6,7 +6,9 @@ import { formatBRL } from '@/lib/domain/money';
 import { canSimulatePayment } from '@/lib/integrations/payment-preview';
 import { CopyButton } from '@/components/store/CopyButton';
 import { SimularPagamento } from '@/components/store/SimularPagamento';
+import { ClearCartWhenPaid } from '@/components/store/ClearCartWhenPaid';
 import { loadOwnOrder } from '@/components/store/data';
+import { expireOverduePix } from '@/lib/services/payments';
 import { OrderDetails, formatDateTime } from '@/components/store/OrderDetails';
 import styles from '@/components/store/store.module.css';
 
@@ -20,6 +22,8 @@ type Params = Promise<{ id: string }>;
 export default async function PedidoPage({ params }: { params: Params }) {
   const { id } = await params;
   const user = await requireUser(`/pedido/${id}`);
+  // Consulta: Pix que passou do prazo vira expirado antes de a tela mostrar a situação.
+  await expireOverduePix(new Date());
   const order = await loadOwnOrder(user.id, id);
   if (!order) notFound();
 
@@ -60,14 +64,19 @@ export default async function PedidoPage({ params }: { params: Params }) {
           </h2>
           {pixExpired ? (
             <p className="notice notice--alerta" role="status">
-              Este Pix venceu. Seus dados de entrega e a sacola foram mantidos; para pagar de novo, refaça a compra pela sacola.
+              Este Pix venceu e o pedido foi encerrado sem cobrança. Sua sacola e seus dados de entrega foram mantidos:
+              refaça a compra pela sacola para gerar um novo Pix.
             </p>
           ) : (
             <>
               <p>
-                Copie o código abaixo no app do seu banco, na opção Pix Copia e Cola.
+                Pague lendo o QR Code com o app do seu banco ou copie o código Pix Copia e Cola.
                 {order.pixExpiresAt ? ` Válido até ${formatDateTime(order.pixExpiresAt)}.` : ''}
               </p>
+              {order.pixQrCodeImage ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={order.pixQrCodeImage} alt="QR Code Pix" width={240} height={240} className={styles.qrPix} />
+              ) : null}
               <label htmlFor="pix-codigo" className="label">
                 Pix Copia e Cola
               </label>
@@ -78,6 +87,8 @@ export default async function PedidoPage({ params }: { params: Params }) {
           <p className="hint">A confirmação vem do servidor, depois da compensação do Pix. Esta página não libera o envio sozinha.</p>
         </section>
       ) : null}
+
+      <ClearCartWhenPaid paid={order.paymentStatus === 'aprovado'} />
 
       {order.paymentStatus === 'pendente' && canSimulatePayment(process.env) ? <SimularPagamento orderId={order.id} /> : null}
 

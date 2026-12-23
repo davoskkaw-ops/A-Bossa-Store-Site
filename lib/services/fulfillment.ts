@@ -3,9 +3,9 @@
 // Regras do guia (página 18): conferência por SKU, fotos, caixa aberta, caixa fechada com lacre,
 // liberação validada no servidor. Cada mudança grava operador e horário em order.events e em state.audit.
 import { normalizeText } from '@/lib/domain/catalog';
-import { canCancel, canStartFulfillment, canTransitionFulfillment, FULFILLMENT_LABEL } from '@/lib/domain/orders';
+import { canCancel, canStartFulfillment, canTransitionFulfillment, canTransitionPayment, FULFILLMENT_LABEL } from '@/lib/domain/orders';
 import { canMarkShipped, canReleasePacking } from '@/lib/domain/packing';
-import { releaseReservation } from '@/lib/domain/stock';
+import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 import type {
   FulfillmentStatus,
   Order,
@@ -332,4 +332,55 @@ export function registrarConsultaExpedicao(state: StoreState, orderId: string, a
   if (!o) return falha('Pedido não encontrado.');
   state.audit.push({ at: now.toISOString(), actor, area: 'pedidos', text: `Pedido #${o.number}: registro de expedição consultado.` });
   return ok('Consulta registrada.');
+}
+
+export type DecisaoConciliacao = 'liberar' | 'estornar';
+
+/**
+ * Resolve um pagamento em conciliação (guia, página 14). 'liberar': com estoque disponível, baixa e libera a expedição.
+ * 'estornar': registra o estorno, devolve o estoque baixado e encerra o pedido. Motivo e histórico são obrigatórios.
+ */
+export function resolverConciliacao(
+  state: StoreState,
+  orderId: string,
+  decisao: DecisaoConciliacao,
+  motivo: string,
+  actor: string,
+  now: Date,
+): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (!o.reconciliationNeeded) return falha('Este pedido não está em conciliação.');
+  const erroMotivo = motivoValido(motivo);
+  if (erroMotivo) return falha(erroMotivo);
+  const items = o.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
+
+  if (decisao === 'liberar') {
+    if (o.payment.status !== 'aprovado') return falha('Só é possível liberar pedido com pagamento aprovado.');
+    if (o.fulfillment === 'cancelado') return falha('Pedido cancelado. Para encerrar, registre o estorno.');
+    if (!o.stockConsumed) {
+      if (shortagesFor(state.products, items).length > 0) {
+        return falha('Não há estoque para liberar este pedido. Registre o estorno.');
+      }
+      state.products = consumeStock(state.products, items, false);
+      o.stockConsumed = true;
+    }
+    o.reconciliationNeeded = false;
+    log(state, o, actor, `conciliação resolvida: liberado para expedição. Motivo: ${motivo.trim()}.`, now);
+    return ok('Conciliação resolvida. Pedido liberado para expedição.');
+  }
+
+  if (!canTransitionPayment(o.payment.status, 'estornado')) return falha('Só é possível estornar pagamento aprovado.');
+  if (o.fulfillment === 'enviado' || o.fulfillment === 'entregue') {
+    return falha('Pedido já enviado: a devolução é tratada fora do painel.');
+  }
+  if (o.stockConsumed) {
+    state.products = restock(state.products, items);
+    o.stockConsumed = false;
+  }
+  o.payment.status = 'estornado';
+  o.fulfillment = 'cancelado';
+  o.reconciliationNeeded = false;
+  log(state, o, actor, `conciliação resolvida com estorno. Motivo: ${motivo.trim()}. O reembolso é feito no painel do provedor.`, now);
+  return ok('Conciliação resolvida com estorno registrado.');
 }

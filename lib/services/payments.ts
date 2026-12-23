@@ -1,7 +1,7 @@
 // Aplica avisos de pagamento de forma idempotente. Eventos repetidos não mudam nada.
 import { read, write } from '@/lib/data/repository';
 import type { Order, PaymentStatus, StoreState } from '@/lib/data/types';
-import { canTransitionPayment } from '@/lib/domain/orders';
+import { canTransitionPayment, isLateApproval, isPixOverdue, shouldReleaseReservation } from '@/lib/domain/orders';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 
 export type PaymentEvent = {
@@ -48,28 +48,41 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
     if (current === event.status) {
       return { ok: true, duplicate: false, orderId: order.id, note: 'Status já aplicado.' };
     }
-    if (!canTransitionPayment(current, event.status)) {
+    // Pix vencido que é pago mesmo assim: o dinheiro entrou, então a aprovação segue para conciliação.
+    const lateAfterExpiry = current === 'expirado' && event.status === 'aprovado';
+    if (!lateAfterExpiry && !canTransitionPayment(current, event.status)) {
       pushEvent(order, 'pagamento', `Aviso ignorado: ${current} → ${event.status} não é permitido.`, at);
       return { ok: true, duplicate: false, orderId: order.id, note: 'Transição ignorada.' };
     }
 
     const items = itemsOf(order);
     if (event.status === 'aprovado') {
-      const reservationActive = !!order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() >= now.getTime();
+      const late = isLateApproval(order, now);
       if (!order.stockConsumed) {
-        if (reservationActive) {
+        if (!late) {
           state.products = consumeStock(state.products, items, true);
           order.stockConsumed = true;
-        } else if (shortagesFor(state.products, items).length === 0) {
-          // Reserva já expirou, mas o estoque ainda existe: baixa direto.
-          state.products = consumeStock(state.products, items, false);
-          order.stockConsumed = true;
         } else {
-          // Estoque foi liberado e acabou: não baixa e envia para conciliação antes da expedição.
+          // Reserva vencida: a aprovação sempre vai para conciliação antes da expedição (guia, página 14).
+          // Se o estoque ainda existir, baixa agora para não vender a mesma unidade duas vezes.
           order.reconciliationNeeded = true;
-          pushEvent(order, 'pagamento', 'Pagamento chegou após a liberação do estoque. Enviado para conciliação antes da expedição.', at);
+          const disponivel = shortagesFor(state.products, items).length === 0;
+          if (disponivel) {
+            state.products = consumeStock(state.products, items, false);
+            order.stockConsumed = true;
+          }
+          pushEvent(
+            order,
+            'pagamento',
+            disponivel
+              ? 'Pagamento chegou após a liberação da reserva. Estoque baixado; enviado para conciliação antes da expedição.'
+              : 'Pagamento chegou após a liberação do estoque. Enviado para conciliação antes da expedição.',
+            at,
+          );
         }
       }
+      // Pix vencido e pago depois: o cancelamento automático volta para 'a_separar', à espera da conciliação.
+      if (lateAfterExpiry && order.fulfillment === 'cancelado') order.fulfillment = 'a_separar';
       order.reservationExpiresAt = undefined;
       order.payment.status = 'aprovado';
       pushEvent(order, 'pagamento', 'Pagamento aprovado.', at);
@@ -93,19 +106,50 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
   });
 }
 
-/** Libera reservas vencidas. Pedidos Pix pendentes continuam válidos e podem ser pagos depois (conciliação). */
-export async function releaseExpiredReservations(now: Date): Promise<number> {
-  return write((state) => {
-    let released = 0;
-    for (const order of state.orders) {
-      if (!order.reservationExpiresAt) continue;
-      if (new Date(order.reservationExpiresAt).getTime() >= now.getTime()) continue;
+/** Libera reservas vencidas ou de pedidos recusados, expirados, estornados ou cancelados. Dentro de uma escrita. */
+export function releaseOverdueReservationsInState(state: StoreState, now: Date): number {
+  let released = 0;
+  for (const order of state.orders) {
+    if (!shouldReleaseReservation(order, now)) continue;
+    state.products = releaseReservation(state.products, itemsOf(order));
+    order.reservationExpiresAt = undefined;
+    pushEvent(order, 'sistema', 'Reserva de estoque liberada por prazo.', now.toISOString());
+    released++;
+  }
+  return released;
+}
+
+/** Marca como expirado o Pix pendente que passou do prazo. Dentro de uma escrita. */
+export function expireOverduePixInState(state: StoreState, now: Date): number {
+  let expired = 0;
+  for (const order of state.orders) {
+    if (!isPixOverdue(order, now)) continue;
+    if (order.reservationExpiresAt) {
       state.products = releaseReservation(state.products, itemsOf(order));
       order.reservationExpiresAt = undefined;
-      pushEvent(order, 'sistema', 'Reserva de estoque liberada por prazo.', now.toISOString());
-      released++;
     }
-    return released;
+    order.payment.status = 'expirado';
+    if (order.fulfillment === 'a_separar') order.fulfillment = 'cancelado';
+    pushEvent(order, 'sistema', 'Pix venceu sem pagamento. Pedido marcado como expirado.', now.toISOString());
+    expired++;
+  }
+  return expired;
+}
+
+/** Libera reservas vencidas. Pedidos Pix pendentes continuam válidos e podem ser pagos depois (conciliação). */
+export async function releaseExpiredReservations(now: Date): Promise<number> {
+  return write((state) => releaseOverdueReservationsInState(state, now));
+}
+
+/** Consulta/job: marca Pix vencidos como expirados. Retorna quantos pedidos mudaram. */
+export async function expireOverduePix(now: Date): Promise<number> {
+  return write((state) => expireOverduePixInState(state, now));
+}
+
+/** Registra falha de comunicação com o provedor (aviso recusado, consulta que falhou) para o painel de gestão. */
+export async function recordIntegrationAlert(text: string, now: Date): Promise<void> {
+  await write((state) => {
+    state.audit.push({ at: now.toISOString(), actor: 'pagamento', area: 'integracoes', text: text.slice(0, 200) });
   });
 }
 

@@ -66,3 +66,34 @@ export function canCancel(order: Pick<Order, 'fulfillment'>): boolean {
 export function isOpenForCustomer(order: Pick<Order, 'payment' | 'fulfillment'>): boolean {
   return order.payment.status === 'pendente' || (order.fulfillment !== 'entregue' && order.fulfillment !== 'cancelado');
 }
+
+/** Reserva de estoque ainda aberta cujo prazo já passou. */
+export function isReservationOverdue(order: Pick<Order, 'reservationExpiresAt'>, now: Date): boolean {
+  return !!order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() < now.getTime();
+}
+
+/** A reserva deve ser liberada: venceu, ou o pedido já foi recusado, expirado, estornado ou cancelado. */
+export function shouldReleaseReservation(order: Pick<Order, 'reservationExpiresAt' | 'payment' | 'fulfillment'>, now: Date): boolean {
+  if (!order.reservationExpiresAt) return false;
+  if (isReservationOverdue(order, now)) return true;
+  return order.payment.status !== 'pendente' || order.fulfillment === 'cancelado';
+}
+
+/** Pix pendente cujo prazo de pagamento passou. */
+export function isPixOverdue(order: Pick<Order, 'payment'>, now: Date): boolean {
+  const { method, status, expiresAt } = order.payment;
+  return method === 'pix' && status === 'pendente' && !!expiresAt && new Date(expiresAt).getTime() < now.getTime();
+}
+
+/** Tentativa que não deu certo: o mesmo pedido não pode mais ser pago, então a nova tentativa precisa de outra chave. */
+export function isFailedAttempt(order: Pick<Order, 'payment'>): boolean {
+  return order.payment.status === 'recusado' || order.payment.status === 'expirado' || order.payment.status === 'estornado';
+}
+
+/**
+ * Aprovação que chega com reserva já vencida (ou depois do Pix vencido) não é confirmada direto:
+ * vai para conciliação antes da expedição, com ou sem estoque disponível.
+ */
+export function isLateApproval(order: Pick<Order, 'reservationExpiresAt' | 'payment'>, now: Date): boolean {
+  return order.payment.status === 'expirado' || !(order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() >= now.getTime());
+}
