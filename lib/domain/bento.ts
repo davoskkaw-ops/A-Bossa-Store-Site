@@ -26,8 +26,10 @@ export type BentoEvent =
 export function nextExpression(current: BentoExpression, event: BentoEvent): BentoExpression {
   switch (event.type) {
     case 'item_added':
-    case 'order_confirmed':
       return 'feliz';
+    /** Evento de sucesso (pedido concluído): entusiasmado. */
+    case 'order_confirmed':
+      return 'entusiasmado';
     case 'unavailable':
     case 'error':
       return 'triste';

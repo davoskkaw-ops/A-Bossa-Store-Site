@@ -1,7 +1,7 @@
 import { ActionForm, AgendarForm } from '@/components/studio/StudioForms';
 import { canPublish } from '@/lib/domain/content';
 import { publishGate } from '@/lib/integrations/status';
-import { cancelarAgendamento, publicarPeca } from '@/app/actions/estudio';
+import { cancelarAgendamento, pausarAgendamento, publicarPeca, retomarAgendamento } from '@/app/actions/estudio';
 import { channelSituations, listJobs, toSaoPauloInput } from '@/lib/services/content';
 import styles from '../estudio.module.css';
 
@@ -10,6 +10,9 @@ export default async function CalendarioPage() {
   const env = process.env;
   const agendadas = jobs
     .filter((j) => j.status === 'agendado' && j.scheduledAt)
+    .sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
+  const pausadas = jobs
+    .filter((j) => j.status === 'pausado' && j.scheduledAt)
     .sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
   const aprovadas = jobs.filter((j) => j.status === 'aprovado');
 
@@ -43,6 +46,8 @@ export default async function CalendarioPage() {
                     <span>{j.formatLabel}</span>
                     <span>{j.scheduledLabel}</span>
                     <span className="badge">{j.statusLabel}</span>
+                    {j.approvedVersionNumber && <span>Versão aprovada: {j.approvedVersionNumber}</span>}
+                    {j.simulado && <span className="badge">Simulado</span>}
                   </p>
                   {!gate.ok && <p className="notice notice--alerta">Pendente: {gate.reason}</p>}
                   {canais.some((c) => c.pendencias.length > 0) && (
@@ -64,6 +69,7 @@ export default async function CalendarioPage() {
                     disabled={!gate.ok}
                     reason={gate.ok ? undefined : gate.reason}
                   />
+                  <ActionForm action={pausarAgendamento} hidden={{ job: j.id }} label="Pausar agendamento" variant="secondary" />
                   <details className={styles.details}>
                     <summary className={styles.linkButton}>Reagendar ou cancelar</summary>
                     <div className={styles.stack}>
@@ -74,6 +80,32 @@ export default async function CalendarioPage() {
                 </article>
               );
             })}
+          </div>
+        )}
+      </section>
+
+      <section className={styles.section} aria-labelledby="pausadas-titulo">
+        <h2 id="pausadas-titulo">Pausadas</h2>
+        {pausadas.length === 0 ? (
+          <p className={styles.empty}>Nenhuma peça pausada. Pausar não publica nem apaga o horário.</p>
+        ) : (
+          <div className={styles.stack}>
+            {pausadas.map((j) => (
+              <article key={j.id} className={styles.card} aria-labelledby={`pa-${j.id}`}>
+                <h3 id={`pa-${j.id}`} className={styles.cardTitle}>
+                  {j.productName}
+                </h3>
+                <p className={styles.meta}>
+                  <span>{j.channelsLabel}</span>
+                  <span>{j.scheduledLabel}</span>
+                  <span className="badge">{j.statusLabel}</span>
+                </p>
+                <div className={styles.stack}>
+                  <ActionForm action={retomarAgendamento} hidden={{ job: j.id }} label="Retomar agendamento" variant="secondary" />
+                  <ActionForm action={cancelarAgendamento} hidden={{ job: j.id }} label="Cancelar agendamento" />
+                </div>
+              </article>
+            ))}
           </div>
         )}
       </section>
@@ -92,6 +124,7 @@ export default async function CalendarioPage() {
                 <p className={styles.meta}>
                   <span>{j.channelsLabel}</span>
                   <span>Aprovada por {j.approvedBy ?? 'responsável'}</span>
+                  {j.approvedVersionNumber && <span>Versão aprovada: {j.approvedVersionNumber}</span>}
                 </p>
                 <AgendarForm jobId={j.id} label="Agendar" />
               </article>

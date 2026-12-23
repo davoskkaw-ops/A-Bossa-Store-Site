@@ -3,8 +3,22 @@
 // Não lê pedidos, endereços nem fotos de expedição: só produtos, tarefas e a situação dos canais.
 import { newId, read, write } from '@/lib/data/repository';
 import type { AuditEntry, ContentChannel, ContentJob, ContentJobStatus, ContentVersion, Product, StoreState } from '@/lib/data/types';
-import { canPublish, canRegenerate, canTransitionJob, CHANNEL_LABEL } from '@/lib/domain/content';
+import {
+  canEditVersion,
+  canPublish,
+  canRegenerate,
+  canTransitionJob,
+  CHANNEL_LABEL,
+  isOrigem,
+  MIN_LADO_FOTO_PX,
+  ORIGEM_LABEL,
+  parseCenas,
+  progressoDaTarefa,
+  validarEdicaoVersao,
+  type Origem,
+} from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
+import { availableOf } from '@/lib/domain/stock';
 import { isChannelConnected, publishGate } from '@/lib/integrations/status';
 
 /** Resultado de comando. `field` aponta o campo do formulário quando o erro é de um campo. */
@@ -27,9 +41,14 @@ export const JOB_STATUS_LABEL: Record<ContentJobStatus, string> = {
   aprovado: 'Aprovado',
   rejeitado: 'Rejeitado',
   agendado: 'Agendado',
+  pausado: 'Pausado',
   publicado: 'Publicado',
   falhou: 'Falhou',
 };
+
+/** A geração desta versão é simulada: gera legenda e referência de arte, sem imagem ou vídeo real. */
+export const GERACAO_SIMULADA = true;
+export const CUSTO_PREVISTO_TEXTO = 'Custo previsto: não aplicável na prévia (geração simulada).';
 
 /** Fuso de todos os agendamentos. O Brasil não usa horário de verão desde 2019, então o deslocamento é fixo. */
 export const SAO_PAULO = 'America/Sao_Paulo';
@@ -71,11 +90,24 @@ export function captionFor(product: Pick<Product, 'name' | 'category' | 'priceCe
 
 /** Avisos de mídia para a tela de criação. */
 export function mediaWarnings(product: Pick<Product, 'images'>): string[] {
-  if (product.images.length === 0) return ['Produto sem foto cadastrada. A peça sairá sem imagem real.'];
+  if (product.images.length === 0) return ['Produto sem foto cadastrada. Cadastre uma foto no painel de gestão, em Produtos.'];
+  const out: string[] = [];
   if (product.images.some((i) => i.placeholder)) {
-    return ['Foto provisória: substitua pela foto real no painel de gestão antes de publicar.'];
+    out.push('Foto provisória: substitua pela foto real no painel de gestão, em Produtos, antes de publicar.');
   }
-  return [];
+  for (const i of product.images) {
+    if (i.width && i.height && Math.min(i.width, i.height) < MIN_LADO_FOTO_PX) {
+      out.push(
+        `Foto "${i.alt || i.id}" com baixa resolução (${i.width}×${i.height} px). Envie uma imagem com pelo menos ${MIN_LADO_FOTO_PX} px no lado menor, em Produtos.`,
+      );
+    }
+  }
+  return out;
+}
+
+/** Link público do produto, usado nas versões e no rascunho exportado. */
+export function linkDoProduto(product: Pick<Product, 'slug'>): string {
+  return `/produto/${product.slug}`;
 }
 
 function spParts(d: Date): { date: string; time: string } {
@@ -148,14 +180,18 @@ export function pendenciasDoCanal(channel: ContentChannel, env: NodeJS.ProcessEn
 }
 
 /** Texto do rascunho para exportar quando o canal não está conectado. */
-export function draftText(job: ContentJob, product: Pick<Product, 'name'>, version: ContentVersion, env: NodeJS.ProcessEnv): string {
+export function draftText(job: ContentJob, product: Pick<Product, 'name'> & Partial<Pick<Product, 'slug'>>, version: ContentVersion, env: NodeJS.ProcessEnv): string {
   const canais = job.channels.map((c) => CHANNEL_LABEL[c]).join(', ');
   const pendencias = [...new Set(job.channels.flatMap((c) => pendenciasDoCanal(c, env)))];
+  const link = version.link ?? (product.slug ? linkDoProduto({ slug: product.slug }) : 'não informado');
+  const disponibilidade = version.disponibilidade === undefined ? 'não informada' : `${version.disponibilidade} unidade(s)`;
   return [
     `Rascunho: ${product.name}`,
     `Canais: ${canais}`,
     `Formato: ${FORMAT_LABEL[job.format as ContentFormat] ?? job.format}`,
     `Versão: ${job.versions.findIndex((v) => v.id === version.id) + 1}`,
+    `Disponibilidade no momento da geração: ${disponibilidade}`,
+    `Link do produto: ${link}`,
     '',
     'Legenda:',
     version.caption,
@@ -168,37 +204,50 @@ export interface JobRow {
   id: string;
   productId: string;
   productName: string;
+  origem: Origem;
+  origemLabel: string;
   channels: ContentChannel[];
   channelsLabel: string;
   format: ContentFormat;
   formatLabel: string;
   status: ContentJobStatus;
   statusLabel: string;
+  /** Geração simulada nesta versão: a interface mostra o rótulo "Simulado". */
+  simulado: boolean;
   versionCount: number;
   regenerationsUsed: number;
   approvedBy?: string;
+  approvedVersionNumber?: number;
   scheduledAt?: string;
   scheduledLabel?: string;
+  failureReason?: string;
   createdAt: string;
   updatedAt: string;
 }
 
 export function toJobRow(job: ContentJob, productName: string): JobRow {
+  const origem: Origem = job.origem && isOrigem(job.origem) ? job.origem : 'produto';
+  const approvedIndex = job.approvedVersionId ? job.versions.findIndex((v) => v.id === job.approvedVersionId) : -1;
   return {
     id: job.id,
     productId: job.productId,
     productName,
+    origem,
+    origemLabel: ORIGEM_LABEL[origem],
     channels: job.channels,
     channelsLabel: job.channels.map((c) => CHANNEL_LABEL[c]).join(', '),
     format: job.format as ContentFormat,
     formatLabel: FORMAT_LABEL[job.format as ContentFormat] ?? job.format,
     status: job.status,
     statusLabel: JOB_STATUS_LABEL[job.status],
+    simulado: GERACAO_SIMULADA,
     versionCount: job.versions.length,
     regenerationsUsed: job.regenerationsUsed,
     approvedBy: job.approvedBy,
+    approvedVersionNumber: approvedIndex >= 0 ? approvedIndex + 1 : undefined,
     scheduledAt: job.scheduledAt,
     scheduledLabel: job.scheduledAt ? formatSchedule(job.scheduledAt) : undefined,
+    failureReason: job.failureReason,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
@@ -213,19 +262,49 @@ function audit(state: StoreState, actor: string, text: string, at: string): void
   state.audit.push(entry);
 }
 
-/** Geração simulada: passa por gerando e entrega uma nova versão pronta para revisão. */
+/** Textos de anúncio com dados do produto apenas (nome, categoria, link). Sem oferta inventada. */
+function textosDeAnuncio(product: Pick<Product, 'name' | 'category' | 'slug'>): Pick<ContentVersion, 'titulo' | 'descricao' | 'chamada' | 'paginaDestino'> {
+  return {
+    titulo: product.name.slice(0, 30),
+    descricao: `${categoryLabel(product.category)} da Bossa. Veja cores e tamanhos na loja.`.slice(0, 90),
+    chamada: 'Veja na loja',
+    paginaDestino: linkDoProduto(product),
+  };
+}
+
+/** Uma versão simulada com os dados do produto no momento da geração. Pode lançar erro; quem chama trata. */
+function buildVersion(job: ContentJob, product: Product, number: number, at: string): ContentVersion {
+  const format = job.format as ContentFormat;
+  if (product.images.length === 0 && format === 'video_vertical') throw new Error('Sem foto para montar o vídeo. Cadastre uma foto do produto.');
+  const version: ContentVersion = {
+    id: `${job.id}-v${number}`,
+    caption: captionFor(product, number),
+    assetAlt: `${FORMAT_LABEL[format] ?? job.format} de ${product.name}`,
+    art: product.images[0]?.art ?? 'acessorio',
+    createdAt: at,
+    disponibilidade: product.variants.reduce((sum, v) => sum + availableOf(v), 0),
+    link: linkDoProduto(product),
+    fotosAutorizadas: product.images.filter((i) => i.autorizada === true).length,
+  };
+  if (format === 'anuncio') Object.assign(version, textosDeAnuncio(product));
+  return version;
+}
+
+/**
+ * Geração simulada: passa por gerando e entrega uma nova versão pronta para revisão.
+ * Falha do gerador vira status falhou com o motivo, sem versão parcial.
+ */
 function generate(job: ContentJob, product: Product, at: string): void {
   job.status = 'gerando';
   job.updatedAt = at;
-  const number = job.versions.length + 1;
-  job.versions.push({
-    id: `${job.id}-v${number}`,
-    caption: captionFor(product, number),
-    assetAlt: `${FORMAT_LABEL[job.format as ContentFormat] ?? job.format} de ${product.name}`,
-    art: product.images[0]?.art ?? 'acessorio',
-    createdAt: at,
-  });
-  job.status = 'pronto_para_revisao';
+  try {
+    job.versions.push(buildVersion(job, product, job.versions.length + 1, at));
+    job.status = 'pronto_para_revisao';
+    job.failureReason = undefined;
+  } catch (err) {
+    job.status = 'falhou';
+    job.failureReason = err instanceof Error ? err.message : 'Falha desconhecida na geração simulada.';
+  }
   job.updatedAt = at;
 }
 
@@ -262,10 +341,13 @@ export interface LibraryRow {
   productName: string;
   channelsLabel: string;
   jobStatusLabel: string;
+  simulado: boolean;
+  /** Esta é a versão escolhida na aprovação. */
+  aprovada: boolean;
   createdAt: string;
 }
 
-/** Biblioteca: uma linha por versão, com produto, canal, data e número da versão. */
+/** Biblioteca: uma linha por versão, com produto, canal, data, número da versão e se é a aprovada. */
 export async function libraryRows(): Promise<LibraryRow[]> {
   return read((s) =>
     s.contentJobs
@@ -277,6 +359,8 @@ export async function libraryRows(): Promise<LibraryRow[]> {
           productName: nameOf(s, j.productId),
           channelsLabel: j.channels.map((c) => CHANNEL_LABEL[c]).join(', '),
           jobStatusLabel: JOB_STATUS_LABEL[j.status],
+          simulado: GERACAO_SIMULADA,
+          aprovada: j.approvedVersionId === v.id,
           createdAt: v.createdAt,
         })),
       )
@@ -292,14 +376,56 @@ export interface StudioProductOption {
   warnings: string[];
 }
 
-/** Produtos que podem ser origem: só publicados. Arquivados são contados, não listados. */
-export async function listStudioProducts(): Promise<{ publicados: StudioProductOption[]; arquivados: number }> {
-  return read((s) => ({
-    publicados: s.products
-      .filter((p) => p.status === 'publicado')
-      .map((p) => ({ id: p.id, name: p.name, category: p.category, priceCents: p.priceCents, warnings: mediaWarnings(p) })),
-    arquivados: s.products.filter((p) => p.status === 'arquivado').length,
-  }));
+/** Produtos que podem ser origem: só publicados. Arquivados são listados por nome, com a instrução de correção. */
+export async function listStudioProducts(): Promise<{
+  publicados: StudioProductOption[];
+  arquivados: number;
+  arquivadosNomes: { id: string; name: string }[];
+}> {
+  return read((s) => {
+    const arquivados = s.products.filter((p) => p.status === 'arquivado');
+    return {
+      publicados: s.products
+        .filter((p) => p.status === 'publicado')
+        .map((p) => ({ id: p.id, name: p.name, category: p.category, priceCents: p.priceCents, warnings: mediaWarnings(p) })),
+      arquivados: arquivados.length,
+      arquivadosNomes: arquivados.map((p) => ({ id: p.id, name: p.name })),
+    };
+  });
+}
+
+/** Campanhas com produto vinculado, para criar tarefa a partir de campanha. */
+export async function listCampaignOrigins(): Promise<{ id: string; name: string; productName: string }[]> {
+  return read((s) =>
+    s.campaigns
+      .filter((c) => c.productId)
+      .map((c) => ({ id: c.id, name: c.name, productName: nameOf(s, c.productId!) })),
+  );
+}
+
+export interface QueueRow {
+  id: string;
+  productName: string;
+  statusLabel: string;
+  progresso: number;
+  failureReason?: string;
+  custo: string;
+}
+
+/** Fila de produção: tarefas na fila, em geração ou com falha, com progresso e custo previsto. */
+export async function filaDeProducao(): Promise<QueueRow[]> {
+  return read((s) =>
+    s.contentJobs
+      .filter((j) => j.status === 'na_fila' || j.status === 'gerando' || j.status === 'falhou')
+      .map((j) => ({
+        id: j.id,
+        productName: nameOf(s, j.productId),
+        statusLabel: JOB_STATUS_LABEL[j.status],
+        progresso: progressoDaTarefa(j.status),
+        failureReason: j.failureReason,
+        custo: CUSTO_PREVISTO_TEXTO,
+      })),
+  );
 }
 
 export async function findJob(jobId: string): Promise<{ job: ContentJob; product: Product | null } | null> {
@@ -311,7 +437,7 @@ export async function findJob(jobId: string): Promise<{ job: ContentJob; product
 }
 
 export async function createContentJob(
-  input: { productId: string; channels: string[]; format: string },
+  input: { productId: string; channels: string[]; format: string; origem?: string; campaignId?: string },
   actor: string,
   now: Date = new Date(),
 ): Promise<Result<{ jobId: string; status: ContentJobStatus; warnings: string[] }>> {
@@ -320,15 +446,33 @@ export async function createContentJob(
   if (!channels.every(isContentChannel)) return { ok: false, error: 'Canal inválido.' };
   if (!isContentFormat(input.format)) return { ok: false, error: 'Escolha um formato.' };
   const format = input.format;
+  const origem = input.origem ?? 'produto';
+  if (!isOrigem(origem)) return { ok: false, error: 'Escolha a origem: produto ou campanha.', field: 'origem' };
+  if (origem === 'colecao') {
+    return { ok: false, error: 'Coleção ainda não é origem disponível: o catálogo não tem modelo de coleção.', field: 'origem' };
+  }
   return write((s) => {
-    const product = s.products.find((p) => p.id === input.productId);
-    if (!product) return { ok: false, error: 'Escolha um produto da lista.' };
+    let productId = input.productId;
+    let campaignId: string | undefined;
+    if (origem === 'campanha') {
+      const campaign = s.campaigns.find((c) => c.id === input.campaignId);
+      if (!campaign) return { ok: false, error: 'Escolha uma campanha da lista.', field: 'campanha' };
+      if (!campaign.productId) {
+        return { ok: false, error: 'A campanha não tem produto vinculado. Vincule um produto na campanha.', field: 'campanha' };
+      }
+      productId = campaign.productId;
+      campaignId = campaign.id;
+    }
+    const product = s.products.find((p) => p.id === productId);
+    if (!product) return { ok: false, error: 'Escolha um produto da lista.', field: 'produto' };
     if (product.status === 'arquivado') return { ok: false, error: 'Produto arquivado não pode gerar conteúdo. Escolha um produto publicado.' };
     if (product.status !== 'publicado') return { ok: false, error: 'Só produtos publicados geram conteúdo.' };
     const at = now.toISOString();
     const job: ContentJob = {
       id: newId('job'),
       productId: product.id,
+      origem,
+      campaignId,
       channels: channels as ContentChannel[],
       format: format as ContentFormat,
       status: 'na_fila',
@@ -338,9 +482,9 @@ export async function createContentJob(
       updatedAt: at,
     };
     s.contentJobs.push(job);
-    // na_fila -> gerando -> pronto_para_revisao, na mesma escrita (geração simulada).
+    // na_fila -> gerando -> pronto_para_revisao (ou falhou), na mesma escrita (geração simulada).
     generate(job, product, at);
-    audit(s, actor, `Tarefa ${job.id} criada para ${product.name}.`, at);
+    audit(s, actor, `Tarefa ${job.id} criada para ${product.name} (origem: ${ORIGEM_LABEL[origem].toLowerCase()}).`, at);
     return { ok: true, jobId: job.id, status: job.status, warnings: mediaWarnings(product) };
   });
 }
@@ -380,6 +524,7 @@ export async function approveContentJob(
     const at = now.toISOString();
     job.status = 'aprovado';
     job.approvedBy = actor;
+    job.approvedVersionId = versionId;
     job.updatedAt = at;
     audit(s, actor, `Peça ${job.id}, versão ${index + 1}, aprovada por ${actor}.`, at);
     return { ok: true };
@@ -476,6 +621,109 @@ export async function publishContentJob(
     job.updatedAt = at;
     audit(s, actor, `Peça ${job.id} publicada por ${actor}.`, at);
     return { ok: true };
+  });
+}
+
+/** Pausar agendamento: não publica. A peça fica pausada até ser retomada ou cancelada. */
+export async function pauseContentJob(jobId: string, actor: string, now: Date = new Date()): Promise<Result> {
+  return write((s) => {
+    const job = s.contentJobs.find((j) => j.id === jobId);
+    if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
+    if (!canTransitionJob(job.status, 'pausado')) return { ok: false, error: 'Só peças agendadas podem ser pausadas.' };
+    const at = now.toISOString();
+    job.status = 'pausado';
+    job.updatedAt = at;
+    audit(s, actor, `Agendamento da peça ${job.id} pausado por ${actor}. Nada foi publicado.`, at);
+    return { ok: true };
+  });
+}
+
+/** Retomar: volta a agendado com o mesmo horário. Se o horário já passou, pede novo agendamento. */
+export async function resumeContentJob(jobId: string, actor: string, now: Date = new Date()): Promise<Result> {
+  return write((s) => {
+    const job = s.contentJobs.find((j) => j.id === jobId);
+    if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
+    if (!canTransitionJob(job.status, 'agendado')) return { ok: false, error: 'Só peças pausadas podem ser retomadas.' };
+    if (!job.scheduledAt || new Date(job.scheduledAt).getTime() <= now.getTime()) {
+      return { ok: false, error: 'O horário agendado já passou. Reagende a peça antes de retomar.' };
+    }
+    const at = now.toISOString();
+    job.status = 'agendado';
+    job.updatedAt = at;
+    audit(s, actor, `Agendamento da peça ${job.id} retomado por ${actor} para ${formatSchedule(job.scheduledAt)}.`, at);
+    return { ok: true };
+  });
+}
+
+export interface VersionEditInput {
+  /** Versão de partida. Ausente = a versão mais recente. */
+  baseVersionId?: string;
+  channels: string[];
+  format: string;
+  legenda: string;
+  texto: string;
+  capa: string;
+  duracao: string;
+  cenas: string;
+  imagemId?: string;
+}
+
+/**
+ * Editor: grava uma nova versão a partir de outra e preserva todas as anteriores.
+ * Só em pronto para revisão. Nada é publicado nem agendado aqui.
+ */
+export async function editContentVersion(
+  jobId: string,
+  input: VersionEditInput,
+  actor: string,
+  now: Date = new Date(),
+): Promise<Result<{ versionId: string; versionNumber: number }>> {
+  const channels = [...new Set(input.channels)];
+  if (channels.length === 0 || !channels.every(isContentChannel)) return { ok: false, error: 'Escolha pelo menos um canal válido.', field: 'canais' };
+  if (!isContentFormat(input.format)) return { ok: false, error: 'Escolha um formato.', field: 'formato' };
+  const duracaoTexto = input.duracao.trim();
+  const duracaoSeg = duracaoTexto === '' ? null : Number(duracaoTexto);
+  const ordemCenas = parseCenas(input.cenas);
+  const erro = validarEdicaoVersao({
+    legenda: input.legenda,
+    texto: input.texto,
+    capa: input.capa,
+    duracaoSeg: duracaoSeg === null || Number.isNaN(duracaoSeg) ? null : duracaoSeg,
+    ordemCenas,
+    formato: input.format,
+  });
+  if (erro) return { ok: false, error: erro.message, field: erro.field };
+  return write((s) => {
+    const job = s.contentJobs.find((j) => j.id === jobId);
+    if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
+    const gate = canEditVersion(job.status);
+    if (!gate.ok) return { ok: false, error: gate.reason ?? 'Esta peça não pode ser editada agora.' };
+    const product = s.products.find((p) => p.id === job.productId);
+    if (!product) return { ok: false, error: 'O produto da peça não existe mais.' };
+    const base = (input.baseVersionId && job.versions.find((v) => v.id === input.baseVersionId)) || job.versions[job.versions.length - 1];
+    if (!base) return { ok: false, error: 'A peça não tem versão para editar.' };
+    const at = now.toISOString();
+    const number = job.versions.length + 1;
+    const imagem = input.imagemId ? product.images.find((i) => i.id === input.imagemId) : undefined;
+    const version: ContentVersion = {
+      ...base,
+      id: `${job.id}-v${number}`,
+      caption: input.legenda.trim(),
+      texto: input.texto.trim() || undefined,
+      capa: input.capa.trim() || undefined,
+      duracaoSeg: duracaoSeg === null || Number.isNaN(duracaoSeg) ? undefined : duracaoSeg,
+      ordemCenas: input.format === 'video_vertical' ? ordemCenas : undefined,
+      art: imagem?.art ?? base.art,
+      createdAt: at,
+      origemVersaoId: base.id,
+      editadaPor: actor,
+    };
+    job.versions.push(version);
+    job.channels = channels as ContentChannel[];
+    job.format = input.format as ContentFormat;
+    job.updatedAt = at;
+    audit(s, actor, `Peça ${job.id}: versão ${number} criada a partir da versão ${job.versions.indexOf(base) + 1} por ${actor}.`, at);
+    return { ok: true, versionId: version.id, versionNumber: number };
   });
 }
 

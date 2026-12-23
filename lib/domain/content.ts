@@ -8,9 +8,97 @@ export const JOB_TRANSITIONS: Record<ContentJobStatus, ContentJobStatus[]> = {
   rejeitado: ['gerando'],
   falhou: ['gerando'],
   aprovado: ['agendado'],
-  agendado: ['publicado', 'aprovado'],
+  agendado: ['publicado', 'aprovado', 'pausado'],
+  /** Pausar não publica. Retomar volta a agendado; cancelar leva a aprovado. */
+  pausado: ['agendado', 'aprovado'],
   publicado: [],
 };
+
+/** Progresso exibido na fila de produção (0 a 100). Geração simulada não tem percentual real. */
+export function progressoDaTarefa(status: ContentJobStatus): number {
+  switch (status) {
+    case 'na_fila':
+      return 0;
+    case 'gerando':
+    case 'falhou':
+      return 50;
+    default:
+      return 100;
+  }
+}
+
+/** Origem da tarefa. Coleção só entra quando o catálogo tiver modelo de coleção. */
+export const ORIGENS = ['produto', 'colecao', 'campanha'] as const;
+export type Origem = (typeof ORIGENS)[number];
+export const ORIGEM_LABEL: Record<Origem, string> = { produto: 'Produto', colecao: 'Coleção', campanha: 'Campanha' };
+
+export function isOrigem(value: string): value is Origem {
+  return (ORIGENS as readonly string[]).includes(value);
+}
+
+/** Pronto para revisão é o único estado em que a peça pode ser editada. */
+export function canEditVersion(status: ContentJobStatus): { ok: boolean; reason?: string } {
+  if (status !== 'pronto_para_revisao') return { ok: false, reason: 'Só peças prontas para revisão podem ser editadas.' };
+  return { ok: true };
+}
+
+/** Página de destino: https com host, ou caminho interno que começa com uma barra (sem //). */
+export function isPaginaDestinoValida(url: string): boolean {
+  const v = url.trim();
+  if (v.length === 0 || v.length > 300 || /\s/.test(v)) return false;
+  if (v.startsWith('/')) return !v.startsWith('//');
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' && u.hostname.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Cenas separadas por quebra de linha ou ponto e vírgula. Itens vazios são descartados. */
+export function parseCenas(text: string): string[] {
+  return text
+    .split(/[\n;]/)
+    .map((c) => c.trim())
+    .filter((c) => c.length > 0);
+}
+
+export interface EdicaoVersao {
+  legenda: string;
+  texto: string;
+  capa: string;
+  duracaoSeg: number | null;
+  ordemCenas: string[];
+  formato: 'post' | 'video_vertical' | 'anuncio';
+}
+
+export interface ErroEdicao {
+  field: 'legenda' | 'texto' | 'capa' | 'duracao' | 'cenas';
+  message: string;
+}
+
+/** Valida a edição antes de gravar. Vídeo exige duração de 3 a 180 segundos e pelo menos uma cena. */
+export function validarEdicaoVersao(e: EdicaoVersao): ErroEdicao | null {
+  const legenda = e.legenda.trim();
+  if (legenda.length < 3) return { field: 'legenda', message: 'A legenda precisa ter pelo menos 3 caracteres.' };
+  if (legenda.length > 300) return { field: 'legenda', message: 'A legenda tem no máximo 300 caracteres.' };
+  if (e.texto.trim().length > 500) return { field: 'texto', message: 'O texto da peça tem no máximo 500 caracteres.' };
+  if (e.capa.trim().length > 80) return { field: 'capa', message: 'A capa tem no máximo 80 caracteres.' };
+  if (e.formato === 'video_vertical') {
+    if (e.duracaoSeg === null || !Number.isInteger(e.duracaoSeg) || e.duracaoSeg < 3 || e.duracaoSeg > 180) {
+      return { field: 'duracao', message: 'Informe a duração do vídeo em segundos, de 3 a 180.' };
+    }
+    if (e.ordemCenas.length === 0) return { field: 'cenas', message: 'Liste pelo menos uma cena, uma por linha.' };
+    if (e.ordemCenas.length > 12) return { field: 'cenas', message: 'O vídeo tem no máximo 12 cenas.' };
+    if (e.ordemCenas.some((c) => c.length > 80)) return { field: 'cenas', message: 'Cada cena tem no máximo 80 caracteres.' };
+  } else if (e.duracaoSeg !== null) {
+    return { field: 'duracao', message: 'Duração só se aplica a vídeo vertical.' };
+  }
+  return null;
+}
+
+/** Menor lado, em pixels, aceito para foto do estúdio. Abaixo disso, o aviso pede outra imagem. */
+export const MIN_LADO_FOTO_PX = 800;
 
 export function canTransitionJob(from: ContentJobStatus, to: ContentJobStatus): boolean {
   return JOB_TRANSITIONS[from].includes(to);

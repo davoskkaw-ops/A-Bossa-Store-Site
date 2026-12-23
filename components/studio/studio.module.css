@@ -93,3 +93,45 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Editor da peça: formulário e prévia lado a lado no computador, empilhados no celular. */
+.editorLayout {
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 900px) {
+  .editorLayout {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+.preview {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  background: #efe7d9;
+  border: 1px solid #d9cbb5;
+}
+.previewArt {
+  width: 100%;
+  max-width: 260px;
+  height: auto;
+}
+.previewCaption {
+  margin: 0;
+  font-family: var(--sans, inherit);
+  font-size: 16px;
+  line-height: 1.5;
+  color: #39271f;
+}
+.meta {
+  margin: 0;
+  font-size: 14px;
+  color: #564036;
+}
+.checkList {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: #564036;
+}

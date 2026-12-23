@@ -2,7 +2,7 @@
 
 // Formulários do estúdio. Cada um chama uma server action, que valida de novo no servidor.
 // Erros ficam ligados ao campo (aria-invalid e aria-describedby); mensagens gerais têm role="alert".
-import { useActionState, useId, type ReactNode } from 'react';
+import { useActionState, useId, useState, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 import {
   agendarPeca,
@@ -11,9 +11,13 @@ import {
   autorizarVerba,
   criarCampanha,
   criarConteudo,
+  editarVersao,
   rejeitarPeca,
   type StudioState,
 } from '@/app/actions/estudio';
+import type { ArtKind } from '@/lib/data/types';
+import { ProductArt } from '@/components/ui/ProductArt';
+import { parseCenas } from '@/lib/domain/content';
 import styles from './studio.module.css';
 
 type Action = (prev: StudioState, formData: FormData) => Promise<StudioState>;
@@ -129,14 +133,44 @@ export function ActionForm({
   );
 }
 
-export function CriarConteudoForm({ produtos }: { produtos: { id: string; name: string }[] }) {
+export function CriarConteudoForm({
+  produtos,
+  campanhas,
+}: {
+  produtos: { id: string; name: string }[];
+  campanhas: { id: string; name: string; productName: string }[];
+}) {
   const [state, action] = useActionState(criarConteudo, EMPTY);
   const id = useId();
+  const origemErr = `${id}-origem-erro`;
   const produtoErr = `${id}-produto-erro`;
+  const campanhaErr = `${id}-campanha-erro`;
   const canaisErr = `${id}-canais-erro`;
   const formatoErr = `${id}-formato-erro`;
   return (
     <form action={action} className={styles.form}>
+      <fieldset className={styles.fieldset} aria-describedby={state.field === 'origem' ? origemErr : `${id}-origem-ajuda`}>
+        <legend className="label">Origem</legend>
+        <div className={styles.choices}>
+          <label className={styles.choice}>
+            <input type="radio" name="origem" value="produto" defaultChecked />
+            Produto
+          </label>
+          <label className={styles.choice}>
+            <input type="radio" name="origem" value="campanha" />
+            Campanha
+          </label>
+          <label className={styles.choice}>
+            <input type="radio" name="origem" value="colecao" disabled />
+            Coleção (indisponível)
+          </label>
+        </div>
+        <p id={`${id}-origem-ajuda`} className="hint">
+          Coleção ainda não tem modelo no catálogo, então não pode ser origem nesta prévia.
+        </p>
+        <FieldError id={origemErr} state={state} field="origem" />
+      </fieldset>
+
       <div className="field">
         <label htmlFor={`${id}-produto`} className="label">
           Produto de origem
@@ -146,7 +180,7 @@ export function CriarConteudoForm({ produtos }: { produtos: { id: string; name: 
           name="produto"
           className="select"
           aria-invalid={state.field === 'produto' || undefined}
-          aria-describedby={state.field === 'produto' ? produtoErr : undefined}
+          aria-describedby={state.field === 'produto' ? produtoErr : `${id}-produto-ajuda`}
           defaultValue=""
         >
           <option value="" disabled>
@@ -158,8 +192,42 @@ export function CriarConteudoForm({ produtos }: { produtos: { id: string; name: 
             </option>
           ))}
         </select>
+        <p id={`${id}-produto-ajuda`} className="hint">
+          Usado quando a origem é produto.
+        </p>
         <FieldError id={produtoErr} state={state} field="produto" />
       </div>
+
+      {campanhas.length > 0 ? (
+        <div className="field">
+          <label htmlFor={`${id}-campanha`} className="label">
+            Campanha de origem
+          </label>
+          <select
+            id={`${id}-campanha`}
+            name="campanha"
+            className="select"
+            defaultValue=""
+            aria-invalid={state.field === 'campanha' || undefined}
+            aria-describedby={state.field === 'campanha' ? campanhaErr : `${id}-campanha-ajuda`}
+          >
+            <option value="" disabled>
+              Escolha uma campanha com produto
+            </option>
+            {campanhas.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} · {c.productName}
+              </option>
+            ))}
+          </select>
+          <p id={`${id}-campanha-ajuda`} className="hint">
+            Com origem em campanha, o produto vem da campanha.
+          </p>
+          <FieldError id={campanhaErr} state={state} field="campanha" />
+        </div>
+      ) : (
+        <p className="hint">Nenhuma campanha com produto vinculado. Crie uma campanha com produto para usar esta origem.</p>
+      )}
 
       <fieldset className={styles.fieldset} aria-describedby={state.field === 'canais' ? canaisErr : undefined}>
         <legend className="label">Canais</legend>
@@ -187,8 +255,9 @@ export function CriarConteudoForm({ produtos }: { produtos: { id: string; name: 
         <FieldError id={formatoErr} state={state} field="formato" />
       </fieldset>
 
+      <p className="notice notice--alerta">Prévia: a geração é simulada. Gera só legenda e referência de arte, sem imagem ou vídeo real.</p>
       <Feedback state={state} />
-      <SubmitButton pendingText="Gerando…">Gerar conteúdo</SubmitButton>
+      <SubmitButton pendingText="Gerando…">Gerar conteúdo simulado</SubmitButton>
     </form>
   );
 }
@@ -389,6 +458,59 @@ export function NovaCampanhaForm({ produtos }: { produtos: { id: string; name: s
         </div>
       </div>
       <div className="field">
+        <label htmlFor={`${id}-criativos`} className="label">
+          Criativos
+        </label>
+        <textarea
+          id={`${id}-criativos`}
+          name="criativos"
+          className="textarea"
+          maxLength={500}
+          aria-invalid={state.field === 'criativos' || undefined}
+          aria-describedby={state.field === 'criativos' ? err('criativos') : `${id}-criativos-ajuda`}
+        />
+        <p id={`${id}-criativos-ajuda`} className="hint">
+          Descreva as peças do anúncio (imagem, vídeo ou carrossel) e onde estão. Nada é enviado a Google ou Meta daqui.
+        </p>
+        <FieldError id={err('criativos')} state={state} field="criativos" />
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}-textos`} className="label">
+          Textos do anúncio
+        </label>
+        <textarea
+          id={`${id}-textos`}
+          name="textos"
+          className="textarea"
+          maxLength={500}
+          aria-invalid={state.field === 'textos' || undefined}
+          aria-describedby={state.field === 'textos' ? err('textos') : `${id}-textos-ajuda`}
+        />
+        <p id={`${id}-textos-ajuda`} className="hint">
+          Títulos e descrições. Não invente oferta, preço ou prazo que a loja ainda não confirmou.
+        </p>
+        <FieldError id={err('textos')} state={state} field="textos" />
+      </div>
+      <div className="field">
+        <label htmlFor={`${id}-pagina`} className="label">
+          Página de destino
+        </label>
+        <input
+          id={`${id}-pagina`}
+          name="paginaDestino"
+          className="input"
+          type="text"
+          maxLength={300}
+          placeholder="Ex.: /produto/camisa-linho"
+          aria-invalid={state.field === 'paginaDestino' || undefined}
+          aria-describedby={state.field === 'paginaDestino' ? err('paginaDestino') : `${id}-pagina-ajuda`}
+        />
+        <p id={`${id}-pagina-ajuda`} className="hint">
+          Endereço https:// ou caminho interno da loja.
+        </p>
+        <FieldError id={err('paginaDestino')} state={state} field="paginaDestino" />
+      </div>
+      <div className="field">
         <label htmlFor={`${id}-orcamento`} className="label">
           Orçamento diário (R$)
         </label>
@@ -405,6 +527,7 @@ export function NovaCampanhaForm({ produtos }: { produtos: { id: string; name: s
         <p id={`${id}-orcamento-ajuda`} className="hint">
           Valor em reais por dia. A verba só vale depois de autorizada pelo responsável.
         </p>
+        <p className="hint">Sugestão de orçamento: sem base para sugerir até haver histórico de campanhas.</p>
         <FieldError id={err('orcamento')} state={state} field="orcamento" />
       </div>
       <Feedback state={state} />
@@ -480,5 +603,232 @@ export function AlterarVerbaForm({ campanhaId, atual }: { campanhaId: string; at
         Alterar verba
       </SubmitButton>
     </form>
+  );
+}
+
+export interface EditorBase {
+  id: string;
+  caption: string;
+  texto: string;
+  capa: string;
+  duracaoSeg: number | null;
+  ordemCenas: string[];
+  art: ArtKind;
+  formato: string;
+  canais: string[];
+}
+
+/** Editor da peça: a prévia mostra o resultado antes de salvar. Salvar cria uma nova versão; a anterior fica guardada. */
+export function EditorPecaForm({
+  jobId,
+  productName,
+  base,
+  imagens,
+}: {
+  jobId: string;
+  productName: string;
+  base: EditorBase;
+  imagens: { id: string; label: string; art: ArtKind }[];
+}) {
+  const [state, action] = useActionState(editarVersao, EMPTY);
+  const id = useId();
+  const [legenda, setLegenda] = useState(base.caption);
+  const [texto, setTexto] = useState(base.texto);
+  const [capa, setCapa] = useState(base.capa);
+  const [duracao, setDuracao] = useState(base.duracaoSeg === null ? '' : String(base.duracaoSeg));
+  const [cenas, setCenas] = useState(base.ordemCenas.join('\n'));
+  const [formato, setFormato] = useState(base.formato);
+  const [canais, setCanais] = useState<string[]>(base.canais);
+  const [imagem, setImagem] = useState(imagens.find((i) => i.art === base.art)?.id ?? imagens[0]?.id ?? '');
+
+  const art = imagens.find((i) => i.id === imagem)?.art ?? base.art;
+  const listaCenas = parseCenas(cenas);
+  const ehVideo = formato === 'video_vertical';
+  const formatoLabel = FORMATS.find((f) => f.value === formato)?.label ?? formato;
+  const canaisLabel = CHANNELS.filter((c) => canais.includes(c.value))
+    .map((c) => c.label)
+    .join(', ');
+  const err = (field: string) => `${id}-${field}-erro`;
+
+  function alternarCanal(value: string, checked: boolean) {
+    setCanais((atual) => (checked ? [...new Set([...atual, value])] : atual.filter((c) => c !== value)));
+  }
+
+  return (
+    <div className={styles.editorLayout}>
+      <form action={action} className={styles.form}>
+        <input type="hidden" name="job" value={jobId} />
+        <input type="hidden" name="base" value={base.id} />
+
+        <fieldset className={styles.fieldset} aria-describedby={state.field === 'canais' ? err('canais') : undefined}>
+          <legend className="label">Canais</legend>
+          <div className={styles.choices}>
+            {CHANNELS.map((c) => (
+              <label key={c.value} className={styles.choice}>
+                <input type="checkbox" name="canais" value={c.value} checked={canais.includes(c.value)} onChange={(e) => alternarCanal(c.value, e.target.checked)} />
+                {c.label}
+              </label>
+            ))}
+          </div>
+          <FieldError id={err('canais')} state={state} field="canais" />
+        </fieldset>
+
+        <fieldset className={styles.fieldset} aria-describedby={state.field === 'formato' ? err('formato') : undefined}>
+          <legend className="label">Formato</legend>
+          <div className={styles.choices}>
+            {FORMATS.map((f) => (
+              <label key={f.value} className={styles.choice}>
+                <input type="radio" name="formato" value={f.value} checked={formato === f.value} onChange={() => setFormato(f.value)} />
+                {f.label}
+              </label>
+            ))}
+          </div>
+          <FieldError id={err('formato')} state={state} field="formato" />
+        </fieldset>
+
+        {imagens.length > 0 && (
+          <div className="field">
+            <label htmlFor={`${id}-imagem`} className="label">
+              Imagem de referência
+            </label>
+            <select id={`${id}-imagem`} name="imagem" className="select" value={imagem} onChange={(e) => setImagem(e.target.value)}>
+              {imagens.map((i) => (
+                <option key={i.id} value={i.id}>
+                  {i.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div className="field">
+          <label htmlFor={`${id}-legenda`} className="label">
+            Legenda
+          </label>
+          <textarea
+            id={`${id}-legenda`}
+            name="legenda"
+            className="textarea"
+            maxLength={300}
+            required
+            value={legenda}
+            onChange={(e) => setLegenda(e.target.value)}
+            aria-invalid={state.field === 'legenda' || undefined}
+            aria-describedby={state.field === 'legenda' ? err('legenda') : undefined}
+          />
+          <FieldError id={err('legenda')} state={state} field="legenda" />
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-texto`} className="label">
+            Texto na peça
+          </label>
+          <textarea
+            id={`${id}-texto`}
+            name="texto"
+            className="textarea"
+            maxLength={500}
+            value={texto}
+            onChange={(e) => setTexto(e.target.value)}
+            aria-invalid={state.field === 'texto' || undefined}
+            aria-describedby={state.field === 'texto' ? err('texto') : undefined}
+          />
+          <FieldError id={err('texto')} state={state} field="texto" />
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-capa`} className="label">
+            Capa
+          </label>
+          <input
+            id={`${id}-capa`}
+            name="capa"
+            className="input"
+            type="text"
+            maxLength={80}
+            value={capa}
+            onChange={(e) => setCapa(e.target.value)}
+            aria-invalid={state.field === 'capa' || undefined}
+            aria-describedby={state.field === 'capa' ? err('capa') : undefined}
+          />
+          <FieldError id={err('capa')} state={state} field="capa" />
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-duracao`} className="label">
+            Duração do vídeo (segundos)
+          </label>
+          <input
+            id={`${id}-duracao`}
+            name="duracao"
+            className="input"
+            type="number"
+            inputMode="numeric"
+            min={3}
+            max={180}
+            step={1}
+            value={duracao}
+            onChange={(e) => setDuracao(e.target.value)}
+            aria-invalid={state.field === 'duracao' || undefined}
+            aria-describedby={state.field === 'duracao' ? err('duracao') : `${id}-duracao-ajuda`}
+          />
+          <p id={`${id}-duracao-ajuda`} className="hint">
+            Obrigatória em vídeo vertical, de 3 a 180 segundos. Deixe em branco para post e anúncio.
+          </p>
+          <FieldError id={err('duracao')} state={state} field="duracao" />
+        </div>
+
+        <div className="field">
+          <label htmlFor={`${id}-cenas`} className="label">
+            Ordem das cenas
+          </label>
+          <textarea
+            id={`${id}-cenas`}
+            name="cenas"
+            className="textarea"
+            value={cenas}
+            onChange={(e) => setCenas(e.target.value)}
+            aria-invalid={state.field === 'cenas' || undefined}
+            aria-describedby={state.field === 'cenas' ? err('cenas') : `${id}-cenas-ajuda`}
+          />
+          <p id={`${id}-cenas-ajuda`} className="hint">
+            Uma cena por linha, na ordem em que aparecem. Só se aplica a vídeo.
+          </p>
+          <FieldError id={err('cenas')} state={state} field="cenas" />
+        </div>
+
+        <p className="hint">
+          Cortes reais de vídeo dependem da montagem de vídeo, que não existe na prévia. Duração e ordem são registradas, não cortadas.
+        </p>
+        <Feedback state={state} />
+        <SubmitButton pendingText="Salvando…">Salvar nova versão</SubmitButton>
+      </form>
+
+      <aside className={styles.preview} aria-label="Prévia antes de salvar">
+        <p className="eyebrow">Prévia antes de salvar</p>
+        <ProductArt art={art} alt={`Prévia de ${productName}`} className={styles.previewArt} />
+        <p className={styles.previewCaption}>{legenda.trim() || 'Sem legenda ainda.'}</p>
+        {texto.trim() && <p className={styles.meta}>Texto na peça: {texto.trim()}</p>}
+        {capa.trim() && <p className={styles.meta}>Capa: {capa.trim()}</p>}
+        {ehVideo && (
+          <>
+            <p className={styles.meta}>
+              Vídeo de {duracao || '—'} s · {listaCenas.length} cena(s)
+            </p>
+            {listaCenas.length > 0 && (
+              <ol className={styles.checkList}>
+                {listaCenas.map((c, i) => (
+                  <li key={`${i}-${c}`}>{c}</li>
+                ))}
+              </ol>
+            )}
+          </>
+        )}
+        <p className={styles.meta}>
+          {formatoLabel}
+          {canaisLabel ? ` · ${canaisLabel}` : ''}
+        </p>
+      </aside>
+    </div>
   );
 }

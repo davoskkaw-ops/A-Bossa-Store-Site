@@ -8,7 +8,7 @@ export default async function BibliotecaPage() {
     <>
       <header className={styles.pageHead}>
         <h1>Biblioteca</h1>
-        <p className="lead">Peças e versões geradas, com produto, canal, data e número da versão.</p>
+        <p className="lead">Peças e versões geradas, com produto, canal, data e número da versão. A versão aprovada aparece marcada.</p>
       </header>
 
       {rows.length === 0 ? (
@@ -33,9 +33,15 @@ export default async function BibliotecaPage() {
                 <tr key={r.versionId}>
                   <td className={styles.tableCell}>{r.productName}</td>
                   <td>{r.channelsLabel}</td>
-                  <td className="num">v{r.versionNumber}</td>
+                  <td className="num">
+                    v{r.versionNumber}
+                    {r.aprovada && <span className="badge"> Aprovada</span>}
+                  </td>
                   <td>{formatDateTime(r.createdAt)}</td>
-                  <td>{r.jobStatusLabel}</td>
+                  <td>
+                    {r.jobStatusLabel}
+                    {r.simulado && <span className="badge"> Simulado</span>}
+                  </td>
                 </tr>
               ))}
             </tbody>

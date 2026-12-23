@@ -29,6 +29,11 @@ export interface ProductImage {
   placeholder: boolean;
   /** Cor da peça mostrada na foto. Sem cor, a foto vale para todas as cores. */
   color?: string;
+  /** Dimensões em pixels, quando conhecidas. Ausentes = não medidas. */
+  width?: number;
+  height?: number;
+  /** Autorização de uso registrada pela equipe. Ausente ou false = não importar para o estúdio. */
+  autorizada?: boolean;
 }
 
 export interface Variant {
@@ -287,20 +292,43 @@ export type ContentJobStatus =
   | 'aprovado'
   | 'rejeitado'
   | 'agendado'
+  | 'pausado'
   | 'publicado'
   | 'falhou';
 
 export interface ContentVersion {
   id: string;
+  /** Legenda, que é o texto principal da peça. */
   caption: string;
   assetAlt: string;
   art: ArtKind;
   createdAt: string;
+  /** Editor: texto na peça, capa, duração em segundos e ordem das cenas. Ausentes nas versões geradas. */
+  texto?: string;
+  capa?: string;
+  duracaoSeg?: number;
+  ordemCenas?: string[];
+  /** Anúncios: título, descrição, chamada e página de destino, só com dados do produto. */
+  titulo?: string;
+  descricao?: string;
+  chamada?: string;
+  paginaDestino?: string;
+  /** Dados do produto no momento da geração. */
+  disponibilidade?: number;
+  link?: string;
+  /** Quantas fotos do produto têm autorização de uso registrada. */
+  fotosAutorizadas?: number;
+  /** Versão de origem quando esta foi criada no editor, e quem editou. */
+  origemVersaoId?: string;
+  editadaPor?: string;
 }
 
 export interface ContentJob {
   id: string;
   productId: string;
+  /** Origem da tarefa: produto, coleção (ainda sem modelo no catálogo) ou campanha. */
+  origem?: 'produto' | 'colecao' | 'campanha';
+  campaignId?: string;
   channels: ContentChannel[];
   format: 'post' | 'video_vertical' | 'anuncio';
   status: ContentJobStatus;
@@ -308,6 +336,8 @@ export interface ContentJob {
   /** Uma única refação é permitida por tarefa. */
   regenerationsUsed: number;
   approvedBy?: string;
+  /** Versão escolhida na aprovação. Calendário e biblioteca usam esta versão. */
+  approvedVersionId?: string;
   scheduledAt?: string;
   failureReason?: string;
   createdAt: string;
@@ -332,6 +362,10 @@ export interface Campaign {
   startAt?: string;
   endAt?: string;
   dailyBudgetCents: number;
+  /** Preparação do anúncio: criativos, textos e página de destino (https ou caminho interno). */
+  criativos?: string;
+  textos?: string;
+  paginaDestino?: string;
   /** Aprovação de verba: responsável, valor e limite, preenchidos no momento da autorização. */
   budgetAuthorization?: {
     by: string;

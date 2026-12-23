@@ -62,6 +62,19 @@
   }
 }
 
+/* Triste: a esfera baixa um pouco e os olhos já estão inclinados para cima no centro. Uma vez, e fica assim. */
+.mascot[data-expression='triste'] .body {
+  animation: sink 0.6s ease-out 1 forwards;
+}
+@keyframes sink {
+  0% {
+    transform: translateY(0);
+  }
+  100% {
+    transform: translateY(4px);
+  }
+}
+
 /* Feliz: a esfera sobe um pouco e volta. Uma vez só. */
 .mascot[data-expression='feliz'] .body {
   animation: lift 0.7s ease-out 1;
@@ -133,11 +146,6 @@
   font-size: 22px;
   font-weight: 400;
   color: var(--cafe);
-}
-.sub {
-  margin: 0;
-  font-size: 13px;
-  color: var(--texto-suave);
 }
 .close {
   margin-left: auto;
@@ -231,6 +239,13 @@
 }
 .root[data-reduced='true'] .bubble:hover {
   transform: none;
+}
+
+/* Celular: o atalho sobe para não cobrir o rodapé nem as ações da página. Confirmar em 390 px no navegador. */
+@media (max-width: 640px) {
+  .root {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

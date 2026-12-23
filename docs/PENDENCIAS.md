@@ -42,7 +42,7 @@ Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluí
 ## 4. O que foi testado nesta entrega
 
 - Checagem de tipos (`tsc --noEmit`) sem erros.
-- 223 testes unitários passando (17 arquivos). Cobrem: dinheiro em centavos, CPF, CEP, frete, cupom, estoque, reserva, pedidos, expedição, catálogo e busca, Bento, conteúdo, campanhas, integrações e simulação de pagamento.
+- 243 testes unitários passando (19 arquivos). Cobrem: dinheiro em centavos, CPF, CEP, frete, cupom, estoque, reserva, pedidos, expedição, catálogo e busca, Bento, conteúdo (incluindo pausa, editor de versões e fila), campanhas, integrações e simulação de pagamento.
 - Build de produção concluído, com 48 rotas.
 - Compra de ponta a ponta na prévia: cadastro de cliente, sacola, checkout em três etapas, geração de Pix, página do pedido, simulação de aprovação (status muda para "Pagamento aprovado"), e o pedido aparece no painel de gestão.
 - Permissões: cliente sem login é enviado para `/entrar`. Papel de estúdio é bloqueado em `/admin`.
@@ -55,7 +55,7 @@ Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluí
 
 - As silhuetas de produto são simples. Algumas peças (como o blazer) parecem camisa. Substituir por fotos reais.
 - Na home, a rolagem do herói tem um espaço vazio entre as etapas. Revisar a altura da sequência fixa.
-- O mascote Bento fica sobre parte do texto no celular, no canto inferior direito. Avaliar um recuo no rodapé.
+- O mascote Bento fica sobre parte do texto no celular, no canto inferior direito. Recuo de 72 px no celular (até 640 px) aplicado e atalho oculto em checkout e pedido. Falta confirmar em 390 px no navegador.
 
 ## 6. Como rodar a prévia
 

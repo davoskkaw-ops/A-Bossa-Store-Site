@@ -3,7 +3,7 @@
 // Nenhuma chamada real de API de anúncios: ativação passa pelos adaptadores, que recusam nesta versão.
 import { newId, read, write } from '@/lib/data/repository';
 import type { AuditEntry, Campaign, CampaignStatus, Role } from '@/lib/data/types';
-import { authorizeBudget, canActivateCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL } from '@/lib/domain/content';
+import { authorizeBudget, canActivateCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, isPaginaDestinoValida } from '@/lib/domain/content';
 import { activateGoogleAdsCampaign, isGoogleAdsConnected } from '@/lib/integrations/google-ads';
 import { activateMetaAdsCampaign, isMetaAdsConnected } from '@/lib/integrations/meta-ads';
 import { adsGate } from '@/lib/integrations/status';
@@ -29,6 +29,10 @@ export interface CampaignInput {
   startAt?: string;
   endAt?: string;
   dailyBudgetCents: number;
+  /** Preparação do anúncio. Opcional, mas validado quando preenchido. */
+  criativos?: string;
+  textos?: string;
+  paginaDestino?: string;
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -53,6 +57,15 @@ export function validateCampaignInput(input: CampaignInput): FieldError | null {
   if (objective) return objective;
   const audience = validateText(input.audience, 'publico', 'Público', 3, 300);
   if (audience) return audience;
+  if (input.criativos !== undefined && input.criativos.trim().length > 500) {
+    return { field: 'criativos', message: 'Criativos: no máximo 500 caracteres.' };
+  }
+  if (input.textos !== undefined && input.textos.trim().length > 500) {
+    return { field: 'textos', message: 'Textos do anúncio: no máximo 500 caracteres.' };
+  }
+  if (input.paginaDestino && !isPaginaDestinoValida(input.paginaDestino)) {
+    return { field: 'paginaDestino', message: 'Página de destino inválida. Use um endereço https:// ou um caminho interno, como /produto/nome.' };
+  }
   if (input.startAt && !DATE_RE.test(input.startAt)) return { field: 'inicio', message: 'Data de início inválida.' };
   if (input.endAt && !DATE_RE.test(input.endAt)) return { field: 'termino', message: 'Data de término inválida.' };
   if (input.startAt && input.endAt && input.endAt < input.startAt) return { field: 'termino', message: 'A data de término é anterior ao início.' };
@@ -86,6 +99,9 @@ export async function createCampaign(input: CampaignInput, actor: string, now: D
       startAt: input.startAt || undefined,
       endAt: input.endAt || undefined,
       dailyBudgetCents: input.dailyBudgetCents,
+      criativos: input.criativos?.trim() || undefined,
+      textos: input.textos?.trim() || undefined,
+      paginaDestino: input.paginaDestino?.trim() || undefined,
       status: 'rascunho',
       createdAt: at,
       updatedAt: at,

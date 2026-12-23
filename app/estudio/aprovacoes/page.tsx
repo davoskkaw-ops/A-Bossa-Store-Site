@@ -24,11 +24,14 @@ export default async function AprovacoesPage() {
                 {j.productName}
               </h2>
               <p className={styles.meta}>
+                <span>Origem: {j.origemLabel}</span>
                 <span>{j.channelsLabel}</span>
                 <span>{j.formatLabel}</span>
                 <span>{j.versionCount} versão(ões)</span>
                 <span className="badge">{j.statusLabel}</span>
+                {j.simulado && <span className="badge">Simulado</span>}
               </p>
+              {j.failureReason && <p className="notice notice--erro">Falha: {j.failureReason}</p>}
               <div>
                 <Link href={`/estudio/aprovacoes/${encodeURIComponent(j.id)}`} className={styles.linkButton}>
                   Abrir peça de {j.productName}

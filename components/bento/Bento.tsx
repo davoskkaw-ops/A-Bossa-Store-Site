@@ -4,6 +4,7 @@
 // Expressões mudam por eventos do carrinho (item adicionado, indisponível). Respostas vêm da server action bentoReply.
 import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { usePathname } from 'next/navigation';
 import { useCart } from '@/components/cart/CartProvider';
 import { bentoReply } from '@/app/actions/bento';
 import { nextExpression, type BentoExpression } from '@/lib/domain/bento';
@@ -29,6 +30,7 @@ const IDLE_MS = 8000;
 export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   void isLoggedIn; // A resposta usa a sessão no servidor. A prop fica para a casca da vitrine.
   const { count, announcement, ready } = useCart();
+  const pathname = usePathname() ?? '';
   const panelId = useId();
   const titleId = useId();
   const inputId = useId();
@@ -49,6 +51,8 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   const prevCount = useRef(0);
 
   const reduced = reducePref || reduceSystem;
+  // Telas de compra (checkout e pedido) não mostram o atalho: o Bento não cobre a compra.
+  const emCompra = /^\/(checkout|pedido)(\/|$)/.test(pathname);
 
   // Preferências: redução de movimento do sistema e a escolha da pessoa (guardada no navegador).
   useEffect(() => {
@@ -157,6 +161,8 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
     }
   }
 
+  if (emCompra) return null;
+
   return (
     <div className={styles.root} data-reduced={reduced ? 'true' : 'false'}>
       {open && (
@@ -166,7 +172,6 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
               <h2 id={titleId} className={styles.title}>
                 Bento
               </h2>
-              <p className={styles.sub}>Assistente da Bossa</p>
             </div>
             <button type="button" className={styles.close} onClick={close}>
               Fechar

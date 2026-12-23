@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { studioOverview } from '@/lib/services/content';
+import { CUSTO_PREVISTO_TEXTO, filaDeProducao, studioOverview } from '@/lib/services/content';
 import styles from './estudio.module.css';
 
 export default async function VisaoGeralPage() {
-  const o = await studioOverview();
+  const [o, fila] = await Promise.all([studioOverview(), filaDeProducao()]);
   const publicacaoDesligada = process.env.PUBLISH_ENABLED !== 'true';
   const anunciosDesligados = process.env.ADS_ENABLED !== 'true';
   const pendencias: { href: string; text: string }[] = [];
@@ -63,9 +63,46 @@ export default async function VisaoGeralPage() {
         )}
       </section>
 
+      <section className={styles.section} aria-labelledby="fila-titulo">
+        <h2 id="fila-titulo">Fila de produção</h2>
+        {fila.length === 0 ? (
+          <p className={styles.empty}>Nenhuma tarefa na fila, em geração ou com falha.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <caption className="sr-only">Tarefas na fila, em geração ou com falha</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Produto</th>
+                  <th scope="col">Situação</th>
+                  <th scope="col" className="num">
+                    Progresso
+                  </th>
+                  <th scope="col">Motivo</th>
+                </tr>
+              </thead>
+              <tbody>
+                {fila.map((r) => (
+                  <tr key={r.id}>
+                    <td className={styles.tableCell}>{r.productName}</td>
+                    <td>{r.statusLabel}</td>
+                    <td className="num">{r.progresso}%</td>
+                    <td>{r.failureReason ?? 'Em andamento'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <p className={styles.meta} style={{ marginTop: 12 }}>
+          {CUSTO_PREVISTO_TEXTO}
+        </p>
+      </section>
+
       <section className={styles.section} aria-labelledby="avisos-titulo">
         <h2 id="avisos-titulo">Avisos</h2>
         <div className={styles.stack}>
+          <p className="notice notice--alerta">Geração simulada nesta prévia: legenda e referência de arte, sem imagem ou vídeo real.</p>
           {publicacaoDesligada && (
             <p className="notice notice--alerta">Publicação desligada. Aguardando autorização do responsável.</p>
           )}
