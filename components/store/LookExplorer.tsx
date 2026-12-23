@@ -257,8 +257,9 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                           style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, ['--i' as string]: h.n - 1 }}
                           aria-pressed={selected}
                           aria-label={`Peça ${h.n}: ${h.product.name}${selected ? ', selecionada' : ''}`}
-                          onClick={() => {
-                            if (moved.current) return;
+                          onClick={(e) => {
+                            // Arrasto descarta só o clique de ponteiro (detail > 0). Enter/Espaço (detail 0) sempre abrem.
+                            if (e.detail > 0 && moved.current) return;
                             openHotspot(h.n);
                           }}
                         >

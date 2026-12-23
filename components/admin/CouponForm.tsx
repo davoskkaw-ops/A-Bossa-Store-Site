@@ -8,7 +8,7 @@ import { useAcao } from './useAcao';
 import { salvarCupomAction } from '@/app/actions/admin';
 import { computeTotals } from '@/lib/domain/pricing';
 import { validateCoupon } from '@/lib/domain/pricing';
-import { margemSimulada, taxasSobrePreco } from '@/lib/domain/finance';
+import { baseMargemCents, margemSimulada, taxasSobrePreco } from '@/lib/domain/finance';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { reais } from './format';
 import type { Coupon } from '@/lib/data/types';
@@ -107,10 +107,11 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
         now: agora,
       })
     : null;
-  // Margem: total com desconto, menos o custo informado e as taxas configuradas sobre o total (P-43).
+  // Margem (P-43): base sem frete (subtotal menos descontos), menos o custo informado e as taxas sobre essa base.
   const custo = simCusto.trim() ? parseBRLToCents(simCusto) : null;
-  const taxas = total ? taxasSobrePreco(total.totalCents, taxasPercent) : 0;
-  const margem = total ? margemSimulada({ totalCents: total.totalCents, custoCents: custo ?? undefined, feesPercent: taxasPercent }) : null;
+  const base = total ? baseMargemCents({ subtotalCents: total.subtotalCents, descontoCents: total.discountCents }) : 0;
+  const taxas = total ? taxasSobrePreco(base, taxasPercent) : 0;
+  const margem = total ? margemSimulada({ totalCents: base, custoCents: custo ?? undefined, feesPercent: taxasPercent }) : null;
 
   return (
     <div className={cls.stack}>
@@ -248,7 +249,7 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               <dt>Cupom</dt><dd>- {reais(total.couponDiscountCents)}{erroCupom ? ` (não aplica: ${erroCupom})` : ''}</dd>
               <dt>Frete</dt><dd>{reais(total.shippingCents)}</dd>
               <dt>Total</dt><dd><strong>{reais(total.totalCents)}</strong></dd>
-              <dt>Taxas configuradas ({taxasPercent.toLocaleString('pt-BR')}% do total)</dt><dd>- {reais(taxas)}</dd>
+              <dt>Taxas configuradas ({taxasPercent.toLocaleString('pt-BR')}% do subtotal menos descontos)</dt><dd>- {reais(taxas)}</dd>
               <dt>Margem simulada (depois das taxas)</dt>
               <dd>{margem === null ? 'incompleta: informe o custo dos itens' : reais(margem)}</dd>
             </dl>
