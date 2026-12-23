@@ -173,6 +173,7 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     expect(liberarExpedicao(state, o.id, ATOR, AGORA).ok).toBe(false);
     expect(registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'protecao' }, ATOR, AGORA).ok).toBe(true);
     expect(registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA).ok).toBe(true);
+    expect(salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA).ok).toBe(true);
     expect(liberarExpedicao(state, o.id, ATOR, AGORA).ok).toBe(true);
   });
 
@@ -184,6 +185,7 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
     registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
     expect(registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA).ok).toBe(true);
+    expect(salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA).ok).toBe(true);
     expect(liberarExpedicao(state, o.id, ATOR, AGORA).ok).toBe(true);
     expect(o.packing.released).toBe(true);
     expect(o.fulfillment).toBe('embalado');
@@ -199,6 +201,7 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
     registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
     registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA);
+    salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA);
     liberarExpedicao(state, o.id, ATOR, AGORA);
     expect(marcarEnviado(state, o.id, { trackingCode: 'AA123456789BR', postado: false }, ATOR, AGORA).ok).toBe(false);
     expect(marcarEnviado(state, o.id, { trackingCode: '', postado: true }, ATOR, AGORA).ok).toBe(false);
@@ -216,6 +219,7 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
     registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
     registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA);
+    salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA);
     liberarExpedicao(state, o.id, ATOR, AGORA);
     expect(reabrirSeparacao(state, o.id, 'Faltou conferir a etiqueta', ATOR, AGORA).ok).toBe(true);
     expect(o.packing.released).toBe(false);
