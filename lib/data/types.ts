@@ -171,6 +171,23 @@ export interface SessionRecord {
   revokedAt?: string;
 }
 
+/**
+ * Código de verificação do cadastro. Guarda só o hash do código, nunca o código.
+ * A conta é criada depois de validar: até lá, o nome e o hash da senha ficam aqui.
+ */
+export interface EmailVerificationRecord {
+  id: string;
+  email: string;
+  name: string;
+  passwordHash: string;
+  codeHash: string;
+  createdAt: string;
+  expiresAt: string;
+  attempts: number;
+  /** Usado para validar, ou substituído por reenvio ou correção de e-mail. Não vale mais depois disso. */
+  usedAt?: string;
+}
+
 export type PaymentMethod = 'pix' | 'cartao';
 
 export type PaymentStatus = 'pendente' | 'aprovado' | 'recusado' | 'expirado' | 'estornado';
@@ -470,6 +487,8 @@ export interface StoreState {
   audit: AuditEntry[];
   /** Sessões de acesso. Ausente em estados antigos da prévia: trate como lista vazia. */
   sessions: SessionRecord[];
+  /** Códigos de verificação do cadastro. Ausente em estados antigos: trate como lista vazia. */
+  emailVerifications?: EmailVerificationRecord[];
   messages: SupportMessage[];
   exchanges: Exchange[];
   financeEntries: FinanceEntry[];

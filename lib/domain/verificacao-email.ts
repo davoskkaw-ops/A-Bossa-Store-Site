@@ -1,0 +1,83 @@
+// Código de verificação do cadastro por e-mail. Funções puras: quem chama lê e grava o estado.
+// Não importa nada de servidor, para que a normalização também rode no navegador.
+import type { EmailVerificationRecord } from '@/lib/data/types';
+
+export const CODIGO_TAMANHO = 6;
+/** Validade do código: 10 minutos a partir da emissão. */
+export const CODIGO_VALIDADE_MS = 10 * 60 * 1000;
+/** Intervalo mínimo entre envios para o mesmo e-mail (reenvio e novo cadastro). */
+export const REENVIO_INTERVALO_MS = 60 * 1000;
+/** Tentativas erradas por código. Ao esgotar, o código deixa de valer. */
+export const CODIGO_MAX_TENTATIVAS = 5;
+
+/** Gera um código de seis dígitos com zeros à esquerda. Em produção, o gerador é crypto.randomInt. */
+export function gerarCodigo(randomInt: (max: number) => number): string {
+  return String(randomInt(10 ** CODIGO_TAMANHO)).padStart(CODIGO_TAMANHO, '0');
+}
+
+/** Aceita colagem com espaços, hífens ou outros caracteres: mantém só os dígitos. */
+export function normalizarCodigo(raw: string): string {
+  return raw.replace(/\D/g, '');
+}
+
+export function codigoTemFormato(codigo: string): boolean {
+  return codigo.length === CODIGO_TAMANHO && /^\d+$/.test(codigo);
+}
+
+export function calcularExpiracao(emitidoEmIso: string): string {
+  return new Date(Date.parse(emitidoEmIso) + CODIGO_VALIDADE_MS).toISOString();
+}
+
+/** Segundos que faltam para liberar um novo envio para o e-mail. Zero quando já pode. */
+export function segundosParaReenvio(registros: EmailVerificationRecord[], email: string, agoraIso: string): number {
+  let ultimoEnvio = 0;
+  for (const r of registros) {
+    if (r.email === email) ultimoEnvio = Math.max(ultimoEnvio, Date.parse(r.createdAt));
+  }
+  if (!ultimoEnvio) return 0;
+  const falta = REENVIO_INTERVALO_MS - (Date.parse(agoraIso) - ultimoEnvio);
+  return falta > 0 ? Math.ceil(falta / 1000) : 0;
+}
+
+/** Marca como usados os códigos ainda válidos do e-mail. Um novo código ou uma correção substitui os anteriores. */
+export function encerrarCodigosAtivos(
+  registros: EmailVerificationRecord[],
+  email: string,
+  agoraIso: string,
+): EmailVerificationRecord[] {
+  return registros.map((r) => (r.email === email && !r.usedAt ? { ...r, usedAt: agoraIso } : r));
+}
+
+export type MotivoFalhaCodigo = 'nao_encontrado' | 'usado' | 'expirado' | 'esgotado' | 'incorreto';
+
+export type ResultadoCodigo =
+  | { ok: true; registro: EmailVerificationRecord }
+  | { ok: false; motivo: MotivoFalhaCodigo; registro?: EmailVerificationRecord; tentativasRestantes?: number };
+
+/**
+ * Confere um código digitado. `confere` compara o código com o hash guardado; quem chama fornece a função.
+ * Ordem das verificações: existe, não foi usado, não expirou, não esgotou tentativas, código certo.
+ * Acerto marca usedAt. Erro soma uma tentativa; a quinta tentativa errada esgota o código.
+ */
+export function conferirCodigo(
+  registro: EmailVerificationRecord | undefined,
+  codigo: string,
+  agoraIso: string,
+  confere: (codigo: string, codeHash: string) => boolean,
+): ResultadoCodigo {
+  if (!registro) return { ok: false, motivo: 'nao_encontrado' };
+  if (registro.usedAt) return { ok: false, motivo: 'usado', registro };
+  if (Date.parse(agoraIso) >= Date.parse(registro.expiresAt)) return { ok: false, motivo: 'expirado', registro };
+  if (registro.attempts >= CODIGO_MAX_TENTATIVAS) return { ok: false, motivo: 'esgotado', registro };
+  if (codigoTemFormato(codigo) && confere(codigo, registro.codeHash)) {
+    return { ok: true, registro: { ...registro, usedAt: agoraIso } };
+  }
+  const atualizado: EmailVerificationRecord = { ...registro, attempts: registro.attempts + 1 };
+  if (atualizado.attempts >= CODIGO_MAX_TENTATIVAS) return { ok: false, motivo: 'esgotado', registro: atualizado };
+  return {
+    ok: false,
+    motivo: 'incorreto',
+    registro: atualizado,
+    tentativasRestantes: CODIGO_MAX_TENTATIVAS - atualizado.attempts,
+  };
+}
