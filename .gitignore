@@ -8,3 +8,7 @@ next-env.d.ts
 coverage/
 test-results/
 screenshots/
+
+# Saída local do build Cloudflare
+.open-next/
+.wrangler/

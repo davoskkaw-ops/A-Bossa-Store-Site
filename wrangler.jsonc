@@ -1,0 +1,30 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bossa-previa",
+  // Entrada pública: src/worker.ts exige Basic Auth e repassa ao Worker gerado pelo OpenNext.
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS",
+    // Next.js só serve arquivos públicos no caminho exato; o adaptador exige estes valores.
+    "html_handling": "none",
+    "not_found_handling": "none",
+    // Faz o gate também cobrir arquivos estáticos (o Worker roda antes de qualquer asset).
+    "run_worker_first": true
+  },
+  "observability": {
+    "enabled": true
+  },
+  "workers_dev": true,
+  "vars": {
+    "BOSSA_PREVIEW": "1",
+    "BOSSA_CONTAS_DEMO": "0",
+    "BOSSA_PREVIEW_MOSTRAR_CODIGO": "1",
+    "PUBLISH_ENABLED": "false",
+    "ADS_ENABLED": "false"
+  }
+  // Segredos (nunca em vars): BASIC_AUTH_USER, BASIC_AUTH_PASSWORD, AUTH_SECRET.
+  // Use `wrangler secret put` ou .dev.vars local. Veja docs/CLOUDFLARE.md.
+}
