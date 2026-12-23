@@ -1,0 +1,230 @@
+/* Layout e páginas do estúdio de conteúdo. Mobile first (390 px); barra lateral fixa a partir de 900 px. */
+
+.shell {
+  min-height: 100vh;
+  background: var(--marfim);
+}
+.sidebar {
+  display: grid;
+  gap: 8px;
+  padding: 12px var(--gutter) 0;
+  background: var(--linho);
+  border-bottom: 1px solid var(--linha);
+}
+.brand {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  color: var(--cafe);
+}
+.brand span {
+  font-family: var(--sans);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cacau);
+  margin-left: 8px;
+}
+.logout {
+  margin: 0;
+  padding-bottom: 8px;
+}
+.main {
+  min-width: 0;
+}
+.topbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 10px var(--gutter);
+  border-bottom: 1px solid var(--linha);
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+.content {
+  padding: 24px var(--gutter) 64px;
+  max-width: var(--max);
+}
+.pageHead {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 24px;
+}
+.pageHead h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 32px;
+  color: var(--cafe);
+  line-height: 1.15;
+}
+.section {
+  margin-top: 32px;
+}
+.section h2 {
+  margin: 0 0 12px;
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: 22px;
+  color: var(--cafe);
+}
+.stack {
+  display: grid;
+  gap: 12px;
+}
+.card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  background: #fffdf8;
+  border: 1px solid var(--linha);
+}
+.cardTitle {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 20px;
+  font-weight: 400;
+  color: var(--cafe);
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--texto-suave);
+  margin: 0;
+}
+.versions {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr;
+}
+.version {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  background: #fffdf8;
+  border: 1px solid var(--linha);
+}
+.versionArt {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+}
+.caption {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.checkList {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+.kpiGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.linkButton {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--cafe);
+  color: var(--cafe);
+  text-decoration: none;
+  font-size: 14px;
+}
+.linkButton:hover {
+  background: var(--cafe);
+  color: var(--marfim);
+}
+.linkList {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.empty {
+  padding: 24px;
+  border: 1px dashed rgba(57, 39, 31, 0.3);
+  color: var(--texto-suave);
+  background: #fffdf8;
+}
+.tableCell {
+  min-width: 140px;
+}
+.dl {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  background: #fffdf8;
+  border: 1px solid var(--linha);
+}
+.dl > div {
+  display: grid;
+  gap: 2px;
+}
+.dl dt {
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cacau);
+}
+.dl dd {
+  margin: 0;
+  font-size: 15px;
+}
+.details {
+  display: grid;
+  gap: 12px;
+}
+.details summary {
+  justify-self: start;
+  list-style: none;
+  cursor: pointer;
+}
+.details summary::-webkit-details-marker {
+  display: none;
+}
+.details[open] > summary {
+  background: var(--cafe);
+  color: var(--marfim);
+}
+
+@media (min-width: 900px) {
+  .shell {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .sidebar {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    grid-template-rows: auto 1fr auto;
+    align-content: start;
+    padding: 24px 20px;
+    border-right: 1px solid var(--linha);
+    border-bottom: 0;
+  }
+  .sidebar :global(nav ul) {
+    flex-direction: column;
+    overflow: visible;
+  }
+  .sidebar :global(nav a) {
+    border-bottom: 0;
+    border-left: 2px solid transparent;
+    padding-left: 10px;
+  }
+  .sidebar :global(nav a[aria-current='page']) {
+    border-left-color: var(--cafe);
+  }
+  .versions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .kpiGrid {
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  }
+}

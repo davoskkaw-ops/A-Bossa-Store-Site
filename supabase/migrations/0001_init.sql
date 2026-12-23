@@ -1,0 +1,228 @@
+-- Bossa · esquema inicial do Supabase.
+-- STATUS: NÃO APLICADO. Escrito para revisão. Antes de aplicar em qualquer projeto real:
+--   1. Confirmar o projeto e o ambiente (desenvolvimento, prévia ou produção separados).
+--   2. Testar em ambiente separado, incluindo o teste de restauração de backup (guia, página 22).
+--   3. Autorização expressa do responsável (criar projeto gera custo).
+-- Princípio: o público nunca recebe credenciais de serviço. Acesso por linha em todas as tabelas expostas.
+
+create extension if not exists pgcrypto;
+
+create type public.app_role as enum ('cliente', 'gestao', 'expedicao', 'estudio');
+create type public.payment_status as enum ('pendente', 'aprovado', 'recusado', 'expirado', 'estornado');
+create type public.fulfillment_status as enum ('a_separar', 'em_separacao', 'embalado', 'enviado', 'entregue', 'cancelado');
+create type public.product_status as enum ('rascunho', 'publicado', 'arquivado');
+create type public.content_status as enum (
+  'na_fila', 'gerando', 'pronto_para_revisao', 'aprovado', 'rejeitado', 'agendado', 'publicado', 'falhou'
+);
+create type public.campaign_status as enum (
+  'rascunho', 'aguardando_aprovacao', 'aprovada', 'ativa', 'pausada', 'bloqueada'
+);
+
+-- Contas. A tabela auth.users do Supabase guarda a senha; esta tabela guarda o perfil e os papéis.
+create table public.perfis (
+  id uuid primary key references auth.users (id) on delete cascade,
+  nome text not null check (char_length(nome) between 2 and 120),
+  papeis public.app_role[] not null default array['cliente']::public.app_role[],
+  criado_em timestamptz not null default now()
+);
+
+create table public.enderecos (
+  id uuid primary key default gen_random_uuid(),
+  cliente_id uuid not null references public.perfis (id) on delete cascade,
+  rotulo text not null,
+  cep char(8) not null check (cep ~ '^[0-9]{8}$'),
+  logradouro text not null,
+  numero text not null,
+  complemento text,
+  bairro text not null,
+  cidade text not null,
+  uf char(2) not null
+);
+
+create table public.produtos (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  nome text not null,
+  marca text not null default 'Bossa',
+  descricao text not null default '',
+  categoria text not null,
+  departamento text not null check (departamento in ('feminino', 'masculino', 'complementos')),
+  unissex boolean not null default false,
+  novidade boolean not null default false,
+  status public.product_status not null default 'rascunho',
+  preco_centavos integer not null check (preco_centavos >= 0),
+  custo_centavos integer check (custo_centavos is null or custo_centavos >= 0),
+  atualizado_em timestamptz not null default now()
+);
+
+create table public.variantes (
+  sku text primary key,
+  produto_id uuid not null references public.produtos (id) on delete restrict,
+  cor text,
+  tamanho text,
+  volume text,
+  estoque integer not null default 0 check (estoque >= 0),
+  reservado integer not null default 0 check (reservado >= 0),
+  check (reservado <= estoque)
+);
+
+create table public.pedidos (
+  id uuid primary key default gen_random_uuid(),
+  numero bigint generated always as identity (start with 1040) unique,
+  cliente_id uuid not null references public.perfis (id) on delete restrict,
+  subtotal_centavos integer not null check (subtotal_centavos >= 0),
+  desconto_centavos integer not null default 0 check (desconto_centavos >= 0),
+  frete_centavos integer not null default 0 check (frete_centavos >= 0),
+  total_centavos integer not null check (total_centavos >= 0),
+  endereco jsonb not null,
+  forma_pagamento text not null check (forma_pagamento in ('pix', 'cartao')),
+  status_pagamento public.payment_status not null default 'pendente',
+  status_expedicao public.fulfillment_status not null default 'a_separar',
+  chave_idempotencia text not null unique,
+  referencia_provedor text,
+  reserva_expira_em timestamptz,
+  estoque_baixado boolean not null default false,
+  conciliacao_pendente boolean not null default false,
+  criado_em timestamptz not null default now()
+);
+
+-- Itens guardam cópia de nome e preço: mudança futura no catálogo não altera pedido antigo.
+create table public.itens_pedido (
+  id uuid primary key default gen_random_uuid(),
+  pedido_id uuid not null references public.pedidos (id) on delete restrict,
+  sku text not null references public.variantes (sku) on delete restrict,
+  nome_produto text not null,
+  opcoes text not null,
+  preco_unitario_centavos integer not null check (preco_unitario_centavos >= 0),
+  quantidade integer not null check (quantidade between 1 and 10)
+);
+
+-- Avisos do provedor: a chave única impede processar o mesmo evento duas vezes.
+create table public.eventos_pagamento (
+  id_evento text primary key,
+  pedido_id uuid references public.pedidos (id) on delete restrict,
+  recebido_em timestamptz not null default now(),
+  conteudo jsonb not null default '{}'::jsonb
+);
+
+create table public.registros_expedicao (
+  id uuid primary key default gen_random_uuid(),
+  pedido_id uuid not null unique references public.pedidos (id) on delete restrict,
+  skus_conferidos text[] not null default '{}',
+  fotos jsonb not null default '[]'::jsonb,
+  liberado boolean not null default false,
+  codigo_rastreio text,
+  atualizado_em timestamptz not null default now()
+);
+
+create table public.tarefas_conteudo (
+  id uuid primary key default gen_random_uuid(),
+  produto_id uuid references public.produtos (id) on delete set null,
+  status public.content_status not null default 'na_fila',
+  canais text[] not null default '{}',
+  versoes jsonb not null default '[]'::jsonb,
+  refacoes_usadas integer not null default 0 check (refacoes_usadas in (0, 1)),
+  aprovado_por text,
+  agendado_para timestamptz,
+  criado_em timestamptz not null default now()
+);
+
+create table public.campanhas (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  canal text not null check (canal in ('google_ads', 'meta_ads')),
+  produto_id uuid references public.produtos (id) on delete set null,
+  objetivo text not null default '',
+  publico text not null default '',
+  orcamento_diario_centavos integer not null default 0 check (orcamento_diario_centavos >= 0),
+  autorizacao jsonb,
+  status public.campaign_status not null default 'rascunho',
+  motivo_status text
+);
+
+create table public.auditoria (
+  id bigint generated always as identity primary key,
+  quando timestamptz not null default now(),
+  quem text not null,
+  area text not null,
+  descricao text not null
+);
+
+-- Funções de papel. security definer só para leitura do próprio papel.
+create or replace function public.tem_papel(papel public.app_role)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.perfis p
+    where p.id = auth.uid() and papel = any (p.papeis)
+  );
+$$;
+
+-- Ativação de Row Level Security em todas as tabelas expostas.
+alter table public.perfis enable row level security;
+alter table public.enderecos enable row level security;
+alter table public.produtos enable row level security;
+alter table public.variantes enable row level security;
+alter table public.pedidos enable row level security;
+alter table public.itens_pedido enable row level security;
+alter table public.eventos_pagamento enable row level security;
+alter table public.registros_expedicao enable row level security;
+alter table public.tarefas_conteudo enable row level security;
+alter table public.campanhas enable row level security;
+alter table public.auditoria enable row level security;
+
+-- Vitrine: qualquer visitante lê apenas produtos publicados.
+create policy produtos_publicos_leitura on public.produtos
+  for select using (status = 'publicado' or public.tem_papel('gestao'));
+create policy produtos_gestao_escrita on public.produtos
+  for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+create policy variantes_leitura on public.variantes
+  for select using (true);
+create policy variantes_gestao_escrita on public.variantes
+  for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+
+-- Perfil: cada um vê e altera o próprio perfil; a gestão lê todos.
+create policy perfis_proprio on public.perfis
+  for select using (id = auth.uid() or public.tem_papel('gestao'));
+create policy perfis_proprio_update on public.perfis
+  for update using (id = auth.uid()) with check (id = auth.uid() and papeis = (select papeis from public.perfis where id = auth.uid()));
+
+-- Endereços: só o dono. A expedição não lê endereço pela tabela (usa a visão do pedido, a definir).
+create policy enderecos_dono on public.enderecos
+  for all using (cliente_id = auth.uid()) with check (cliente_id = auth.uid());
+
+-- Pedidos: o cliente vê os próprios; gestão e expedição veem todos (expedição sem preço: a definir na visão).
+create policy pedidos_dono_leitura on public.pedidos
+  for select using (cliente_id = auth.uid() or public.tem_papel('gestao') or public.tem_papel('expedicao'));
+create policy pedidos_gestao_escrita on public.pedidos
+  for update using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+create policy itens_leitura on public.itens_pedido
+  for select using (
+    exists (select 1 from public.pedidos o where o.id = pedido_id and (o.cliente_id = auth.uid() or public.tem_papel('gestao') or public.tem_papel('expedicao')))
+  );
+
+-- Pagamentos e expedição: nenhum cliente escreve. Escrita só pelo servidor (chave de serviço, que ignora RLS).
+create policy eventos_gestao on public.eventos_pagamento for select using (public.tem_papel('gestao'));
+create policy expedicao_leitura on public.registros_expedicao
+  for select using (public.tem_papel('gestao') or public.tem_papel('expedicao'));
+create policy expedicao_escrita on public.registros_expedicao
+  for all using (public.tem_papel('gestao') or public.tem_papel('expedicao'))
+  with check (public.tem_papel('gestao') or public.tem_papel('expedicao'));
+
+-- Estúdio: lê e escreve somente conteúdo e campanhas. Não tem acesso a pedidos, endereços nem expedição.
+create policy conteudo_estudio on public.tarefas_conteudo
+  for all using (public.tem_papel('estudio') or public.tem_papel('gestao'))
+  with check (public.tem_papel('estudio') or public.tem_papel('gestao'));
+create policy campanhas_estudio on public.campanhas
+  for all using (public.tem_papel('estudio') or public.tem_papel('gestao'))
+  with check (public.tem_papel('estudio') or public.tem_papel('gestao'));
+
+-- Auditoria: só a gestão lê. Gravação pelo servidor.
+create policy auditoria_gestao on public.auditoria for select using (public.tem_papel('gestao'));
+
+-- Reserva de estoque e baixa acontecem em função transacional, nunca pelo cliente.
+-- (função a implementar com SELECT ... FOR UPDATE nas variantes, espelhando lib/domain/stock.ts)

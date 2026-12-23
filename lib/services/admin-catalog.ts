@@ -1,0 +1,899 @@
+// Catálogo, estoque, vitrine, looks, promoções, configurações, financeiro e indicadores do painel (ADMIN 01).
+// Funções puras sobre StoreState (sem acesso direto ao repositório), por isso podem ser usadas também
+// nas telas para prévias. A escrita e a checagem de papel ficam em app/actions/admin.ts.
+// Restauração de versão: cada edição grava a versão anterior no audit (marcador ##v=) e pode ser revertida.
+import type {
+  ArtKind,
+  AuditEntry,
+  Coupon,
+  Department,
+  Look,
+  LookHotspot,
+  OptionKey,
+  Product,
+  ProductImage,
+  ProductStatus,
+  StoreState,
+  Variant,
+} from '@/lib/data/types';
+import { computeTotals, type Totals } from '@/lib/domain/pricing';
+import { estimatedProfitCents, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
+import { parseBRLToCents } from '@/lib/domain/money';
+import { normalizeText } from '@/lib/domain/catalog';
+import { availableOf } from '@/lib/domain/stock';
+import { estaNaFilaExpedicao, falha, motivoValido, ok, type Resultado } from './fulfillment';
+
+export const ART_LABEL: Record<ArtKind, string> = {
+  camisa: 'Camisa',
+  camiseta: 'Camiseta',
+  blazer: 'Blazer',
+  calca: 'Calça',
+  vestido: 'Vestido',
+  bolsa: 'Bolsa',
+  relogio: 'Relógio',
+  perfume: 'Perfume',
+  acessorio: 'Acessório',
+  cinto: 'Cinto',
+};
+export const ART_KINDS = Object.keys(ART_LABEL) as ArtKind[];
+export const DEPARTMENT_LABEL: Record<Department, string> = {
+  feminino: 'Feminino',
+  masculino: 'Masculino',
+  complementos: 'Complementos',
+};
+export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = {
+  rascunho: 'Rascunho',
+  publicado: 'Publicado',
+  arquivado: 'Arquivado',
+};
+export const OPTION_LABEL: Record<OptionKey, string> = { color: 'Cor', size: 'Tamanho', volume: 'Volume' };
+const DEPARTMENTS = Object.keys(DEPARTMENT_LABEL) as Department[];
+const PRODUCT_STATUSES = Object.keys(PRODUCT_STATUS_LABEL) as ProductStatus[];
+const OPTION_KEYS = Object.keys(OPTION_LABEL) as OptionKey[];
+
+export type Erros = Record<string, string>;
+const VERSAO = ' ##v=';
+const DIA_MS = 86_400_000;
+
+function novoId(prefixo: string): string {
+  return `${prefixo}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
+}
+
+function auditar(state: StoreState, area: AuditEntry['area'], actor: string, texto: string, now: Date, versao?: unknown) {
+  const sufixo = versao === undefined ? '' : `${VERSAO}${JSON.stringify(versao)}`;
+  state.audit.push({ at: now.toISOString(), actor, area, text: `${texto}${sufixo}` });
+}
+
+/** Texto para exibir no histórico (sem o snapshot da versão). */
+export function textoAuditoria(texto: string): string {
+  const i = texto.indexOf(VERSAO);
+  return i >= 0 ? texto.slice(0, i) : texto;
+}
+
+function ultimaVersao<T>(state: StoreState, prefixo: string): T | null {
+  for (let i = state.audit.length - 1; i >= 0; i--) {
+    const e = state.audit[i];
+    const i2 = e.text.indexOf(VERSAO);
+    if (i2 >= 0 && e.text.startsWith(prefixo)) {
+      try {
+        return JSON.parse(e.text.slice(i2 + VERSAO.length)) as T;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+export function temVersaoAnterior(state: StoreState, prefixo: string): boolean {
+  return ultimaVersao(state, prefixo) !== null;
+}
+
+const round4 = (n: number) => Math.round(n * 10000) / 10000;
+
+export function slugify(texto: string): string {
+  const s = normalizeText(texto).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+  return s || 'produto';
+}
+
+function slugUnico(state: StoreState, base: string): string {
+  let slug = base;
+  let n = 2;
+  while (state.products.some((p) => p.slug === slug)) slug = `${base}-${n++}`;
+  return slug;
+}
+
+function skusEmUso(state: StoreState, excetoProdutoId?: string): Set<string> {
+  return new Set(state.products.filter((p) => p.id !== excetoProdutoId).flatMap((p) => p.variants.map((v) => v.sku)));
+}
+
+// ---------------------------------------------------------------- Produtos
+
+export interface ProdutoVarianteInput {
+  sku: string;
+  color: string;
+  size: string;
+  volume: string;
+  stock: number;
+}
+
+export interface ProdutoImagemInput {
+  alt: string;
+  art: ArtKind;
+  kind: 'frente' | 'corpo';
+  placeholder: boolean;
+}
+
+export interface ProdutoInput {
+  id?: string;
+  name: string;
+  brand: string;
+  description: string;
+  details: string;
+  care: string;
+  category: ArtKind;
+  department: Department;
+  unisex: boolean;
+  isNew: boolean;
+  tags: string;
+  optionKeys: OptionKey[];
+  priceText: string;
+  costText: string;
+  status: ProductStatus;
+  variants: ProdutoVarianteInput[];
+  images: ProdutoImagemInput[];
+  motivoEstoque?: string;
+}
+
+export function salvarProduto(state: StoreState, input: ProdutoInput, actor: string, now: Date): Resultado {
+  const atual = input.id ? state.products.find((p) => p.id === input.id) : undefined;
+  if (input.id && !atual) return falha('Produto não encontrado.');
+  const erros: Erros = {};
+
+  const nome = input.name.trim();
+  if (!nome) erros.name = 'Informe o título do produto.';
+  else if (nome.length > 120) erros.name = 'O título tem no máximo 120 caracteres.';
+  if (!input.brand.trim()) erros.brand = 'Informe a marca.';
+  if (!input.description.trim()) erros.description = 'Informe a descrição.';
+  if (!ART_KINDS.includes(input.category)) erros.category = 'Escolha a categoria.';
+  if (!DEPARTMENTS.includes(input.department)) erros.department = 'Escolha o departamento.';
+  if (!PRODUCT_STATUSES.includes(input.status)) erros.status = 'Escolha o status.';
+
+  const preco = parseBRLToCents(input.priceText);
+  if (preco === null || preco <= 0) erros.priceText = 'Informe o preço em reais, por exemplo 189,00.';
+  let custo: number | undefined;
+  if (input.costText.trim()) {
+    const c = parseBRLToCents(input.costText);
+    if (c === null) erros.costText = 'Custo inválido. Use reais, por exemplo 72,00.';
+    else custo = c;
+  }
+
+  const optionKeys = input.optionKeys.filter((k, i, arr) => OPTION_KEYS.includes(k) && arr.indexOf(k) === i);
+  const outrosSkus = skusEmUso(state, atual?.id);
+  const vistos = new Set<string>();
+  if (input.variants.length === 0) erros.variants = 'Cadastre pelo menos uma variação.';
+  input.variants.forEach((v, i) => {
+    const sku = v.sku.trim().toUpperCase();
+    const base = `variants.${i}`;
+    if (!/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(sku)) erros[`${base}.sku`] = 'SKU com 2 a 40 letras, números ou hífen.';
+    else if (vistos.has(sku) || outrosSkus.has(sku)) erros[`${base}.sku`] = 'Este SKU já existe. Cada variação precisa de um SKU único.';
+    vistos.add(sku);
+    if (!Number.isInteger(v.stock) || v.stock < 0 || v.stock > 99999) {
+      erros[`${base}.stock`] = 'Estoque físico: número inteiro de 0 a 99999.';
+    }
+    for (const k of optionKeys) {
+      const campo = k === 'color' ? v.color : k === 'size' ? v.size : v.volume;
+      if (!campo.trim()) erros[`${base}.${k}`] = `Preencha ${OPTION_LABEL[k].toLowerCase()} desta variação.`;
+    }
+  });
+
+  if (atual) {
+    const novosSkus = new Set(input.variants.map((v) => v.sku.trim().toUpperCase()));
+    for (const av of atual.variants) {
+      if (!novosSkus.has(av.sku) && (av.reserved > 0 || av.stock > 0)) {
+        erros.variants = `A variação ${av.sku} tem estoque ou reservas. Zere o estoque em Estoque antes de remover.`;
+      }
+    }
+    const mudouEstoque = input.variants.some((v) => {
+      const av = atual.variants.find((x) => x.sku === v.sku.trim().toUpperCase());
+      return !!av && av.stock !== v.stock;
+    });
+    if (mudouEstoque && (input.motivoEstoque ?? '').trim().length < 3) {
+      erros.motivoEstoque = 'Houve mudança no estoque físico: informe o motivo.';
+    }
+  }
+
+  const id = atual?.id ?? novoId('p');
+  const imagens: ProductImage[] = input.images.map((im, i) => {
+    if (!im.alt.trim()) erros[`images.${i}.alt`] = 'Descreva a imagem (texto alternativo).';
+    if (!ART_KINDS.includes(im.art)) erros[`images.${i}.art`] = 'Tipo de ilustração inválido.';
+    return {
+      id: atual?.images[i]?.id ?? `${id}-img-${i + 1}`,
+      kind: im.kind === 'corpo' ? 'corpo' : 'frente',
+      alt: im.alt.trim(),
+      art: im.art,
+      placeholder: !!im.placeholder,
+    };
+  });
+  if (input.status === 'publicado' && imagens.length === 0) erros.images = 'Produto publicado precisa de pelo menos uma imagem.';
+
+  if (Object.keys(erros).length > 0) {
+    return { ok: false, erro: 'Revise os campos destacados.', erros };
+  }
+
+  const variantes: Variant[] = input.variants.map((v) => {
+    const sku = v.sku.trim().toUpperCase();
+    const av = atual?.variants.find((x) => x.sku === sku);
+    const out: Variant = { sku, stock: v.stock, reserved: av?.reserved ?? 0 };
+    if (optionKeys.includes('color') && v.color.trim()) out.color = v.color.trim();
+    if (optionKeys.includes('size') && v.size.trim()) out.size = v.size.trim();
+    if (optionKeys.includes('volume') && v.volume.trim()) out.volume = v.volume.trim();
+    return out;
+  });
+
+  const produto: Product = {
+    id,
+    slug: atual?.slug ?? slugUnico(state, slugify(nome)),
+    name: nome,
+    brand: input.brand.trim(),
+    description: input.description.trim(),
+    details: input.details.split('\n').map((s) => s.trim()).filter(Boolean),
+    care: input.care.trim(),
+    category: input.category,
+    department: input.department,
+    unisex: input.unisex,
+    isNew: input.isNew,
+    status: input.status,
+    tags: input.tags.split(',').map((s) => s.trim()).filter(Boolean),
+    optionKeys,
+    priceCents: preco as number,
+    costCents: custo,
+    images: imagens,
+    variants: variantes,
+    createdAt: atual?.createdAt ?? now.toISOString(),
+    updatedAt: now.toISOString(),
+  };
+
+  if (atual) {
+    const snapshot = structuredClone(atual);
+    state.products[state.products.indexOf(atual)] = produto;
+    auditar(state, 'produtos', actor, `Produto ${id}: editado (${nome}, ${PRODUCT_STATUS_LABEL[produto.status]}).`, now, snapshot);
+    for (const nv of variantes) {
+      const av = snapshot.variants.find((x) => x.sku === nv.sku);
+      if (av && av.stock !== nv.stock) {
+        auditar(
+          state,
+          'estoque',
+          actor,
+          `Estoque ${nv.sku}: ajuste (${av.stock} → ${nv.stock}). Motivo: ${input.motivoEstoque?.trim() ?? ''}. Responsável: ${actor}.`,
+          now,
+        );
+      }
+    }
+    return { ok: true, mensagem: 'Produto salvo.', id };
+  }
+
+  state.products.push(produto);
+  auditar(state, 'produtos', actor, `Produto ${id}: criado como ${PRODUCT_STATUS_LABEL[produto.status].toLowerCase()} (${nome}).`, now);
+  return { ok: true, mensagem: 'Produto criado.', id };
+}
+
+export function duplicarProduto(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const orig = state.products.find((p) => p.id === id);
+  if (!orig) return falha('Produto não encontrado.');
+  const novo = novoId('p');
+  const usados = skusEmUso(state);
+  const variants: Variant[] = orig.variants.map((v) => {
+    const base = `${v.sku}-COPIA`;
+    let sku = base;
+    let n = 2;
+    while (usados.has(sku)) sku = `${base}-${n++}`;
+    usados.add(sku);
+    return { ...v, sku, stock: 0, reserved: 0 };
+  });
+  const copia: Product = {
+    ...structuredClone(orig),
+    id: novo,
+    slug: slugUnico(state, `${orig.slug}-copia`),
+    name: `${orig.name} (cópia)`,
+    status: 'rascunho',
+    variants,
+    images: orig.images.map((im, i) => ({ ...im, id: `${novo}-img-${i + 1}` })),
+    createdAt: now.toISOString(),
+    updatedAt: now.toISOString(),
+  };
+  state.products.push(copia);
+  auditar(state, 'produtos', actor, `Produto ${novo}: rascunho criado a partir de ${orig.name}. Estoque da cópia começa zerado.`, now);
+  return { ok: true, mensagem: 'Rascunho criado. O estoque da cópia começa zerado.', id: novo };
+}
+
+/** Arquiva sem apagar: pedidos antigos guardam cópia do item e continuam válidos. */
+export function arquivarProduto(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const p = state.products.find((x) => x.id === id);
+  if (!p) return falha('Produto não encontrado.');
+  if (p.status === 'arquivado') return falha('Produto já está arquivado.');
+  p.status = 'arquivado';
+  p.updatedAt = now.toISOString();
+  auditar(state, 'produtos', actor, `Produto ${id}: arquivado (${p.name}). Pedidos antigos mantêm a cópia do item.`, now);
+  return ok('Produto arquivado.');
+}
+
+export function excluirRascunho(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const p = state.products.find((x) => x.id === id);
+  if (!p) return falha('Produto não encontrado.');
+  if (p.status !== 'rascunho') return falha('Só é possível apagar rascunho. Produtos publicados ou arquivados ficam no histórico.');
+  if (state.orders.some((o) => o.items.some((i) => i.productId === id))) {
+    return falha('Este produto tem pedidos. Arquive-o em vez de apagar.');
+  }
+  if (state.looks.some((l) => l.hotspots.some((h) => h.productId === id)) || state.hero.some((h) => h.productId === id)) {
+    return falha('Este produto está na vitrine ou em um look. Remova o vínculo antes de apagar.');
+  }
+  state.products = state.products.filter((x) => x.id !== id);
+  auditar(state, 'produtos', actor, `Produto ${id}: rascunho apagado (${p.name}).`, now);
+  return ok('Rascunho apagado.');
+}
+
+export function restaurarVersaoProduto(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const atual = state.products.find((p) => p.id === id);
+  if (!atual) return falha('Produto não encontrado.');
+  const anterior = ultimaVersao<Product>(state, `Produto ${id}:`);
+  if (!anterior) return falha('Não há versão anterior registrada para este produto.');
+  const novosSkus = new Set(anterior.variants.map((v) => v.sku));
+  const removidas = atual.variants.filter((v) => !novosSkus.has(v.sku) && (v.stock > 0 || v.reserved > 0));
+  if (removidas.length) return falha(`A versão anterior não tem ${removidas[0].sku}, que tem estoque. Ajuste o estoque antes.`);
+  const porSku = new Map(atual.variants.map((v) => [v.sku, v]));
+  const restaurado: Product = {
+    ...anterior,
+    id: atual.id,
+    createdAt: atual.createdAt,
+    updatedAt: now.toISOString(),
+    variants: anterior.variants.map((v) => {
+      const cur = porSku.get(v.sku);
+      return { ...v, stock: cur ? cur.stock : 0, reserved: cur ? cur.reserved : 0 };
+    }),
+    images: anterior.images,
+  };
+  state.products[state.products.indexOf(atual)] = restaurado;
+  auditar(state, 'produtos', actor, `Produto ${id}: versão anterior restaurada (estoque atual mantido).`, now, structuredClone(atual));
+  return ok('Versão anterior restaurada. O estoque atual foi mantido.');
+}
+
+// ---------------------------------------------------------------- Estoque
+
+export type TipoMovimento = 'entrada' | 'saida' | 'devolucao' | 'ajuste';
+export const TIPO_MOVIMENTO_LABEL: Record<TipoMovimento, string> = {
+  entrada: 'Entrada',
+  saida: 'Saída',
+  devolucao: 'Devolução',
+  ajuste: 'Ajuste',
+};
+
+export interface AjusteEstoqueInput {
+  productId: string;
+  sku: string;
+  tipo: TipoMovimento;
+  delta: number;
+  motivo: string;
+}
+
+function validarDelta(tipo: TipoMovimento, delta: number): string | null {
+  if (!Number.isInteger(delta) || delta === 0 || Math.abs(delta) > 99999) return 'Quantidade: número inteiro diferente de zero.';
+  if ((tipo === 'entrada' || tipo === 'devolucao') && delta < 0) return `${TIPO_MOVIMENTO_LABEL[tipo]} precisa ser positiva.`;
+  if (tipo === 'saida' && delta > 0) return 'Saída precisa ser negativa.';
+  return null;
+}
+
+export function ajustarEstoque(state: StoreState, input: AjusteEstoqueInput, actor: string, now: Date): Resultado {
+  const erroMotivo = motivoValido(input.motivo);
+  if (erroMotivo) return falha(erroMotivo);
+  const erroDelta = validarDelta(input.tipo, input.delta);
+  if (erroDelta) return falha(erroDelta);
+  const prod = state.products.find((p) => p.id === input.productId);
+  const v = prod?.variants.find((x) => x.sku === input.sku);
+  if (!prod || !v) return falha('Variação não encontrada.');
+  const novo = v.stock + input.delta;
+  if (novo < 0) return falha(`A saída é maior que o estoque (${v.stock}).`);
+  if (novo < v.reserved) return falha(`O estoque não pode ficar abaixo do reservado (${v.reserved}).`);
+  const antes = v.stock;
+  v.stock = novo;
+  prod.updatedAt = now.toISOString();
+  const sinal = input.delta > 0 ? `+${input.delta}` : `${input.delta}`;
+  auditar(
+    state,
+    'estoque',
+    actor,
+    `${input.sku}: ${TIPO_MOVIMENTO_LABEL[input.tipo].toLowerCase()} ${sinal} (${antes} → ${novo}). Motivo: ${input.motivo.trim()}. Responsável: ${actor}.`,
+    now,
+  );
+  return ok('Ajuste registrado.');
+}
+
+export interface LinhaLote {
+  sku: string;
+  delta: number;
+  /** Estoque visto na prévia. Se mudou até a confirmação, o lote é recusado. */
+  estoqueEsperado?: number;
+}
+
+export interface LinhaPrevia {
+  sku: string;
+  produto: string;
+  antes: number | null;
+  delta: number;
+  depois: number | null;
+  erro?: string;
+}
+
+export interface PreviaLote {
+  linhas: LinhaPrevia[];
+  erros: string[];
+  pronto: boolean;
+}
+
+/** Lê o texto do lote: uma linha por variação, no formato SKU;quantidade (ex.: CAM-LIN-MAR-M;+5). */
+export function lerLoteTexto(texto: string): { linhas: { sku: string; delta: number }[]; erros: string[] } {
+  const linhas: { sku: string; delta: number }[] = [];
+  const erros: string[] = [];
+  texto
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .forEach((l, i) => {
+      const m = /^([A-Za-z0-9-]+)\s*[;\t ]\s*([+-]?\d{1,5})$/.exec(l);
+      if (!m) erros.push(`Linha ${i + 1}: use SKU;quantidade, por exemplo CAM-LIN-MAR-M;+5.`);
+      else if (Number(m[2]) === 0) erros.push(`Linha ${i + 1}: a quantidade não pode ser zero.`);
+      else linhas.push({ sku: m[1].toUpperCase(), delta: Number(m[2]) });
+    });
+  return { linhas, erros };
+}
+
+/** Prévia do lote. Não altera nada: mostra antes, depois e erros por linha. */
+export function previaLote(state: StoreState, linhas: { sku: string; delta: number }[], motivo: string): PreviaLote {
+  const erros: string[] = [];
+  const erroMotivo = motivoValido(motivo);
+  if (erroMotivo) erros.push(erroMotivo);
+  if (linhas.length === 0) erros.push('Inclua pelo menos uma linha.');
+  const todas = state.products.flatMap((p) => p.variants.map((v) => ({ p, v })));
+  const vistos = new Set<string>();
+  const saida: LinhaPrevia[] = linhas.map((l) => {
+    const sku = l.sku.toUpperCase();
+    const achado = todas.find((x) => x.v.sku === sku);
+    if (vistos.has(sku)) return { sku, produto: achado?.p.name ?? '—', antes: null, delta: l.delta, depois: null, erro: 'SKU repetido no lote.' };
+    vistos.add(sku);
+    if (!achado) return { sku, produto: '—', antes: null, delta: l.delta, depois: null, erro: 'SKU não encontrado.' };
+    if (!Number.isInteger(l.delta) || l.delta === 0) {
+      return { sku, produto: achado.p.name, antes: achado.v.stock, delta: l.delta, depois: null, erro: 'Quantidade inválida.' };
+    }
+    const depois = achado.v.stock + l.delta;
+    if (depois < 0) return { sku, produto: achado.p.name, antes: achado.v.stock, delta: l.delta, depois: null, erro: 'Ficaria negativo.' };
+    if (depois < achado.v.reserved) {
+      return { sku, produto: achado.p.name, antes: achado.v.stock, delta: l.delta, depois: null, erro: `Ficaria abaixo do reservado (${achado.v.reserved}).` };
+    }
+    return { sku, produto: achado.p.name, antes: achado.v.stock, delta: l.delta, depois };
+  });
+  for (const l of saida) if (l.erro) erros.push(`${l.sku}: ${l.erro}`);
+  return { linhas: saida, erros, pronto: erros.length === 0 };
+}
+
+/** Aplica o lote inteiro ou nada. Exige confirmação explícita depois da prévia. */
+export function aplicarLote(
+  state: StoreState,
+  linhas: LinhaLote[],
+  motivo: string,
+  confirmado: boolean,
+  actor: string,
+  now: Date,
+): Resultado {
+  if (!confirmado) return falha('Confirme o lote depois de revisar a prévia.');
+  const previa = previaLote(state, linhas, motivo);
+  if (!previa.pronto) return falha(`Lote não aplicado. ${previa.erros[0]}`);
+  const todas = state.products.flatMap((p) => p.variants.map((v) => ({ p, v })));
+  for (const l of linhas) {
+    const achado = todas.find((x) => x.v.sku === l.sku.toUpperCase());
+    if (!achado) return falha(`SKU ${l.sku} não encontrado.`);
+    if (l.estoqueEsperado !== undefined && achado.v.stock !== l.estoqueEsperado) {
+      return falha(`O estoque de ${l.sku} mudou desde a prévia (agora ${achado.v.stock}). Gere a prévia de novo.`);
+    }
+  }
+  for (const l of linhas) {
+    const achado = todas.find((x) => x.v.sku === l.sku.toUpperCase())!;
+    const antes = achado.v.stock;
+    achado.v.stock = antes + l.delta;
+    achado.p.updatedAt = now.toISOString();
+    const sinal = l.delta > 0 ? `+${l.delta}` : `${l.delta}`;
+    auditar(
+      state,
+      'estoque',
+      actor,
+      `Lote ${achado.v.sku}: ajuste ${sinal} (${antes} → ${achado.v.stock}). Motivo: ${motivo.trim()}. Responsável: ${actor}.`,
+      now,
+    );
+  }
+  return ok(`${linhas.length} ajustes aplicados.`);
+}
+
+export function estoqueVendido(state: StoreState, sku: string): number {
+  return state.orders
+    .filter((o) => o.stockConsumed && o.payment.status === 'aprovado')
+    .reduce((acc, o) => acc + o.items.filter((i) => i.sku === sku).reduce((s, i) => s + i.qty, 0), 0);
+}
+
+export function produtoTemEstoqueBaixo(p: Product, limiar: number): boolean {
+  return p.status === 'publicado' && p.variants.some((v) => availableOf(v) <= limiar);
+}
+
+// ---------------------------------------------------------------- Vitrine e looks
+
+export interface MomentoInput {
+  id: string;
+  productId: string;
+  ordem: number;
+  alt: string;
+  publicado: boolean;
+}
+
+export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date): Resultado {
+  if (itens.length !== state.hero.length) return falha('A vitrine precisa dos quatro momentos.');
+  const ids = new Set(state.hero.map((h) => h.id));
+  if (new Set(itens.map((i) => i.id)).size !== itens.length || !itens.every((i) => ids.has(i.id))) {
+    return falha('Momento desconhecido na vitrine.');
+  }
+  const ordens = itens.map((i) => i.ordem).sort((a, b) => a - b);
+  if (ordens.some((o, i) => o !== i + 1)) return falha('A ordem deve ser 1, 2, 3 e 4, sem repetir.');
+  for (const i of itens) {
+    if (!i.alt.trim()) return falha('Cada momento precisa de texto alternativo.');
+    const p = state.products.find((x) => x.id === i.productId);
+    if (!p) return falha('Produto de um momento não existe.');
+    if (i.publicado && p.status !== 'publicado') return falha(`${p.name} não está publicado. Publique o produto ou despublique o momento.`);
+  }
+  const anterior = structuredClone(state.hero);
+  state.hero = itens
+    .slice()
+    .sort((a, b) => a.ordem - b.ordem)
+    .map((i) => ({ id: i.id, productId: i.productId, order: i.ordem, alt: i.alt.trim(), published: i.publicado }));
+  auditar(state, 'vitrine', actor, 'Vitrine: ordem e publicação dos momentos da abertura alteradas.', now, anterior);
+  return ok('Vitrine salva.');
+}
+
+export interface MarcadorInput {
+  n: number;
+  productId: string;
+  x: number;
+  y: number;
+}
+
+export interface LookInput {
+  id: string;
+  title: string;
+  alt: string;
+  published: boolean;
+  hotspots: MarcadorInput[];
+}
+
+/** Avisos do look: vínculo inativo, número repetido, marcadores sobrepostos e look sem números. */
+export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id' | 'name' | 'status'>[]): string[] {
+  const avisos: string[] = [];
+  if (hotspots.length === 0) avisos.push('Look sem números. Toque na imagem para adicionar o primeiro.');
+  const contagem = new Map<number, number>();
+  for (const h of hotspots) contagem.set(h.n, (contagem.get(h.n) ?? 0) + 1);
+  for (const [n, c] of contagem) if (c > 1) avisos.push(`O número ${n} aparece ${c} vezes.`);
+  for (const h of hotspots) {
+    const p = products.find((x) => x.id === h.productId);
+    if (!p) avisos.push(`Número ${h.n}: o produto vinculado não existe.`);
+    else if (p.status !== 'publicado') avisos.push(`Número ${h.n}: ${p.name} não está publicado (vínculo inativo).`);
+  }
+  for (let i = 0; i < hotspots.length; i++) {
+    for (let j = i + 1; j < hotspots.length; j++) {
+      const a = hotspots[i];
+      const b = hotspots[j];
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 0.04) avisos.push(`Os números ${a.n} e ${b.n} estão sobrepostos.`);
+    }
+  }
+  return avisos;
+}
+
+export function salvarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === input.id);
+  if (!atual) return falha('Look não encontrado.');
+  const erros: Erros = {};
+  const titulo = input.title.trim();
+  if (!titulo) erros.title = 'Informe o título do look.';
+  else if (titulo.length > 120) erros.title = 'O título tem no máximo 120 caracteres.';
+  if (!input.alt.trim()) erros.alt = 'Descreva a imagem do look (texto alternativo).';
+  const numeros = new Set<number>();
+  input.hotspots.forEach((h, i) => {
+    if (!Number.isInteger(h.n) || h.n < 1 || h.n > 99) erros[`hotspots.${i}.n`] = 'Número inteiro de 1 a 99.';
+    if (!(h.x >= 0 && h.x <= 1 && h.y >= 0 && h.y <= 1)) erros[`hotspots.${i}.x`] = 'Posição fora da imagem.';
+    if (!state.products.some((p) => p.id === h.productId)) erros[`hotspots.${i}.productId`] = 'Escolha um produto.';
+    numeros.add(h.n);
+  });
+  if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
+  const hs: LookHotspot[] = input.hotspots.map((h) => ({ n: h.n, productId: h.productId, x: round4(h.x), y: round4(h.y) }));
+  if (input.published) {
+    const avisos = avisosLook(hs, state.products);
+    if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
+  }
+  const snapshot = structuredClone(atual);
+  atual.title = titulo;
+  atual.alt = input.alt.trim();
+  atual.published = input.published;
+  atual.hotspots = hs;
+  auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${titulo}).`, now, snapshot);
+  return ok('Look salvo.');
+}
+
+export function restaurarVersaoLook(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === id);
+  if (!atual) return falha('Look não encontrado.');
+  const anterior = ultimaVersao<Look>(state, `Look ${id}:`);
+  if (!anterior) return falha('Não há versão anterior registrada para este look.');
+  const snapshot = structuredClone(atual);
+  const avisos = avisosLook(anterior.hotspots, state.products);
+  atual.title = anterior.title;
+  atual.alt = anterior.alt;
+  atual.hotspots = anterior.hotspots;
+  atual.published = anterior.published && avisos.length === 0;
+  auditar(
+    state,
+    'vitrine',
+    actor,
+    `Look ${id}: versão anterior restaurada.${avisos.length && anterior.published ? ' Look ficou despublicado por causa dos avisos.' : ''}`,
+    now,
+    snapshot,
+  );
+  return ok('Versão anterior restaurada.');
+}
+
+// ---------------------------------------------------------------- Promoções
+
+export interface CupomInput {
+  code: string;
+  tipo: 'percentual' | 'valor';
+  valor: string;
+  minimo: string;
+  validade: string;
+  ativo: boolean;
+}
+
+export function salvarCupom(state: StoreState, input: CupomInput, actor: string, now: Date): Resultado {
+  const codigo = input.code.trim().toUpperCase();
+  const erros: Erros = {};
+  if (!/^[A-Z0-9]{4,20}$/.test(codigo)) erros.code = 'Código com 4 a 20 letras ou números, sem espaços.';
+  let percent: number | undefined;
+  let fixedCents: number | undefined;
+  if (input.tipo === 'percentual') {
+    const p = Number(input.valor.trim().replace(',', '.'));
+    if (!Number.isInteger(p) || p < 1 || p > 100) erros.valor = 'Percentual inteiro entre 1 e 100.';
+    else percent = p;
+  } else {
+    const c = parseBRLToCents(input.valor);
+    if (c === null || c <= 0) erros.valor = 'Valor fixo em reais, por exemplo 30,00.';
+    else fixedCents = c;
+  }
+  let minimo = 0;
+  if (input.minimo.trim()) {
+    const m = parseBRLToCents(input.minimo);
+    if (m === null || m < 0) erros.minimo = 'Compra mínima em reais, por exemplo 200,00.';
+    else minimo = m;
+  }
+  let expiresAt = '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.validade)) {
+    erros.validade = 'Informe a data de validade.';
+  } else {
+    const t = Date.parse(`${input.validade}T23:59:59-03:00`);
+    if (Number.isNaN(t)) erros.validade = 'Data de validade inválida.';
+    else {
+      expiresAt = new Date(t).toISOString();
+      if (input.ativo && t < now.getTime()) erros.validade = 'Cupom ativo com validade vencida.';
+    }
+  }
+  if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
+  const cupom: Coupon = {
+    code: codigo,
+    minSubtotalCents: minimo,
+    expiresAt,
+    active: input.ativo,
+    ...(percent !== undefined ? { percent } : { fixedCents }),
+  };
+  const idx = state.coupons.findIndex((c) => c.code === codigo);
+  const anterior = idx >= 0 ? structuredClone(state.coupons[idx]) : undefined;
+  if (idx >= 0) state.coupons[idx] = cupom;
+  else state.coupons.push(cupom);
+  auditar(state, 'config', actor, `Cupom ${codigo}: ${idx >= 0 ? 'alterado' : 'criado'} (${input.ativo ? 'ativo' : 'inativo'}).`, now, anterior);
+  return ok('Cupom salvo.');
+}
+
+/** Simulação do total com o mesmo cálculo do checkout (computeTotals). */
+export function simularCupom(state: StoreState, cupom: Coupon | null, subtotalCents: number, pix: boolean, freteCents: number, now: Date): Totals {
+  return computeTotals({
+    subtotalCents,
+    shippingCents: freteCents,
+    method: pix ? 'pix' : 'cartao',
+    coupon: cupom,
+    couponCode: cupom?.code,
+    settings: state.settings,
+    now,
+  });
+}
+
+// ---------------------------------------------------------------- Configurações
+
+export interface ConfigInput {
+  pixDescontoPercent: string;
+  acumula: boolean;
+  estoqueBaixo: string;
+  entregaLocal: string;
+  cepDe: string;
+  cepAte: string;
+  freteGratisDe: string;
+}
+
+export function salvarConfig(state: StoreState, input: ConfigInput, actor: string, now: Date): Resultado {
+  const erros: Erros = {};
+  const pix = input.pixDescontoPercent.trim();
+  if (!/^\d{1,3}$/.test(pix) || Number(pix) > 100) erros.pixDescontoPercent = 'Percentual inteiro de 0 a 100.';
+  if (!/^\d{1,3}$/.test(input.estoqueBaixo.trim())) erros.estoqueBaixo = 'Número inteiro de 0 a 999.';
+  const entrega = parseBRLToCents(input.entregaLocal);
+  if (entrega === null || entrega < 0) erros.entregaLocal = 'Valor da entrega local em reais, por exemplo 12,00.';
+  if (!/^\d{8}$/.test(input.cepDe) || !/^\d{8}$/.test(input.cepAte) || input.cepDe > input.cepAte) {
+    erros.cepDe = 'Faixa de CEP: oito números em cada ponta, com início menor ou igual ao fim.';
+  }
+  let gratis: number | null = null;
+  if (input.freteGratisDe.trim()) {
+    const g = parseBRLToCents(input.freteGratisDe);
+    if (g === null || g < 0) erros.freteGratisDe = 'Valor mínimo em reais, ou deixe em branco.';
+    else gratis = g;
+  }
+  if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
+  const anterior = structuredClone(state.settings);
+  state.settings = {
+    pixDiscountPercent: Number(pix),
+    discountsAccumulate: input.acumula,
+    lowStockThreshold: Number(input.estoqueBaixo),
+    localDeliveryCents: entrega as number,
+    localDeliveryCep: { from: input.cepDe, to: input.cepAte },
+    freeShippingFromCents: gratis,
+  };
+  auditar(state, 'config', actor, 'Configurações da loja alteradas.', now, anterior);
+  return ok('Configurações salvas.');
+}
+
+// ---------------------------------------------------------------- Financeiro
+
+export function lerTaxas(taxas: string, margem: string): { ok: true; taxas: number; margem: number } | { ok: false; erro: string } {
+  const lerPct = (t: string) => {
+    const s = t.trim();
+    if (!s) return 0;
+    if (!/^\d{1,2}([.,]\d{1,2})?$/.test(s)) return null;
+    return Number(s.replace(',', '.'));
+  };
+  const t = lerPct(taxas);
+  const m = lerPct(margem);
+  if (t === null) return { ok: false, erro: 'Taxas: percentual entre 0 e 99.' };
+  if (m === null) return { ok: false, erro: 'Margem-alvo: percentual entre 0 e 99.' };
+  if (t + m >= 100) return { ok: false, erro: 'Taxas somadas à margem chegam a 100% ou mais. O preço sugerido ficaria indefinido.' };
+  return { ok: true, taxas: t, margem: m };
+}
+
+export interface LinhaFinanceiro {
+  id: string;
+  nome: string;
+  status: ProductStatus;
+  precoCents: number;
+  custoCents: number | null;
+  sugestao: PriceSuggestion;
+  lucroCents: number | null;
+  completo: boolean;
+}
+
+export function linhasFinanceiro(products: Product[], taxas: number, margem: number): LinhaFinanceiro[] {
+  return products.map((p) => {
+    const custo = p.costCents ?? null;
+    return {
+      id: p.id,
+      nome: p.name,
+      status: p.status,
+      precoCents: p.priceCents,
+      custoCents: custo,
+      sugestao: suggestPrice({ costCents: custo ?? undefined, feesPercent: taxas, marginPercent: margem }),
+      lucroCents: estimatedProfitCents({ priceCents: p.priceCents, costCents: custo ?? undefined, feesPercent: taxas }),
+      completo: custo !== null,
+    };
+  });
+}
+
+// ---------------------------------------------------------------- Indicadores (Visão geral e relatórios)
+
+const TZ = 'America/Recife';
+const fmtDia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+
+/** Dia civil em Recife, no formato AAAA-MM-DD. */
+export function diaLocal(date: Date): string {
+  return fmtDia.format(date);
+}
+
+export interface ResumoPeriodo {
+  pedidos: number;
+  pagos: number;
+  vendasCents: number;
+  ticketMedioCents: number | null;
+  lucroCents: number;
+  lucroIncompleto: boolean;
+  produtosSemCusto: string[];
+}
+
+/** Lucro estimado: margem dos itens pagos menos descontos. Frete não entra (custo não informado). */
+export function resumoPeriodo(state: StoreState, now: Date, dias: number, taxasPercent = 0): ResumoPeriodo {
+  const limite = now.getTime() - dias * DIA_MS;
+  const noPeriodo = state.orders.filter((o) => new Date(o.createdAt).getTime() >= limite);
+  const pagos = noPeriodo.filter((o) => o.payment.status === 'aprovado');
+  const vendasCents = pagos.reduce((acc, o) => acc + o.totalCents, 0);
+  let lucroCents = 0;
+  const semCusto = new Set<string>();
+  for (const o of pagos) {
+    for (const i of o.items) {
+      const prod = state.products.find((p) => p.id === i.productId);
+      const lucroItem = estimatedProfitCents({ priceCents: i.unitPriceCents, costCents: prod?.costCents, feesPercent: taxasPercent });
+      if (lucroItem === null) semCusto.add(prod?.name ?? i.name);
+      else lucroCents += lucroItem * i.qty;
+    }
+    lucroCents -= o.discountCents;
+  }
+  return {
+    pedidos: noPeriodo.length,
+    pagos: pagos.length,
+    vendasCents,
+    ticketMedioCents: pagos.length > 0 ? Math.round(vendasCents / pagos.length) : null,
+    lucroCents,
+    lucroIncompleto: semCusto.size > 0,
+    produtosSemCusto: [...semCusto],
+  };
+}
+
+export interface PontoSerie {
+  dia: string;
+  rotulo: string;
+  pedidos: number;
+  vendasCents: number;
+}
+
+/** Série dos últimos N dias civis (padrão 7), pela data de criação do pedido. */
+export function serieDiaria(state: StoreState, now: Date, dias = 7): PontoSerie[] {
+  const chaves: string[] = [];
+  for (let i = dias - 1; i >= 0; i--) chaves.push(diaLocal(new Date(now.getTime() - i * DIA_MS)));
+  return chaves.map((dia) => {
+    const dos = state.orders.filter((o) => diaLocal(new Date(o.createdAt)) === dia);
+    return {
+      dia,
+      rotulo: `${dia.slice(8, 10)}/${dia.slice(5, 7)}`,
+      pedidos: dos.length,
+      vendasCents: dos.filter((o) => o.payment.status === 'aprovado').reduce((acc, o) => acc + o.totalCents, 0),
+    };
+  });
+}
+
+/** Contagens de "Para resolver hoje". Cada número usa o mesmo filtro da fila para onde o link leva. */
+export function contagensParaResolver(state: StoreState) {
+  const limiar = state.settings.lowStockThreshold;
+  return {
+    paraEnviar: state.orders.filter(estaNaFilaExpedicao).length,
+    estoqueBaixo: state.products.filter((p) => produtoTemEstoqueBaixo(p, limiar)).length,
+    conciliacao: state.orders.filter((o) => o.reconciliationNeeded).length,
+  };
+}
+
+export function totaisPorSituacao(state: StoreState) {
+  const porExpedicao: Record<string, number> = {};
+  const porPagamento: Record<string, number> = {};
+  for (const o of state.orders) {
+    porExpedicao[o.fulfillment] = (porExpedicao[o.fulfillment] ?? 0) + 1;
+    porPagamento[o.payment.status] = (porPagamento[o.payment.status] ?? 0) + 1;
+  }
+  return { porExpedicao, porPagamento, conciliacao: state.orders.filter((o) => o.reconciliationNeeded).length };
+}
+
+/** Histórico recente para a tela de configurações (sem os snapshots). */
+export function historicoRecente(state: StoreState, limite = 40): AuditEntry[] {
+  return state.audit.slice(-limite).reverse().map((e) => ({ ...e, text: textoAuditoria(e.text) }));
+}
+

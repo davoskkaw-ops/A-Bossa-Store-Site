@@ -1,0 +1,335 @@
+// Pedidos e expedição do painel de gestão (ADMIN 01).
+// Funções puras sobre StoreState: app/actions/admin.ts faz a escrita dentro de write() e valida o papel.
+// Regras do guia (página 18): conferência por SKU, fotos, caixa aberta, caixa fechada com lacre,
+// liberação validada no servidor. Cada mudança grava operador e horário em order.events e em state.audit.
+import { normalizeText } from '@/lib/domain/catalog';
+import { canCancel, canStartFulfillment, canTransitionFulfillment, FULFILLMENT_LABEL } from '@/lib/domain/orders';
+import { canMarkShipped, canReleasePacking } from '@/lib/domain/packing';
+import { releaseReservation } from '@/lib/domain/stock';
+import type {
+  FulfillmentStatus,
+  Order,
+  PackingPhoto,
+  PackingStepKey,
+  PaymentStatus,
+  StoreState,
+} from '@/lib/data/types';
+
+export type Resultado =
+  | { ok: true; mensagem: string; id?: string }
+  | { ok: false; erro: string; etapa?: PackingStepKey; erros?: Record<string, string> };
+
+export const ok = (mensagem: string): Resultado => ({ ok: true, mensagem });
+export const falha = (erro: string, etapa?: PackingStepKey): Resultado => ({ ok: false, erro, etapa });
+
+/** Campos de um pedido: mesma regra de fila usada pelo indicador da Visão geral. */
+const SITUACOES_FILA: FulfillmentStatus[] = ['a_separar', 'em_separacao', 'embalado'];
+
+/** Pedido pago, sem conciliação pendente, ainda não enviado: aparece em Expedição e no indicador "para enviar". */
+export function estaNaFilaExpedicao(o: Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded'>): boolean {
+  return o.payment.status === 'aprovado' && !o.reconciliationNeeded && SITUACOES_FILA.includes(o.fulfillment);
+}
+
+export function filaExpedicao(orders: Order[]): Order[] {
+  return orders.filter(estaNaFilaExpedicao).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export function skusDoPedido(o: Pick<Order, 'items'>): string[] {
+  return Array.from(new Set(o.items.map((i) => i.sku)));
+}
+
+/** Primeira etapa do registro (1 a 4) que ainda falta. Null quando tudo está pronto para liberar. */
+export function etapaPendenteExpedicao(o: Order): { etapa: PackingStepKey; rotulo: string } | null {
+  const skus = skusDoPedido(o);
+  const photos = o.packing.photos;
+  if (skus.some((s) => !o.packing.checkedSkus.includes(s))) return { etapa: 'conferencia', rotulo: '1 · Conferência por SKU' };
+  if (skus.some((s) => !photos.some((p) => p.step === 'fotos_produtos' && p.sku === s))) {
+    return { etapa: 'fotos_produtos', rotulo: '2 · Fotos dos produtos' };
+  }
+  const geral = photos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral');
+  const protecao = photos.some((p) => p.step === 'caixa_aberta' && p.label === 'protecao');
+  if (!geral || (o.needsProtection && !protecao)) return { etapa: 'caixa_aberta', rotulo: '3 · Caixa aberta' };
+  if (!photos.some((p) => p.step === 'caixa_fechada')) return { etapa: 'caixa_fechada', rotulo: '4 · Caixa fechada e lacre' };
+  return null;
+}
+
+export type FiltroPagamento = 'todos' | PaymentStatus | 'conciliacao';
+export type FiltroExpedicao = 'todos' | FulfillmentStatus;
+
+export interface FiltroPedidos {
+  q?: string;
+  pagamento?: FiltroPagamento;
+  expedicao?: FiltroExpedicao;
+  pagina?: number;
+  porPagina?: number;
+}
+
+export interface PaginaPedidos {
+  itens: Order[];
+  total: number;
+  pagina: number;
+  paginas: number;
+}
+
+/** Busca por número (com ou sem #), cliente, produto, SKU e opção. Mais recentes primeiro. */
+export function filtrarPedidos(orders: Order[], f: FiltroPedidos = {}): PaginaPedidos {
+  const termo = normalizeText((f.q ?? '').replace(/^#/, ''));
+  const pagamento = f.pagamento ?? 'todos';
+  const expedicao = f.expedicao ?? 'todos';
+  const filtrados = orders.filter((o) => {
+    if (pagamento === 'conciliacao' && !o.reconciliationNeeded) return false;
+    if (pagamento !== 'todos' && pagamento !== 'conciliacao' && o.payment.status !== pagamento) return false;
+    if (expedicao !== 'todos' && o.fulfillment !== expedicao) return false;
+    if (!termo) return true;
+    const alvo = normalizeText(
+      [`${o.number}`, o.customerName, ...o.items.flatMap((i) => [i.name, i.sku, i.optionsLabel])].join(' '),
+    );
+    return alvo.includes(termo);
+  });
+  const ordenados = [...filtrados].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const porPagina = f.porPagina ?? 20;
+  const total = ordenados.length;
+  const paginas = Math.max(1, Math.ceil(total / porPagina));
+  const pedido = Number.isFinite(f.pagina) ? Math.floor(f.pagina as number) : 1;
+  const pagina = Math.min(Math.max(1, pedido), paginas);
+  return { itens: ordenados.slice((pagina - 1) * porPagina, pagina * porPagina), total, pagina, paginas };
+}
+
+function orderOf(state: StoreState, id: string): Order | null {
+  return state.orders.find((o) => o.id === id) ?? null;
+}
+
+function log(state: StoreState, o: Order, actor: string, texto: string, now: Date) {
+  const at = now.toISOString();
+  o.events.push({ at, actor, text: texto });
+  o.updatedAt = at;
+  state.audit.push({ at, actor, area: 'pedidos', text: `Pedido #${o.number}: ${texto}` });
+}
+
+export function motivoValido(raw: string): string | null {
+  const t = raw.trim();
+  if (t.length < 3) return 'Informe o motivo (pelo menos 3 caracteres).';
+  if (t.length > 200) return 'O motivo tem no máximo 200 caracteres.';
+  return null;
+}
+
+/** Código de rastreio: letras e números, 8 a 30 caracteres. Retorna null quando inválido. */
+export function normalizarRastreio(raw: string): string | null {
+  const c = raw.trim().toUpperCase().replace(/\s+/g, '');
+  return /^[A-Z0-9]{8,30}$/.test(c) ? c : null;
+}
+
+export function iniciarSeparacao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const gate = canStartFulfillment(o);
+  if (!gate.ok) return falha(gate.reason ?? 'Pedido não pode ser separado.');
+  if (!canTransitionFulfillment(o.fulfillment, 'em_separacao')) {
+    return falha(`Não é possível iniciar a separação de um pedido ${FULFILLMENT_LABEL[o.fulfillment].toLowerCase()}.`);
+  }
+  o.fulfillment = 'em_separacao';
+  log(state, o, actor, 'separação iniciada.', now);
+  return ok('Separação iniciada.');
+}
+
+/** Cancela pedido ainda não pago. Pedido pago não se cancela: é estorno, pelo fluxo de pagamento. */
+export function cancelarPedido(state: StoreState, orderId: string, motivo: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const erroMotivo = motivoValido(motivo);
+  if (erroMotivo) return falha(erroMotivo);
+  if (o.payment.status === 'aprovado') {
+    return falha('Pedido pago não se cancela. Registre o estorno pelo fluxo de pagamento.');
+  }
+  if (!canCancel(o)) return falha('Este pedido não pode mais ser cancelado.');
+  if (o.reservationExpiresAt) {
+    const itens = o.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
+    state.products = releaseReservation(state.products, itens);
+    o.reservationExpiresAt = undefined;
+  }
+  if (o.payment.status === 'pendente') o.payment.status = 'expirado';
+  o.fulfillment = 'cancelado';
+  log(state, o, actor, `cancelado: ${motivo.trim()}. Cobrança encerrada e reserva liberada.`, now);
+  return ok('Pedido cancelado.');
+}
+
+/** Pré-verificação do estorno. A escrita do pagamento é feita por applyPaymentEvent (lib/services/payments.ts). */
+export function preverEstorno(state: StoreState, orderId: string, motivo: string): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const erroMotivo = motivoValido(motivo);
+  if (erroMotivo) return falha(erroMotivo);
+  if (o.payment.status !== 'aprovado') return falha('Só é possível estornar pagamento aprovado.');
+  return ok('Estorno pode ser registrado.');
+}
+
+export function registrarEstornoNoPedido(state: StoreState, orderId: string, motivo: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const aviso = o.fulfillment === 'enviado' || o.fulfillment === 'entregue'
+    ? ' Pedido já enviado: a devolução física é tratada fora do painel.'
+    : '';
+  log(state, o, actor, `estorno registrado: ${motivo.trim()}.${aviso}`, now);
+  return ok('Estorno registrado no pedido.');
+}
+
+export function reabrirSeparacao(state: StoreState, orderId: string, motivo: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const erroMotivo = motivoValido(motivo);
+  if (erroMotivo) return falha(erroMotivo);
+  if (o.fulfillment !== 'embalado') return falha('Só é possível reabrir a separação de um pedido embalado.');
+  o.fulfillment = 'em_separacao';
+  o.packing.released = false;
+  o.packing.lastSavedAt = now.toISOString();
+  log(state, o, actor, `separação reaberta: ${motivo.trim()}.`, now);
+  return ok('Separação reaberta.');
+}
+
+/** Estado de edição do registro de expedição. Bloqueia qualquer alteração fora da separação. */
+function bloqueioEdicao(o: Order): Resultado | null {
+  if (o.payment.status !== 'aprovado') return falha('O pagamento ainda não foi aprovado.');
+  if (o.reconciliationNeeded) return falha('Pagamento em conciliação. Resolva antes da expedição.');
+  if (o.packing.released) return falha('A expedição já foi liberada. Reabra a separação para alterar o registro.');
+  if (o.fulfillment !== 'em_separacao') return falha('Inicie a separação antes de registrar a expedição.');
+  return null;
+}
+
+export function salvarConferencia(state: StoreState, orderId: string, skus: string[], actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const bloqueio = bloqueioEdicao(o);
+  if (bloqueio && !bloqueio.ok) return { ...bloqueio, etapa: 'conferencia' };
+  const validos = skusDoPedido(o);
+  const fora = skus.filter((s) => !validos.includes(s));
+  if (fora.length) return falha(`SKU fora deste pedido: ${fora.join(', ')}.`, 'conferencia');
+  o.packing.checkedSkus = Array.from(new Set(skus));
+  o.packing.lastSavedAt = now.toISOString();
+  log(state, o, actor, `conferência salva (${o.packing.checkedSkus.length} de ${validos.length} itens).`, now);
+  return ok('Conferência salva.');
+}
+
+export interface FotoInput {
+  step: 'fotos_produtos' | 'caixa_aberta' | 'caixa_fechada';
+  sku?: string;
+  tipo?: 'geral' | 'protecao';
+}
+
+/**
+ * Registra uma foto como rótulo e horário. Upload de imagem real é pendência (sem armazenamento de arquivos).
+ * Cada etapa só aceita o que a anterior já permitiu: conferência, fotos de produto, caixa aberta, lacre.
+ */
+export function registrarFoto(state: StoreState, orderId: string, input: FotoInput, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const bloqueio = bloqueioEdicao(o);
+  if (bloqueio && !bloqueio.ok) return { ...bloqueio, etapa: input.step };
+  const at = now.toISOString();
+  const id = `ph-${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const fotos = o.packing.photos;
+  let nova: PackingPhoto;
+  let manter: PackingPhoto[];
+
+  if (input.step === 'fotos_produtos') {
+    const sku = input.sku ?? '';
+    if (!skusDoPedido(o).includes(sku)) return falha('Este produto não faz parte do pedido.', 'fotos_produtos');
+    nova = { id, step: 'fotos_produtos', sku, label: `Produto ${sku}`, takenAt: at };
+    manter = fotos.filter((p) => !(p.step === 'fotos_produtos' && p.sku === sku));
+  } else if (input.step === 'caixa_aberta') {
+    const tipo = input.tipo;
+    if (tipo !== 'geral' && tipo !== 'protecao') return falha('Escolha a foto geral ou a da proteção.', 'caixa_aberta');
+    if (tipo === 'protecao' && !o.needsProtection) return falha('Este pedido não exige proteção.', 'caixa_aberta');
+    if (tipo === 'geral') {
+      const faltaConferencia = skusDoPedido(o).filter((s) => !o.packing.checkedSkus.includes(s));
+      if (faltaConferencia.length) return falha(`Conferência incompleta: ${faltaConferencia.join(', ')}.`, 'conferencia');
+      const faltaFoto = skusDoPedido(o).filter((s) => !fotos.some((p) => p.step === 'fotos_produtos' && p.sku === s));
+      if (faltaFoto.length) return falha(`Faltam fotos de produto: ${faltaFoto.join(', ')}.`, 'fotos_produtos');
+    } else if (!fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral')) {
+      return falha('Tire primeiro a foto geral da caixa aberta.', 'caixa_aberta');
+    }
+    nova = { id, step: 'caixa_aberta', label: tipo, takenAt: at };
+    manter = fotos.filter((p) => !(p.step === 'caixa_aberta' && p.label === tipo));
+  } else {
+    if (!fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral')) {
+      return falha('Tire a foto da caixa aberta antes do lacre.', 'caixa_aberta');
+    }
+    if (o.needsProtection && !fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'protecao')) {
+      return falha('Falta a foto da proteção aplicada.', 'caixa_aberta');
+    }
+    nova = { id, step: 'caixa_fechada', label: 'lacre', takenAt: at };
+    manter = fotos.filter((p) => p.step !== 'caixa_fechada');
+  }
+
+  o.packing.photos = [...manter, nova];
+  o.packing.lastSavedAt = at;
+  log(state, o, actor, `foto registrada: ${nova.label}${nova.sku ? ` (${nova.sku})` : ''}.`, now);
+  return ok('Foto registrada.');
+}
+
+/** Código de rastreio separado da foto (etapa 4). Pode ser salvo antes da liberação. */
+export function salvarRastreio(state: StoreState, orderId: string, codigo: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.', 'caixa_fechada');
+  if (o.fulfillment !== 'em_separacao' && o.fulfillment !== 'embalado') return falha('O pedido não está em separação.', 'caixa_fechada');
+  const code = normalizarRastreio(codigo);
+  if (!code) return falha('Informe o código de rastreio com 8 a 30 letras ou números.', 'caixa_fechada');
+  o.trackingCode = code;
+  o.packing.lastSavedAt = now.toISOString();
+  log(state, o, actor, `código de rastreio registrado: ${code}.`, now);
+  return ok('Código de rastreio salvo.');
+}
+
+/** Liberação: o servidor confere conferência, fotos obrigatórias e lacre. Não depende da tela. */
+export function liberarExpedicao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (o.packing.released) return falha('A expedição já foi liberada.');
+  const check = canReleasePacking(o);
+  if (!check.ok) {
+    return falha(`Não é possível liberar: ${check.reasons.join(' ')}`, etapaPendenteExpedicao(o)?.etapa);
+  }
+  o.packing.released = true;
+  o.packing.lastSavedAt = now.toISOString();
+  if (o.fulfillment === 'em_separacao') o.fulfillment = 'embalado';
+  log(state, o, actor, 'expedição liberada após conferência e fotos.', now);
+  return ok('Expedição liberada. Agora é possível marcar como enviado.');
+}
+
+/** "Marcar como enviado" só com registro completo, postagem confirmada e código de rastreio. */
+export function marcarEnviado(
+  state: StoreState,
+  orderId: string,
+  input: { trackingCode: string; postado: boolean },
+  actor: string,
+  now: Date,
+): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (!input.postado) return falha('Confirme que o pacote foi postado antes de avisar o cliente.');
+  const code = normalizarRastreio(input.trackingCode);
+  if (!code) return falha('Informe o código de rastreio com 8 a 30 letras ou números.', 'caixa_fechada');
+  const check = canMarkShipped({ ...o, trackingCode: code });
+  if (!check.ok) return falha(check.reason ?? 'Não é possível marcar como enviado.', etapaPendenteExpedicao(o)?.etapa);
+  o.trackingCode = code;
+  o.fulfillment = 'enviado';
+  log(state, o, actor, `marcado como enviado. Rastreio ${code}.`, now);
+  return ok('Pedido marcado como enviado.');
+}
+
+export function marcarEntregue(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (!canTransitionFulfillment(o.fulfillment, 'entregue')) return falha('Só é possível marcar como entregue um pedido enviado.');
+  o.fulfillment = 'entregue';
+  log(state, o, actor, 'marcado como entregue.', now);
+  return ok('Pedido marcado como entregue.');
+}
+
+/** Consulta do registro de expedição (etapa 6): só fica registrada, sem alterar o pedido. */
+export function registrarConsultaExpedicao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  state.audit.push({ at: now.toISOString(), actor, area: 'pedidos', text: `Pedido #${o.number}: registro de expedição consultado.` });
+  return ok('Consulta registrada.');
+}

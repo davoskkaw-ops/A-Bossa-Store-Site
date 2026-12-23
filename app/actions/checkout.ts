@@ -1,0 +1,123 @@
+'use server';
+
+// Server actions da compra: cotação da sacola (preço, estoque, frete e cupom) e criação do pedido.
+// Nada disto confia no navegador: preço, frete, total e estoque são recalculados aqui.
+import { revalidatePath } from 'next/cache';
+import { getSessionUser } from '@/lib/auth/session';
+import { newId, read, write } from '@/lib/data/repository';
+import type { Address } from '@/lib/data/types';
+import type { CartLine } from '@/lib/domain/cart';
+import { createCheckout } from '@/lib/services/checkout';
+import { buildCartQuote } from '@/components/store/cart-quote';
+import {
+  normalizeAddressInput,
+  sanitizeLines,
+  validateDados,
+  validateEndereco,
+  type AddressInput,
+  type CartQuoteResult,
+} from '@/components/store/checkout-rules';
+
+const ADDRESS_LIMIT = 10;
+
+export async function quoteCartAction(input: {
+  lines: CartLine[];
+  cep: string;
+  couponCode?: string;
+  method: 'pix' | 'cartao';
+}): Promise<CartQuoteResult> {
+  const lines = sanitizeLines(input?.lines);
+  if (!lines) return { ok: false, error: 'Sua sacola precisa ser atualizada. Recarregue a página.' };
+  const method = input.method === 'pix' ? 'pix' : 'cartao';
+  const cep = typeof input.cep === 'string' ? input.cep.slice(0, 12) : '';
+  const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
+  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date()));
+}
+
+export interface CheckoutSubmitInput {
+  lines: CartLine[];
+  name: string;
+  phone: string;
+  addressId?: string;
+  address?: AddressInput;
+  saveAddress?: boolean;
+  method: 'pix' | 'cartao';
+  couponCode?: string;
+  idempotencyKey: string;
+}
+
+export type CheckoutSubmitResult =
+  | { ok: true; orderId: string; orderNumber: number }
+  | { ok: false; errors: string[]; fieldErrors?: Record<string, string>; shortages?: string[] };
+
+const KEY_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+
+export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<CheckoutSubmitResult> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, errors: ['Entre na sua conta para concluir o pedido.'] };
+
+  const lines = sanitizeLines(input?.lines);
+  if (!lines) return { ok: false, errors: ['Sua sacola precisa ser atualizada. Recarregue a página.'] };
+  if (typeof input.idempotencyKey !== 'string' || !KEY_PATTERN.test(input.idempotencyKey)) {
+    return { ok: false, errors: ['Tentativa inválida. Recarregue a página e tente de novo.'] };
+  }
+  if (input.method !== 'pix' && input.method !== 'cartao') {
+    return { ok: false, errors: ['Escolha a forma de pagamento.'] };
+  }
+
+  const name = typeof input.name === 'string' ? input.name.trim() : '';
+  const phone = typeof input.phone === 'string' ? input.phone : '';
+  const dados = validateDados({ name, phone });
+  if (Object.keys(dados).length > 0) {
+    return { ok: false, errors: Object.values(dados), fieldErrors: dados };
+  }
+
+  let address: Address;
+  let saveForAccount = false;
+  if (input.addressId) {
+    const saved = await read((s) => s.users.find((u) => u.id === user.id)?.addresses.find((a) => a.id === input.addressId));
+    if (!saved) {
+      return { ok: false, errors: ['Escolha um endereço salvo válido.'], fieldErrors: { addressId: 'Endereço não encontrado.' } };
+    }
+    address = { ...saved };
+  } else {
+    const normalized = normalizeAddressInput(input.address);
+    const errors = validateEndereco(normalized);
+    if (Object.keys(errors).length > 0) {
+      return { ok: false, errors: Object.values(errors), fieldErrors: errors };
+    }
+    address = { id: newId('addr'), label: 'Entrega', ...normalized };
+    saveForAccount = input.saveAddress === true;
+  }
+
+  const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
+  const result = await createCheckout({
+    customer: { id: user.id, name, email: user.email },
+    lines,
+    address,
+    method: input.method,
+    couponCode: coupon || undefined,
+    idempotencyKey: input.idempotencyKey,
+    now: new Date(),
+  });
+
+  if (!result.ok) {
+    return {
+      ok: false,
+      errors: result.errors,
+      shortages: result.shortages?.map((s) => `${s.name}: restam ${s.available} unidade(s).`),
+    };
+  }
+
+  if (saveForAccount) {
+    const copy = { ...address };
+    await write((s) => {
+      const u = s.users.find((x) => x.id === user.id);
+      if (u && u.addresses.length < ADDRESS_LIMIT) u.addresses.push(copy);
+    });
+  }
+
+  revalidatePath('/conta');
+  revalidatePath('/conta/pedidos');
+  return { ok: true, orderId: result.orderId, orderNumber: result.orderNumber };
+}

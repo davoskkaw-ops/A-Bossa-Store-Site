@@ -1,0 +1,180 @@
+'use server';
+
+// Server actions do estúdio de conteúdo. Todas conferem o papel no servidor antes de escrever.
+// Autorização de verba exige o papel "gestao" (além de "estudio"): editor não autoriza gasto.
+import { revalidatePath } from 'next/cache';
+import { requireRole } from '@/lib/auth/session';
+import { parseBRLToCents } from '@/lib/domain/money';
+import {
+  approveContentJob,
+  cancelScheduleContentJob,
+  createContentJob,
+  publishContentJob,
+  regenerateContentJob,
+  rejectContentJob,
+  scheduleContentJob,
+} from '@/lib/services/content';
+import {
+  activateCampaign,
+  authorizeCampaignBudget,
+  changeCampaignBudget,
+  createCampaign,
+  pauseCampaign,
+  requestCampaignApproval,
+} from '@/lib/services/campaigns';
+
+export interface StudioState {
+  error?: string;
+  field?: string;
+  message?: string;
+}
+
+const ROLE = ['estudio'] as const;
+const DEST = '/estudio';
+
+function text(formData: FormData, key: string): string {
+  const v = formData.get(key);
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+function refreshStudio(): void {
+  revalidatePath(DEST, 'layout');
+}
+
+export async function criarConteudo(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await createContentJob(
+    {
+      productId: text(formData, 'produto'),
+      channels: formData.getAll('canais').map(String),
+      format: text(formData, 'formato'),
+    },
+    user.name,
+  );
+  if (!result.ok) return { error: result.error, field: result.field };
+  refreshStudio();
+  const warn = result.warnings.length ? ` Atenção: ${result.warnings.join(' ')}` : '';
+  return { message: `Pronto para revisão.${warn}` };
+}
+
+export async function aprovarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await approveContentJob(text(formData, 'job'), text(formData, 'versao'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Peça aprovada. Agora ela pode ser agendada.' };
+}
+
+export async function rejeitarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await rejectContentJob(text(formData, 'job'), text(formData, 'motivo'), user.name);
+  if (!result.ok) return { error: result.error, field: result.field ?? 'motivo' };
+  refreshStudio();
+  return { message: 'Peça rejeitada. O motivo ficou no histórico.' };
+}
+
+export async function refazerPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await regenerateContentJob(text(formData, 'job'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: `Nova versão gerada (versão ${result.versionCount}). Refação usada.` };
+}
+
+export async function agendarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await scheduleContentJob(text(formData, 'job'), text(formData, 'data'), text(formData, 'horario'), user.name);
+  if (!result.ok) return { error: result.error, field: result.field };
+  refreshStudio();
+  return { message: 'Agendamento salvo. Horário de Brasília.' };
+}
+
+export async function cancelarAgendamento(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await cancelScheduleContentJob(text(formData, 'job'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Agendamento cancelado. A peça voltou para aprovada.' };
+}
+
+/** Publicar: sempre passa por canPublish. Enquanto a publicação estiver desligada, a peça fica pendente com o motivo. */
+export async function publicarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await publishContentJob(text(formData, 'job'), user.name);
+  refreshStudio();
+  if (!result.ok) return { error: result.error };
+  return { message: 'Peça publicada.' };
+}
+
+export async function criarCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const budget = parseBRLToCents(text(formData, 'orcamento'));
+  if (budget === null) return { error: 'Informe o orçamento diário em reais, por exemplo 50,00.', field: 'orcamento' };
+  const result = await createCampaign(
+    {
+      name: text(formData, 'nome'),
+      channel: text(formData, 'canal'),
+      productId: text(formData, 'produto') || undefined,
+      objective: text(formData, 'objetivo'),
+      audience: text(formData, 'publico'),
+      startAt: text(formData, 'inicio') || undefined,
+      endAt: text(formData, 'termino') || undefined,
+      dailyBudgetCents: budget,
+    },
+    user.name,
+  );
+  if (!result.ok) return { error: result.error, field: result.field };
+  refreshStudio();
+  return { message: 'Rascunho criado. Peça a aprovação quando estiver pronto.' };
+}
+
+export async function pedirAprovacaoCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await requestCampaignApproval(text(formData, 'campanha'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Aprovação pedida ao responsável.' };
+}
+
+/** Autorizar verba: só com papel "gestao". O serviço recusa qualquer outro usuário. */
+export async function autorizarVerba(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const valor = parseBRLToCents(text(formData, 'valor'));
+  const limite = parseBRLToCents(text(formData, 'limite'));
+  if (valor === null) return { error: 'Informe o valor autorizado em reais.', field: 'valor' };
+  if (limite === null) return { error: 'Informe o limite em reais.', field: 'limite' };
+  const result = await authorizeCampaignBudget(
+    text(formData, 'campanha'),
+    { by: text(formData, 'responsavel'), dailyBudgetCents: valor, limitCents: limite },
+    { name: user.name, roles: user.roles },
+  );
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Verba autorizada. A campanha está aprovada para ativação.' };
+}
+
+export async function alterarVerba(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const valor = parseBRLToCents(text(formData, 'valor'));
+  if (valor === null) return { error: 'Informe o orçamento diário em reais.', field: 'valor' };
+  const result = await changeCampaignBudget(text(formData, 'campanha'), valor, user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Verba alterada. Será preciso nova autorização.' };
+}
+
+export async function ativarCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await activateCampaign(text(formData, 'campanha'), user.name);
+  refreshStudio();
+  if (!result.ok) return { error: result.error };
+  return { message: 'Campanha ativada.' };
+}
+
+export async function pausarCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await pauseCampaign(text(formData, 'campanha'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Campanha pausada.' };
+}

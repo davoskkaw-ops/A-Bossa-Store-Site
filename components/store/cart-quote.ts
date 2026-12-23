@@ -1,0 +1,97 @@
+// Cálculo da sacola no servidor: preço, estoque, frete e cupom. Função pura sobre o estado.
+import type { StoreState } from '@/lib/data/types';
+import type { CartLine } from '@/lib/domain/cart';
+import { computeTotals } from '@/lib/domain/pricing';
+import { quoteShipping } from '@/lib/domain/shipping';
+import { availableOf } from '@/lib/domain/stock';
+import type { CartQuote, CartQuoteItem, ShippingView } from './checkout-rules';
+
+function shippingFor(rawCep: string, subtotalCents: number, state: StoreState): ShippingView {
+  const cep = rawCep.replace(/\D/g, '');
+  if (!cep) return { status: 'sem_cep', message: 'Informe o CEP para calcular o frete.' };
+  const q = quoteShipping(cep, subtotalCents, state.settings);
+  if (q.status === 'ok') return { status: 'ok', label: q.label, priceCents: q.priceCents, days: q.days };
+  return { status: q.status, message: q.message };
+}
+
+export function buildCartQuote(
+  state: StoreState,
+  lines: CartLine[],
+  rawCep: string,
+  couponCode: string,
+  method: 'pix' | 'cartao',
+  now: Date,
+): CartQuote {
+  const items: CartQuoteItem[] = lines.map((line) => {
+    const product = state.products.find((p) => p.id === line.productId && p.status === 'publicado');
+    const variant = product?.variants.find((v) => v.sku === line.variantId);
+    if (!product || !variant) {
+      return {
+        productId: line.productId,
+        variantId: line.variantId,
+        name: 'Item indisponível',
+        optionsLabel: '',
+        unitPriceCents: 0,
+        qty: line.qty,
+        lineTotalCents: 0,
+        available: 0,
+        status: 'indisponivel',
+      };
+    }
+    const available = availableOf(variant);
+    const status = available <= 0 ? 'indisponivel' : available < line.qty ? 'estoque_insuficiente' : 'ok';
+    return {
+      productId: product.id,
+      variantId: variant.sku,
+      name: product.name,
+      optionsLabel: [variant.color, variant.size, variant.volume].filter(Boolean).join(' · '),
+      unitPriceCents: product.priceCents,
+      qty: line.qty,
+      lineTotalCents: product.priceCents * line.qty,
+      available,
+      status,
+    };
+  });
+
+  const subtotalCents = items.reduce((acc, i) => acc + i.lineTotalCents, 0);
+  const shipping = shippingFor(rawCep, subtotalCents, state);
+  const shippingCents = shipping.status === 'ok' ? shipping.priceCents : 0;
+  const coupon = couponCode
+    ? state.coupons.find((c) => c.code.toLowerCase() === couponCode.toLowerCase()) ?? null
+    : null;
+  const totals = computeTotals({
+    subtotalCents,
+    shippingCents,
+    method,
+    coupon,
+    couponCode: couponCode || undefined,
+    settings: state.settings,
+    now,
+  });
+
+  const canCheckout =
+    items.length > 0 &&
+    items.every((i) => i.status === 'ok') &&
+    shipping.status === 'ok' &&
+    !totals.couponError &&
+    subtotalCents > 0;
+
+  return {
+    ok: true,
+    items,
+    subtotalCents,
+    shipping,
+    totals:
+      shipping.status === 'ok'
+        ? {
+            discountCents: totals.discountCents,
+            pixDiscountCents: totals.pixDiscountCents,
+            couponDiscountCents: totals.couponDiscountCents,
+            discountSource: totals.discountSource,
+            totalCents: totals.totalCents,
+          }
+        : null,
+    couponError: totals.couponError,
+    canCheckout,
+  };
+}

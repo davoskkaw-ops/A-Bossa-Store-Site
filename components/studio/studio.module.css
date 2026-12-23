@@ -1,0 +1,95 @@
+/* Estilo dos componentes do estúdio. Básico vem de app/globals.css (.btn, .field, .input, .notice). */
+
+.nav {
+  width: 100%;
+}
+.navList {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.navLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 12px;
+  white-space: nowrap;
+  font-size: 14px;
+  color: var(--cacau);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+.navLink:hover {
+  color: var(--cafe);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.navLinkActive {
+  color: var(--cafe);
+  border-bottom-color: var(--cafe);
+  font-weight: 500;
+}
+
+.form {
+  display: grid;
+  gap: 4px;
+  max-width: 640px;
+}
+.inlineForm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.grid2 {
+  display: grid;
+  gap: 0 16px;
+  grid-template-columns: 1fr;
+}
+.fieldset {
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid rgba(57, 39, 31, 0.28);
+  background: #fffdf8;
+  font-size: 15px;
+  cursor: pointer;
+}
+.choice:focus-within {
+  outline: 2px solid var(--cacau);
+  outline-offset: 2px;
+}
+.choice input {
+  width: 18px;
+  height: 18px;
+}
+.submit {
+  min-height: 44px;
+  align-self: flex-start;
+}
+.submit:disabled {
+  opacity: 0.5;
+}
+
+@media (min-width: 640px) {
+  .grid2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

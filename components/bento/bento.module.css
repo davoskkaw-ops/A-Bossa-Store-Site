@@ -1,0 +1,245 @@
+/* Bento: bolinha no canto inferior direito, painel de conversa e movimento do mascote. */
+
+.root {
+  position: fixed;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  z-index: 60;
+  font-family: var(--sans);
+}
+
+/* Atalho discreto: 60 px (acima do alvo mínimo de 44 px), afastado de botões de compra. */
+.bubble {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  padding: 6px;
+  border: 0;
+  border-radius: 50%;
+  background: #e5d4ba;
+  box-shadow: 0 6px 14px rgba(57, 39, 31, 0.16);
+  cursor: pointer;
+  transition: transform 0.2s var(--ease);
+}
+.bubble:hover {
+  transform: translateY(-2px);
+}
+.bubble:focus-visible {
+  outline: 2px solid var(--cacau);
+  outline-offset: 3px;
+}
+
+.mascot {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.shadow {
+  fill: rgba(57, 39, 31, 0.14);
+}
+.body {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Neutro: piscadas em intervalos irregulares (0,6 s a 6,8 s de ciclo, com duas piscadas seguidas). */
+.mascot[data-expression='neutro'] .eyes {
+  animation: blink 6.8s infinite;
+}
+@keyframes blink {
+  0%, 21%, 23%, 59%, 61%, 62%, 63%, 64%, 100% {
+    transform: scaleY(1);
+  }
+  22%,
+  60%,
+  63.5% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* Feliz: a esfera sobe um pouco e volta. Uma vez só. */
+.mascot[data-expression='feliz'] .body {
+  animation: lift 0.7s ease-out 1;
+}
+@keyframes lift {
+  0% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-5px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
+/* Entusiasmado: dois saltos pequenos. */
+.mascot[data-expression='entusiasmado'] .body {
+  animation: hop 0.9s ease-out 2;
+}
+@keyframes hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  35% {
+    transform: translateY(-6px);
+  }
+}
+
+/* Irritado: pulso breve (só existe na prévia). */
+.mascot[data-expression='irritado'] .body {
+  animation: pulse 0.4s ease-out 1;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.96);
+  }
+}
+
+/* Painel de conversa */
+.panel {
+  position: absolute;
+  right: 0;
+  bottom: 72px;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100vw - 32px));
+  max-height: min(70vh, 540px);
+  background: #fffdf8;
+  border: 1px solid var(--linha);
+  box-shadow: 0 16px 40px rgba(57, 39, 31, 0.16);
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--linha);
+  background: var(--linho);
+}
+.title {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 400;
+  color: var(--cafe);
+}
+.sub {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+.close {
+  margin-left: auto;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--cacau);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.close:focus-visible {
+  outline: 2px solid var(--cacau);
+  outline-offset: 2px;
+}
+.messages {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.msg {
+  max-width: 88%;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.msgBento {
+  align-self: flex-start;
+  background: var(--linho);
+  color: var(--texto);
+}
+.msgPessoa {
+  align-self: flex-end;
+  background: #fffdf8;
+  border: 1px solid var(--linha);
+}
+.msgActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-self: flex-start;
+}
+.pending {
+  margin: 0;
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+.form {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--linha);
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.row .input {
+  flex: 1;
+  min-width: 0;
+}
+.form .hint {
+  margin: 8px 0 0;
+}
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px 10px;
+  font-size: 14px;
+  color: var(--cacau);
+}
+.toggle input {
+  width: 20px;
+  height: 20px;
+}
+
+/* Redução de movimento: a expressão final fica parada e o atendimento segue normal. */
+.root[data-reduced='true'] .mascot *,
+.root[data-reduced='true'] .bubble {
+  animation: none !important;
+  transition: none !important;
+}
+.root[data-reduced='true'] .bubble:hover {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascot *,
+  .bubble {
+    animation: none !important;
+    transition: none !important;
+  }
+  .bubble:hover {
+    transform: none;
+  }
+}
