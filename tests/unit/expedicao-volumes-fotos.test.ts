@@ -30,9 +30,9 @@ const SKU_A = 'CAM-LIN-MAR-M';
 const SKU_B = 'BOL-COU-CAR';
 const FOTO_PEQUENA = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
-/** Data URL com o tamanho binário pedido (aproximado pelo comprimento do base64). */
+/** Data URL com o tamanho binário pedido (aproximado pelo comprimento do base64). Começa com cabeçalho JPEG válido. */
 function fotoDeBytes(bytes: number): string {
-  return `data:image/jpeg;base64,${'A'.repeat(Math.ceil((bytes * 4) / 3))}`;
+  return `data:image/jpeg;base64,/9j/4A${'A'.repeat(Math.ceil((bytes * 4) / 3) - 6)}`;
 }
 
 /** Pedido 1042 do seed com um segundo item, para ter dois SKUs e poder dividir em volumes. */

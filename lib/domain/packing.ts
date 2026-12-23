@@ -27,9 +27,34 @@ export function bytesDoDataUrl(dataUrl: string): number {
   return Math.floor((corpo.length * 3) / 4) - padding;
 }
 
-/** Foto aceita: JPEG, PNG ou WebP em data URL, com até 300 KB. Retorna a mensagem de erro, ou null. */
+type TipoFoto = 'jpeg' | 'png' | 'webp';
+
+/**
+ * Confere os primeiros bytes do arquivo com o formato declarado: JPEG FF D8 FF; PNG 89 50 4E 47 0D 0A 1A 0A;
+ * WebP 'RIFF' + tamanho + 'WEBP'. Decodifica só a cabeça (16 caracteres de base64 = 12 bytes).
+ */
+function assinaturaCompativel(tipo: TipoFoto, base64: string): boolean {
+  let cabeca: number[];
+  try {
+    cabeca = Array.from(atob(base64.slice(0, 16)), (c) => c.charCodeAt(0));
+  } catch {
+    return false;
+  }
+  const comeca = (assinatura: number[], deslocamento = 0) => assinatura.every((b, i) => cabeca[deslocamento + i] === b);
+  if (tipo === 'jpeg') return comeca([0xff, 0xd8, 0xff]);
+  if (tipo === 'png') return comeca([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return comeca([0x52, 0x49, 0x46, 0x46]) && comeca([0x57, 0x45, 0x42, 0x50], 8);
+}
+
+/**
+ * Foto aceita: JPEG, PNG ou WebP em data URL, com a assinatura do formato declarado e até 300 KB.
+ * Retorna a mensagem de erro, ou null.
+ */
 export function validarFotoDataUrl(dataUrl: string): string | null {
-  if (!PREFIXO_FOTO.test(dataUrl)) return 'A foto precisa ser uma imagem JPEG, PNG ou WebP.';
+  const casa = PREFIXO_FOTO.exec(dataUrl);
+  if (!casa || !assinaturaCompativel(casa[1] as TipoFoto, casa[2])) {
+    return 'A foto precisa ser uma imagem JPEG, PNG ou WebP.';
+  }
   if (bytesDoDataUrl(dataUrl) > MAX_FOTO_BYTES) return 'A foto passa de 300 KB mesmo comprimida. Tire outra captura.';
   return null;
 }

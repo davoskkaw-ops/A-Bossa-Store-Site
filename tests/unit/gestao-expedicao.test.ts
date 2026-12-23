@@ -24,6 +24,8 @@ const estadoLimpo = (): StoreState => structuredClone(createSeedState());
 const ATOR = 'Gestão demonstração';
 const AGORA = new Date('2026-12-23T12:00:00.000Z');
 const SKU = 'CAM-LIN-MAR-M';
+/** Foto comprimida válida (cabeçalho JPEG). Com a gravação de fotos ligada, a ação exige a imagem. */
+const FOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
 /** Pedido 1042 do seed: pago, de Ana, com uma camisa M. Colocado em "a separar" e sem registro. */
 function pedidoPago(state: StoreState, patch: Partial<Order> = {}): Order {
@@ -124,7 +126,7 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     const state = estadoLimpo();
     const o = pedidoPago(state);
     iniciarSeparacao(state, o.id, ATOR, AGORA);
-    const r = registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
+    const r = registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral', dataUrl: FOTO }, ATOR, AGORA);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.etapa).toBe('conferencia');
   });
@@ -134,8 +136,8 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     const o = pedidoPago(state);
     iniciarSeparacao(state, o.id, ATOR, AGORA);
     expect(salvarConferencia(state, o.id, [SKU], ATOR, AGORA).ok).toBe(true);
-    expect(registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA).ok).toBe(true);
-    expect(registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA).ok).toBe(true);
+    expect(registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU, dataUrl: FOTO }, ATOR, AGORA).ok).toBe(true);
+    expect(registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral', dataUrl: FOTO }, ATOR, AGORA).ok).toBe(true);
     // Simula a queda de conexão: o estado salvo é o único ponto de retomada.
     const retomado = JSON.parse(JSON.stringify(o)) as Order;
     expect(retomado.packing.checkedSkus).toEqual([SKU]);
@@ -149,8 +151,8 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     const o = pedidoPago(state);
     iniciarSeparacao(state, o.id, ATOR, AGORA);
     salvarConferencia(state, o.id, [SKU], ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU, dataUrl: FOTO }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral', dataUrl: FOTO }, ATOR, AGORA);
     const r = liberarExpedicao(state, o.id, ATOR, AGORA);
     expect(r.ok).toBe(false);
     if (!r.ok) {
@@ -166,13 +168,13 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     const o = pedidoPago(state, { needsProtection: true });
     iniciarSeparacao(state, o.id, ATOR, AGORA);
     salvarConferencia(state, o.id, [SKU], ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU, dataUrl: FOTO }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral', dataUrl: FOTO }, ATOR, AGORA);
     // Sem a proteção, nem o lacre nem a liberação passam.
-    expect(registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA).ok).toBe(false);
+    expect(registrarFoto(state, o.id, { step: 'caixa_fechada', dataUrl: FOTO }, ATOR, AGORA).ok).toBe(false);
     expect(liberarExpedicao(state, o.id, ATOR, AGORA).ok).toBe(false);
-    expect(registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'protecao' }, ATOR, AGORA).ok).toBe(true);
-    expect(registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA).ok).toBe(true);
+    expect(registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'protecao', dataUrl: FOTO }, ATOR, AGORA).ok).toBe(true);
+    expect(registrarFoto(state, o.id, { step: 'caixa_fechada', dataUrl: FOTO }, ATOR, AGORA).ok).toBe(true);
     expect(salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA).ok).toBe(true);
     expect(liberarExpedicao(state, o.id, ATOR, AGORA).ok).toBe(true);
   });
@@ -182,9 +184,9 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     const o = pedidoPago(state);
     iniciarSeparacao(state, o.id, ATOR, AGORA);
     salvarConferencia(state, o.id, [SKU], ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
-    expect(registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA).ok).toBe(true);
+    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU, dataUrl: FOTO }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral', dataUrl: FOTO }, ATOR, AGORA);
+    expect(registrarFoto(state, o.id, { step: 'caixa_fechada', dataUrl: FOTO }, ATOR, AGORA).ok).toBe(true);
     expect(salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA).ok).toBe(true);
     expect(liberarExpedicao(state, o.id, ATOR, AGORA).ok).toBe(true);
     expect(o.packing.released).toBe(true);
@@ -198,9 +200,9 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     const o = pedidoPago(state);
     iniciarSeparacao(state, o.id, ATOR, AGORA);
     salvarConferencia(state, o.id, [SKU], ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU, dataUrl: FOTO }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral', dataUrl: FOTO }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'caixa_fechada', dataUrl: FOTO }, ATOR, AGORA);
     salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA);
     liberarExpedicao(state, o.id, ATOR, AGORA);
     expect(marcarEnviado(state, o.id, { trackingCode: 'AA123456789BR', postado: false }, ATOR, AGORA).ok).toBe(false);
@@ -216,9 +218,9 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
     const o = pedidoPago(state);
     iniciarSeparacao(state, o.id, ATOR, AGORA);
     salvarConferencia(state, o.id, [SKU], ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU }, ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral' }, ATOR, AGORA);
-    registrarFoto(state, o.id, { step: 'caixa_fechada' }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'fotos_produtos', sku: SKU, dataUrl: FOTO }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'caixa_aberta', tipo: 'geral', dataUrl: FOTO }, ATOR, AGORA);
+    registrarFoto(state, o.id, { step: 'caixa_fechada', dataUrl: FOTO }, ATOR, AGORA);
     salvarRastreio(state, o.id, 'AA123456789BR', ATOR, AGORA);
     liberarExpedicao(state, o.id, ATOR, AGORA);
     expect(reabrirSeparacao(state, o.id, 'Faltou conferir a etiqueta', ATOR, AGORA).ok).toBe(true);
