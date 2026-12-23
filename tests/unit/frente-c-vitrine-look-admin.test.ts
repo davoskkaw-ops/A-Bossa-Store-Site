@@ -177,7 +177,9 @@ describe('look: versão móvel e coordenadas por formato (P-34, 22.10)', () => {
   it('restaurar uma versão publicada sem conferência móvel a deixa despublicada e avisa na resposta (P-34)', () => {
     const state = estadoLimpo();
     const look = state.looks.find((l) => l.id === 'look-linho')!;
-    // O seed traz o look publicado sem conferência móvel: é essa a versão que a restauração recupera.
+    // Cenário explícito: o look está publicado, mas sem conferência móvel. Não depende do seed.
+    look.published = true;
+    look.mobileChecked = false;
     expect(look.published).toBe(true);
     expect(look.mobileChecked).toBeFalsy();
     expect(salvarLook(state, { id: look.id, title: look.title, alt: look.alt, published: false, hotspots: look.hotspots }, ATOR, AGORA).ok).toBe(true);

@@ -425,6 +425,7 @@ export const SEED_LOOKS: Look[] = [
     alt: 'Modelo de camisa de linho marfim, calça de alfaiataria café e bolsa de couro',
     art: 'camisa',
     published: true,
+    mobileChecked: true,
     order: 1,
     hotspots: [
       { n: 1, productId: 'p-camisa-linho', x: 0.42, y: 0.3, mobile: { x: 0.46, y: 0.33 } },
@@ -438,6 +439,7 @@ export const SEED_LOOKS: Look[] = [
     alt: 'Modelo com blazer de linho e vestido midi',
     art: 'blazer',
     published: true,
+    mobileChecked: true,
     order: 2,
     hotspots: [
       { n: 1, productId: 'p-blazer-linho', x: 0.4, y: 0.3 },
