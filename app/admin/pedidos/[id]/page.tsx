@@ -20,6 +20,10 @@ export default async function PedidoDetalhe({ params }: { params: Promise<{ id: 
   const usuario = await requireRole(['gestao', 'expedicao'], `/admin/pedidos/${id}`);
   const podeGestao = usuario.roles.includes('gestao');
 
+  const comunicacao = await read((s) => ({
+    mensagens: s.messages.filter((m) => m.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    trocas: s.exchanges.filter((t) => t.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+  }));
   const v = await read((s) => {
     const o = s.orders.find((x) => x.id === id);
     if (!o) return null;
@@ -132,6 +136,34 @@ export default async function PedidoDetalhe({ params }: { params: Promise<{ id: 
             <p className="muted" style={{ margin: '8px 0 0' }}>{v.shippingLabel}</p>
             <p style={{ margin: '8px 0 0' }}>Código de rastreio: {v.trackingCode ?? 'ainda não informado'}</p>
             {v.needsProtection ? <p style={{ margin: '8px 0 0' }}>Exige embalagem de proteção.</p> : null}
+          </section>
+
+          <section className="panel" aria-labelledby="comunicacao-titulo">
+            <h2 id="comunicacao-titulo" className="h3" style={{ fontSize: 22 }}>Comunicação e trocas</h2>
+            {comunicacao.mensagens.length === 0 && comunicacao.trocas.length === 0 ? (
+              <p className="muted">Nenhuma mensagem nem troca registrada neste pedido.</p>
+            ) : null}
+            {comunicacao.mensagens.length > 0 ? (
+              <ul className={styles.history} style={{ marginTop: 8 }} aria-label="Mensagens do cliente">
+                {comunicacao.mensagens.map((m) => (
+                  <li key={m.id}>
+                    <time dateTime={m.createdAt}>{dataHora(m.createdAt)} · {m.customerName}</time>
+                    {m.tema}: {m.body}
+                    {m.reply ? <> · Resposta de {m.reply.by} em {dataHora(m.reply.at)}: {m.reply.text}</> : <> · sem resposta</>}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {comunicacao.trocas.length > 0 ? (
+              <ul className={styles.history} style={{ marginTop: 8 }} aria-label="Trocas do pedido">
+                {comunicacao.trocas.map((t) => (
+                  <li key={t.id}>
+                    <time dateTime={t.createdAt}>{dataHora(t.createdAt)}</time>
+                    Troca {t.protocolo}: {t.qty}× {t.sku}. Situação: {t.status}. Motivo: {t.motivo}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </section>
 
           <section className="panel" aria-labelledby="historico-titulo">

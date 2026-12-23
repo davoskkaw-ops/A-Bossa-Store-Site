@@ -8,7 +8,7 @@ import { useAcao } from './useAcao';
 import { salvarConfigAction } from '@/app/actions/admin';
 import type { ConfigInput } from '@/lib/services/admin-catalog';
 
-export function ConfigForm({ inicial }: { inicial: ConfigInput }) {
+export function ConfigForm({ inicial, categorias }: { inicial: ConfigInput; categorias: { chave: string; rotulo: string }[] }) {
   const acao = useAcao();
   const [v, setV] = useState<ConfigInput>(inicial);
   const set = <K extends keyof ConfigInput>(k: K, x: ConfigInput[K]) => setV((a) => ({ ...a, [k]: x }));
@@ -67,6 +67,30 @@ export function ConfigForm({ inicial }: { inicial: ConfigInput }) {
             <input id="baixo" className="input" inputMode="numeric" value={v.estoqueBaixo} onChange={(e) => set('estoqueBaixo', e.target.value)} />
           </div>
         </div>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>Preço e margem</legend>
+        <div className={styles.formGrid}>
+          <div className="field">
+            <label className="label" htmlFor="taxas-loja">Taxas sobre a venda (%)</label>
+            <input id="taxas-loja" className="input" inputMode="decimal" value={v.taxasPercent ?? ''} onChange={(e) => set('taxasPercent', e.target.value)} aria-describedby="taxas-loja-ajuda" />
+            <span className="hint" id="taxas-loja-ajuda">Usada no lucro estimado e no preço sugerido. Informe o percentual real.</span>
+          </div>
+          {categorias.map((c) => (
+            <div className="field" key={c.chave}>
+              <label className="label" htmlFor={`margem-${c.chave}`}>Margem-alvo: {c.rotulo} (%)</label>
+              <input
+                id={`margem-${c.chave}`}
+                className="input"
+                inputMode="decimal"
+                value={v.margens?.[c.chave] ?? ''}
+                onChange={(e) => set('margens', { ...(v.margens ?? {}), [c.chave]: e.target.value })}
+              />
+            </div>
+          ))}
+        </div>
+        <p className="hint">Categoria sem margem fica com preço sugerido e lucro marcados como incompletos.</p>
       </fieldset>
 
       <div className={cls.actions}>

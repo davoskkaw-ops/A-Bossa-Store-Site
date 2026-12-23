@@ -1,7 +1,7 @@
 import { exigirGestao } from '@/components/admin/access';
 import { PageHead, Pendencia } from '@/components/admin/ui';
 import { CouponForm } from '@/components/admin/CouponForm';
-import { diaLocal } from '@/lib/services/admin-catalog';
+import { ART_KINDS, ART_LABEL, diaLocal } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
 
 export const metadata = { title: 'Promoções' };
@@ -18,6 +18,9 @@ export default async function Promocoes() {
       expiresAt: c.expiresAt,
       active: c.active,
       validade: diaLocal(new Date(c.expiresAt)),
+      inicio: c.startsAt ? diaLocal(new Date(c.startsAt)) : '',
+      limitePorCliente: c.perCustomerLimit === undefined ? '' : String(c.perCustomerLimit),
+      categorias: c.categories ?? [],
     })),
     pixDescontoPercent: s.settings.pixDiscountPercent,
     acumula: s.settings.discountsAccumulate,
@@ -37,6 +40,7 @@ export default async function Promocoes() {
           acumula={dados.acumula}
           entregaCents={dados.entregaCents}
           agoraIso={agora.toISOString()}
+          categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))}
         />
       </div>
     </>

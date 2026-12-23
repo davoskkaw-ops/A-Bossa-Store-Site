@@ -9,7 +9,7 @@ import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Pedidos' };
 
-type SP = { q?: string; pagamento?: string; expedicao?: string; pagina?: string };
+type SP = { q?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
 const PAG_OPCOES: FiltroPagamento[] = ['todos', 'pendente', 'aprovado', 'conciliacao', 'recusado', 'expirado', 'estornado'];
@@ -24,9 +24,10 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   const pagamento = (PAG_OPCOES as string[]).includes(um(sp.pagamento)) ? (um(sp.pagamento) as FiltroPagamento) : 'todos';
   const expedicao = (EXP_OPCOES as string[]).includes(um(sp.expedicao)) ? (um(sp.expedicao) as FiltroExpedicao) : 'todos';
   const pagina = Number(um(sp.pagina)) || 1;
+  const dias = [7, 30, 90].includes(Number(um(sp.periodo))) ? Number(um(sp.periodo)) : undefined;
 
   const pag = await read((s) => {
-    const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina });
+    const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina, dias, agora: new Date() });
     return {
       ...r,
       itens: r.itens.map((o) => ({

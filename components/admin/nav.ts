@@ -16,6 +16,8 @@ export const ITENS_NAV: ItemNav[] = [
   { href: '/admin/promocoes', rotulo: 'Promoções', so_gestao: true },
   { href: '/admin/financeiro', rotulo: 'Financeiro', so_gestao: true },
   { href: '/admin/relatorios', rotulo: 'Relatórios', so_gestao: true },
+  { href: '/admin/atendimento', rotulo: 'Atendimento', so_gestao: true },
+  { href: '/admin/qualidade', rotulo: 'Qualidade', so_gestao: true },
   { href: '/admin/configuracoes', rotulo: 'Configurações', so_gestao: true },
 ];
 

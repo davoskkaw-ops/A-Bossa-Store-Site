@@ -10,6 +10,8 @@ const LINKS = [
   { href: '/conta/pedidos', label: 'Meus pedidos' },
   { href: '/conta/favoritos', label: 'Favoritos' },
   { href: '/conta/enderecos', label: 'Endereços' },
+  { href: '/conta/cupons', label: 'Cupons' },
+  { href: '/conta/trocas', label: 'Trocas e devoluções' },
   { href: '/conta/dados', label: 'Dados e segurança' },
   { href: '/ajuda', label: 'Atendimento' },
 ];

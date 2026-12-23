@@ -9,8 +9,9 @@ import { CloseButton } from './CloseButton';
 
 // Busca rápida: produtos, marcas, categorias e termos próximos. Enter leva à página de resultados.
 export function SearchPanel({ onClose }: { onClose: () => void }) {
-  const { catalog } = useCart();
+  const { catalog, ready } = useCart();
   const [query, setQuery] = useState('');
+  const [tentativa, setTentativa] = useState(0);
   const hasQuery = normalizeText(query).length > 0;
 
   const results = useMemo(() => {
@@ -40,6 +41,8 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   const related = useMemo(() => (hasQuery ? suggestionsFor(catalog, query) : []), [catalog, query, hasQuery]);
 
   const noResults = hasQuery && results.length === 0;
+  // Falha de busca: o catálogo da sacola ainda não está pronto. Nova tentativa recalcula a lista.
+  const falhou = hasQuery && !ready;
 
   return (
     <div className="search-panel" role="dialog" aria-modal="true" aria-label="Busca">
@@ -72,6 +75,22 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
             Buscar
           </button>
         </form>
+        {hasQuery ? (
+          <div className="row" style={{ marginTop: 8 }}>
+            <button type="button" className="btn btn--small btn--ghost" onClick={() => setQuery('')}>
+              Limpar filtros
+            </button>
+          </div>
+        ) : null}
+
+        {falhou ? (
+          <div className="notice" style={{ marginTop: 16 }} role="alert" key={tentativa}>
+            <p style={{ margin: '0 0 12px' }}>Não foi possível buscar agora. Verifique a conexão e tente de novo.</p>
+            <button type="button" className="btn btn--small" onClick={() => setTentativa((t) => t + 1)}>
+              Tentar de novo
+            </button>
+          </div>
+        ) : null}
 
         {hasQuery && results.length > 0 ? (
           <ul className="search-panel__results" aria-label="Resultados rápidos">

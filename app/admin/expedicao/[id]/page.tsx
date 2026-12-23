@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
-import { read } from '@/lib/data/repository';
+import { read, write } from '@/lib/data/repository';
+import * as Expedicao from '@/lib/services/fulfillment';
 import { evaluatePacking } from '@/lib/domain/packing';
 import { etapaPendenteExpedicao, skusDoPedido } from '@/lib/services/fulfillment';
 import { BadgeExpedicao, PageHead, Pendencia } from '@/components/admin/ui';
@@ -13,7 +14,9 @@ export const metadata = { title: 'Registro de expedição' };
 
 export default async function RegistroExpedicao({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  await requireRole(['gestao', 'expedicao'], `/admin/expedicao/${id}`);
+  const usuario = await requireRole(['gestao', 'expedicao'], `/admin/expedicao/${id}`);
+  // Cada abertura do registro fica no histórico com operador e horário (registro de acessos, etapa 6).
+  await write((st) => Expedicao.registrarConsultaExpedicao(st, id, usuario.name, new Date()));
 
   const v = await read((s) => {
     const o = s.orders.find((x) => x.id === id);

@@ -60,6 +60,10 @@ export interface FiltroPedidos {
   q?: string;
   pagamento?: FiltroPagamento;
   expedicao?: FiltroExpedicao;
+  /** Últimos N dias pela data de criação. Ausente = sem limite de período. */
+  dias?: number;
+  /** Referência do período. Padrão: agora. */
+  agora?: Date;
   pagina?: number;
   porPagina?: number;
 }
@@ -76,7 +80,9 @@ export function filtrarPedidos(orders: Order[], f: FiltroPedidos = {}): PaginaPe
   const termo = normalizeText((f.q ?? '').replace(/^#/, ''));
   const pagamento = f.pagamento ?? 'todos';
   const expedicao = f.expedicao ?? 'todos';
+  const inicioPeriodo = f.dias !== undefined ? (f.agora ?? new Date()).getTime() - f.dias * 86_400_000 : null;
   const filtrados = orders.filter((o) => {
+    if (inicioPeriodo !== null && new Date(o.createdAt).getTime() < inicioPeriodo) return false;
     if (pagamento === 'conciliacao' && !o.reconciliationNeeded) return false;
     if (pagamento !== 'todos' && pagamento !== 'conciliacao' && o.payment.status !== pagamento) return false;
     if (expedicao !== 'todos' && o.fulfillment !== expedicao) return false;

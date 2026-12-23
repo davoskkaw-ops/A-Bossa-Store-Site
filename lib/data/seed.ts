@@ -616,6 +616,10 @@ export function createSeedState(): StoreState {
     processedWebhookEvents: [],
     audit,
     sessions: [],
+    messages: [],
+    exchanges: [],
+    financeEntries: [],
+    stockMovements: [],
   };
 }
 

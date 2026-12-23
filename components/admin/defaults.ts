@@ -19,8 +19,9 @@ export const FORMULARIO_VAZIO: ProdutoInput = {
   optionKeys: ['size'],
   priceText: '',
   costText: '',
+  unitExpenseText: '',
   status: 'rascunho',
-  variants: [{ sku: '', color: '', size: '', volume: '', stock: 0 }],
+  variants: [{ sku: '', color: '', size: '', volume: '', stock: 0, weightText: '', dimensionsText: '', minStockText: '' }],
   images: [{ alt: '', art: 'camisa', kind: 'frente', placeholder: true }],
   motivoEstoque: '',
 };

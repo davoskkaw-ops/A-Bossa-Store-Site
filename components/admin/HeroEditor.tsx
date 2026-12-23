@@ -13,6 +13,8 @@ export interface MomentoEditavel {
   productName: string;
   alt: string;
   publicado: boolean;
+  titulo: string;
+  subtitulo: string;
 }
 export interface ProdutoOpcao { id: string; name: string; status: string }
 
@@ -52,6 +54,14 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
                   <label className="label" htmlFor={`alt-${m.id}`}>Texto alternativo</label>
                   <input id={`alt-${m.id}`} className="input" value={m.alt} onChange={(e) => alterar(i, { alt: e.target.value })} maxLength={160} />
                 </div>
+                <div className="field">
+                  <label className="label" htmlFor={`titulo-${m.id}`}>Título na tela</label>
+                  <input id={`titulo-${m.id}`} className="input" value={m.titulo} onChange={(e) => alterar(i, { titulo: e.target.value })} maxLength={120} />
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor={`subtitulo-${m.id}`}>Texto de apoio</label>
+                  <input id={`subtitulo-${m.id}`} className="input" value={m.subtitulo} onChange={(e) => alterar(i, { subtitulo: e.target.value })} maxLength={240} />
+                </div>
               </div>
               <label className={cls.checkboxLine}>
                 <input type="checkbox" checked={m.publicado} onChange={(e) => alterar(i, { publicado: e.target.checked })} />
@@ -75,7 +85,7 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
           disabled={acao.pendente}
           onClick={() =>
             acao.executar(() =>
-              salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado }))),
+              salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado, titulo: m.titulo, subtitulo: m.subtitulo }))),
             )
           }
         >

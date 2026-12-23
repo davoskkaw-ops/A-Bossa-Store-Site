@@ -5,11 +5,16 @@ import { reais } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
 import { linhasFinanceiro, lerTaxas } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
-import type { PriceSuggestion } from '@/lib/domain/finance';
+import { conciliarPedidos, DIVERGENCIA_LABEL, regraLucroTexto, resumoLancamentos, type PriceSuggestion } from '@/lib/domain/finance';
+import { diaLocal } from '@/lib/services/admin-catalog';
+import { LancamentoForm } from '@/components/admin/LancamentoForm';
+import { TIPO_LANCAMENTO_LABEL } from '@/lib/services/financeiro';
+import Link from 'next/link';
 
 export const metadata = { title: 'Financeiro' };
 
 type SP = { taxas?: string; margem?: string };
+
 const um = (v: string | undefined) => v ?? '';
 
 function textoSugestao(s: PriceSuggestion): string {
@@ -20,13 +25,32 @@ function textoSugestao(s: PriceSuggestion): string {
 export default async function Financeiro({ searchParams }: { searchParams: Promise<SP> }) {
   await exigirGestao();
   const sp = await searchParams;
-  const taxasTexto = um(sp.taxas) || '0';
-  const margemTexto = um(sp.margem) || '0';
-  const lido = lerTaxas(taxasTexto, margemTexto);
+  // Taxas e margens salvas em Configurações valem quando o formulário não traz valores.
+  const salvas = await read((s) => ({
+    taxas: s.settings.feesPercent ?? 0,
+    margens: s.settings.marginByCategory ?? {},
+  }));
+  const taxasTexto = um(sp.taxas) || String(salvas.taxas).replace('.', ',');
+  const margemTexto = um(sp.margem);
+  const lido = lerTaxas(taxasTexto, margemTexto || '0');
   const taxas = lido.ok ? lido.taxas : 0;
-  const margem = lido.ok ? lido.margem : 0;
+  const margemGlobal = margemTexto && lido.ok ? lido.margem : undefined;
 
-  const linhas = await read((s) => linhasFinanceiro(s.products.filter((p) => p.status !== 'arquivado'), taxas, margem));
+  const linhas = await read((s) =>
+    linhasFinanceiro(
+      s.products.filter((p) => p.status !== 'arquivado'),
+      taxas,
+      margemGlobal,
+      margemTexto ? undefined : salvas.margens,
+    ),
+  );
+  const dados = await read((s) => ({
+    lancamentos: resumoLancamentos(s.financeEntries),
+    recentes: [...s.financeEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
+    divergencias: conciliarPedidos(s.orders),
+    numeros: Object.fromEntries(s.orders.map((o) => [o.id, o.number])),
+    hoje: diaLocal(new Date()),
+  }));
   const bloqueado = !lido.ok;
   const exibidas = linhas.map((l) => ({
     ...l,
@@ -36,7 +60,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHead titulo="Financeiro" texto="Preço sugerido = custo ÷ (1 − taxas − margem). Lucro estimado = preço − custo − taxas. Sem custo, nada é calculado.">
+      <PageHead titulo="Financeiro" texto="Preço sugerido = (custo + despesas unitárias) ÷ (1 − taxas − margem da categoria). Sem custo ou margem, nada é calculado.">
         <CsvButton
           nome="financeiro-bossa.csv"
           cabecalho={['Produto', 'Status', 'Custo (R$)', 'Preço (R$)', 'Preço sugerido (R$)', 'Lucro estimado (R$)', 'Situação']}
@@ -100,8 +124,61 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
         </table>
       </div>
       <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>
-        Frete e custos fixos não entram no lucro estimado. Pendência: integração com repasses e taxas reais do Mercado Pago.
+        {regraLucroTexto(taxas)} Pendência: integração com repasses e taxas reais do Mercado Pago.
       </p>
+
+      <section aria-labelledby="lancamentos-titulo" style={{ marginTop: 32 }}>
+        <h2 id="lancamentos-titulo">Custos fixos, variáveis, entradas, saídas e reservas</h2>
+        <dl className="kpis">
+          <div className="kpi"><dt className="kpi__label">Custos fixos</dt><dd className="kpi__value">{reais(dados.lancamentos.custosFixosCents)}</dd></div>
+          <div className="kpi"><dt className="kpi__label">Custos variáveis</dt><dd className="kpi__value">{reais(dados.lancamentos.custosVariaveisCents)}</dd></div>
+          <div className="kpi"><dt className="kpi__label">Entradas</dt><dd className="kpi__value">{reais(dados.lancamentos.entradasCents)}</dd></div>
+          <div className="kpi"><dt className="kpi__label">Saídas</dt><dd className="kpi__value">{reais(dados.lancamentos.saidasCents)}</dd></div>
+          <div className="kpi"><dt className="kpi__label">Reservas</dt><dd className="kpi__value">{reais(dados.lancamentos.reservasCents)}</dd></div>
+          <div className="kpi"><dt className="kpi__label">Saldo livre</dt><dd className="kpi__value">{reais(dados.lancamentos.saldoLivreCents)}</dd></div>
+        </dl>
+        <LancamentoForm hoje={dados.hoje} />
+        {dados.recentes.length === 0 ? (
+          <p className="muted">Nenhum lançamento registrado.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <caption className="sr-only">Últimos lançamentos</caption>
+              <thead>
+                <tr><th scope="col">Data</th><th scope="col">Tipo</th><th scope="col">Descrição</th><th scope="col" className="num">Valor</th></tr>
+              </thead>
+              <tbody>
+                {dados.recentes.map((e) => (
+                  <tr key={e.id}>
+                    <td>{e.date}</td>
+                    <td>{TIPO_LANCAMENTO_LABEL[e.kind]}</td>
+                    <td>{e.label}</td>
+                    <td className="num">{reais(e.amountCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="conciliacao-titulo" style={{ marginTop: 32 }}>
+        <h2 id="conciliacao-titulo">Conciliação de pedidos</h2>
+        {dados.divergencias.length === 0 ? (
+          <p className="muted">Nenhuma divergência entre pedidos, valores e estornos.</p>
+        ) : (
+          <>
+            <Pendencia>{dados.divergencias.length} divergência(s) para conferir.</Pendencia>
+            <ul className={styles.stack} aria-label="Divergências de conciliação">
+              {dados.divergencias.map((d, i) => (
+                <li key={`${d.orderId}-${d.tipo}-${i}`}>
+                  <Link href={`/admin/pedidos/${d.orderId}`}>Pedido #{d.number}</Link>: {DIVERGENCIA_LABEL[d.tipo]}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
     </>
   );
 }

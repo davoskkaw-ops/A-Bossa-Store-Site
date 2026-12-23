@@ -158,6 +158,7 @@ export function ProductForm({ modo, produtoId, inicial, temVersao }: ProductForm
         <div className={styles.formGrid}>
           <Texto id="price" label="Preço em reais" value={v.priceText} onChange={(x) => set('priceText', x)} erro={erros.priceText} ajuda="Ex.: 189,00. Guardado em centavos." inputMode="decimal" required />
           <Texto id="cost" label="Custo unitário em reais" value={v.costText} onChange={(x) => set('costText', x)} erro={erros.costText} ajuda="Opcional. Sem custo, o lucro fica marcado como incompleto." inputMode="decimal" />
+          <Texto id="unit-expense" label="Despesas unitárias em reais" value={v.unitExpenseText ?? ''} onChange={(x) => set('unitExpenseText', x)} erro={erros.unitExpenseText} ajuda="Embalagem, separação e outras despesas por unidade. Entram no preço sugerido." inputMode="decimal" />
         </div>
       </fieldset>
 
@@ -180,6 +181,9 @@ export function ProductForm({ modo, produtoId, inicial, temVersao }: ProductForm
                 {temTam ? <Texto id={`tam-${i}`} label="Tamanho" value={x.size} onChange={(s) => setVar(i, { size: s })} erro={erros[`variants.${i}.size`]} /> : null}
                 {temVol ? <Texto id={`vol-${i}`} label="Volume" value={x.volume} onChange={(s) => setVar(i, { volume: s })} erro={erros[`variants.${i}.volume`]} /> : null}
                 <Texto id={`estoque-${i}`} label="Estoque físico" type="number" value={String(x.stock)} onChange={(s) => setVar(i, { stock: Number(s) })} erro={erros[`variants.${i}.stock`]} inputMode="numeric" />
+                <Texto id={`peso-${i}`} label="Peso em gramas" value={x.weightText ?? ''} onChange={(s) => setVar(i, { weightText: s })} erro={erros[`variants.${i}.weight`]} inputMode="numeric" ajuda="Para o cálculo de frete e embalagem." />
+                <Texto id={`dim-${i}`} label="Dimensões em cm (LxCxA)" value={x.dimensionsText ?? ''} onChange={(s) => setVar(i, { dimensionsText: s })} erro={erros[`variants.${i}.dimensions`]} ajuda="Por exemplo 30x20x5." />
+                <Texto id={`minimo-${i}`} label="Estoque mínimo desta variação" value={x.minStockText ?? ''} onChange={(s) => setVar(i, { minStockText: s })} erro={erros[`variants.${i}.minStock`]} inputMode="numeric" ajuda="Vazio usa o limite geral de Configurações." />
               </div>
               <div className={cls.actions}>
                 <button type="button" className="btn btn--small" disabled={v.variants.length <= 1} onClick={() => set('variants', v.variants.filter((_, idx) => idx !== i))}>
@@ -189,7 +193,7 @@ export function ProductForm({ modo, produtoId, inicial, temVersao }: ProductForm
             </li>
           ))}
         </ul>
-        <button type="button" className="btn btn--small" style={{ marginTop: 12 }} onClick={() => set('variants', [...v.variants, { sku: '', color: '', size: '', volume: '', stock: 0 }])}>
+        <button type="button" className="btn btn--small" style={{ marginTop: 12 }} onClick={() => set('variants', [...v.variants, { sku: '', color: '', size: '', volume: '', stock: 0, weightText: '', dimensionsText: '', minStockText: '' }])}>
           Adicionar variação
         </button>
         <p className="hint" style={{ marginTop: 8 }}>Peso e dimensões por variação: pendência (o modelo de dados ainda não tem esses campos).</p>

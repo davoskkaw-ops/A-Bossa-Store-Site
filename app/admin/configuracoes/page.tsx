@@ -4,7 +4,7 @@ import { ConfigForm } from '@/components/admin/ConfigForm';
 import { dataHora } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
-import { historicoRecente } from '@/lib/services/admin-catalog';
+import { ART_KINDS, ART_LABEL, historicoRecente } from '@/lib/services/admin-catalog';
 import { reais } from '@/components/admin/format';
 
 export const metadata = { title: 'Configurações' };
@@ -45,6 +45,10 @@ export default async function Configuracoes() {
       cepDe: s.settings.localDeliveryCep.from,
       cepAte: s.settings.localDeliveryCep.to,
       freteGratisDe: s.settings.freeShippingFromCents === null ? '' : (s.settings.freeShippingFromCents / 100).toFixed(2).replace('.', ','),
+      taxasPercent: String(s.settings.feesPercent ?? 0).replace('.', ','),
+      margens: Object.fromEntries(
+        ART_KINDS.map((k) => [k, s.settings.marginByCategory?.[k] === undefined ? '' : String(s.settings.marginByCategory[k]).replace('.', ',')]),
+      ),
     },
     historico: historicoRecente(s, 40),
     entregaRotulo: reais(s.settings.localDeliveryCents),
@@ -57,7 +61,7 @@ export default async function Configuracoes() {
 
       <section aria-labelledby="regras" className={styles.section} style={{ marginTop: 0 }}>
         <h2 id="regras" className="h2" style={{ fontSize: 30, marginBottom: 12 }}>Regras da loja</h2>
-        <ConfigForm inicial={dados.settings} />
+        <ConfigForm inicial={dados.settings} categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))} />
       </section>
 
       <section aria-labelledby="integracoes" className={styles.section}>
