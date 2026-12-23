@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { ProductArt } from '@/components/ui/ProductArt';
 import { ActionForm, AprovarForm, RejeitarForm } from '@/components/studio/StudioForms';
 import { refazerPeca } from '@/app/actions/estudio';
-import { canRegenerate, CHANNEL_LABEL } from '@/lib/domain/content';
+import { canEditVersion, canRegenerate, CHANNEL_LABEL } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import {
   channelSituations,
@@ -26,12 +26,18 @@ export default async function RevisaoPage({ params }: { params: Promise<{ id: st
   const row = toJobRow(job, product?.name ?? 'Produto removido');
   const versions = job.versions;
   const latest = versions[versions.length - 1];
+  const approved = versions.find((v) => v.id === job.approvedVersionId);
+  // Exportar leva a versão aprovada quando existir; senão, a mais recente.
+  const exportVersion = approved ?? latest;
   const situations = channelSituations(job.channels, env);
   const allConnected = situations.every((s) => s.connected);
   const regen = canRegenerate(job);
   const canApprove = job.status === 'pronto_para_revisao';
   const canReject = job.status === 'pronto_para_revisao';
   const canRedo = job.status === 'pronto_para_revisao' || job.status === 'rejeitado' || job.status === 'falhou';
+  const canEdit = canEditVersion(job.status).ok;
+  const fotosAutorizadas = latest?.fotosAutorizadas ?? 0;
+  const exportar = Boolean(exportVersion) && (!allConnected || job.status === 'aprovado');
 
   return (
     <>
@@ -39,13 +45,28 @@ export default async function RevisaoPage({ params }: { params: Promise<{ id: st
         <p className="eyebrow">Revisão da peça</p>
         <h1>{row.productName}</h1>
         <p className={styles.meta}>
+          <span>Origem: {row.origemLabel}</span>
           <span>{row.channelsLabel}</span>
           <span>{row.formatLabel}</span>
           <span className="badge">{row.statusLabel}</span>
+          {row.simulado && <span className="badge">Simulado</span>}
           {job.approvedBy && <span>Aprovada por {job.approvedBy}</span>}
           {product && <span>Preço vigente: {formatBRL(product.priceCents)}</span>}
+          {latest?.disponibilidade !== undefined && <span>Disponível agora: {latest.disponibilidade} unidade(s)</span>}
+          {latest?.link && <span>Link: {latest.link}</span>}
         </p>
       </header>
+
+      <p className="notice notice--alerta">
+        Geração simulada: a legenda e a referência de arte não são imagem ou vídeo real. Confira o material antes de aprovar.
+      </p>
+
+      {fotosAutorizadas === 0 && latest && (
+        <p className="notice">
+          Nenhuma foto deste produto tem autorização de uso registrada. Registre a autorização no painel de gestão, em Produtos, antes de
+          publicar.
+        </p>
+      )}
 
       <section aria-labelledby="versoes-titulo">
         <h2 id="versoes-titulo">Versões</h2>
@@ -58,12 +79,36 @@ export default async function RevisaoPage({ params }: { params: Promise<{ id: st
                 <h3 id={`v-${v.id}`} className={styles.cardTitle}>
                   Versão {i + 1}
                 </h3>
+                {v.id === job.approvedVersionId && <p className="badge">Versão aprovada</p>}
                 <div style={{ width: '100%', maxWidth: 260 }}>
                   <ProductArt art={v.art} alt={v.assetAlt} className={styles.versionArt} />
                 </div>
                 <p className={styles.caption}>{v.caption}</p>
+                {v.texto && <p className={styles.meta}>Texto na peça: {v.texto}</p>}
+                {v.capa && <p className={styles.meta}>Capa: {v.capa}</p>}
+                {v.duracaoSeg !== undefined && <p className={styles.meta}>Duração: {v.duracaoSeg} s</p>}
+                {v.ordemCenas && v.ordemCenas.length > 0 && (
+                  <ol className={styles.checkList}>
+                    {v.ordemCenas.map((c, n) => (
+                      <li key={`${n}-${c}`}>{c}</li>
+                    ))}
+                  </ol>
+                )}
+                {v.titulo && (
+                  <dl className={styles.meta}>
+                    <dt>Título</dt>
+                    <dd>{v.titulo}</dd>
+                    <dt>Descrição</dt>
+                    <dd>{v.descricao}</dd>
+                    <dt>Chamada</dt>
+                    <dd>{v.chamada}</dd>
+                    <dt>Página de destino</dt>
+                    <dd>{v.paginaDestino}</dd>
+                  </dl>
+                )}
                 <p className={styles.meta}>
                   <span>Criada em {formatDateTime(v.createdAt)}</span>
+                  {v.editadaPor && <span>Editada por {v.editadaPor}</span>}
                 </p>
               </article>
             ))}
@@ -75,9 +120,18 @@ export default async function RevisaoPage({ params }: { params: Promise<{ id: st
         <h2 id="decisao-titulo">Decisão</h2>
         <div className={styles.stack}>
           {canApprove && <AprovarForm jobId={job.id} versoes={versions.map((v, i) => ({ id: v.id, label: `Versão ${i + 1}` }))} />}
+          {canEdit && (
+            <p>
+              <Link href={`/estudio/pecas/${encodeURIComponent(job.id)}/editar`} className={styles.linkButton}>
+                Corrigir no editor (cria nova versão)
+              </Link>
+            </p>
+          )}
           {job.status === 'aprovado' && (
             <p className="notice notice--ok">
-              Peça aprovada{job.approvedBy ? ` por ${job.approvedBy}` : ''}. Agende no <Link href="/estudio/calendario">calendário</Link>.
+              Peça aprovada{job.approvedBy ? ` por ${job.approvedBy}` : ''}
+              {row.approvedVersionNumber ? `, versão ${row.approvedVersionNumber}` : ''}. Agende no{' '}
+              <Link href="/estudio/calendario">calendário</Link>.
             </p>
           )}
           {job.status === 'rejeitado' && (
@@ -117,14 +171,14 @@ export default async function RevisaoPage({ params }: { params: Promise<{ id: st
               )}
             </article>
           ))}
-          {!allConnected && latest && (
+          {exportar && exportVersion && (
             <p className="notice">
-              Canal desconectado: a peça não sai do rascunho. Você pode exportar o texto do rascunho e levar para o canal.{' '}
+              {allConnected
+                ? 'Peça aprovada: você pode exportar o texto para levar ao canal. Exportar não publica nada.'
+                : 'Canal desconectado: a peça não sai do rascunho. Você pode exportar o texto do rascunho e levar para o canal.'}{' '}
               <a
                 className={styles.linkButton}
-                href={`data:text/plain;charset=utf-8,${encodeURIComponent(
-                  draftText(job, { name: row.productName }, latest, env),
-                )}`}
+                href={`data:text/plain;charset=utf-8,${encodeURIComponent(draftText(job, { name: row.productName, slug: product?.slug }, exportVersion, env))}`}
                 download={`rascunho-${job.id}.txt`}
               >
                 Exportar rascunho (texto)

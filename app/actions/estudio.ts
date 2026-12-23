@@ -9,9 +9,12 @@ import {
   approveContentJob,
   cancelScheduleContentJob,
   createContentJob,
+  editContentVersion,
+  pauseContentJob,
   publishContentJob,
   regenerateContentJob,
   rejectContentJob,
+  resumeContentJob,
   scheduleContentJob,
 } from '@/lib/services/content';
 import {
@@ -48,13 +51,39 @@ export async function criarConteudo(_prev: StudioState, formData: FormData): Pro
       productId: text(formData, 'produto'),
       channels: formData.getAll('canais').map(String),
       format: text(formData, 'formato'),
+      origem: text(formData, 'origem') || 'produto',
+      campaignId: text(formData, 'campanha') || undefined,
     },
     user.name,
   );
   if (!result.ok) return { error: result.error, field: result.field };
   refreshStudio();
+  if (result.status === 'falhou') return { error: 'A geração simulada falhou. Veja o motivo na fila de produção.' };
   const warn = result.warnings.length ? ` Atenção: ${result.warnings.join(' ')}` : '';
-  return { message: `Pronto para revisão.${warn}` };
+  return { message: `Pronto para revisão (simulado).${warn}` };
+}
+
+/** Editor: grava uma nova versão e preserva as anteriores. A prévia mostra o resultado antes de salvar. */
+export async function editarVersao(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await editContentVersion(
+    text(formData, 'job'),
+    {
+      baseVersionId: text(formData, 'base') || undefined,
+      channels: formData.getAll('canais').map(String),
+      format: text(formData, 'formato'),
+      legenda: text(formData, 'legenda'),
+      texto: text(formData, 'texto'),
+      capa: text(formData, 'capa'),
+      duracao: text(formData, 'duracao'),
+      cenas: text(formData, 'cenas'),
+      imagemId: text(formData, 'imagem') || undefined,
+    },
+    user.name,
+  );
+  if (!result.ok) return { error: result.error, field: result.field };
+  refreshStudio();
+  return { message: `Versão ${result.versionNumber} salva. A versão anterior foi preservada.` };
 }
 
 export async function aprovarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
@@ -89,6 +118,22 @@ export async function agendarPeca(_prev: StudioState, formData: FormData): Promi
   return { message: 'Agendamento salvo. Horário de Brasília.' };
 }
 
+export async function pausarAgendamento(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await pauseContentJob(text(formData, 'job'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Agendamento pausado. Nada foi publicado.' };
+}
+
+export async function retomarAgendamento(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await resumeContentJob(text(formData, 'job'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  return { message: 'Agendamento retomado.' };
+}
+
 export async function cancelarAgendamento(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const result = await cancelScheduleContentJob(text(formData, 'job'), user.name);
@@ -120,6 +165,9 @@ export async function criarCampanha(_prev: StudioState, formData: FormData): Pro
       startAt: text(formData, 'inicio') || undefined,
       endAt: text(formData, 'termino') || undefined,
       dailyBudgetCents: budget,
+      criativos: text(formData, 'criativos') || undefined,
+      textos: text(formData, 'textos') || undefined,
+      paginaDestino: text(formData, 'paginaDestino') || undefined,
     },
     user.name,
   );
