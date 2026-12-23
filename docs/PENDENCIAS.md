@@ -14,7 +14,7 @@ Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluí
 | 4 | Mercado Pago (Pix e cartão) | Sem credenciais. A integração real não foi testada. Ver seção 3. |
 | 5 | Google Ads e Meta Ads | Sem conexão. Ativar anúncio gera gasto: só com autorização expressa e verba definida. Os fluxos estão atrás de `ADS_ENABLED=false`. |
 | 6 | Instagram, TikTok e Melhor Envio | Sem conexão. Publicação em redes exige `PUBLISH_ENABLED=true` e autorização. |
-| 7 | Fotos reais | As imagens de produto são silhuetas SVG provisórias, marcadas com `data-placeholder="true"`. As fotos editoriais são substituídas pelo painel. |
+| 7 | Fotos editoriais | As imagens de produto ainda são silhuetas SVG provisórias (`data-placeholder="true"`). A busca de fotos livres no Unsplash ficou pendente: o acesso pediu permissão e não foi concedido enquanto você dormia. Falta sua autorização para buscar e baixar as imagens (ou que você envie as fotos pelo painel). Não há foto baixada no repositório. |
 | 8 | Dados da marca | Perfis de redes sociais, número de WhatsApp, CNPJ e textos legais estão como "a confirmar". |
 | 9 | Fonte | O guia pede Didot. A prévia usa Bodoni Moda, por ser uma fonte aberta. Confirmar se há licença para a Didot. |
 | 10 | Frete | Entrega local no Recife a R$ 12,00 (provisório). Entrega para fora de Recife aparece como indisponível. Definir a tabela real e se haverá frete grátis a partir de um valor. |
@@ -48,6 +48,8 @@ Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluí
 - Permissões: cliente sem login é enviado para `/entrar`. Papel de estúdio é bloqueado em `/admin`.
 - Sem erros de console nas páginas percorridas.
 - Revisão visual em 390 px e 1440 px: home com rolagem, produto, painel de gestão.
+- Isolamento de acesso no banco (RLS): `supabase/tests/rls_isolamento.sql`, 36 verificações, rodadas num Postgres 16 local descartável com stubs de `auth`. Corrigidas três falhas do rascunho: o estúdio podia ativar campanha e alterar a verba, variantes de produto em rascunho vazavam para o público, e a expedição podia liberar envio sem conferência e fotos.
+- Varredura responsiva em 320, 390, 768, 1440 e 1920 px em 14 páginas: sem rolagem horizontal, sem imagem quebrada, um `h1` por página. Erro de console só na página 404, esperado.
 
 ## 5. Pendências visuais conhecidas
 

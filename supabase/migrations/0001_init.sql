@@ -112,7 +112,9 @@ create table public.registros_expedicao (
   fotos jsonb not null default '[]'::jsonb,
   liberado boolean not null default false,
   codigo_rastreio text,
-  atualizado_em timestamptz not null default now()
+  atualizado_em timestamptz not null default now(),
+  -- Liberar para envio exige conferência e fotos mínimas gravadas. Vale para qualquer escrita, inclusive da expedição.
+  check (not liberado or (cardinality(skus_conferidos) >= 1 and jsonb_array_length(fotos) >= 3))
 );
 
 create table public.tarefas_conteudo (
@@ -175,13 +177,27 @@ alter table public.tarefas_conteudo enable row level security;
 alter table public.campanhas enable row level security;
 alter table public.auditoria enable row level security;
 
+-- Privilégios explícitos (não depender do padrão do projeto). O visitante anônimo só lê a vitrine;
+-- o usuário autenticado recebe o acesso de tabela e as políticas acima decidem linha a linha.
+revoke all on all tables in schema public from anon, authenticated;
+grant usage on schema public to anon, authenticated;
+grant select on public.produtos, public.variantes to anon;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 -- Vitrine: qualquer visitante lê apenas produtos publicados.
 create policy produtos_publicos_leitura on public.produtos
   for select using (status = 'publicado' or public.tem_papel('gestao'));
 create policy produtos_gestao_escrita on public.produtos
   for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+-- Variantes só são visíveis quando o produto está publicado (ou para a gestão). Rascunho não vaza estoque.
 create policy variantes_leitura on public.variantes
-  for select using (true);
+  for select using (
+    exists (
+      select 1 from public.produtos p
+      where p.id = produto_id and (p.status = 'publicado' or public.tem_papel('gestao'))
+    )
+  );
 create policy variantes_gestao_escrita on public.variantes
   for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
 
@@ -217,9 +233,24 @@ create policy expedicao_escrita on public.registros_expedicao
 create policy conteudo_estudio on public.tarefas_conteudo
   for all using (public.tem_papel('estudio') or public.tem_papel('gestao'))
   with check (public.tem_papel('estudio') or public.tem_papel('gestao'));
-create policy campanhas_estudio on public.campanhas
-  for all using (public.tem_papel('estudio') or public.tem_papel('gestao'))
-  with check (public.tem_papel('estudio') or public.tem_papel('gestao'));
+-- Campanhas: a gestão aprova, autoriza a verba e ativa. O estúdio lê todas, mas só cria e edita
+-- rascunhos sem verba nem autorização. Nenhuma linha do estúdio pode ir para 'ativa' ou mudar a verba.
+create policy campanhas_gestao on public.campanhas
+  for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+create policy campanhas_estudio_leitura on public.campanhas
+  for select using (public.tem_papel('estudio'));
+create policy campanhas_estudio_criacao on public.campanhas
+  for insert with check (
+    public.tem_papel('estudio') and status in ('rascunho', 'aguardando_aprovacao')
+    and autorizacao is null and orcamento_diario_centavos = 0
+  );
+create policy campanhas_estudio_edicao on public.campanhas
+  for update using (
+    public.tem_papel('estudio') and status in ('rascunho', 'aguardando_aprovacao')
+  ) with check (
+    public.tem_papel('estudio') and status in ('rascunho', 'aguardando_aprovacao')
+    and autorizacao is null and orcamento_diario_centavos = 0
+  );
 
 -- Auditoria: só a gestão lê. Gravação pelo servidor.
 create policy auditoria_gestao on public.auditoria for select using (public.tem_papel('gestao'));
