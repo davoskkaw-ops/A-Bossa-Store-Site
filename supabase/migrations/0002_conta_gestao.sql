@@ -1,5 +1,6 @@
 -- Bossa · complemento ao esquema inicial (conta do cliente e painel de gestão).
--- STATUS: NÃO APLICADO e NÃO TESTADO em banco. Depende de 0001_init.sql.
+-- STATUS: NÃO APLICADO. Depende de 0001_init.sql. Testado só em Postgres 16 local, com stubs de auth
+-- (supabase/tests/rls_isolamento.sql). Cada tabela é definida uma única vez na cadeia 0001 -> 0002.
 -- Antes de aplicar: testar em ambiente separado (desenvolvimento ou prévia), rodar as políticas por papel
 -- (supabase/tests) e fazer o teste de restauração de backup. Aplicar só com autorização do responsável.
 
@@ -32,7 +33,7 @@ alter table public.variantes
 
 -- Custo e despesas ficam em tabela só da gestão. Público não lê custo (22.19).
 create table if not exists public.produto_custos (
-  produto_id uuid primary key references public.produtos (id) on delete restrict,
+  produto_id text primary key references public.produtos (id) on delete restrict,
   custo_centavos integer check (custo_centavos is null or custo_centavos >= 0),
   despesa_unitaria_centavos integer check (despesa_unitaria_centavos is null or despesa_unitaria_centavos >= 0),
   atualizado_em timestamptz not null default now()
@@ -50,27 +51,7 @@ create table if not exists public.movimentos_estoque (
   criado_em timestamptz not null default now()
 );
 
-create table if not exists public.looks (
-  id uuid primary key default gen_random_uuid(),
-  titulo text not null,
-  alt text not null default '',
-  arte text not null,
-  publicado boolean not null default false,
-  ordem integer not null default 0,
-  enquadramento jsonb,
-  versao_movel_conferida boolean not null default false,
-  atualizado_em timestamptz not null default now()
-);
-
--- Marcadores: coordenadas relativas por formato, por exemplo {"mobile": {"x": 0.4, "y": 0.6}, "desktop": {...}}.
-create table if not exists public.marcadores (
-  id uuid primary key default gen_random_uuid(),
-  look_id uuid not null references public.looks (id) on delete cascade,
-  numero integer not null check (numero between 1 and 99),
-  produto_id uuid not null references public.produtos (id) on delete restrict,
-  coordenadas jsonb not null default '{}'::jsonb,
-  unique (look_id, numero)
-);
+-- looks, look_marcadores (hotspots), vitrine_momentos e sessoes: definidos só na 0001, com ids de texto. Não redefinir aqui.
 
 create table if not exists public.cupons (
   codigo text primary key,
@@ -82,16 +63,6 @@ create table if not exists public.cupons (
   limite_por_cliente integer check (limite_por_cliente is null or limite_por_cliente > 0),
   categorias text[] not null default '{}',
   ativo boolean not null default false
-);
-
-create table if not exists public.vitrine_momentos (
-  id text primary key,
-  produto_id uuid not null references public.produtos (id) on delete restrict,
-  ordem integer not null check (ordem between 1 and 4),
-  alt text not null,
-  titulo text,
-  subtitulo text,
-  publicado boolean not null default false
 );
 
 create table if not exists public.configuracoes (
@@ -174,13 +145,6 @@ create table if not exists public.notificacoes (
   criado_em timestamptz not null default now()
 );
 
-create table if not exists public.sessoes (
-  id uuid primary key default gen_random_uuid(),
-  perfil_id uuid not null references public.perfis (id) on delete cascade,
-  criada_em timestamptz not null default now(),
-  revogada_em timestamptz
-);
-
 create table if not exists public.anexos (
   id uuid primary key default gen_random_uuid(),
   dono_tipo text not null,
@@ -191,12 +155,10 @@ create table if not exists public.anexos (
 );
 
 -- ---------------------------------------------------------------- Acesso por linha (22.19, 22.20)
+-- (looks, look_marcadores, vitrine_momentos e sessoes já têm RLS ligado na 0001.)
 alter table public.movimentos_estoque enable row level security;
 alter table public.produto_custos enable row level security;
-alter table public.looks enable row level security;
-alter table public.marcadores enable row level security;
 alter table public.cupons enable row level security;
-alter table public.vitrine_momentos enable row level security;
 alter table public.configuracoes enable row level security;
 alter table public.volumes enable row level security;
 alter table public.acessos_expedicao enable row level security;
@@ -205,7 +167,6 @@ alter table public.trocas enable row level security;
 alter table public.lancamentos_financeiros enable row level security;
 alter table public.preferencias enable row level security;
 alter table public.notificacoes enable row level security;
-alter table public.sessoes enable row level security;
 alter table public.anexos enable row level security;
 
 -- Só a gestão: custo, estoque, financeiro, configurações, cupons e acessos.
@@ -217,15 +178,8 @@ create policy acessos_gestao on public.acessos_expedicao for all using (public.t
 create policy cupons_leitura on public.cupons for select using (ativo or public.tem_papel('gestao'));
 create policy cupons_gestao_escrita on public.cupons for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
 
--- Vitrine e looks: leitura pública só do que está publicado; escrita da gestão.
-create policy looks_publicos on public.looks for select using (publicado or public.tem_papel('gestao'));
-create policy looks_gestao_escrita on public.looks for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
-create policy marcadores_leitura on public.marcadores for select using (
-  exists (select 1 from public.looks l where l.id = look_id and (l.publicado or public.tem_papel('gestao')))
-);
-create policy marcadores_gestao_escrita on public.marcadores for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
-create policy vitrine_publica on public.vitrine_momentos for select using (publicado or public.tem_papel('gestao'));
-create policy vitrine_gestao_escrita on public.vitrine_momentos for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+-- Vitrine, looks e marcadores: políticas da 0001 (looks_leitura, looks_gestao, marcadores_leitura, marcadores_gestao,
+-- vitrine_leitura, vitrine_gestao). Não se repetem aqui.
 
 -- Expedição e atendimento: gestão e expedição leem o que a operação precisa; o cliente só vê o próprio.
 create policy volumes_operacao on public.volumes for all
@@ -247,7 +201,6 @@ create policy preferencias_proprias on public.preferencias for all
   using (cliente_id = auth.uid()) with check (cliente_id = auth.uid());
 create policy notificacoes_proprias on public.notificacoes for select
   using (destinatario_id = auth.uid() or public.tem_papel('gestao'));
-create policy sessoes_proprias on public.sessoes for select using (perfil_id = auth.uid());
 create policy anexos_gestao on public.anexos for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
 
 -- 22.19: estúdio não grava status 'publicado' em produtos. Publicar é da gestão.
@@ -297,3 +250,15 @@ end;
 $$;
 
 revoke execute on function public.reservar_estoque(jsonb) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------- Privilégios de tabela (fim da cadeia)
+-- Explícitos, para não depender do padrão do projeto. Ficam aqui, e não na 0001, porque só valem para todas as
+-- tabelas depois que todas existem: antes, sessoes, looks e vitrine_momentos (criadas depois do grant) ficavam sem
+-- acesso, e as tabelas da 0002 nasceriam com o padrão do Supabase, que pode dar acesso total a anon e authenticated.
+-- O visitante anônimo lê só produtos e variantes publicados, looks e momentos publicados e seus marcadores.
+-- O usuário autenticado recebe acesso de tabela e as políticas decidem linha a linha.
+revoke all on all tables in schema public from anon, authenticated;
+grant usage on schema public to anon, authenticated;
+grant select on public.produtos, public.variantes, public.looks, public.look_marcadores, public.vitrine_momentos to anon;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;

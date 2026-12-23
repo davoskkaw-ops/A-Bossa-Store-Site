@@ -39,8 +39,11 @@ create table public.enderecos (
   uf char(2) not null
 );
 
+-- Ids do catálogo (produtos, looks, momentos da vitrine e as FKs que apontam para eles) são texto: o app usa ids
+-- como 'p-camisa-linho' e 'look-linho' (lib/data/seed.ts). O slug é a URL, único e separado do id.
+-- Ids gerados pelo banco (pedidos, perfis, volumes etc.) continuam uuid.
 create table public.produtos (
-  id uuid primary key default gen_random_uuid(),
+  id text primary key,
   slug text not null unique,
   nome text not null,
   marca text not null default 'Bossa',
@@ -57,7 +60,7 @@ create table public.produtos (
 
 create table public.variantes (
   sku text primary key,
-  produto_id uuid not null references public.produtos (id) on delete restrict,
+  produto_id text not null references public.produtos (id) on delete restrict,
   cor text,
   tamanho text,
   volume text,
@@ -119,7 +122,7 @@ create table public.registros_expedicao (
 
 create table public.tarefas_conteudo (
   id uuid primary key default gen_random_uuid(),
-  produto_id uuid references public.produtos (id) on delete set null,
+  produto_id text references public.produtos (id) on delete set null,
   status public.content_status not null default 'na_fila',
   canais text[] not null default '{}',
   versoes jsonb not null default '[]'::jsonb,
@@ -133,7 +136,7 @@ create table public.campanhas (
   id uuid primary key default gen_random_uuid(),
   nome text not null,
   canal text not null check (canal in ('google_ads', 'meta_ads')),
-  produto_id uuid references public.produtos (id) on delete set null,
+  produto_id text references public.produtos (id) on delete set null,
   objetivo text not null default '',
   publico text not null default '',
   orcamento_diario_centavos integer not null default 0 check (orcamento_diario_centavos >= 0),
@@ -177,13 +180,8 @@ alter table public.tarefas_conteudo enable row level security;
 alter table public.campanhas enable row level security;
 alter table public.auditoria enable row level security;
 
--- Privilégios explícitos (não depender do padrão do projeto). O visitante anônimo só lê a vitrine;
--- o usuário autenticado recebe o acesso de tabela e as políticas acima decidem linha a linha.
-revoke all on all tables in schema public from anon, authenticated;
-grant usage on schema public to anon, authenticated;
-grant select on public.produtos, public.variantes to anon;
-grant select, insert, update, delete on all tables in schema public to authenticated;
-grant usage, select on all sequences in schema public to authenticated;
+-- Privilégios explícitos de tabela: não ficam aqui. Estão no fim de 0002_conta_gestao.sql, depois que todas as
+-- tabelas da cadeia existem (um grant feito antes de sessoes, looks e vitrine_momentos não as alcançaria).
 
 -- Vitrine: qualquer visitante lê apenas produtos publicados.
 create policy produtos_publicos_leitura on public.produtos
@@ -274,11 +272,12 @@ create policy sessoes_dono_leitura on public.sessoes
   for select using (usuario_id = auth.uid());
 
 -- Vitrine e looks (HOM-13 e item 22.10). Ordem, enquadramento e coordenadas relativas por tela.
+-- look_marcadores são os hotspots do look (uma linha por número). Única definição: a 0002 não cria outra.
 -- Foco da foto em percentual (0 a 100). Enquadramento: escala de 1 a 3 e deslocamento de -0,5 a 0,5.
 -- Coordenadas dos números: fração da imagem (0 a 1). Celular vazio = usa as coordenadas do computador.
 create table public.vitrine_momentos (
   id text primary key,
-  produto_id uuid not null references public.produtos (id) on delete restrict,
+  produto_id text not null references public.produtos (id) on delete restrict,
   ordem smallint not null unique deferrable initially deferred check (ordem between 1 and 4),
   texto_alternativo text not null,
   titulo text,
@@ -315,7 +314,7 @@ create table public.looks (
 create table public.look_marcadores (
   look_id text not null references public.looks (id) on delete cascade,
   numero smallint not null check (numero between 1 and 99),
-  produto_id uuid not null references public.produtos (id) on delete restrict,
+  produto_id text not null references public.produtos (id) on delete restrict,
   x numeric(5,4) not null check (x between 0 and 1),
   y numeric(5,4) not null check (y between 0 and 1),
   celular_x numeric(5,4) check (celular_x is null or celular_x between 0 and 1),
