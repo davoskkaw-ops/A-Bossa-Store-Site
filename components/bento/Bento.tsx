@@ -40,6 +40,22 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [expression, setExpression] = useState<BentoExpression>('neutro');
   const [messages, setMessages] = useState<BentoMessage[]>([]);
   const [draft, setDraft] = useState('');
+  // Celular: o atalho some enquanto a página rola e volta logo depois, para não cobrir nomes de peças nem botões de compra.
+  const [rolando, setRolando] = useState(false);
+  useEffect(() => {
+    if (!window.matchMedia('(max-width: 640px)').matches) return;
+    let parar: number | undefined;
+    const aoRolar = () => {
+      setRolando(true);
+      window.clearTimeout(parar);
+      parar = window.setTimeout(() => setRolando(false), 900);
+    };
+    window.addEventListener('scroll', aoRolar, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', aoRolar);
+      window.clearTimeout(parar);
+    };
+  }, []);
   const [pending, setPending] = useState(false);
   const [reducePref, setReducePref] = useState(false);
   const [reduceSystem, setReduceSystem] = useState(false);
@@ -164,7 +180,7 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   if (emCompra) return null;
 
   return (
-    <div className={styles.root} data-reduced={reduced ? 'true' : 'false'}>
+    <div className={styles.root} data-reduced={reduced ? 'true' : 'false'} data-rolando={rolando ? 'true' : 'false'}>
       {open && (
         <section id={panelId} role="dialog" aria-labelledby={titleId} className={styles.panel}>
           <header className={styles.head}>

@@ -99,7 +99,7 @@ export function CatalogPage({
   const count = results.length;
 
   return (
-    <section className="section container" aria-labelledby="catalogo-titulo">
+    <section className={`section container ${styles.catalogo}`} aria-labelledby="catalogo-titulo">
       <header className={styles.catalogHead}>
         <p className="eyebrow">{eyebrow}</p>
         <h1 id="catalogo-titulo" className="h1">

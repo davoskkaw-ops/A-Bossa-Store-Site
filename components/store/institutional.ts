@@ -76,6 +76,6 @@ export const FAQ: { question: string; answer: string }[] = [
 
 export const CHANNELS = {
   email: 'atendimento@abossastore.com.br',
-  whatsapp: 'Número a confirmar',
-  hours: 'Horário a confirmar',
+  whatsapp: 'Em breve',
+  hours: 'Em breve',
 } as const;

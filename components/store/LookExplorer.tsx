@@ -223,7 +223,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
         </div>
       ) : null}
 
-      <div className={styles.lookGrid}>
+      {/* Na chegada o palco ocupa a largura toda e o painel fica fechado (guia, página 7). */}
+      <div className={`${styles.lookGrid} ${!narrow && openN === null ? styles.lookGridFechado : ''}`}>
         <div
           className={styles.lookStage}
           role="region"
@@ -290,9 +291,28 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
           </div>
 
           <div id="look-painel-corpo" className={styles.lookPanelBody}>
-            {!open ? (
-              <p className="muted">Toque em um número na foto para ver a peça e escolher cor e tamanho.</p>
-            ) : (
+            {/* Lista das peças do look: a aberta mostra cor, tamanho e compra; as outras ficam recolhidas com "+". */}
+            <ol className={styles.lookLista}>
+              {look.hotspots.map((h) => {
+                const aberta = openN === h.n;
+                return (
+                  <li key={h.n}>
+                    <button
+                      type="button"
+                      className={styles.lookLinha}
+                      aria-expanded={aberta}
+                      onClick={() => openHotspot(h.n)}
+                    >
+                      <span className={styles.lookLinhaNum} aria-hidden="true">
+                        {h.n}
+                      </span>
+                      <span className={styles.lookLinhaNome}>{h.product.name}</span>
+                      <span className="price">{formatBRL(h.product.priceCents)}</span>
+                      <span className={styles.lookLinhaSinal} aria-hidden="true">
+                        {aberta ? '−' : '+'}
+                      </span>
+                    </button>
+                    {aberta && open ? (
               <div className={styles.lookItem}>
                 <div className={styles.lookItemMedia}>
                   <ProductArt art={open.product.images[0]?.art ?? 'acessorio'} alt={open.product.name} />
@@ -388,7 +408,11 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                   </button>
                 </div>
               </div>
-            )}
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ol>
 
             {notice ? (
               <p className={notice.tone === 'erro' ? 'field-error' : 'hint'} role={notice.tone === 'erro' ? 'alert' : 'status'}>

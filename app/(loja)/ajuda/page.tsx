@@ -55,7 +55,7 @@ export default async function AjudaPage() {
           </h2>
           <ul className={styles.plainList}>
             <li>
-              E-mail: <a href={`mailto:${CHANNELS.email}`}>{CHANNELS.email}</a> <span className="hint">(a confirmar)</span>
+              E-mail: <a href={`mailto:${CHANNELS.email}`}>{CHANNELS.email}</a>
             </li>
             <li>
               WhatsApp: <span>{CHANNELS.whatsapp}</span>

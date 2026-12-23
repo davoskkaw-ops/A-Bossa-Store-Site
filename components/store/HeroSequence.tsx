@@ -5,7 +5,6 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ProductArt } from '@/components/ui/ProductArt';
-import { formatBRL } from '@/lib/domain/money';
 import { objectPositionCss } from '@/lib/domain/framing';
 import type { ArtKind, PosicaoFoto } from '@/lib/data/types';
 import styles from './store.module.css';
@@ -120,17 +119,16 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
               aria-hidden={current ? undefined : true}
               inert={!current}
             >
-              <div className={styles.heroArt} style={fotoStyle(item.objectPosition)}>
-                <ProductArt art={item.art} alt={item.alt} />
-              </div>
-              <div className={styles.heroCaption}>
-                <p className="eyebrow">{item.category}</p>
-                <p className={styles.heroName}>{item.name}</p>
-                <p className="price">{formatBRL(item.priceCents)}</p>
-                <Link href={`/produto/${item.slug}`} className="btn btn--small" tabIndex={current ? undefined : -1}>
-                  Ver peça
-                </Link>
-              </div>
+              <Link
+                href={`/produto/${item.slug}`}
+                className={styles.heroLink}
+                tabIndex={current ? undefined : -1}
+                aria-label={`Ver ${item.name}`}
+              >
+                <div className={styles.heroArt} style={fotoStyle(item.objectPosition)}>
+                  <ProductArt art={item.art} alt={item.alt} />
+                </div>
+              </Link>
             </div>
           );
         })}

@@ -198,7 +198,7 @@ export function ProductGallery({ name, images, color }: { name: string; images: 
               }
               onClick={zoom ? undefined : onZoomClick}
             >
-              <ProductArt art={img.art} alt={`${name}: ${img.alt}`} />
+              <ProductArt art={img.art} alt={`${name}: ${img.alt}`} ajuste="caber" />
             </div>
           </li>
         ))}

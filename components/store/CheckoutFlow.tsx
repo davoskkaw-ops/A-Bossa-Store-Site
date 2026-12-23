@@ -429,7 +429,7 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
                     </span>
                   ) : (
                     <span className="hint">
-                      Indisponível: aguardando a conexão com o Mercado Pago (pendência).
+                      Pagamento indisponível no momento. Tente de novo em instantes.
                     </span>
                   )}
                 </span>

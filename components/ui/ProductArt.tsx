@@ -14,23 +14,29 @@ const PATHS: Record<ArtKind, string> = {
   cinto: 'M40 180 L260 180 L260 220 L40 220 Z M236 160 L276 200 L236 240 L226 230 L256 200 L226 170 Z',
 };
 
+/**
+ * `ajuste="caber"` mostra a peça inteira dentro da caixa (galeria da página da peça, guia página 10);
+ * o padrão "cobrir" preenche a caixa e corta as bordas.
+ */
 export function ProductArt({
   art,
   alt,
   className,
   tone = 'linho',
+  ajuste = 'cobrir',
 }: {
   art: ArtKind;
   alt?: string;
   className?: string;
   tone?: 'linho' | 'marfim' | 'cacau';
+  ajuste?: 'cobrir' | 'caber';
 }) {
   const bg = tone === 'cacau' ? '#564036' : tone === 'marfim' ? '#F8F4EB' : '#EFE7D9';
   const ink = tone === 'cacau' ? 'rgba(248,244,235,0.35)' : 'rgba(57,39,31,0.28)';
   return (
     <svg
       viewBox="0 0 300 400"
-      preserveAspectRatio="xMidYMid slice"
+      preserveAspectRatio={ajuste === 'caber' ? 'xMidYMid meet' : 'xMidYMid slice'}
       className={className}
       role={alt ? 'img' : undefined}
       aria-label={alt}

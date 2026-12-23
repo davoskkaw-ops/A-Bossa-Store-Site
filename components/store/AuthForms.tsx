@@ -66,7 +66,7 @@ function GoogleButton() {
         Continuar com Google
       </button>
       <p id="google-aviso" className="hint">
-        Em breve: aguardando conexão do Google.
+        Entrar com Google estará disponível em breve.
       </p>
     </div>
   );
@@ -107,7 +107,7 @@ export function LoginForm({ next }: { next: string }) {
         {pending ? 'Entrando…' : 'Entrar'}
       </button>
       <p className="hint">
-        <Link href="/ajuda">Esqueci minha senha</Link>. A recuperação automática ainda não está disponível (pendência).
+        <Link href="/ajuda">Esqueci minha senha</Link>. A recuperação automática estará disponível em breve.
       </p>
       <GoogleButton />
       <p>

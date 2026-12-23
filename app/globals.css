@@ -358,6 +358,9 @@ textarea {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(18px, 2.4vw, 32px) clamp(12px, 1.6vw, 22px);
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 @media (min-width: 900px) {
   .grid-products {
@@ -418,6 +421,8 @@ textarea {
 }
 .product-card__name {
   margin: 12px 0 2px;
+  /* Duas linhas reservadas: preço e categoria ficam na mesma altura em todo o grid (guia, página 9). */
+  min-height: 2.4em;
   font-family: var(--serif);
   font-size: 22px;
   line-height: 1.2;
@@ -690,6 +695,16 @@ textarea {
   color: var(--cafe);
   line-height: 1.1;
 }
+/* Hierarquia do menu (guia, página 5): Novidades pequeno, Feminino e Masculino grandes, Complementos médio. */
+.menu-panel__dest--sm {
+  font-size: clamp(20px, 2.2vw, 28px);
+}
+.menu-panel__dest--md {
+  font-size: clamp(30px, 3.8vw, 50px);
+}
+.menu-panel__dest--lg {
+  font-size: clamp(44px, 6.6vw, 88px);
+}
 .menu-panel__dest[aria-expanded='true'] {
   font-style: italic;
 }
@@ -945,13 +960,21 @@ textarea {
 }
 .site-footer__pay span {
   background: var(--marfim);
+  border-radius: 2px;
   padding: 6px 12px;
   font-size: 12px;
+  font-weight: 600;
   letter-spacing: 0.06em;
+}
+/* A marca ocupa cerca de 90% da largura do conteúdo (guia, página 8): o tamanho acompanha o contêiner. */
+.site-footer .container {
+  container-type: inline-size;
 }
 .site-footer__wordmark {
   font-family: var(--serif);
-  font-size: clamp(72px, 19vw, 300px);
+  font-size: clamp(72px, 35vw, 520px);
+  font-size: clamp(72px, 35.8cqi, 520px);
+  white-space: nowrap;
   line-height: 0.9;
   text-align: center;
   color: var(--cafe);

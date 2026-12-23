@@ -20,7 +20,12 @@
   background: #e5d4ba;
   box-shadow: 0 6px 14px rgba(57, 39, 31, 0.16);
   cursor: pointer;
-  transition: transform 0.2s var(--ease);
+  transition: transform 0.2s var(--ease), opacity 0.2s var(--ease);
+}
+/* Enquanto a página rola (celular), o atalho some para não cobrir o conteúdo. O painel aberto continua visível. */
+.root[data-rolando='true'] .bubble {
+  opacity: 0;
+  pointer-events: none;
 }
 .bubble:hover {
   transform: translateY(-2px);
@@ -241,10 +246,16 @@
   transform: none;
 }
 
-/* Celular: o atalho sobe para não cobrir o rodapé nem as ações da página. Confirmar em 390 px no navegador. */
+/* Celular: atalho menor (48 px), mais próximo do canto, para ocupar menos o conteúdo (guia, página 21). */
 @media (max-width: 640px) {
   .root {
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 72px);
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  .bubble {
+    width: 48px;
+    height: 48px;
+    padding: 4px;
   }
 }
 

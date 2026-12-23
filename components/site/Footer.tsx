@@ -23,7 +23,7 @@ const COLUMNS = [
   {
     title: 'a Bossa',
     links: [{ label: 'Sobre a marca', href: '/sobre' }],
-    plain: ['Instagram (perfil a confirmar)', 'TikTok (perfil a confirmar)'],
+    plain: ['Instagram', 'TikTok'],
   },
   {
     title: 'Atendimento',
@@ -31,11 +31,19 @@ const COLUMNS = [
       { label: 'Fale conosco', href: '/ajuda' },
       { label: 'Acompanhar pedido', href: '/conta/pedidos' },
     ],
-    plain: ['WhatsApp (número a confirmar)'],
+    plain: ['WhatsApp'],
   },
 ];
 
-const PAYMENTS = ['Visa', 'Mastercard', 'Elo', 'American Express', 'Hipercard', 'Pix'];
+// Bandeiras em cor sobre base clara (guia, página 8). Os nomes aparecem como texto, sem logotipos oficiais.
+const PAYMENTS = [
+  { nome: 'Visa', cor: '#1a1f71' },
+  { nome: 'Mastercard', cor: '#eb001b' },
+  { nome: 'Elo', cor: '#00a4e0' },
+  { nome: 'American Express', cor: '#2e77bc' },
+  { nome: 'Hipercard', cor: '#b3131b' },
+  { nome: 'Pix', cor: '#32bcad' },
+];
 
 export function Footer() {
   return (
@@ -65,7 +73,9 @@ export function Footer() {
         </div>
         <div className="site-footer__pay" aria-label="Formas de pagamento">
           {PAYMENTS.map((p) => (
-            <span key={p}>{p}</span>
+            <span key={p.nome} style={{ color: p.cor }}>
+              {p.nome}
+            </span>
           ))}
         </div>
         <p className="site-footer__wordmark" aria-hidden="true">

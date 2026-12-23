@@ -7,6 +7,24 @@
   gap: 8px;
   margin-bottom: 24px;
 }
+/* Topo do catálogo mais compacto: a primeira peça aparece cedo na tela (guia, página 9). */
+section.catalogo {
+  padding-block: clamp(20px, 2.4vw, 36px) clamp(56px, 8vw, 120px);
+}
+@media (min-width: 900px) {
+  .catalogHead {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 48px;
+    align-items: end;
+    margin-bottom: 16px;
+  }
+  .catalogHead > :nth-child(3) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: end;
+    margin: 0;
+  }
+}
 
 .filters {
   border-top: 1px solid var(--linha);
@@ -148,10 +166,10 @@
   margin: 0;
   z-index: 0;
   font-family: var(--serif);
-  font-size: clamp(120px, 36vw, 560px);
+  font-size: clamp(120px, 31vw, 560px);
   line-height: 0.9;
   letter-spacing: -0.02em;
-  color: var(--linho);
+  color: var(--cafe);
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
@@ -179,9 +197,20 @@
   padding: 18px;
 }
 
+/* A peça é o único caminho até o produto: a ficha lateral sai da abertura (guia, página 5). */
+.heroLink {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.heroLink:focus-visible {
+  outline: 2px solid var(--cafe);
+  outline-offset: 6px;
+}
+
 .heroArt {
   width: min(62vw, 300px);
-  max-height: 52vh;
+  max-height: 70vh;
   aspect-ratio: 3 / 4;
   overflow: hidden;
   background: var(--linho);
@@ -199,31 +228,42 @@
   object-position: var(--foto-desktop, 50% 50%);
 }
 
-.heroCaption {
-  display: grid;
-  gap: 6px;
-  justify-items: center;
-  text-align: center;
-}
-
-.heroName {
-  margin: 0;
-  font-family: var(--serif);
-  font-size: clamp(32px, 4vw, 48px);
-  line-height: 1.1;
-  color: var(--cafe);
-}
-
 .about {
   padding-top: clamp(40px, 6vw, 96px);
+}
+/* Página Sobre: faixa editorial 55/45, sem metade vazia (guia). */
+.sobreFaixa {
+  display: grid;
+  gap: 32px;
+  align-items: center;
+  margin-top: 32px;
+}
+.sobreMidia {
+  aspect-ratio: 4 / 3;
+  background: var(--linho);
+  overflow: hidden;
+}
+.sobreMidia > svg {
+  width: 100%;
+  height: 100%;
+}
+@media (min-width: 900px) {
+  .sobreFaixa {
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+    gap: 64px;
+  }
+  .sobreMidia {
+    aspect-ratio: 4 / 5;
+  }
 }
 .aboutGrid {
   display: grid;
   gap: 32px;
   align-items: center;
 }
+/* Faixa editorial horizontal (guia, página 4): foto à esquerda, texto à direita. */
 .aboutMedia {
-  aspect-ratio: 4 / 5;
+  aspect-ratio: 4 / 3;
   background: var(--linho);
   overflow: hidden;
 }
@@ -323,6 +363,54 @@
   display: grid;
   gap: 12px;
   align-content: start;
+}
+/* Lista de peças do look dentro do painel (guia, página 7). */
+.lookLista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+.lookLinha {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--linha);
+  background: none;
+  color: var(--cafe);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.lookLinhaNum {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--cafe);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+.lookLinhaNome {
+  min-width: 0;
+  font-size: 15px;
+}
+.lookLinhaSinal {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--cacau);
+}
+/* Palco em largura total enquanto nenhuma peça está aberta (computador). */
+.lookGrid.lookGridFechado {
+  grid-template-columns: minmax(0, 1fr);
+}
+.lookGrid.lookGridFechado > .lookPanel {
+  display: none;
 }
 /* Botão que expande o painel no celular. No computador o painel fica sempre aberto. */
 .sheetToggle {
@@ -535,6 +623,9 @@
   position: relative;
   flex: 0 0 78%;
   aspect-ratio: 3 / 4;
+  /* A peça inteira cabe na primeira tela: a imagem acompanha a altura disponível (guia, página 10). */
+  max-height: max(320px, calc(100vh - 300px));
+  max-height: max(320px, calc(100svh - 300px));
   scroll-snap-align: center;
   background: var(--linho);
   overflow: hidden;
@@ -1018,22 +1109,17 @@
     max-width: 280px;
   }
 
-  .heroItem {
-    flex-direction: row;
-    gap: 56px;
-  }
   .heroArt {
-    width: min(26vw, 380px);
-    max-height: 66vh;
-  }
-  .heroCaption {
-    justify-items: start;
-    text-align: left;
+    width: min(38vw, 420px);
+    max-height: 72vh;
   }
 
   .aboutGrid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
     gap: 64px;
+  }
+  .aboutMedia {
+    aspect-ratio: 16 / 11;
   }
 
   .lookGrid {
@@ -1152,3 +1238,4 @@
     object-position: var(--foto-movel, 50% 50%);
   }
 }
+

@@ -6,8 +6,17 @@ import { CloseButton } from './CloseButton';
 import { ProductArt } from '@/components/ui/ProductArt';
 
 // Opção B do guia (página 5): quatro destinos à esquerda, uma foto editorial à direita.
+// Hierarquia: Novidades pequeno no topo, Feminino e Masculino grandes, Complementos médio.
 // A foto acompanha o destino em foco. Subcategorias abrem no mesmo espaço.
 const DESTINATIONS = [
+  {
+    key: 'novidades',
+    label: 'Novidades',
+    href: '/novidades',
+    subs: [{ label: 'Ver novidades', href: '/novidades' }],
+    art: 'blazer' as const,
+    size: 'sm' as const,
+  },
   {
     key: 'feminino',
     label: 'Feminino',
@@ -19,6 +28,7 @@ const DESTINATIONS = [
       { label: 'Ver tudo', href: '/feminino' },
     ],
     art: 'vestido' as const,
+    size: 'lg' as const,
   },
   {
     key: 'masculino',
@@ -31,6 +41,7 @@ const DESTINATIONS = [
       { label: 'Ver tudo', href: '/masculino' },
     ],
     art: 'camisa' as const,
+    size: 'lg' as const,
   },
   {
     key: 'complementos',
@@ -43,13 +54,7 @@ const DESTINATIONS = [
       { label: 'Ver tudo', href: '/complementos' },
     ],
     art: 'relogio' as const,
-  },
-  {
-    key: 'novidades',
-    label: 'Novidades',
-    href: '/novidades',
-    subs: [{ label: 'Ver novidades', href: '/novidades' }],
-    art: 'blazer' as const,
+    size: 'md' as const,
   },
 ];
 
@@ -82,7 +87,7 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
                     ref={(el) => {
                       destRefs.current[d.key] = el;
                     }}
-                    className="menu-panel__dest"
+                    className={`menu-panel__dest menu-panel__dest--${d.size}`}
                     aria-expanded={open}
                     aria-controls={`sub-${d.key}`}
                     onFocus={() => setFocus(d.key)}
