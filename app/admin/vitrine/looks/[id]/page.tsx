@@ -15,7 +15,16 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
     const look = s.looks.find((l) => l.id === id);
     if (!look) return null;
     return {
-      look: { id: look.id, title: look.title, alt: look.alt, art: look.art, published: look.published, hotspots: look.hotspots.map((h) => ({ ...h })) },
+      look: {
+        id: look.id,
+        title: look.title,
+        alt: look.alt,
+        art: look.art,
+        published: look.published,
+        hotspots: look.hotspots.map((h) => ({ ...h, mobile: h.mobile ? { ...h.mobile } : undefined })),
+        frame: look.frame ? { ...look.frame } : undefined,
+        frameMobile: look.frameMobile ? { ...look.frameMobile } : undefined,
+      },
       produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status })),
       temVersao: temVersaoAnterior(s, `Look ${look.id}:`),
     };
@@ -25,7 +34,7 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
   return (
     <>
       <p style={{ margin: '0 0 8px' }}><Link href="/admin/vitrine">← Vitrine e looks</Link></p>
-      <PageHead titulo={`Look: ${v.look.title}`} texto="Toque na imagem para criar um número e vincular o produto. Campos de posição servem para ajuste fino e teclado." />
+      <PageHead titulo={`Look: ${v.look.title}`} texto="Toque na imagem para criar um número e vincular o produto. Ajuste o enquadramento e a posição no celular pelos campos, que também servem ao teclado." />
       <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} />
     </>
   );

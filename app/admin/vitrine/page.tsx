@@ -4,6 +4,7 @@ import { Badge, PageHead } from '@/components/admin/ui';
 import { HeroEditor } from '@/components/admin/HeroEditor';
 import { avisosLook } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
+import { posicaoFotoDe } from '@/lib/domain/framing';
 import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Vitrine e looks' };
@@ -21,6 +22,7 @@ export default async function Vitrine() {
         publicado: h.published,
         titulo: h.title ?? '',
         subtitulo: h.subtitle ?? '',
+        enquadramento: posicaoFotoDe(h.objectPosition),
       })),
     produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status })),
     looks: s.looks.map((l) => ({

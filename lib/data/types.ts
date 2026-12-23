@@ -88,16 +88,27 @@ export interface Product {
   updatedAt: string;
 }
 
+/** Enquadramento da foto: escala (1 = original, até 3) e deslocamento relativo à foto (-0,5 a 0,5). */
+export interface Enquadramento {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+}
+
+/** Posição da foto por tela, em percentual de 0 a 100 (equivale ao object-position do CSS). */
+export interface PosicaoFoto {
+  desktop: { x: number; y: number };
+  mobile: { x: number; y: number };
+}
+
 export interface LookHotspot {
   n: number;
   productId: string;
-  /** Posição relativa na imagem (0 a 1). */
+  /** Posição relativa à imagem (0 a 1), no computador. */
   x: number;
   y: number;
-  /** Posição específica para celular, quando a foto é enquadrada de outra forma. Usada pela vitrine. */
+  /** Posição relativa à imagem (0 a 1) no celular. Ausente = usa x e y. */
   mobile?: { x: number; y: number };
-  /** Coordenadas relativas por formato (variante do campo mobile). Quando ausentes, vale x e y. */
-  positions?: { mobile?: { x: number; y: number }; desktop?: { x: number; y: number } };
 }
 
 export interface Look {
@@ -109,8 +120,10 @@ export interface Look {
   /** Pode aparecer no carrossel de abertura. */
   published: boolean;
   order: number;
-  /** Enquadramento da foto: escala (1 = original) e deslocamento relativo. */
-  frame?: { scale: number; offsetX: number; offsetY: number };
+  /** Enquadramento da foto no computador. Ausente = original. */
+  frame?: Enquadramento;
+  /** Enquadramento da foto no celular. Ausente = usa frame. */
+  frameMobile?: Enquadramento;
   /** Versão móvel conferida antes da publicação. */
   mobileChecked?: boolean;
 }
@@ -125,6 +138,8 @@ export interface HeroMoment {
   /** Textos editáveis por tela. */
   title?: string;
   subtitle?: string;
+  /** Foco da foto por tela. Ausente = centro (50%, 50%). */
+  objectPosition?: PosicaoFoto;
 }
 
 export type Role = 'cliente' | 'gestao' | 'expedicao' | 'estudio';

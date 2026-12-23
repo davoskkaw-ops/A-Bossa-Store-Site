@@ -6,6 +6,7 @@ import styles from '@/app/admin/admin.module.css';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarVitrineAction } from '@/app/actions/admin';
+import type { PosicaoFoto } from '@/lib/data/types';
 
 export interface MomentoEditavel {
   id: string;
@@ -15,8 +16,12 @@ export interface MomentoEditavel {
   publicado: boolean;
   titulo: string;
   subtitulo: string;
+  /** Foco da foto por tela, em percentual (0 a 100). */
+  enquadramento: PosicaoFoto;
 }
 export interface ProdutoOpcao { id: string; name: string; status: string }
+
+const limite = (v: string) => Math.min(100, Math.max(0, Number(v) || 0));
 
 /** Ordem dos quatro momentos da abertura: botões de subir e descer (sem arrastar), 44 px de alvo. */
 export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoEditavel[]; produtos: ProdutoOpcao[] }) {
@@ -33,6 +38,14 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
     });
   const alterar = (i: number, patch: Partial<MomentoEditavel>) =>
     setItens((atual) => atual.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
+  const alterarFoco = (i: number, tela: 'desktop' | 'mobile', eixo: 'x' | 'y', valor: string) =>
+    setItens((atual) =>
+      atual.map((x, idx) => {
+        if (idx !== i) return x;
+        const alvo = x.enquadramento[tela];
+        return { ...x, enquadramento: { ...x.enquadramento, [tela]: { ...alvo, [eixo]: limite(valor) } } };
+      }),
+    );
 
   return (
     <div className={styles.stack}>
@@ -63,6 +76,34 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
                   <input id={`subtitulo-${m.id}`} className="input" value={m.subtitulo} onChange={(e) => alterar(i, { subtitulo: e.target.value })} maxLength={240} />
                 </div>
               </div>
+              <fieldset className={styles.fieldset}>
+                <legend>Enquadramento da foto (0 a 100%)</legend>
+                <div className={styles.formGrid}>
+                  {(['desktop', 'mobile'] as const).flatMap((tela) =>
+                    (['x', 'y'] as const).map((eixo) => {
+                      const rotulo = tela === 'desktop' ? 'Computador' : 'Celular';
+                      const eixoTxt = eixo === 'x' ? 'horizontal' : 'vertical';
+                      const id = `foco-${tela}-${eixo}-${m.id}`;
+                      return (
+                        <div className="field" key={id}>
+                          <label className="label" htmlFor={id}>{rotulo}: foco {eixoTxt} (%)</label>
+                          <input
+                            id={id}
+                            className="input"
+                            type="number"
+                            min={0}
+                            max={100}
+                            step={1}
+                            value={m.enquadramento[tela][eixo]}
+                            onChange={(e) => alterarFoco(i, tela, eixo, e.target.value)}
+                          />
+                        </div>
+                      );
+                    }),
+                  )}
+                </div>
+                <span className="hint">50% é o centro da foto. Ajuste para não cortar o rosto ou o produto em cada tela.</span>
+              </fieldset>
               <label className={cls.checkboxLine}>
                 <input type="checkbox" checked={m.publicado} onChange={(e) => alterar(i, { publicado: e.target.checked })} />
                 Publicado na abertura
@@ -85,7 +126,7 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
           disabled={acao.pendente}
           onClick={() =>
             acao.executar(() =>
-              salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado, titulo: m.titulo, subtitulo: m.subtitulo }))),
+              salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado, titulo: m.titulo, subtitulo: m.subtitulo, enquadramento: m.enquadramento }))),
             )
           }
         >

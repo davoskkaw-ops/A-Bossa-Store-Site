@@ -37,11 +37,24 @@ export interface ProfitInput {
   unitExpenseCents?: number;
 }
 
+/** Taxas configuradas sobre um preço ou total, em centavos. */
+export function taxasSobrePreco(priceCents: number, feesPercent: number): number {
+  return Math.round((priceCents * feesPercent) / 100);
+}
+
 /** Lucro estimado por unidade: preço - custo - despesas unitárias - taxas. Sem custo, o resultado é null. */
 export function estimatedProfitCents(input: ProfitInput): number | null {
   if (input.costCents === undefined || input.costCents === null) return null;
-  const fees = Math.round((input.priceCents * input.feesPercent) / 100);
+  const fees = taxasSobrePreco(input.priceCents, input.feesPercent);
   return input.priceCents - input.costCents - (input.unitExpenseCents ?? 0) - fees;
+}
+
+/**
+ * Margem da simulação de promoção (P-43): total com desconto - custo - taxas configuradas sobre o total.
+ * As taxas saem antes da margem. Sem custo informado, o resultado é null (dado incompleto).
+ */
+export function margemSimulada(input: { totalCents: number; custoCents: number | undefined; feesPercent: number }): number | null {
+  return estimatedProfitCents({ priceCents: input.totalCents, costCents: input.custoCents, feesPercent: input.feesPercent });
 }
 
 /** Texto da regra do lucro estimado, mostrado nas telas de financeiro, visão geral e relatórios. */

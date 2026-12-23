@@ -272,3 +272,74 @@ create table if not exists public.sessoes (
 alter table public.sessoes enable row level security;
 create policy sessoes_dono_leitura on public.sessoes
   for select using (usuario_id = auth.uid());
+
+-- Vitrine e looks (HOM-13 e item 22.10). Ordem, enquadramento e coordenadas relativas por tela.
+-- Foco da foto em percentual (0 a 100). Enquadramento: escala de 1 a 3 e deslocamento de -0,5 a 0,5.
+-- Coordenadas dos números: fração da imagem (0 a 1). Celular vazio = usa as coordenadas do computador.
+create table public.vitrine_momentos (
+  id text primary key,
+  produto_id uuid not null references public.produtos (id) on delete restrict,
+  ordem smallint not null unique deferrable initially deferred check (ordem between 1 and 4),
+  texto_alternativo text not null,
+  titulo text,
+  subtitulo text,
+  publicado boolean not null default false,
+  foco_computador_x numeric(5,2) not null default 50 check (foco_computador_x between 0 and 100),
+  foco_computador_y numeric(5,2) not null default 50 check (foco_computador_y between 0 and 100),
+  foco_celular_x numeric(5,2) not null default 50 check (foco_celular_x between 0 and 100),
+  foco_celular_y numeric(5,2) not null default 50 check (foco_celular_y between 0 and 100),
+  atualizado_em timestamptz not null default now()
+);
+
+create table public.looks (
+  id text primary key,
+  titulo text not null check (char_length(titulo) between 1 and 120),
+  texto_alternativo text not null,
+  arte text not null,
+  ordem integer not null default 0,
+  publicado boolean not null default false,
+  versao_movel_conferida boolean not null default false,
+  enquadramento_escala numeric(4,2) not null default 1 check (enquadramento_escala between 1 and 3),
+  enquadramento_x numeric(4,3) not null default 0 check (enquadramento_x between -0.5 and 0.5),
+  enquadramento_y numeric(4,3) not null default 0 check (enquadramento_y between -0.5 and 0.5),
+  celular_escala numeric(4,2) check (celular_escala is null or celular_escala between 1 and 3),
+  celular_x numeric(4,3) check (celular_x is null or celular_x between -0.5 and 0.5),
+  celular_y numeric(4,3) check (celular_y is null or celular_y between -0.5 and 0.5),
+  atualizado_em timestamptz not null default now(),
+  -- Enquadramento do celular é tudo ou nada.
+  check ((celular_escala is null) = (celular_x is null) and (celular_x is null) = (celular_y is null)),
+  -- Look publicado exige a conferência da versão móvel (P-34), também no banco.
+  check (publicado = false or versao_movel_conferida = true)
+);
+
+create table public.look_marcadores (
+  look_id text not null references public.looks (id) on delete cascade,
+  numero smallint not null check (numero between 1 and 99),
+  produto_id uuid not null references public.produtos (id) on delete restrict,
+  x numeric(5,4) not null check (x between 0 and 1),
+  y numeric(5,4) not null check (y between 0 and 1),
+  celular_x numeric(5,4) check (celular_x is null or celular_x between 0 and 1),
+  celular_y numeric(5,4) check (celular_y is null or celular_y between 0 and 1),
+  primary key (look_id, numero),
+  check ((celular_x is null) = (celular_y is null))
+);
+
+alter table public.vitrine_momentos enable row level security;
+alter table public.looks enable row level security;
+alter table public.look_marcadores enable row level security;
+
+-- Vitrine e looks publicados são leitura pública. Escrita só da gestão.
+create policy vitrine_leitura on public.vitrine_momentos
+  for select using (publicado or public.tem_papel('gestao'));
+create policy vitrine_gestao on public.vitrine_momentos
+  for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+create policy looks_leitura on public.looks
+  for select using (publicado or public.tem_papel('gestao'));
+create policy looks_gestao on public.looks
+  for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));
+create policy marcadores_leitura on public.look_marcadores
+  for select using (
+    exists (select 1 from public.looks l where l.id = look_id and (l.publicado or public.tem_papel('gestao')))
+  );
+create policy marcadores_gestao on public.look_marcadores
+  for all using (public.tem_papel('gestao')) with check (public.tem_papel('gestao'));

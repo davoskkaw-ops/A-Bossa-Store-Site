@@ -8,6 +8,7 @@ import { useAcao } from './useAcao';
 import { salvarCupomAction } from '@/app/actions/admin';
 import { computeTotals } from '@/lib/domain/pricing';
 import { validateCoupon } from '@/lib/domain/pricing';
+import { margemSimulada, taxasSobrePreco } from '@/lib/domain/finance';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { reais } from './format';
 import type { Coupon } from '@/lib/data/types';
@@ -30,6 +31,8 @@ export interface CouponFormProps {
   pixDescontoPercent: number;
   acumula: boolean;
   entregaCents: number;
+  /** Taxas sobre a venda, em percentual (Configurações). Saem antes da margem da simulação. */
+  taxasPercent: number;
   agoraIso: string;
   categorias: { chave: string; rotulo: string }[];
 }
@@ -48,7 +51,7 @@ interface Campos {
 const VAZIO: Campos = { code: '', tipo: 'percentual', valor: '', minimo: '', inicio: '', validade: '', limitePorCliente: '', categorias: [], ativo: false };
 
 /** Cupom com simulação do total antes de ativar. A simulação usa o mesmo cálculo do checkout. */
-export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, agoraIso, categorias }: CouponFormProps) {
+export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, taxasPercent, agoraIso, categorias }: CouponFormProps) {
   const acao = useAcao();
   const [c, setC] = useState<Campos>(VAZIO);
   const [simSubtotal, setSimSubtotal] = useState('');
@@ -104,6 +107,10 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
         now: agora,
       })
     : null;
+  // Margem: total com desconto, menos o custo informado e as taxas configuradas sobre o total (P-43).
+  const custo = simCusto.trim() ? parseBRLToCents(simCusto) : null;
+  const taxas = total ? taxasSobrePreco(total.totalCents, taxasPercent) : 0;
+  const margem = total ? margemSimulada({ totalCents: total.totalCents, custoCents: custo ?? undefined, feesPercent: taxasPercent }) : null;
 
   return (
     <div className={cls.stack}>
@@ -241,15 +248,12 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               <dt>Cupom</dt><dd>- {reais(total.couponDiscountCents)}{erroCupom ? ` (não aplica: ${erroCupom})` : ''}</dd>
               <dt>Frete</dt><dd>{reais(total.shippingCents)}</dd>
               <dt>Total</dt><dd><strong>{reais(total.totalCents)}</strong></dd>
-              <dt>Margem simulada (antes das taxas)</dt>
-              <dd>
-                {simCusto.trim() && parseBRLToCents(simCusto) !== null
-                  ? reais(total.totalCents - (parseBRLToCents(simCusto) ?? 0))
-                  : 'incompleta: informe o custo dos itens'}
-              </dd>
+              <dt>Taxas configuradas ({taxasPercent.toLocaleString('pt-BR')}% do total)</dt><dd>- {reais(taxas)}</dd>
+              <dt>Margem simulada (depois das taxas)</dt>
+              <dd>{margem === null ? 'incompleta: informe o custo dos itens' : reais(margem)}</dd>
             </dl>
           )}
-          <p className="hint" style={{ margin: '8px 0 0' }}>Descontos não acumulam por padrão. Configurações definem a regra.</p>
+          <p className="hint" style={{ margin: '8px 0 0' }}>Descontos não acumulam por padrão. Configurações definem a regra e as taxas.</p>
           {rascunho?.categories?.length ? (
             <p className="hint" style={{ margin: '8px 0 0' }}>Cupom por categoria: a simulação não tem itens, então o desconto aparece na sacola e no checkout.</p>
           ) : null}

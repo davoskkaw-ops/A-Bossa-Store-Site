@@ -7,9 +7,11 @@ import type {
   AuditEntry,
   Coupon,
   Department,
+  Enquadramento,
   Look,
   LookHotspot,
   OptionKey,
+  PosicaoFoto,
   Product,
   ProductImage,
   ProductStatus,
@@ -19,6 +21,7 @@ import type {
 } from '@/lib/data/types';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
 import { estimatedProfitCents, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
+import { enquadramentoValido, pontoDentroDaImagem, posicaoFotoValida } from '@/lib/domain/framing';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { normalizeText } from '@/lib/domain/catalog';
 import { availableOf } from '@/lib/domain/stock';
@@ -612,6 +615,8 @@ export interface MomentoInput {
   ordem: number;
   alt: string;
   publicado: boolean;
+  /** Foco da foto por tela (0 a 100). Ausente = mantém o valor salvo. */
+  enquadramento?: PosicaoFoto;
 }
 
 export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date): Resultado {
@@ -630,20 +635,28 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
     const p = state.products.find((x) => x.id === i.productId);
     if (!p) return falha('Produto de um momento não existe.');
     if (i.publicado && p.status !== 'publicado') return falha(`${p.name} não está publicado. Publique o produto ou despublique o momento.`);
+    if (i.enquadramento && !posicaoFotoValida(i.enquadramento)) {
+      return falha(`Enquadramento de ${p.name} fora de 0 a 100% em computador ou celular.`);
+    }
   }
   const anterior = structuredClone(state.hero);
+  const salvoPorId = new Map(anterior.map((h) => [h.id, h]));
   state.hero = itens
     .slice()
     .sort((a, b) => a.ordem - b.ordem)
-    .map((i) => ({
-      id: i.id,
-      productId: i.productId,
-      order: i.ordem,
-      alt: i.alt.trim(),
-      published: i.publicado,
-      title: i.titulo?.trim() || undefined,
-      subtitle: i.subtitulo?.trim() || undefined,
-    }));
+    .map((i) => {
+      const foco = i.enquadramento ? structuredClone(i.enquadramento) : salvoPorId.get(i.id)?.objectPosition;
+      return {
+        id: i.id,
+        productId: i.productId,
+        order: i.ordem,
+        alt: i.alt.trim(),
+        published: i.publicado,
+        title: i.titulo?.trim() || undefined,
+        subtitle: i.subtitulo?.trim() || undefined,
+        ...(foco ? { objectPosition: foco } : {}),
+      };
+    });
   auditar(state, 'vitrine', actor, 'Vitrine: ordem e publicação dos momentos da abertura alteradas.', now, anterior);
   return ok('Vitrine salva.');
 }
@@ -653,6 +666,8 @@ export interface MarcadorInput {
   productId: string;
   x: number;
   y: number;
+  /** Coordenadas no celular (0 a 1). Ausente = usa x e y. */
+  mobile?: { x: number; y: number };
 }
 
 export interface LookInput {
@@ -663,8 +678,10 @@ export interface LookInput {
   hotspots: MarcadorInput[];
   /** Confirmação de que a versão de 390 px foi conferida. Obrigatória para publicar. */
   versaoMovelConferida?: boolean;
-  /** Enquadramento da foto: escala de 1 a 3 e deslocamento de -0,5 a 0,5. */
-  enquadramento?: { scale: number; offsetX: number; offsetY: number };
+  /** Enquadramento da foto no computador: escala de 1 a 3 e deslocamento de -0,5 a 0,5. */
+  enquadramento?: Enquadramento;
+  /** Enquadramento no celular. null = remove e usa o do computador; ausente = mantém. */
+  enquadramentoMovel?: Enquadramento | null;
 }
 
 /** Avisos do look: vínculo inativo, número repetido, marcadores sobrepostos e look sem números. */
@@ -701,20 +718,28 @@ export function salvarLook(state: StoreState, input: LookInput, actor: string, n
   input.hotspots.forEach((h, i) => {
     if (!Number.isInteger(h.n) || h.n < 1 || h.n > 99) erros[`hotspots.${i}.n`] = 'Número inteiro de 1 a 99.';
     if (!(h.x >= 0 && h.x <= 1 && h.y >= 0 && h.y <= 1)) erros[`hotspots.${i}.x`] = 'Posição fora da imagem.';
+    if (h.mobile && !pontoDentroDaImagem(h.mobile)) erros[`hotspots.${i}.mobile`] = 'Posição do celular fora da imagem.';
     if (!state.products.some((p) => p.id === h.productId)) erros[`hotspots.${i}.productId`] = 'Escolha um produto.';
     numeros.add(h.n);
   });
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
-  const hs: LookHotspot[] = input.hotspots.map((h) => ({ n: h.n, productId: h.productId, x: round4(h.x), y: round4(h.y) }));
+  const hs: LookHotspot[] = input.hotspots.map((h) => ({
+    n: h.n,
+    productId: h.productId,
+    x: round4(h.x),
+    y: round4(h.y),
+    ...(h.mobile ? { mobile: { x: round4(h.mobile.x), y: round4(h.mobile.y) } } : {}),
+  }));
   if (input.published) {
     const avisos = avisosLook(hs, state.products);
     if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
     if (!input.versaoMovelConferida) return falha('Confirme que a versão móvel (390 px) foi conferida antes de publicar.');
   }
-  if (input.enquadramento) {
-    const { scale, offsetX, offsetY } = input.enquadramento;
-    const ok3 = scale >= 1 && scale <= 3 && Math.abs(offsetX) <= 0.5 && Math.abs(offsetY) <= 0.5;
-    if (!ok3) return falha('Enquadramento fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
+  if (input.enquadramento && !enquadramentoValido(input.enquadramento)) {
+    return falha('Enquadramento fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
+  }
+  if (input.enquadramentoMovel && !enquadramentoValido(input.enquadramentoMovel)) {
+    return falha('Enquadramento do celular fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
   }
   const snapshot = structuredClone(atual);
   atual.title = titulo;
@@ -723,6 +748,8 @@ export function salvarLook(state: StoreState, input: LookInput, actor: string, n
   atual.hotspots = hs;
   atual.mobileChecked = !!input.versaoMovelConferida;
   if (input.enquadramento) atual.frame = { ...input.enquadramento };
+  if (input.enquadramentoMovel === null) delete atual.frameMobile;
+  else if (input.enquadramentoMovel) atual.frameMobile = { ...input.enquadramentoMovel };
   auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${titulo}).`, now, snapshot);
   return ok('Look salvo.');
 }

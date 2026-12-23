@@ -193,6 +193,16 @@
   height: 100%;
   pointer-events: none;
 }
+/* Camada da foto com o enquadramento aplicado (escala e deslocamento). Os números usam as mesmas coordenadas. */
+.frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.frame > svg {
+  width: 100%;
+  height: 100%;
+}
 .marker {
   position: absolute;
   width: 44px;

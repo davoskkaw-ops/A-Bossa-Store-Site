@@ -6,6 +6,7 @@ import { ProductArt } from '@/components/ui/ProductArt';
 import { HeroSequence, type HeroItem } from '@/components/store/HeroSequence';
 import { LookExplorer, type LookView } from '@/components/store/LookExplorer';
 import { toProductView } from '@/components/store/product-options';
+import { posicaoFotoDe } from '@/lib/domain/framing';
 import { categoryLabel } from '@/components/store/labels';
 import styles from '@/components/store/store.module.css';
 
@@ -34,6 +35,7 @@ export default async function HomePage() {
             category: categoryLabel(p.category),
             art: p.images[0]?.art ?? 'acessorio',
             alt: h.alt,
+            objectPosition: posicaoFotoDe(h.objectPosition),
           },
         ];
       })
@@ -47,6 +49,8 @@ export default async function HomePage() {
         title: l.title,
         alt: l.alt,
         art: l.art,
+        frame: l.frame,
+        frameMobile: l.frameMobile,
         hotspots: l.hotspots.flatMap((h) => {
           const p = published(h.productId);
           return p ? [{ n: h.n, x: h.x, y: h.y, mobile: h.mobile, product: toProductView(p) }] : [];
