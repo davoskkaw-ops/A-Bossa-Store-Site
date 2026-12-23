@@ -761,19 +761,26 @@ export function restaurarVersaoLook(state: StoreState, id: string, actor: string
   if (!anterior) return falha('Não há versão anterior registrada para este look.');
   const snapshot = structuredClone(atual);
   const avisos = avisosLook(anterior.hotspots, state.products);
+  // P-34: a versão restaurada só volta publicada com a conferência móvel; sem ela, volta despublicada.
+  const semConferencia = !!anterior.published && !anterior.mobileChecked;
   atual.title = anterior.title;
   atual.alt = anterior.alt;
   atual.hotspots = anterior.hotspots;
-  atual.published = anterior.published && avisos.length === 0;
+  atual.mobileChecked = anterior.mobileChecked;
+  atual.published = anterior.published && avisos.length === 0 && !semConferencia;
   auditar(
     state,
     'vitrine',
     actor,
-    `Look ${id}: versão anterior restaurada.${avisos.length && anterior.published ? ' Look ficou despublicado por causa dos avisos.' : ''}`,
+    `Look ${id}: versão anterior restaurada.${avisos.length && anterior.published ? ' Look ficou despublicado por causa dos avisos.' : ''}${semConferencia ? ' Look ficou despublicado: a versão restaurada não tinha conferência móvel.' : ''}`,
     now,
     snapshot,
   );
-  return ok('Versão anterior restaurada.');
+  return ok(
+    semConferencia
+      ? 'Versão anterior restaurada. O look ficou despublicado: a versão não tinha conferência móvel (390 px).'
+      : 'Versão anterior restaurada.',
+  );
 }
 
 // ---------------------------------------------------------------- Promoções

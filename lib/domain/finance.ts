@@ -50,8 +50,16 @@ export function estimatedProfitCents(input: ProfitInput): number | null {
 }
 
 /**
- * Margem da simulação de promoção (P-43): total com desconto - custo - taxas configuradas sobre o total.
- * As taxas saem antes da margem. Sem custo informado, o resultado é null (dado incompleto).
+ * Base da margem da simulação (P-43): subtotal menos descontos concedidos. Frete não entra no lucro.
+ */
+export function baseMargemCents(input: { subtotalCents: number; descontoCents: number }): number {
+  return Math.max(0, input.subtotalCents - input.descontoCents);
+}
+
+/**
+ * Margem da simulação de promoção (P-43): base - custo - taxas configuradas sobre a base.
+ * `totalCents` é a base sem frete (use baseMargemCents). As taxas saem antes da margem.
+ * Sem custo informado, o resultado é null (dado incompleto).
  */
 export function margemSimulada(input: { totalCents: number; custoCents: number | undefined; feesPercent: number }): number | null {
   return estimatedProfitCents({ priceCents: input.totalCents, costCents: input.custoCents, feesPercent: input.feesPercent });

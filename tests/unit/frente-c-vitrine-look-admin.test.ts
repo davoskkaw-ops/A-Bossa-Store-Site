@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedState } from '@/lib/data/seed';
 import type { StoreState } from '@/lib/data/types';
-import { margemSimulada, taxasSobrePreco } from '@/lib/domain/finance';
+import { baseMargemCents, margemSimulada, taxasSobrePreco } from '@/lib/domain/finance';
+import { computeTotals } from '@/lib/domain/pricing';
 import {
   ENQUADRAMENTO_PADRAO,
   enquadramentoDaTela,
@@ -14,7 +15,7 @@ import {
   POSICAO_FOTO_PADRAO,
   transformDoEnquadramento,
 } from '@/lib/domain/framing';
-import { salvarLook, salvarVitrine } from '@/lib/services/admin-catalog';
+import { restaurarVersaoLook, salvarLook, salvarVitrine } from '@/lib/services/admin-catalog';
 
 // O seed compartilha arrays de módulo. Cada teste parte de uma cópia.
 const estadoLimpo = (): StoreState => structuredClone(createSeedState());
@@ -158,6 +159,35 @@ describe('look: versão móvel e coordenadas por formato (P-34, 22.10)', () => {
     const foraDoLimite = salvarLook(state, { ...entradaBase, published: false, enquadramentoMovel: { scale: 4, offsetX: 0, offsetY: 0 } }, ATOR, AGORA);
     expect(foraDoLimite.ok).toBe(false);
   });
+
+  it('restaurar uma versão publicada e conferida devolve o look publicado e conferido (P-34)', () => {
+    const state = estadoLimpo();
+    const look = state.looks.find((l) => l.id === 'look-linho')!;
+    const dados = { id: look.id, title: look.title, alt: look.alt, hotspots: look.hotspots };
+    expect(salvarLook(state, { ...dados, published: true, versaoMovelConferida: true }, ATOR, AGORA).ok).toBe(true);
+    expect(salvarLook(state, { ...dados, published: false, versaoMovelConferida: false }, ATOR, AGORA).ok).toBe(true);
+    expect(state.looks.find((l) => l.id === look.id)!.published).toBe(false);
+    const r = restaurarVersaoLook(state, look.id, ATOR, AGORA);
+    expect(r.ok).toBe(true);
+    const restaurado = state.looks.find((l) => l.id === look.id)!;
+    expect(restaurado.published).toBe(true);
+    expect(restaurado.mobileChecked).toBe(true);
+  });
+
+  it('restaurar uma versão publicada sem conferência móvel a deixa despublicada e avisa na resposta (P-34)', () => {
+    const state = estadoLimpo();
+    const look = state.looks.find((l) => l.id === 'look-linho')!;
+    // O seed traz o look publicado sem conferência móvel: é essa a versão que a restauração recupera.
+    expect(look.published).toBe(true);
+    expect(look.mobileChecked).toBeFalsy();
+    expect(salvarLook(state, { id: look.id, title: look.title, alt: look.alt, published: false, hotspots: look.hotspots }, ATOR, AGORA).ok).toBe(true);
+    const r = restaurarVersaoLook(state, look.id, ATOR, AGORA);
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.mensagem).toContain('conferência móvel');
+    const restaurado = state.looks.find((l) => l.id === look.id)!;
+    expect(restaurado.published).toBe(false);
+    expect(restaurado.mobileChecked).toBeFalsy();
+  });
 });
 
 describe('margem da simulação de promoção (P-43)', () => {
@@ -173,5 +203,33 @@ describe('margem da simulação de promoção (P-43)', () => {
   it('taxas são arredondadas em centavos inteiros', () => {
     expect(taxasSobrePreco(1999, 10)).toBe(200);
     expect(taxasSobrePreco(0, 15)).toBe(0);
+  });
+
+  it('a base da margem é subtotal menos desconto: o frete não entra no lucro', () => {
+    const total = computeTotals({
+      subtotalCents: 10000,
+      shippingCents: 2000,
+      method: 'cartao',
+      settings: { pixDiscountPercent: 0, discountsAccumulate: false },
+      now: AGORA,
+    });
+    expect(total.totalCents).toBe(12000);
+    const base = baseMargemCents({ subtotalCents: total.subtotalCents, descontoCents: total.discountCents });
+    expect(base).toBe(10000);
+    expect(margemSimulada({ totalCents: base, custoCents: 4000, feesPercent: 0 })).toBe(6000);
+  });
+
+  it('com Pix, o desconto sai da base e as taxas incidem sobre a base, sem frete', () => {
+    const total = computeTotals({
+      subtotalCents: 10000,
+      shippingCents: 2000,
+      method: 'pix',
+      settings: { pixDiscountPercent: 10, discountsAccumulate: false },
+      now: AGORA,
+    });
+    expect(total.totalCents).toBe(11000);
+    const base = baseMargemCents({ subtotalCents: total.subtotalCents, descontoCents: total.discountCents });
+    expect(base).toBe(9000);
+    expect(margemSimulada({ totalCents: base, custoCents: 4000, feesPercent: 10 })).toBe(4100);
   });
 });
