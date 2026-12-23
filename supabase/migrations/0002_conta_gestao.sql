@@ -38,7 +38,6 @@ create table if not exists public.produto_custos (
   despesa_unitaria_centavos integer check (despesa_unitaria_centavos is null or despesa_unitaria_centavos >= 0),
   atualizado_em timestamptz not null default now()
 );
-revoke select (custo_centavos) on public.produtos from anon, authenticated;
 
 create table if not exists public.movimentos_estoque (
   id uuid primary key default gen_random_uuid(),
@@ -259,6 +258,11 @@ revoke execute on function public.reservar_estoque(jsonb) from public, anon, aut
 -- O usuário autenticado recebe acesso de tabela e as políticas decidem linha a linha.
 revoke all on all tables in schema public from anon, authenticated;
 grant usage on schema public to anon, authenticated;
-grant select on public.produtos, public.variantes, public.looks, public.look_marcadores, public.vitrine_momentos to anon;
+grant select on public.variantes, public.looks, public.look_marcadores, public.vitrine_momentos to anon;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+-- produtos: sem select de tabela, porque ele cobriria custo_centavos (revoke de coluna não corta grant de tabela).
+-- Leitura só por colunas, sem o custo. A gestão lê o custo em produto_custos (política custos_gestao).
+revoke select on public.produtos from authenticated;
+grant select (id, slug, nome, marca, descricao, categoria, departamento, unissex, novidade, status, preco_centavos, atualizado_em)
+  on public.produtos to anon, authenticated;
 grant usage, select on all sequences in schema public to authenticated;

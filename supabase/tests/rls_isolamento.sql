@@ -108,9 +108,9 @@ insert into public.perfis (id, nome, papeis) values
 
 -- Ids de texto, como no app. Produto publicado só é gravado com sessão da gestão (trigger produtos_so_gestao_publica).
 do $$ begin perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000003', true); end $$;
-insert into public.produtos (id, slug, nome, categoria, departamento, status, preco_centavos) values
-  ('p-camisa-publicada', 'camisa-publicada', 'Camisa publicada', 'camisas', 'masculino', 'publicado', 18900),
-  ('p-bolsa-rascunho', 'bolsa-rascunho', 'Bolsa em rascunho', 'bolsas', 'feminino', 'rascunho', 24900);
+insert into public.produtos (id, slug, nome, categoria, departamento, status, preco_centavos, custo_centavos) values
+  ('p-camisa-publicada', 'camisa-publicada', 'Camisa publicada', 'camisas', 'masculino', 'publicado', 18900, 7200),
+  ('p-bolsa-rascunho', 'bolsa-rascunho', 'Bolsa em rascunho', 'bolsas', 'feminino', 'rascunho', 24900, null);
 do $$ begin perform set_config('request.jwt.claim.sub', '', true); end $$;
 
 insert into public.variantes (sku, produto_id, cor, tamanho, estoque) values
@@ -181,6 +181,9 @@ select pg_temp.esperar('cliente não vê auditoria', pg_temp.contar_como('000000
 -- Vitrine: visitante e cliente veem só produtos publicados e as variantes deles.
 select pg_temp.esperar('cliente vê só produto publicado', pg_temp.contar_como('00000000-0000-0000-0000-000000000001', 'select count(*) from public.produtos'), 1);
 select pg_temp.esperar('cliente não vê estoque de variante de rascunho', pg_temp.contar_como('00000000-0000-0000-0000-000000000001', 'select count(*) from public.variantes'), 1);
+-- Custo do produto (produtos.custo_centavos) não é legível por autenticado, nem pela gestão: o custo fica em produto_custos.
+select pg_temp.esperar_bloqueio('cliente não lê custo em produtos', pg_temp.bloqueado_como('00000000-0000-0000-0000-000000000001', 'select custo_centavos from public.produtos'));
+select pg_temp.esperar_bloqueio('gestão não lê custo em produtos (custo fica em produto_custos)', pg_temp.bloqueado_como('00000000-0000-0000-0000-000000000003', 'select custo_centavos from public.produtos'));
 
 -- Cliente não altera pedido, papel nem perfis de terceiros.
 select pg_temp.esperar_bloqueio('cliente não marca pedido como pago', pg_temp.bloqueado_como('00000000-0000-0000-0000-000000000001', 'update public.pedidos set status_pagamento = ''aprovado'''));
@@ -213,6 +216,8 @@ select pg_temp.esperar_bloqueio('estúdio não mexe em pedidos', pg_temp.bloquea
 
 -- Visitante anônimo: só a vitrine publicada. Sem grant, não lê pedidos, perfis, cupons, sessões, custos ou atendimento.
 select pg_temp.esperar('anônimo vê só produto publicado', pg_temp.contar_anonimo('select count(*) from public.produtos'), 1);
+select pg_temp.esperar('anônimo lê nome e preço do produto publicado', pg_temp.contar_anonimo('select count(*) from public.produtos where nome = ''Camisa publicada'' and preco_centavos = 18900'), 1);
+select pg_temp.esperar_bloqueio('anônimo não lê custo do produto publicado', pg_temp.sem_acesso_anonimo('select custo_centavos from public.produtos'));
 select pg_temp.esperar('anônimo vê só variante de produto publicado', pg_temp.contar_anonimo('select count(*) from public.variantes'), 1);
 select pg_temp.esperar('anônimo vê só look publicado', pg_temp.contar_anonimo('select count(*) from public.looks'), 1);
 select pg_temp.esperar('anônimo vê marcador só de look publicado', pg_temp.contar_anonimo('select count(*) from public.look_marcadores'), 2);
@@ -293,6 +298,23 @@ select pg_temp.esperar('toda tabela public tem RLS ligado', (
   select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
   where n.nspname = 'public' and c.relkind = 'r' and not c.relrowsecurity
 ), 0);
+
+-- Privilégios de coluna em produtos: anônimo e autenticado não têm select de tabela (que cobriria custo_centavos),
+-- não leem o custo, e leem as 12 colunas públicas.
+select pg_temp.esperar('anônimo e autenticado sem select de tabela em produtos', (
+  select count(*) from (values ('anon'), ('authenticated')) r(papel)
+  where has_table_privilege(r.papel, 'public.produtos', 'select')
+), 0);
+select pg_temp.esperar('anônimo e autenticado sem select em produtos.custo_centavos', (
+  select count(*) from (values ('anon'), ('authenticated')) r(papel)
+  where has_column_privilege(r.papel, 'public.produtos', 'custo_centavos', 'select')
+), 0);
+select pg_temp.esperar('anônimo e autenticado leem as colunas públicas de produtos', (
+  select count(*) from (values ('anon'), ('authenticated')) r(papel),
+    (values ('id'), ('slug'), ('nome'), ('marca'), ('descricao'), ('categoria'), ('departamento'), ('unissex'),
+            ('novidade'), ('status'), ('preco_centavos'), ('atualizado_em')) c(coluna)
+  where has_column_privilege(r.papel, 'public.produtos', c.coluna, 'select')
+), 24);
 
 -- Gestão ativa campanha quando a regra permite.
 select pg_temp.esperar('gestão pode ativar campanha', pg_temp.contar_como('00000000-0000-0000-0000-000000000003', 'with u as (update public.campanhas set status = ''ativa'' returning 1) select count(*) from u'), 1);
