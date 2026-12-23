@@ -1,12 +1,10 @@
 'use client';
 
-// Abertura: "BOSSA" ao fundo e um produto por vez, trocado pela rolagem nativa (sem temporizador,
-// setas, miniaturas ou indicadores). Com movimento reduzido, a troca é direta, sem deslocamento.
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ProductArt } from '@/components/ui/ProductArt';
-import { objectPositionCss } from '@/lib/domain/framing';
-import type { ArtKind, PosicaoFoto } from '@/lib/data/types';
+import { formatBRL } from '@/lib/domain/money';
+import type { ArtKind } from '@/lib/data/types';
 import styles from './store.module.css';
 
 export interface HeroItem {
@@ -17,31 +15,13 @@ export interface HeroItem {
   category: string;
   art: ArtKind;
   alt: string;
-  /** Foco da foto por tela (object-position), em percentual. */
-  objectPosition: PosicaoFoto;
+  src?: string;
 }
 
-/** Altura do cabeçalho fixo (globals.css: .site-header__inner, min-height 84px). */
-const HEADER_PX = 84;
-
-/** Variáveis de foco da foto: uma para o computador e outra para o celular (consumidas em store.module.css). */
-function fotoStyle(p: PosicaoFoto): CSSProperties {
-  return {
-    ['--foto-desktop' as string]: objectPositionCss(p.desktop),
-    ['--foto-movel' as string]: objectPositionCss(p.mobile),
-  } as CSSProperties;
-}
-
-/** Índice do item atual para um progresso fracionário (0 a n-1). */
 function indexFor(progress: number, n: number): number {
   return Math.min(n - 1, Math.max(0, Math.floor(progress + 0.0001)));
 }
 
-/**
- * Estilo de um item conforme o progresso da rolagem (palcos, fracionário).
- * d = progresso - índice: d >= 0 o item sai (sobe e perde opacidade);
- * d < 0 o item entra por baixo e se acomoda no centro.
- */
 function itemStyle(i: number, progress: number, current: boolean, reduced: boolean): CSSProperties {
   if (reduced) {
     return { opacity: current ? 1 : 0, transform: 'none', zIndex: current ? 2 : 1 };
@@ -49,10 +29,10 @@ function itemStyle(i: number, progress: number, current: boolean, reduced: boole
   const d = progress - i;
   if (d >= 0) {
     const out = Math.min(1, d);
-    return { opacity: 1 - out, transform: `translateY(${-8 * out}vh)`, zIndex: current ? 2 : 1 };
+    return { opacity: 1 - out, transform: `translateY(${-6 * out}vh)`, zIndex: current ? 2 : 1 };
   }
   const enter = Math.max(0, 1 + d);
-  return { opacity: enter, transform: `translateY(${8 * (1 - enter)}vh)`, zIndex: current ? 2 : 1 };
+  return { opacity: enter, transform: `translateY(${6 * (1 - enter)}vh)`, zIndex: current ? 2 : 1 };
 }
 
 export function HeroSequence({ items }: { items: HeroItem[] }) {
@@ -61,6 +41,7 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
   const [progress, setProgress] = useState(0);
   const [reduced, setReduced] = useState(false);
   const index = indexFor(progress, n);
+  const active = items[index];
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -73,8 +54,8 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
       frame = 0;
       const el = sectionRef.current;
       if (!el) return;
-      const stage = Math.max(1, window.innerHeight - HEADER_PX);
-      const scrolled = HEADER_PX - el.getBoundingClientRect().top;
+      const stage = Math.max(1, window.innerHeight);
+      const scrolled = -el.getBoundingClientRect().top;
       const next = Math.min(n, Math.max(0, scrolled / stage));
       setProgress(Math.round(next * 1000) / 1000);
     };
@@ -93,21 +74,26 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
     };
   }, [n]);
 
+  function goTo(i: number) {
+    const el = sectionRef.current;
+    if (!el) return;
+    const top = el.offsetTop + i * window.innerHeight;
+    window.scrollTo({ top, behavior: reduced ? 'auto' : 'smooth' });
+  }
+
   return (
     <section
       ref={sectionRef}
       className={styles.hero}
-      style={{ height: `calc((100vh - ${HEADER_PX}px) * ${n + 1})` }}
+      style={{ height: `calc(100vh * ${n + 1})` }}
       aria-label="Abertura"
     >
-      <div className={styles.heroStage} style={{ height: `calc(100vh - ${HEADER_PX}px)` }}>
-        <p className={styles.heroMonument} aria-hidden="true">
+      <div className={styles.heroStage} style={{ height: '100vh' }}>
+        <p className={styles.heroMonument} data-hero-monument aria-hidden="true">
           BOSSA
         </p>
 
-        {items.length === 0 ? (
-          <p className={styles.heroEmpty}>Peças em destaque em breve.</p>
-        ) : null}
+        {items.length === 0 ? <p className={styles.heroEmpty}>Peças em destaque em breve.</p> : null}
 
         {items.map((item, i) => {
           const current = i === index;
@@ -125,13 +111,43 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
                 tabIndex={current ? undefined : -1}
                 aria-label={`Ver ${item.name}`}
               >
-                <div className={styles.heroArt} style={fotoStyle(item.objectPosition)}>
-                  <ProductArt art={item.art} alt={item.alt} />
+                <div className={styles.heroArt}>
+                  <ProductArt art={item.art} alt={item.alt} src={item.src} ajuste="caber" />
                 </div>
               </Link>
             </div>
           );
         })}
+
+        {active ? (
+          <div className={styles.heroCaption}>
+            <p className={styles.heroName}>{active.name}</p>
+            <p className="price">{formatBRL(active.priceCents)}</p>
+            <Link href={`/produto/${active.slug}`} className="btn btn--primary">
+              Ver peças
+            </Link>
+          </div>
+        ) : null}
+
+        <a href="#colecao" className={styles.heroSkip}>
+          Ir para a coleção
+        </a>
+
+        {reduced && items.length > 1 ? (
+          <div className={styles.heroControls}>
+            <button type="button" className="btn" onClick={() => goTo(Math.max(0, index - 1))} disabled={index === 0}>
+              Peça anterior
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => goTo(Math.min(items.length - 1, index + 1))}
+              disabled={index === items.length - 1}
+            >
+              Próxima peça
+            </button>
+          </div>
+        ) : null}
       </div>
     </section>
   );

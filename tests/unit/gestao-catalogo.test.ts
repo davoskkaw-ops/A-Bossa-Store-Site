@@ -191,7 +191,7 @@ describe('vitrine e looks', () => {
 
   it('sinaliza vínculo inativo e número repetido, e impede publicar com aviso', () => {
     const state = estadoLimpo();
-    state.products.find((p) => p.id === 'p-bolsa-couro')!.status = 'arquivado';
+    state.products.find((p) => p.id === 'p-relogio-aco')!.status = 'arquivado';
     const look = state.looks.find((l) => l.id === 'look-linho')!;
     const avisos = avisosLook(look.hotspots, state.products);
     expect(avisos.some((a) => a.includes('vínculo inativo'))).toBe(true);

@@ -3,71 +3,65 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { CloseButton } from './CloseButton';
-import { ProductArt } from '@/components/ui/ProductArt';
+import { SearchPanel } from './SearchPanel';
 
-// Opção B do guia (página 5): quatro destinos à esquerda, uma foto editorial à direita.
-// Hierarquia: Novidades pequeno no topo, Feminino e Masculino grandes, Complementos médio.
-// A foto acompanha o destino em foco. Subcategorias abrem no mesmo espaço.
 const DESTINATIONS = [
   {
-    key: 'novidades',
-    label: 'Novidades',
-    href: '/novidades',
-    subs: [{ label: 'Ver novidades', href: '/novidades' }],
-    art: 'blazer' as const,
-    size: 'sm' as const,
-  },
-  {
-    key: 'feminino',
-    label: 'Feminino',
-    href: '/feminino',
+    key: 'roupas',
+    label: 'Roupas',
+    href: '/roupas',
+    destaque: true,
     subs: [
-      { label: 'Roupas', href: '/feminino' },
-      { label: 'Vestidos', href: '/feminino?categoria=vestido' },
-      { label: 'Calças', href: '/feminino?categoria=calca' },
-      { label: 'Ver tudo', href: '/feminino' },
+      { label: 'Mulheres', href: '/mulheres' },
+      { label: 'Homens', href: '/homens' },
+      { label: 'Ver peças', href: '/roupas' },
     ],
-    art: 'vestido' as const,
-    size: 'lg' as const,
-  },
-  {
-    key: 'masculino',
-    label: 'Masculino',
-    href: '/masculino',
-    subs: [
-      { label: 'Camisas', href: '/masculino?categoria=camisa' },
-      { label: 'Camisetas', href: '/masculino?categoria=camiseta' },
-      { label: 'Calças', href: '/masculino?categoria=calca' },
-      { label: 'Ver tudo', href: '/masculino' },
-    ],
-    art: 'camisa' as const,
-    size: 'lg' as const,
   },
   {
     key: 'complementos',
     label: 'Complementos',
     href: '/complementos',
+    destaque: false,
     subs: [
       { label: 'Relógios', href: '/complementos?categoria=relogio' },
       { label: 'Perfumes', href: '/complementos?categoria=perfume' },
-      { label: 'Acessórios', href: '/complementos?categoria=bolsa&categoria=cinto' },
+      { label: 'Acessórios', href: '/complementos?categoria=acessorio' },
       { label: 'Ver tudo', href: '/complementos' },
     ],
-    art: 'relogio' as const,
-    size: 'md' as const,
+  },
+  {
+    key: 'looks',
+    label: 'Looks',
+    href: '/#looks',
+    destaque: false,
+    subs: [{ label: 'Ver looks', href: '/#looks' }],
+  },
+  {
+    key: 'sobre',
+    label: 'Sobre a Bossa',
+    href: '/sobre',
+    destaque: false,
+    subs: [{ label: 'Sobre a Bossa', href: '/sobre' }],
   },
 ];
 
 export function MenuPanel({ onClose }: { onClose: () => void }) {
-  const [focus, setFocus] = useState<(typeof DESTINATIONS)[number]['key']>('feminino');
   const [expanded, setExpanded] = useState<string | null>(null);
-  const current = DESTINATIONS.find((d) => d.key === focus) ?? DESTINATIONS[0];
-  const destRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const [searchOpen, setSearchOpen] = useState(false);
+  const first = useRef<HTMLButtonElement>(null);
+  const scrollY = useRef(0);
 
-  // Ao abrir, o foco entra no primeiro destino do painel.
   useEffect(() => {
-    destRefs.current.feminino?.focus();
+    scrollY.current = window.scrollY;
+    first.current?.focus();
+    return () => {
+      window.scrollTo(0, scrollY.current);
+    };
   }, []);
+
+  if (searchOpen) {
+    return <SearchPanel onClose={() => setSearchOpen(false)} />;
+  }
 
   return (
     <div className="menu-panel" role="dialog" aria-modal="true" aria-label="Menu">
@@ -77,25 +71,21 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
             <span className="eyebrow">Menu</span>
             <CloseButton onClick={onClose} label="Fechar menu" />
           </div>
+          <button type="button" className="btn btn--ghost" onClick={() => setSearchOpen(true)}>
+            Buscar
+          </button>
           <ul className="menu-panel__list" style={{ marginTop: 24 }}>
-            {DESTINATIONS.map((d) => {
+            {DESTINATIONS.map((d, i) => {
               const open = expanded === d.key;
               return (
                 <li key={d.key}>
                   <button
                     type="button"
-                    ref={(el) => {
-                      destRefs.current[d.key] = el;
-                    }}
-                    className={`menu-panel__dest menu-panel__dest--${d.size}`}
+                    ref={i === 0 ? first : undefined}
+                    className={`menu-panel__dest ${d.destaque ? 'menu-panel__dest--lg' : 'menu-panel__dest--md'}`}
                     aria-expanded={open}
                     aria-controls={`sub-${d.key}`}
-                    onFocus={() => setFocus(d.key)}
-                    onMouseEnter={() => setFocus(d.key)}
-                    onClick={() => {
-                      setFocus(d.key);
-                      setExpanded(open ? null : d.key);
-                    }}
+                    onClick={() => setExpanded(open ? null : d.key)}
                   >
                     {d.label}
                   </button>
@@ -109,15 +99,7 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
                         </li>
                       ))}
                       <li>
-                        <button
-                          type="button"
-                          className="btn btn--ghost"
-                          onClick={() => {
-                            setExpanded(null);
-                            // Volta ao destino de origem, com a opção anterior ainda selecionada.
-                            destRefs.current[d.key]?.focus();
-                          }}
-                        >
+                        <button type="button" className="btn btn--ghost" onClick={() => setExpanded(null)}>
                           Voltar
                         </button>
                       </li>
@@ -128,11 +110,14 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
             })}
           </ul>
           <p className="menu-panel__legal" style={{ marginTop: 32 }}>
-            <Link href="/sobre">Sobre a marca</Link> · <Link href="/ajuda">Fale conosco</Link>
+            <Link href="/conta" onClick={onClose}>
+              Conta
+            </Link>
+            {' · '}
+            <Link href="/ajuda" onClick={onClose}>
+              Ajuda
+            </Link>
           </p>
-        </div>
-        <div className="menu-panel__media" aria-hidden="true">
-          <ProductArt art={current.art} tone="linho" className="" />
         </div>
       </div>
     </div>

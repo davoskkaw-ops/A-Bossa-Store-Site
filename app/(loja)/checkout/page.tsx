@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { requireUser } from '@/lib/auth/session';
+import { getSessionUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { paymentsMode } from '@/lib/payments/provider';
 import { CheckoutFlow } from '@/components/store/CheckoutFlow';
@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 };
 
 export default async function CheckoutPage() {
-  const user = await requireUser('/checkout');
+  const user = await getSessionUser();
   const [addresses, settings, account] = await Promise.all([
-    loadAccountAddresses(user.id),
+    user ? loadAccountAddresses(user.id) : Promise.resolve([]),
     loadStoreSettings(),
-    read((s) => s.users.find((u) => u.id === user.id)?.name ?? user.name),
+    user ? read((s) => s.users.find((u) => u.id === user.id)?.name ?? user.name) : Promise.resolve(''),
   ]);
 
   return (
@@ -25,9 +25,12 @@ export default async function CheckoutPage() {
       <h1 id="checkout-titulo" className="h1">
         Finalizar compra
       </h1>
+      <p className="muted">Você pode concluir como visitante. A conta continua disponível se preferir entrar.</p>
       <div className={styles.checkoutWrap}>
         <CheckoutFlow
           userName={account}
+          userEmail={user?.email ?? ''}
+          guest={!user}
           addresses={addresses.map((a) => ({
             id: a.id,
             label: a.label,

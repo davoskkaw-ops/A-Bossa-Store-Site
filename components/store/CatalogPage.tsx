@@ -29,6 +29,7 @@ interface CatalogPageProps {
   products: Product[];
   params: Record<string, string | string[] | undefined>;
   emptyExtra?: ReactNode;
+  banner?: ReactNode;
   /** Para onde "Voltar ao catálogo" leva quando a busca não tem resultado. */
   backHref?: string;
 }
@@ -88,6 +89,7 @@ export function CatalogPage({
   products,
   params,
   emptyExtra,
+  banner,
   backHref,
 }: CatalogPageProps) {
   const query = readCatalogQuery(params);
@@ -106,6 +108,7 @@ export function CatalogPage({
           {title}
         </h1>
         {intro ? <p className="lead">{intro}</p> : null}
+        {banner}
       </header>
 
       <details className={styles.filters} open={active > 0 || undefined}>

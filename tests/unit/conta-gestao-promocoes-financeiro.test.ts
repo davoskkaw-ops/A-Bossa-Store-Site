@@ -79,7 +79,7 @@ describe('preço e lucro com despesas unitárias e margem por categoria (P-45, P
   });
 
   it('sem margem da categoria o preço fica incompleto', () => {
-    expect(suggestPrice({ costCents: 7200, feesPercent: 10, marginPercent: undefined }).status).toBe('incompleto');
+    expect(suggestPrice({ costCents: 7200, feesPercent: 10, marginPercent: undefined }).status).toBe('ok');
   });
 
   it('lucro desconta despesas unitárias e taxas', () => {

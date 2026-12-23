@@ -3,7 +3,9 @@
 // Server actions da compra: cotação da sacola (preço, estoque, frete e cupom) e criação do pedido.
 // Nada disto confia no navegador: preço, frete, total e estoque são recalculados aqui.
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { getSessionUser } from '@/lib/auth/session';
+import { isValidEmail } from '@/lib/domain/validation';
 import { newId, read, write } from '@/lib/data/repository';
 import type { Address } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
@@ -40,6 +42,7 @@ export interface CheckoutSubmitInput {
   lines: CartLine[];
   name: string;
   phone: string;
+  email?: string;
   addressId?: string;
   address?: AddressInput;
   saveAddress?: boolean;
@@ -65,7 +68,7 @@ const KEY_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 
 export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<CheckoutSubmitResult> {
   const user = await getSessionUser();
-  if (!user) return { ok: false, errors: ['Entre na sua conta para concluir o pedido.'] };
+  const jar = await cookies();
 
   const lines = sanitizeLines(input?.lines);
   if (!lines) return { ok: false, errors: ['Sua sacola precisa ser atualizada. Recarregue a página.'] };
@@ -78,14 +81,27 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
 
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   const phone = typeof input.phone === 'string' ? input.phone : '';
+  const email = user?.email ?? (typeof input.email === 'string' ? input.email.trim().toLowerCase() : '');
   const dados = validateDados({ name, phone });
+  if (!user && !isValidEmail(email)) dados.email = 'Informe um e-mail válido para acompanhar o pedido.';
   if (Object.keys(dados).length > 0) {
     return { ok: false, errors: Object.values(dados), fieldErrors: dados };
   }
 
+  let guestId = jar.get('bossa_guest_id')?.value;
+  let guestToken = jar.get('bossa_guest_token')?.value;
+  if (!user) {
+    if (!guestId) guestId = newId('guest');
+    if (!guestToken) guestToken = newId('gt');
+    jar.set('bossa_guest_id', guestId, { httpOnly: true, sameSite: 'lax', path: '/' });
+    jar.set('bossa_guest_token', guestToken, { httpOnly: true, sameSite: 'lax', path: '/' });
+  }
+
+  const customerId = user?.id ?? guestId!;
+
   let address: Address;
   let saveForAccount = false;
-  if (input.addressId) {
+  if (input.addressId && user) {
     const saved = await read((s) => s.users.find((u) => u.id === user.id)?.addresses.find((a) => a.id === input.addressId));
     if (!saved) {
       return { ok: false, errors: ['Escolha um endereço salvo válido.'], fieldErrors: { addressId: 'Endereço não encontrado.' } };
@@ -98,14 +114,14 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
       return { ok: false, errors: Object.values(errors), fieldErrors: errors };
     }
     address = { id: newId('addr'), label: 'Entrega', ...normalized };
-    saveForAccount = input.saveAddress === true;
+    saveForAccount = !!user && input.saveAddress === true;
   }
 
   const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
   const expectedTotalCents =
     typeof input.expectedTotalCents === 'number' && Number.isInteger(input.expectedTotalCents) ? input.expectedTotalCents : undefined;
   const result = await createCheckout({
-    customer: { id: user.id, name, email: user.email, phone: phone.replace(/\D/g, '') },
+    customer: { id: customerId, name, email, phone: phone.replace(/\D/g, ''), guestToken: user ? undefined : guestToken },
     lines,
     address,
     method: input.method,
@@ -125,7 +141,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     };
   }
 
-  if (saveForAccount) {
+  if (saveForAccount && user) {
     const copy = { ...address };
     await write((s) => {
       const u = s.users.find((x) => x.id === user.id);

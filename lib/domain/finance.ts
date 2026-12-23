@@ -19,16 +19,16 @@ export function suggestPrice(input: PriceInput): PriceSuggestion {
   if (input.costCents === undefined || input.costCents === null) {
     return { status: 'incompleto', message: 'Falta o custo unitário. Preencha para sugerir o preço.' };
   }
-  if (input.marginPercent === undefined || input.marginPercent === null) {
-    return { status: 'incompleto', message: 'Falta a margem-alvo da categoria. Defina em Configurações.' };
-  }
-  const denominator = 1 - (input.feesPercent + input.marginPercent) / 100;
+  const marginPercent = input.marginPercent ?? 30;
+  const denominator = 1 - (input.feesPercent + marginPercent) / 100;
   if (denominator <= 0) {
-    return { status: 'invalido', message: 'Taxas somadas à margem chegam a 100% ou mais. Ajuste os percentuais.' };
+    return { status: 'invalido', message: 'O divisor ficou zero ou negativo. Taxas somadas à margem chegam a 100% ou mais. Ajuste os percentuais.' };
   }
   const base = input.costCents + (input.unitExpenseCents ?? 0);
   return { status: 'ok', priceCents: Math.ceil(base / denominator) };
 }
+
+export const DEFAULT_MARGIN_PERCENT = 30;
 
 export interface ProfitInput {
   priceCents: number;

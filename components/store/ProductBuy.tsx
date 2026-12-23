@@ -193,6 +193,10 @@ export function ProductBuy({ product, threshold, isLoggedIn, favorited, onColorC
         </p>
       ) : null}
 
+      <p>
+        <a href="#guia-medidas">Guia de medidas</a>
+      </p>
+
       <FavoriteButton
         productId={product.id}
         initial={favorited}

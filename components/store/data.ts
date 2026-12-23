@@ -139,3 +139,10 @@ export async function loadOwnOrder(userId: string, orderId: string): Promise<Ord
     return o ? toOrderView(o) : null;
   });
 }
+
+export async function loadGuestOrder(orderId: string, guestId: string, guestToken: string): Promise<OrderView | null> {
+  return read((s) => {
+    const o = s.orders.find((x) => x.id === orderId && x.customerId === guestId && x.guestToken === guestToken);
+    return o ? toOrderView(o) : null;
+  });
+}

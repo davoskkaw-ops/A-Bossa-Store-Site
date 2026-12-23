@@ -11,7 +11,7 @@
   --sucesso: #3d5a3a;
   --alerta: #8a5a12;
   --erro: #8f2d22;
-  --serif: var(--font-serif), 'Bodoni Moda', 'Didot', 'Times New Roman', serif;
+  --serif: var(--font-serif), 'GFS Didot', 'Didot', 'Times New Roman', serif;
   --sans: var(--font-sans), 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --raio: 2px;
   --gutter: clamp(18px, 5vw, 96px);
@@ -559,19 +559,44 @@ textarea {
   position: sticky;
   top: 0;
   z-index: 40;
-  /* Fundo sólido para o conteúdo não aparecer por trás do cabeçalho ao rolar. */
   background: rgb(248 244 235 / 0.96);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  transition: transform 200ms var(--ease), background 200ms var(--ease);
+}
+.site-header--overlay {
+  position: fixed;
+  left: 0;
+  right: 0;
+  background: transparent;
+}
+.site-header--overlay.site-header--compact {
+  background: rgb(248 244 235 / 0.96);
+}
+.site-header--hidden {
+  transform: translateY(-110%);
 }
 .site-header__inner {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  min-height: 84px;
+  min-height: 60px;
   padding: 0 var(--gutter);
   max-width: var(--max);
   margin: 0 auto;
+}
+@media (min-width: 900px) {
+  .site-header__inner {
+    min-height: 80px;
+  }
+}
+.site-header--overlay:not(.site-header--compact) .site-brand {
+  opacity: 0;
+  pointer-events: none;
+}
+.site-brand__name {
+  font-family: var(--serif);
+  letter-spacing: 0.18em;
+  font-size: 18px;
+  color: var(--cafe);
 }
 .site-header__left,
 .site-header__right {
@@ -664,16 +689,18 @@ textarea {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-height: 100%;
-  max-width: var(--max);
+  max-width: none;
   width: 100%;
-  margin: 0 auto;
+  margin: 0;
   padding: 24px var(--gutter) 40px;
   gap: 32px;
 }
 @media (min-width: 900px) {
   .menu-panel__inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    max-width: none;
+    margin: 0;
   }
 }
 .menu-panel__top {
@@ -897,7 +924,7 @@ textarea {
 }
 @media (min-width: 900px) {
   .site-footer__cols {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .site-footer__group > summary {
@@ -977,9 +1004,10 @@ textarea {
 }
 .site-footer__wordmark {
   font-family: var(--serif);
-  font-size: clamp(72px, 35vw, 520px);
-  font-size: clamp(72px, 35.8cqi, 520px);
+  font-size: clamp(56px, 18vw, 220px);
   white-space: nowrap;
+  overflow: hidden;
+  max-width: 100%;
   line-height: 0.9;
   text-align: center;
   color: var(--cafe);

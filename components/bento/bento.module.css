@@ -269,3 +269,35 @@
     transform: none;
   }
 }
+
+.wrap {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 70;
+}
+.fab {
+  min-width: 64px;
+  min-height: 44px;
+  background: var(--cafe);
+  color: var(--marfim);
+  border: 0;
+  cursor: pointer;
+}
+.panel {
+  position: absolute;
+  right: 0;
+  bottom: 52px;
+  width: min(360px, calc(100vw - 32px));
+  background: var(--marfim);
+  border: 1px solid var(--linha);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.log {
+  max-height: 240px;
+  overflow: auto;
+  display: grid;
+  gap: 8px;
+}

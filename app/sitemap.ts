@@ -5,8 +5,9 @@ import { loadPublishedProducts } from '@/components/store/data';
 // Somente páginas públicas: vitrine, institucionais e produtos publicados.
 const STATIC_PATHS = [
   '/',
-  '/feminino',
-  '/masculino',
+  '/roupas',
+  '/mulheres',
+  '/homens',
   '/complementos',
   '/novidades',
   '/sobre',

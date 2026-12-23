@@ -58,6 +58,67 @@ export function matchesPublico(p: Pick<Product, 'department' | 'unisex'>, public
   return p.unisex || p.department === publico;
 }
 
+function levenshtein(a: string, b: string): number {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = i - 1;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const cur = row[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + cost);
+      prev = cur;
+    }
+  }
+  return row[b.length];
+}
+
+function stem(term: string): string {
+  if (term.endsWith('oes') && term.length > 4) return `${term.slice(0, -3)}ao`;
+  if (term.endsWith('ais') && term.length > 4) return `${term.slice(0, -3)}al`;
+  if (term.endsWith('s') && term.length > 3) return term.slice(0, -1);
+  return term;
+}
+
+function closeEnough(term: string, candidate: string): boolean {
+  if (!term || !candidate) return false;
+  if (candidate.includes(term) || term.includes(candidate)) return true;
+  const a = stem(term);
+  const b = stem(candidate);
+  if (a === b || candidate.includes(a) || b.includes(a)) return true;
+  const limit = term.length <= 4 ? 1 : 2;
+  return levenshtein(a, b) <= limit;
+}
+
+/** Correção sugerida, sem substituir a consulta. Ex.: "camiza" → "camisa". */
+export function suggestedCorrection(products: SearchableProduct[], query: string): string | null {
+  const q = normalizeText(query);
+  if (q.length < 3) return null;
+  const pool = new Set<string>();
+  for (const p of products) {
+    pool.add(normalizeText(p.category));
+    pool.add(normalizeText(p.name));
+    p.tags.forEach((t) => pool.add(normalizeText(t)));
+    normalizeText(p.name)
+      .split(/\s+/)
+      .forEach((w) => pool.add(w));
+  }
+  let best: { term: string; dist: number } | null = null;
+  for (const term of q.split(/\s+/)) {
+    if (term.length < 3) continue;
+    for (const candidate of pool) {
+      if (!candidate || candidate === term) continue;
+      const dist = levenshtein(stem(term), stem(candidate));
+      const limit = term.length <= 4 ? 1 : 2;
+      if (dist > 0 && dist <= limit && (!best || dist < best.dist)) best = { term: candidate, dist };
+    }
+  }
+  return best?.term ?? null;
+}
+
 export function searchScore(p: SearchableProduct, query: string): number {
   const q = normalizeText(query);
   if (!q) return 0;
@@ -66,12 +127,13 @@ export function searchScore(p: SearchableProduct, query: string): number {
   const tags = p.tags.map(normalizeText);
   const brand = normalizeText(p.brand);
   const desc = normalizeText(p.description ?? '');
+  const nameWords = name.split(/\s+/);
   let score = 0;
   for (const term of q.split(/\s+/)) {
     if (!term) continue;
-    if (name.includes(term)) score += 4;
-    if (category.includes(term) || tags.some((t) => t.includes(term))) score += 3;
-    if (brand.includes(term)) score += 2;
+    if (name.includes(term) || nameWords.some((w) => closeEnough(term, w))) score += 4;
+    if (category.includes(term) || closeEnough(term, category) || tags.some((t) => t.includes(term) || closeEnough(term, t))) score += 3;
+    if (brand.includes(term) || closeEnough(term, brand)) score += 2;
     if (desc.includes(term)) score += 1;
   }
   return score;

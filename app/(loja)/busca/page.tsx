@@ -4,7 +4,7 @@ import { CatalogPage } from '@/components/store/CatalogPage';
 import { loadPublishedProducts } from '@/components/store/data';
 import { catalogOptions, readCatalogQuery } from '@/components/store/catalog-params';
 import { categoryLabel } from '@/components/store/labels';
-import { suggestionsFor } from '@/lib/domain/catalog';
+import { suggestedCorrection, suggestionsFor } from '@/lib/domain/catalog';
 import styles from '@/components/store/store.module.css';
 
 export const metadata: Metadata = {
@@ -46,17 +46,33 @@ export default async function BuscaPage({
   }
 
   const suggestions = suggestionsFor(products, q);
+  const correction = suggestedCorrection(products, q);
 
   return (
     <CatalogPage
       base="/busca"
-      backHref="/feminino"
+      backHref="/roupas"
       eyebrow="Busca"
       title={`Resultados para “${q}”`}
       products={products}
       params={params}
+      banner={
+        correction && correction !== q ? (
+          <p className="notice" role="status">
+            Você quis dizer{' '}
+            <Link href={`/busca?q=${encodeURIComponent(correction)}`}>{correction}</Link>? A busca continua com “{q}”.
+          </p>
+        ) : null
+      }
       emptyExtra={
-        suggestions.length > 0 ? (
+        <>
+        {correction && correction !== q ? (
+          <p className="notice" role="status">
+            Você quis dizer{' '}
+            <Link href={`/busca?q=${encodeURIComponent(correction)}`}>{correction}</Link>? A busca continua com “{q}”.
+          </p>
+        ) : null}
+        {suggestions.length > 0 ? (
           <div className={styles.suggestBlock}>
             <p className="hint">Você quis dizer:</p>
             <div className="chips">
@@ -67,7 +83,8 @@ export default async function BuscaPage({
               ))}
             </div>
           </div>
-        ) : null
+        ) : null}
+        </>
       }
     />
   );

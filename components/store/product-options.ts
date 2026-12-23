@@ -19,6 +19,7 @@ export interface ImageView {
   art: ArtKind;
   placeholder: boolean;
   color?: string;
+  src?: string;
 }
 
 export interface ProductView {
@@ -71,6 +72,7 @@ export function toProductView(p: Product): ProductView {
       art: i.art,
       placeholder: i.placeholder,
       color: i.color,
+      src: i.src,
     })),
     variants: p.variants.map((v) => ({
       sku: v.sku,

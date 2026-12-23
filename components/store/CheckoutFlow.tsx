@@ -35,6 +35,8 @@ export interface SavedAddressView {
 
 interface CheckoutFlowProps {
   userName: string;
+  userEmail?: string;
+  guest?: boolean;
   addresses: SavedAddressView[];
   paymentMode: 'simulado' | 'mercado_pago';
   pixDiscountPercent: number;
@@ -55,13 +57,14 @@ function formatCep(cep: string): string {
 
 const EMPTY_NEW = { cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' };
 
-export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPercent }: CheckoutFlowProps) {
+export function CheckoutFlow({ userName, userEmail = '', guest = false, addresses, paymentMode, pixDiscountPercent }: CheckoutFlowProps) {
   const router = useRouter();
   const { lines, ready } = useCart();
   const [attemptKey, setAttemptKey] = useState(newAttemptKey);
   const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState(userName);
   const [phone, setPhone] = useState('');
+  const [email, setEmail] = useState(userEmail);
   const [choice, setChoice] = useState<string>(addresses[0]?.id ?? 'novo');
   const [novo, setNovo] = useState(EMPTY_NEW);
   const [saveNew, setSaveNew] = useState(false);
@@ -123,6 +126,7 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
 
   function continueFromDados() {
     const e = validateDados({ name: name.trim(), phone });
+    if (guest && !email.includes('@')) e.email = 'Informe um e-mail válido para acompanhar o pedido.';
     setErrors(e);
     if (Object.keys(e).length === 0) goTo(2);
   }
@@ -156,6 +160,7 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
         lines,
         name: name.trim(),
         phone,
+        email: guest ? email : undefined,
         addressId: saved ? saved.id : undefined,
         address: saved ? undefined : normalizeAddressInput(novo),
         saveAddress: saved ? false : saveNew,
@@ -191,7 +196,7 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
       <div className={styles.emptyBag}>
         <p className="lead">Sua sacola está vazia.</p>
         <p className="muted">Escolha as peças antes de finalizar a compra.</p>
-        <Link href="/feminino" className="btn btn--primary">
+        <Link href="/roupas" className="btn btn--primary">
           Continuar comprando
         </Link>
       </div>
@@ -225,7 +230,18 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
             <h2 id="etapa-dados" className="h2">
               Dados
             </h2>
-            <p className="muted">Conta confirmada: {userName}.</p>
+            <p className="muted">{guest ? 'Compra como visitante. Informe seus dados para a entrega.' : `Conta confirmada: ${userName}.`}</p>
+            {guest ? (
+              <TextField
+                id="email"
+                label="E-mail"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                error={errors.email}
+              />
+            ) : null}
             <TextField
               id="nome"
               label="Nome completo"

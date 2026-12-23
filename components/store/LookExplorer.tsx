@@ -37,6 +37,7 @@ export interface LookView {
   title: string;
   alt: string;
   art: ArtKind;
+  src?: string;
   /** Enquadramento da foto no computador e no celular (22.10). Ausente = original. */
   frame?: Enquadramento;
   frameMobile?: Enquadramento;
@@ -74,6 +75,27 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const narrow = useNarrow();
   const start = useRef<number | null>(null);
   const moved = useRef(false);
+
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem('bossa.look');
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { lookIndex?: number; openN?: number | null; selections?: Record<string, Selection> };
+      if (typeof saved.lookIndex === 'number') setLookIndex(saved.lookIndex);
+      if (saved.openN !== undefined) setOpenN(saved.openN);
+      if (saved.selections) setSelections(saved.selections);
+    } catch {
+      /* sessão sem armazenamento */
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('bossa.look', JSON.stringify({ lookIndex, openN, selections }));
+    } catch {
+      /* sessão sem armazenamento */
+    }
+  }, [lookIndex, openN, selections]);
 
   const look = looks[lookIndex] ?? looks[0];
   const keyOf = (n: number) => `${look.id}:${n}`;
@@ -243,12 +265,17 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
             return (
               <div key={l.id} className={styles.lookSlide} style={slideStyle(i)} aria-hidden={isCurrent ? undefined : true}>
                 <div className={styles.lookImage} style={{ transform: transformDoEnquadramento(enquadramentoDaTela(l, narrow)) }}>
-                  <ProductArt art={l.art} alt={isCurrent ? l.alt : ''} />
+                  {l.src ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={l.src} alt={isCurrent ? l.alt : ''} width={1200} height={1600} />
+                  ) : (
+                    <ProductArt art={l.art} alt={isCurrent ? l.alt : ''} />
+                  )}
                 </div>
                 {isCurrent
                   ? look.hotspots.map((h) => {
                       const selected = openN === h.n;
-                      const label = selected || openN === null ? h.n : '+';
+                      const label = h.n;
                       const pos = posicaoDo(h, narrow, enquadramentoDaTela(look, narrow));
                       return (
                         <button
@@ -315,7 +342,11 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                     {aberta && open ? (
               <div className={styles.lookItem}>
                 <div className={styles.lookItemMedia}>
-                  <ProductArt art={open.product.images[0]?.art ?? 'acessorio'} alt={open.product.name} />
+                  <ProductArt
+                    art={open.product.images[0]?.art ?? 'acessorio'}
+                    alt={open.product.name}
+                    src={open.product.images[0]?.src}
+                  />
                 </div>
                 <div className={styles.lookItemBody}>
                   <p className="eyebrow">Peça {open.n}</p>
@@ -419,6 +450,16 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                 {notice.text}
               </p>
             ) : null}
+            <p className="price">
+              Total selecionado:{' '}
+              {formatBRL(
+                look.hotspots.reduce((acc, h) => {
+                  const variant = findVariant(h.product, selections[keyOf(h.n)] ?? {});
+                  const inBag = variant && lines.some((l) => l.productId === h.product.id && l.variantId === variant.sku);
+                  return inBag ? acc + h.product.priceCents : acc;
+                }, 0),
+              )}
+            </p>
           </div>
         </section>
       </div>

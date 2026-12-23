@@ -34,6 +34,8 @@ export interface ProductImage {
   height?: number;
   /** Autorização de uso registrada pela equipe. Ausente ou false = não importar para o estúdio. */
   autorizada?: boolean;
+  /** Caminho PNG. Recortes usam transparência real. */
+  src?: string;
 }
 
 export interface Variant {
@@ -116,6 +118,8 @@ export interface Look {
   title: string;
   alt: string;
   art: ArtKind;
+  /** Foto editorial em PNG. Com cenário, o fundo fotográfico permanece. */
+  src?: string;
   hotspots: LookHotspot[];
   /** Pode aparecer no carrossel de abertura. */
   published: boolean;
@@ -276,6 +280,10 @@ export interface Order {
   number: number;
   customerId: string;
   customerName: string;
+  /** E-mail do pedido, inclusive na compra como visitante. */
+  customerEmail?: string;
+  /** Token para o visitante acompanhar o pedido sem conta. */
+  guestToken?: string;
   items: OrderItem[];
   subtotalCents: number;
   discountCents: number;
@@ -440,8 +448,10 @@ export interface SiteSettings {
   freeShippingFromCents: number | null;
   /** Taxas sobre a venda (marketplace, pagamento etc.), em percentual. Usadas no preço sugerido e no lucro. */
   feesPercent?: number;
-  /** Margem-alvo por categoria, em percentual. Categoria sem valor = margem incompleta. */
+  /** Margem-alvo por categoria, em percentual. Categoria sem valor usa defaultMarginPercent. */
   marginByCategory?: Record<string, number>;
+  /** Margem inicial quando nenhuma regra foi definida. Padrão: 30. */
+  defaultMarginPercent?: number;
 }
 
 /** Mensagem de atendimento do cliente, com resposta da equipe (C-14, C-16). */
@@ -528,4 +538,66 @@ export interface StoreState {
   exchanges: Exchange[];
   financeEntries: FinanceEntry[];
   stockMovements: StockMovement[];
+  /** Rascunho da home. A vitrine pública só lê a versão publicada. */
+  contentDraft?: ContentDraft;
+  contentPublished?: ContentDraft;
+  contentHistory?: ContentVersionRecord[];
+  mediaLibrary?: MediaAsset[];
+  socialJobs?: SocialJob[];
+  bentoHistory?: BentoHistoryEntry[];
+}
+
+export interface ContentDraft {
+  hero: HeroMoment[];
+  looks: Look[];
+  aboutTitle: string;
+  aboutText: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface ContentVersionRecord {
+  id: string;
+  at: string;
+  actor: string;
+  summary: string;
+  snapshot: ContentDraft;
+}
+
+export interface MediaAsset {
+  id: string;
+  name: string;
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  authorized: boolean;
+  hasAlpha: boolean;
+  usedIn: string[];
+  warning?: string;
+}
+
+export interface SocialJob {
+  id: string;
+  source: 'produto' | 'look' | 'colecao';
+  sourceId: string;
+  format: '9:16' | '4:5';
+  status: 'na_fila' | 'gerando' | 'pronto' | 'falhou';
+  caption: string;
+  outputSrc?: string;
+  videoSrc?: string;
+  error?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BentoHistoryEntry {
+  id: string;
+  at: string;
+  actor: string;
+  panel: 'loja' | 'conteudo';
+  kind: 'consulta' | 'rascunho' | 'execucao';
+  message: string;
+  result: string;
+  undoable: boolean;
 }

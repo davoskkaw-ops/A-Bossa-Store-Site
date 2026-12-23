@@ -14,7 +14,7 @@ export const RESERVATION_MINUTES = 15;
 export const PIX_EXPIRY_MINUTES = 30;
 
 export interface CheckoutInput {
-  customer: { id: string; name: string; email: string; phone?: string };
+  customer: { id: string; name: string; email: string; phone?: string; guestToken?: string };
   lines: CartLine[];
   address: Address;
   method: 'pix' | 'cartao';
@@ -213,6 +213,8 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       number,
       customerId: input.customer.id,
       customerName: input.customer.name,
+      customerEmail: input.customer.email,
+      guestToken: input.customer.guestToken,
       customerPhone: input.customer.phone,
       items: resolved.items,
       subtotalCents: totals.subtotalCents,

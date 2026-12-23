@@ -68,7 +68,7 @@ export function CartReview() {
       <div className={styles.emptyBag}>
         <p className="lead">Sua sacola está vazia.</p>
         <p className="muted">Escolha uma peça no catálogo para começar.</p>
-        <Link href="/feminino" className="btn btn--primary">
+        <Link href="/roupas" className="btn btn--primary">
           Continuar comprando
         </Link>
       </div>
@@ -156,7 +156,7 @@ export function CartReview() {
           })}
         </ul>
         <p className="hint">
-          <Link href="/feminino">Continuar comprando</Link>
+          <Link href="/roupas">Continuar comprando</Link>
         </p>
       </div>
 
