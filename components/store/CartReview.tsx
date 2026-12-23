@@ -8,17 +8,21 @@ import { quoteCartAction } from '@/app/actions/checkout';
 import { useCart } from '@/components/cart/CartProvider';
 import { TextField } from './Field';
 import { ProductArt } from '@/components/ui/ProductArt';
+import { acceptCurrentPrices, priceChanges } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
 import type { CartQuoteResult } from './checkout-rules';
 import { loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
 import styles from './store.module.css';
 
 export function CartReview() {
-  const { lines, catalog, ready, setQty, remove } = useCart();
+  const { lines, catalog, ready, setQty, remove, replaceLines } = useCart();
+  const currentPriceOf = (productId: string) => catalog.find((p) => p.id === productId)?.priceCents;
+  const changes = priceChanges(lines, currentPriceOf);
   const [cep, setCep] = useState('');
   const [cupom, setCupom] = useState('');
   const [draftReady, setDraftReady] = useState(false);
   const [quote, setQuote] = useState<CartQuoteResult | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const requestId = useRef(0);
 
   useEffect(() => {
@@ -49,7 +53,7 @@ export function CartReview() {
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, lines, cep, cupom]);
+  }, [ready, lines, cep, cupom, attempt]);
 
   if (!ready) {
     return (
@@ -88,6 +92,7 @@ export function CartReview() {
             const name = item?.name ?? product?.name ?? 'Item';
             const available = item ? item.available : variant?.available ?? 0;
             const soldOut = !product || !variant || (item ? item.status === 'indisponivel' : false);
+            const change = changes.find((c) => c.productId === line.productId && c.variantId === line.variantId);
             const short = item?.status === 'estoque_insuficiente';
             return (
               <li key={`${line.productId}:${line.variantId}`} className={styles.lineItem}>
@@ -111,6 +116,11 @@ export function CartReview() {
                   {soldOut ? (
                     <p className="field-error" role="alert">
                       Item indisponível. Remova para seguir com a compra.
+                    </p>
+                  ) : null}
+                  {change ? (
+                    <p className="field-error" role="alert">
+                      Preço alterado: era {formatBRL(change.fromCents)}, agora {formatBRL(change.toCents)}.
                     </p>
                   ) : null}
                   {short ? (
@@ -179,9 +189,19 @@ export function CartReview() {
           />
 
           {quote && !quote.ok ? (
-            <p className="field-error" role="alert">
-              {quote.error}
-            </p>
+            <div role="alert">
+              <p className="field-error">{quote.error}</p>
+              <button
+                type="button"
+                className="btn btn--small"
+                onClick={() => {
+                  setQuote(null);
+                  setAttempt((a) => a + 1);
+                }}
+              >
+                Tentar de novo
+              </button>
+            </div>
           ) : null}
 
           <dl className={styles.totals}>
@@ -219,15 +239,24 @@ export function CartReview() {
           ) : null}
           <p className="hint">Desconto Pix é aplicado na etapa de pagamento. Nenhuma cobrança acontece nesta revisão.</p>
 
-          {ok?.canCheckout ? (
+          {changes.length > 0 ? (
+            <button
+              type="button"
+              className="btn btn--primary btn--block"
+              onClick={() => replaceLines(acceptCurrentPrices(lines, currentPriceOf))}
+            >
+              Aceitar novos preços
+            </button>
+          ) : null}
+          {changes.length === 0 && ok?.canCheckout ? (
             <Link href="/checkout" className="btn btn--primary btn--block">
               Finalizar compra
             </Link>
-          ) : (
+          ) : changes.length === 0 ? (
             <span className="btn btn--primary btn--block" aria-disabled="true">
               Finalizar compra
             </span>
-          )}
+          ) : null}
           {!ok?.canCheckout ? (
             <p className="hint">Revise os itens e informe um CEP com entrega disponível para continuar.</p>
           ) : null}

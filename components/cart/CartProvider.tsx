@@ -76,8 +76,9 @@ export function CartProvider({ catalog, children }: { catalog: SnapshotProduct[]
         setAnnouncement('Esta variante está esgotada.');
         return false;
       }
-      setLines((prev) => addLine(prev, productId, variantId, qty, available));
-      const name = catalog.find((x) => x.id === productId)?.name ?? 'Item';
+      const product = catalog.find((x) => x.id === productId);
+      setLines((prev) => addLine(prev, productId, variantId, qty, available, product?.priceCents));
+      const name = product?.name ?? 'Item';
       setAnnouncement(`${name} adicionado à sacola.`);
       setDrawerOpen(true);
       return true;

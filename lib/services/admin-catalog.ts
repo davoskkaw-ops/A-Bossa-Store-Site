@@ -131,6 +131,14 @@ export interface ProdutoInput {
   description: string;
   details: string;
   care: string;
+  /** Caimento (vestuário). Texto livre; vazio = não cadastrado. */
+  fit?: string;
+  /** Família olfativa (perfumes). */
+  olfactoryFamily?: string;
+  /** Material principal (relógios e acessórios). */
+  material?: string;
+  /** Diâmetro da caixa em milímetros, como digitado (relógios). */
+  diameterMm?: string;
   category: ArtKind;
   department: Department;
   unisex: boolean;
@@ -143,6 +151,20 @@ export interface ProdutoInput {
   variants: ProdutoVarianteInput[];
   images: ProdutoImagemInput[];
   motivoEstoque?: string;
+}
+
+/** Campos opcionais da peça: só entram quando preenchidos. Diâmetro precisa ser um número inteiro entre 10 e 100 mm. */
+function atributosOpcionais(input: ProdutoInput): Partial<Pick<Product, 'fit' | 'olfactoryFamily' | 'material' | 'diameterMm'>> {
+  const out: Partial<Pick<Product, 'fit' | 'olfactoryFamily' | 'material' | 'diameterMm'>> = {};
+  const fit = input.fit?.trim();
+  const familia = input.olfactoryFamily?.trim();
+  const material = input.material?.trim();
+  const diametro = Number((input.diameterMm ?? '').trim());
+  if (fit) out.fit = fit;
+  if (familia) out.olfactoryFamily = familia;
+  if (material) out.material = material;
+  if (Number.isInteger(diametro) && diametro >= 10 && diametro <= 100) out.diameterMm = diametro;
+  return out;
 }
 
 export function salvarProduto(state: StoreState, input: ProdutoInput, actor: string, now: Date): Resultado {
@@ -239,6 +261,7 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     description: input.description.trim(),
     details: input.details.split('\n').map((s) => s.trim()).filter(Boolean),
     care: input.care.trim(),
+    ...atributosOpcionais(input),
     category: input.category,
     department: input.department,
     unisex: input.unisex,

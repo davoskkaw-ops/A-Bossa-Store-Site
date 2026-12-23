@@ -49,7 +49,7 @@ export default async function HomePage() {
         art: l.art,
         hotspots: l.hotspots.flatMap((h) => {
           const p = published(h.productId);
-          return p ? [{ n: h.n, x: h.x, y: h.y, product: toProductView(p) }] : [];
+          return p ? [{ n: h.n, x: h.x, y: h.y, mobile: h.mobile, product: toProductView(p) }] : [];
         }),
       }))
       .filter((l) => l.hotspots.length > 0);

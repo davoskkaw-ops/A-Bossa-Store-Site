@@ -6,7 +6,7 @@
   --cacau: #564036;
   --bento: #e5d4ba;
   --texto: #39271f;
-  --texto-suave: #6b5a4f;
+  --texto-suave: #564036;
   --linha: rgba(57, 39, 31, 0.14);
   --sucesso: #3d5a3a;
   --alerta: #8a5a12;
@@ -14,7 +14,7 @@
   --serif: var(--font-serif), 'Bodoni Moda', 'Didot', 'Times New Roman', serif;
   --sans: var(--font-sans), 'Jost', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --raio: 2px;
-  --gutter: clamp(18px, 4vw, 40px);
+  --gutter: clamp(18px, 5vw, 96px);
   --max: 1440px;
   --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
@@ -33,7 +33,7 @@ html {
 body {
   margin: 0;
   background: var(--marfim);
-  color: var(--texto);
+  color: var(--cacau);
   font-family: var(--sans);
   font-size: 16px;
   line-height: 1.55;
@@ -177,6 +177,7 @@ textarea {
   color: var(--cafe);
 }
 .btn--primary {
+  font-family: var(--serif);
   background: var(--cacau);
   border-color: var(--cacau);
   color: var(--marfim);
@@ -189,7 +190,7 @@ textarea {
   border-color: transparent;
   text-decoration: underline;
   text-underline-offset: 4px;
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 4px;
 }
 .btn--ghost:hover {
@@ -200,7 +201,7 @@ textarea {
   width: 100%;
 }
 .btn--small {
-  min-height: 36px;
+  min-height: 44px;
   padding: 6px 14px;
   font-size: 13px;
 }
@@ -274,7 +275,7 @@ textarea {
   align-items: center;
   gap: 6px;
   padding: 3px 10px;
-  border-radius: 999px;
+  border-radius: var(--raio);
   background: var(--linho);
   color: var(--cacau);
   font-size: 12px;
@@ -301,8 +302,8 @@ textarea {
   gap: 8px;
 }
 .chip {
-  min-height: 40px;
-  min-width: 40px;
+  min-height: 44px;
+  min-width: 44px;
   padding: 8px 14px;
   border: 1px solid rgba(57, 39, 31, 0.3);
   border-radius: var(--raio);
@@ -374,6 +375,28 @@ textarea {
 }
 .product-card__alt {
   opacity: 0;
+}
+/* Toque (sem mouse): as duas fotos viram uma faixa que se desliza; o toque simples abre a peça. */
+@media (hover: none) {
+  .product-card__media--strip {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
+  .product-card__media--strip::-webkit-scrollbar {
+    display: none;
+  }
+  .product-card__media--strip > svg {
+    position: relative;
+    inset: auto;
+    flex: 0 0 100%;
+    scroll-snap-align: start;
+  }
+  .product-card__media--strip > .product-card__alt {
+    opacity: 1;
+  }
 }
 .product-card:hover .product-card__alt,
 .product-card:focus-visible .product-card__alt {
@@ -563,7 +586,7 @@ textarea {
   min-width: 18px;
   height: 18px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--raio);
   background: var(--cafe);
   color: var(--marfim);
   font-size: 11px;
@@ -746,6 +769,15 @@ textarea {
   inset: 0;
   background: rgba(57, 39, 31, 0.32);
   z-index: 70;
+  animation: backdrop-in 0.35s var(--ease);
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .drawer {
   position: fixed;
@@ -762,12 +794,10 @@ textarea {
 }
 @keyframes drawer-in {
   from {
-    transform: translateX(16px);
-    opacity: 0;
+    transform: translateX(100%);
   }
   to {
     transform: none;
-    opacity: 1;
   }
 }
 .drawer__head,
@@ -806,8 +836,8 @@ textarea {
   border: 1px solid rgba(57, 39, 31, 0.3);
 }
 .qty button {
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -834,6 +864,39 @@ textarea {
 @media (min-width: 900px) {
   .site-footer__cols {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.site-footer__group > summary {
+  list-style: none;
+  pointer-events: none;
+}
+.site-footer__group > summary::-webkit-details-marker {
+  display: none;
+}
+@media (max-width: 899px) {
+  .site-footer__group > summary {
+    pointer-events: auto;
+    cursor: pointer;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .site-footer__group > summary::after {
+    content: '+';
+    font-size: 18px;
+    line-height: 1;
+    color: var(--cacau);
+  }
+  .site-footer__group[open] > summary::after {
+    content: '\2212';
+  }
+  .site-footer__group[open] > .site-footer__list {
+    margin-bottom: 16px;
+  }
+  .site-footer__group > summary .site-footer__title {
+    margin: 0;
   }
 }
 .site-footer__title {

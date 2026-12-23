@@ -50,6 +50,7 @@ export default async function BuscaPage({
   return (
     <CatalogPage
       base="/busca"
+      backHref="/feminino"
       eyebrow="Busca"
       title={`Resultados para “${q}”`}
       products={products}

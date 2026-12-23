@@ -2,7 +2,7 @@
 export function MenuIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M3 8h18M3 16h18" />
+      <path d="M3 7h18M3 12h18M3 17h18" />
     </svg>
   );
 }

@@ -1,7 +1,7 @@
 // Leituras da vitrine para páginas do servidor. Nunca devolve custo, rascunho ou dados de outro cliente.
 import 'server-only';
 import { read } from '@/lib/data/repository';
-import type { Address, Order, Product } from '@/lib/data/types';
+import type { Address, ArtKind, Order, Product } from '@/lib/data/types';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
@@ -37,6 +37,30 @@ export async function loadFavoriteProducts(userId: string): Promise<Product[]> {
       .map((id) => s.products.find((p) => p.id === id && p.status === 'publicado'))
       .filter((p): p is Product => Boolean(p));
   });
+}
+
+/** Looks publicados que usam a peça (para "Combinações"). Só dados de vitrine. */
+export interface LookLink {
+  id: string;
+  title: string;
+  art: ArtKind;
+  alt: string;
+  hotspotNumber: number;
+}
+
+export async function loadLooksWithProduct(productId: string): Promise<LookLink[]> {
+  return read((s) =>
+    s.looks
+      .filter((l) => l.published && l.hotspots.some((h) => h.productId === productId))
+      .sort((a, b) => a.order - b.order)
+      .map((l) => ({
+        id: l.id,
+        title: l.title,
+        art: l.art,
+        alt: l.alt,
+        hotspotNumber: l.hotspots.find((h) => h.productId === productId)?.n ?? 1,
+      })),
+  );
 }
 
 export interface OrderView {

@@ -149,6 +149,12 @@ export function ProductForm({ modo, produtoId, inicial, temVersao }: ProductForm
         <Area id="description" label="Descrição" value={v.description} onChange={(x) => set('description', x)} erro={erros.description} required maxLength={1000} />
         <Area id="details" label="Detalhes" value={v.details} onChange={(x) => set('details', x)} ajuda="Um detalhe por linha, por exemplo: Linho 100%." />
         <Area id="care" label="Cuidados" value={v.care} onChange={(x) => set('care', x)} maxLength={400} />
+        <Area id="fit" label="Caimento" value={v.fit ?? ''} onChange={(x) => set('fit', x)} maxLength={200} ajuda="Como a peça cai no corpo. Vazio = não exibido na vitrine." />
+        <div className={styles.formGrid}>
+          <Texto id="olfactoryFamily" label="Família olfativa" value={v.olfactoryFamily ?? ''} onChange={(x) => set('olfactoryFamily', x)} maxLength={40} ajuda="Só para perfumes (ex.: Floral)." />
+          <Texto id="material" label="Material" value={v.material ?? ''} onChange={(x) => set('material', x)} maxLength={60} ajuda="Relógios e acessórios (ex.: Aço inoxidável)." />
+          <Texto id="diameterMm" label="Diâmetro (mm)" value={v.diameterMm ?? ''} onChange={(x) => set('diameterMm', x)} inputMode="numeric" maxLength={3} ajuda="Só para relógios." />
+        </div>
         <div className={styles.formGrid}>
           <Texto id="price" label="Preço em reais" value={v.priceText} onChange={(x) => set('priceText', x)} erro={erros.priceText} ajuda="Ex.: 189,00. Guardado em centavos." inputMode="decimal" required />
           <Texto id="cost" label="Custo unitário em reais" value={v.costText} onChange={(x) => set('costText', x)} erro={erros.costText} ajuda="Opcional. Sem custo, o lucro fica marcado como incompleto." inputMode="decimal" />

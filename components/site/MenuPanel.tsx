@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CloseButton } from './CloseButton';
 import { ProductArt } from '@/components/ui/ProductArt';
 
@@ -39,7 +39,7 @@ const DESTINATIONS = [
     subs: [
       { label: 'Relógios', href: '/complementos?categoria=relogio' },
       { label: 'Perfumes', href: '/complementos?categoria=perfume' },
-      { label: 'Acessórios', href: '/complementos?categoria=bolsa' },
+      { label: 'Acessórios', href: '/complementos?categoria=bolsa&categoria=cinto' },
       { label: 'Ver tudo', href: '/complementos' },
     ],
     art: 'relogio' as const,
@@ -57,6 +57,12 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
   const [focus, setFocus] = useState<(typeof DESTINATIONS)[number]['key']>('feminino');
   const [expanded, setExpanded] = useState<string | null>(null);
   const current = DESTINATIONS.find((d) => d.key === focus) ?? DESTINATIONS[0];
+  const destRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  // Ao abrir, o foco entra no primeiro destino do painel.
+  useEffect(() => {
+    destRefs.current.feminino?.focus();
+  }, []);
 
   return (
     <div className="menu-panel" role="dialog" aria-modal="true" aria-label="Menu">
@@ -73,6 +79,9 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
                 <li key={d.key}>
                   <button
                     type="button"
+                    ref={(el) => {
+                      destRefs.current[d.key] = el;
+                    }}
                     className="menu-panel__dest"
                     aria-expanded={open}
                     aria-controls={`sub-${d.key}`}
@@ -95,7 +104,15 @@ export function MenuPanel({ onClose }: { onClose: () => void }) {
                         </li>
                       ))}
                       <li>
-                        <button type="button" className="btn btn--ghost" onClick={() => setExpanded(null)}>
+                        <button
+                          type="button"
+                          className="btn btn--ghost"
+                          onClick={() => {
+                            setExpanded(null);
+                            // Volta ao destino de origem, com a opção anterior ainda selecionada.
+                            destRefs.current[d.key]?.focus();
+                          }}
+                        >
                           Voltar
                         </button>
                       </li>

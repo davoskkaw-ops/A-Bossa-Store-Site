@@ -39,11 +39,6 @@ export function ProductArt({
       data-art={art}
     >
       <rect width="300" height="400" fill={bg} />
-      <radialGradient id={`g-${art}-${tone}`} cx="50%" cy="40%" r="70%">
-        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
-        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-      </radialGradient>
-      <rect width="300" height="400" fill={`url(#g-${art}-${tone})`} />
       <ellipse cx="150" cy="372" rx="92" ry="8" fill="rgba(57,39,31,0.12)" />
       <path d={PATHS[art]} fill="none" stroke={ink} strokeWidth="1.6" strokeLinejoin="round" />
     </svg>

@@ -27,6 +27,8 @@ export interface ProductImage {
   art: ArtKind;
   /** Quando true, a imagem é um marcador provisório e deve ser substituída pelo painel. */
   placeholder: boolean;
+  /** Cor da peça mostrada na foto. Sem cor, a foto vale para todas as cores. */
+  color?: string;
 }
 
 export interface Variant {
@@ -59,6 +61,14 @@ export interface Product {
   priceCents: number;
   /** Custo unitário para cálculo de margem. Ausente = dado incompleto. */
   costCents?: number;
+  /** Família olfativa (perfumes). */
+  olfactoryFamily?: string;
+  /** Material principal (relógios e acessórios). */
+  material?: string;
+  /** Diâmetro da caixa em milímetros (relógios). */
+  diameterMm?: number;
+  /** Caimento descrito para a peça (vestuário). */
+  fit?: string;
   images: ProductImage[];
   variants: Variant[];
   createdAt: string;
@@ -71,6 +81,8 @@ export interface LookHotspot {
   /** Posição relativa na imagem (0 a 1). */
   x: number;
   y: number;
+  /** Posição específica para celular, quando a foto é enquadrada de outra forma. */
+  mobile?: { x: number; y: number };
 }
 
 export interface Look {

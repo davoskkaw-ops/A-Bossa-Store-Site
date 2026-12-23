@@ -13,6 +13,8 @@ export interface SnapshotProduct {
   id: string;
   slug: string;
   name: string;
+  brand: string;
+  tags: string[];
   priceCents: number;
   art: ArtKind;
   category: string;
@@ -30,6 +32,8 @@ export function toSnapshot(p: Product): SnapshotProduct {
     id: p.id,
     slug: p.slug,
     name: p.name,
+    brand: p.brand,
+    tags: [...p.tags],
     priceCents: p.priceCents,
     art: p.images[0]?.art ?? 'acessorio',
     category: p.category,

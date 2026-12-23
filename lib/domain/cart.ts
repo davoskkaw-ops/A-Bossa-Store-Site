@@ -4,6 +4,15 @@ export interface CartLine {
   productId: string;
   variantId: string;
   qty: number;
+  /** Preço unitário visto quando a peça entrou na sacola (centavos). Ausente em linhas antigas. */
+  unitPriceCents?: number;
+}
+
+export interface PriceChange {
+  productId: string;
+  variantId: string;
+  fromCents: number;
+  toCents: number;
 }
 
 export const MAX_QTY_PER_LINE = 10;
@@ -19,6 +28,7 @@ export function addLine(
   variantId: string,
   qty: number,
   available: number,
+  unitPriceCents?: number,
 ): CartLine[] {
   const cap = Math.min(MAX_QTY_PER_LINE, Math.max(0, available));
   if (cap <= 0) return lines;
@@ -27,7 +37,29 @@ export function addLine(
     const next = Math.min(cap, existing.qty + Math.max(1, qty));
     return lines.map((l) => (l === existing ? { ...l, qty: next } : l));
   }
-  return [...lines, { productId, variantId, qty: Math.min(cap, Math.max(1, qty)) }];
+  const line: CartLine = { productId, variantId, qty: Math.min(cap, Math.max(1, qty)) };
+  if (unitPriceCents !== undefined) line.unitPriceCents = unitPriceCents;
+  return [...lines, line];
+}
+
+/** Itens cujo preço atual é diferente do preço visto ao entrar na sacola. */
+export function priceChanges(
+  lines: CartLine[],
+  currentPriceOf: (productId: string) => number | undefined,
+): PriceChange[] {
+  return lines.flatMap((l) => {
+    const now = currentPriceOf(l.productId);
+    if (l.unitPriceCents === undefined || now === undefined || now === l.unitPriceCents) return [];
+    return [{ productId: l.productId, variantId: l.variantId, fromCents: l.unitPriceCents, toCents: now }];
+  });
+}
+
+/** Aceita os preços atuais: a sacola passa a registrar o preço que a pessoa confirmou. */
+export function acceptCurrentPrices(lines: CartLine[], currentPriceOf: (productId: string) => number | undefined): CartLine[] {
+  return lines.map((l) => {
+    const now = currentPriceOf(l.productId);
+    return now === undefined ? l : { ...l, unitPriceCents: now };
+  });
 }
 
 export function setLineQty(
@@ -58,4 +90,20 @@ export function removeLines(lines: CartLine[], keys: string[]): CartLine[] {
 
 export function totalQty(lines: CartLine[]): number {
   return lines.reduce((acc, l) => acc + l.qty, 0);
+}
+
+/**
+ * Une a sacola local à sacola salva da conta: soma quantidades da mesma variante,
+ * com teto de estoque. Linhas sem estoque são descartadas. Não duplica linhas.
+ */
+export function mergeLines(
+  local: CartLine[],
+  saved: CartLine[],
+  availableOf: (productId: string, variantId: string) => number,
+): CartLine[] {
+  let merged = [...saved];
+  for (const line of local) {
+    merged = addLine(merged, line.productId, line.variantId, line.qty, availableOf(line.productId, line.variantId));
+  }
+  return merged;
 }

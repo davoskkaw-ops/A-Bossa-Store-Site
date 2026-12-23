@@ -22,23 +22,35 @@ export interface HeroItem {
 /** Altura do cabeçalho fixo (globals.css: .site-header__inner, min-height 84px). */
 const HEADER_PX = 84;
 
-type ItemState = 'atual' | 'passou' | 'proximo';
+/** Índice do item atual para um progresso fracionário (0 a n-1). */
+function indexFor(progress: number, n: number): number {
+  return Math.min(n - 1, Math.max(0, Math.floor(progress + 0.0001)));
+}
 
-function itemStyle(state: ItemState, reduced: boolean): CSSProperties {
-  const current = state === 'atual';
+/**
+ * Estilo de um item conforme o progresso da rolagem (palcos, fracionário).
+ * d = progresso - índice: d >= 0 o item sai (sobe e perde opacidade);
+ * d < 0 o item entra por baixo e se acomoda no centro.
+ */
+function itemStyle(i: number, progress: number, current: boolean, reduced: boolean): CSSProperties {
   if (reduced) {
-    return { opacity: current ? 1 : 0, transform: 'none', transition: 'none', zIndex: current ? 2 : 1 };
+    return { opacity: current ? 1 : 0, transform: 'none', zIndex: current ? 2 : 1 };
   }
-  if (current) return { opacity: 1, transform: 'translateY(0)', zIndex: 2 };
-  if (state === 'passou') return { opacity: 0, transform: 'translateY(-8vh)', zIndex: 1 };
-  return { opacity: 0, transform: 'translateY(8vh)', zIndex: 1 };
+  const d = progress - i;
+  if (d >= 0) {
+    const out = Math.min(1, d);
+    return { opacity: 1 - out, transform: `translateY(${-8 * out}vh)`, zIndex: current ? 2 : 1 };
+  }
+  const enter = Math.max(0, 1 + d);
+  return { opacity: enter, transform: `translateY(${8 * (1 - enter)}vh)`, zIndex: current ? 2 : 1 };
 }
 
 export function HeroSequence({ items }: { items: HeroItem[] }) {
   const n = Math.max(1, items.length);
   const sectionRef = useRef<HTMLElement>(null);
-  const [index, setIndex] = useState(0);
+  const [progress, setProgress] = useState(0);
   const [reduced, setReduced] = useState(false);
+  const index = indexFor(progress, n);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -52,9 +64,9 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
       const el = sectionRef.current;
       if (!el) return;
       const stage = Math.max(1, window.innerHeight - HEADER_PX);
-      const scrolled = -el.getBoundingClientRect().top;
-      const next = Math.min(n - 1, Math.max(0, Math.floor(scrolled / stage + 0.0001)));
-      setIndex(next);
+      const scrolled = HEADER_PX - el.getBoundingClientRect().top;
+      const next = Math.min(n, Math.max(0, scrolled / stage));
+      setProgress(Math.round(next * 1000) / 1000);
     };
     const onScroll = () => {
       if (!frame) frame = window.requestAnimationFrame(update);
@@ -75,7 +87,7 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
     <section
       ref={sectionRef}
       className={styles.hero}
-      style={{ height: `calc((100vh - ${HEADER_PX}px) * ${n})` }}
+      style={{ height: `calc((100vh - ${HEADER_PX}px) * ${n + 1})` }}
       aria-label="Abertura"
     >
       <div className={styles.heroStage} style={{ height: `calc(100vh - ${HEADER_PX}px)` }}>
@@ -88,13 +100,12 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
         ) : null}
 
         {items.map((item, i) => {
-          const state: ItemState = i === index ? 'atual' : i < index ? 'passou' : 'proximo';
-          const current = state === 'atual';
+          const current = i === index;
           return (
             <div
               key={item.id}
               className={styles.heroItem}
-              style={itemStyle(state, reduced)}
+              style={itemStyle(i, progress, current, reduced)}
               aria-hidden={current ? undefined : true}
               inert={!current}
             >

@@ -3,27 +3,43 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
-import { normalizeText } from '@/lib/domain/catalog';
+import { categoryLabel } from '@/components/store/labels';
+import { normalizeText, searchScore, suggestionsFor } from '@/lib/domain/catalog';
 import { CloseButton } from './CloseButton';
 
+// Busca rápida: produtos, marcas, categorias e termos próximos. Enter leva à página de resultados.
 export function SearchPanel({ onClose }: { onClose: () => void }) {
   const { catalog } = useCart();
   const [query, setQuery] = useState('');
+  const hasQuery = normalizeText(query).length > 0;
 
   const results = useMemo(() => {
-    const q = normalizeText(query);
-    if (!q) return [];
+    if (!hasQuery) return [];
     return catalog
-      .filter((p) => normalizeText(`${p.name} ${p.category} ${p.department}`).includes(q))
-      .slice(0, 8);
+      .map((p) => ({ p, s: searchScore(p, query) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s)
+      .slice(0, 8)
+      .map((x) => x.p);
+  }, [catalog, query, hasQuery]);
+
+  const brands = useMemo(() => {
+    const q = normalizeText(query);
+    const all = Array.from(new Set(catalog.map((p) => p.brand)));
+    return all.filter((b) => q && normalizeText(b).includes(q)).slice(0, 4);
   }, [catalog, query]);
 
-  const suggestions = useMemo(() => {
-    const pool = Array.from(new Set(catalog.map((p) => p.category)));
-    return pool.slice(0, 6);
-  }, [catalog]);
+  const categories = useMemo(() => {
+    if (!hasQuery) return Array.from(new Set(catalog.map((p) => p.category))).slice(0, 6);
+    const q = normalizeText(query);
+    return Array.from(new Set(catalog.map((p) => p.category)))
+      .filter((c) => normalizeText(categoryLabel(c)).includes(q))
+      .slice(0, 4);
+  }, [catalog, query, hasQuery]);
 
-  const hasQuery = normalizeText(query).length > 0;
+  const related = useMemo(() => (hasQuery ? suggestionsFor(catalog, query) : []), [catalog, query, hasQuery]);
+
+  const noResults = hasQuery && results.length === 0;
 
   return (
     <div className="search-panel" role="dialog" aria-modal="true" aria-label="Busca">
@@ -63,22 +79,66 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
               <li key={p.id}>
                 <Link href={`/produto/${p.slug}`} onClick={onClose}>
                   <span>{p.name}</span>
-                  <span className="muted">{p.category}</span>
+                  <span className="muted">
+                    {p.brand} · {categoryLabel(p.category)}
+                  </span>
                 </Link>
               </li>
             ))}
           </ul>
         ) : null}
 
-        {hasQuery && results.length === 0 ? (
-          <div className="notice" style={{ marginTop: 24 }} role="status">
-            <p style={{ margin: '0 0 12px' }}>Nenhum resultado para “{query}”.</p>
-            <div className="chips">
-              {suggestions.map((s) => (
-                <Link key={s} href={`/busca?q=${encodeURIComponent(s)}`} className="chip" onClick={onClose}>
-                  {s}
+        {hasQuery && brands.length > 0 ? (
+          <div style={{ marginTop: 20 }}>
+            <p className="eyebrow">Marcas</p>
+            <div className="chips" style={{ marginTop: 10 }}>
+              {brands.map((b) => (
+                <Link key={b} href={`/busca?marca=${encodeURIComponent(b)}`} className="chip" onClick={onClose}>
+                  {b}
                 </Link>
               ))}
+            </div>
+          </div>
+        ) : null}
+
+        {hasQuery && categories.length > 0 ? (
+          <div style={{ marginTop: 20 }}>
+            <p className="eyebrow">Categorias</p>
+            <div className="chips" style={{ marginTop: 10 }}>
+              {categories.map((c) => (
+                <Link key={c} href={`/busca?q=${encodeURIComponent(categoryLabel(c))}`} className="chip" onClick={onClose}>
+                  {categoryLabel(c)}
+                </Link>
+              ))}
+            </div>
+          </div>
+        ) : null}
+
+        {noResults ? (
+          <div className="notice" style={{ marginTop: 24 }} role="status">
+            <p style={{ margin: '0 0 12px' }}>Nenhum resultado para “{query}”.</p>
+            {related.length > 0 ? (
+              <>
+                <p className="hint" style={{ margin: '0 0 8px' }}>Você quis dizer:</p>
+                <div className="chips" style={{ marginBottom: 12 }}>
+                  {related.map((s) => (
+                    <Link key={s} href={`/busca?q=${encodeURIComponent(s)}`} className="chip" onClick={onClose}>
+                      {s}
+                    </Link>
+                  ))}
+                </div>
+              </>
+            ) : null}
+            <div className="chips">
+              <button type="button" className="btn btn--small" onClick={() => setQuery('')}>
+                Limpar busca
+              </button>
+              <Link href="/busca" className="btn btn--small" onClick={onClose}>
+                Ver todas as peças
+              </Link>
+              <Link href="/feminino" className="btn btn--ghost" onClick={onClose}>
+                Voltar ao catálogo
+              </Link>
             </div>
           </div>
         ) : null}
@@ -87,9 +147,9 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
           <div style={{ marginTop: 28 }}>
             <p className="eyebrow">Sugestões</p>
             <div className="chips" style={{ marginTop: 10 }}>
-              {suggestions.map((s) => (
-                <Link key={s} href={`/busca?q=${encodeURIComponent(s)}`} className="chip" onClick={onClose}>
-                  {s}
+              {categories.map((s) => (
+                <Link key={s} href={`/busca?q=${encodeURIComponent(categoryLabel(s))}`} className="chip" onClick={onClose}>
+                  {categoryLabel(s)}
                 </Link>
               ))}
             </div>

@@ -43,8 +43,11 @@ export function Footer() {
       <div className="container">
         <div className="site-footer__cols">
           {COLUMNS.map((col) => (
-            <div key={col.title}>
-              <h2 className="site-footer__title">{col.title}</h2>
+            // No celular, cada coluna é expansível. No computador, o resumo some e as listas ficam abertas.
+            <details key={col.title} className="site-footer__group" open>
+              <summary className="site-footer__summary" tabIndex={-1}>
+                <h2 className="site-footer__title">{col.title}</h2>
+              </summary>
               <ul className="site-footer__list">
                 {col.links.map((l) => (
                   <li key={l.label}>
@@ -57,7 +60,7 @@ export function Footer() {
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           ))}
         </div>
         <div className="site-footer__pay" aria-label="Formas de pagamento">

@@ -107,19 +107,19 @@ export function CartDrawer() {
             })
           )}
         </div>
-        <div className="drawer__foot">
-          <div className="row row--between">
-            <span>Subtotal</span>
-            <strong className="price">{formatBRL(subtotal)}</strong>
+        {lines.length > 0 ? (
+          // Só a revisão leva à finalização: o painel não tem atalho direto para o checkout.
+          <div className="drawer__foot">
+            <div className="row row--between">
+              <span>Subtotal</span>
+              <strong className="price">{formatBRL(subtotal)}</strong>
+            </div>
+            <p className="hint" style={{ margin: 0 }}>Frete e descontos são calculados na revisão.</p>
+            <Link href="/sacola" className="btn btn--primary btn--block" onClick={closeDrawer}>
+              Revisar sacola
+            </Link>
           </div>
-          <p className="hint" style={{ margin: 0 }}>Frete e descontos são calculados na revisão.</p>
-          <Link href="/sacola" className="btn btn--block" onClick={closeDrawer}>
-            Revisar sacola
-          </Link>
-          <Link href="/checkout" className="btn btn--primary btn--block" onClick={closeDrawer} aria-disabled={lines.length === 0}>
-            Finalizar compra
-          </Link>
-        </div>
+        ) : null}
       </aside>
     </>
   );

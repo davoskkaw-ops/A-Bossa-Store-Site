@@ -177,7 +177,6 @@
   justify-content: center;
   gap: 16px;
   padding: 18px;
-  transition: opacity 0.42s var(--ease), transform 0.42s var(--ease);
 }
 
 .heroArt {
@@ -245,8 +244,25 @@
   aspect-ratio: 3 / 4;
   max-height: 80vh;
   width: 100%;
+  background: var(--marfim);
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+}
+.lookStage:focus-visible {
+  outline: 2px solid var(--cacau);
+  outline-offset: 3px;
+}
+.lookSlide {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 74%;
+  margin-left: -37%;
   background: var(--linho);
   overflow: hidden;
+  transition: transform 0.36s var(--ease), opacity 0.36s var(--ease), filter 0.36s var(--ease);
 }
 .lookImage {
   position: absolute;
@@ -254,8 +270,14 @@
   width: 100%;
   height: 100%;
 }
+.lookImage > svg {
+  width: 100%;
+  height: 100%;
+}
 .hotspot {
   position: absolute;
+  animation: hotspot-in 0.32s var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
   transform: translate(-50%, -50%);
   width: 44px;
   height: 44px;
@@ -281,6 +303,35 @@
   display: grid;
   gap: 12px;
   align-content: start;
+  animation: panel-in 0.26s var(--ease);
+}
+@keyframes hotspot-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 .lookItem {
   display: grid;
@@ -345,10 +396,10 @@
   gap: 8px;
 }
 .sizeBtn {
-  min-width: 44px;
+  width: 52px;
   min-height: 44px;
-  padding: 0 12px;
-  background: transparent;
+  padding: 0;
+  background: var(--linho);
   border: 1px solid rgba(57, 39, 31, 0.3);
   border-radius: var(--raio);
   cursor: pointer;
@@ -372,6 +423,7 @@
   width: 100%;
   min-height: 52px;
   padding: 10px 22px;
+  font-family: var(--serif);
   background: var(--cafe);
   border: 1px solid var(--cafe);
   border-radius: var(--raio);
@@ -416,7 +468,7 @@
   margin: 0;
   font-family: var(--serif);
   font-weight: 400;
-  font-size: clamp(32px, 4vw, 48px);
+  font-size: clamp(32px, 3vw, 40px);
   line-height: 1.05;
   color: var(--cafe);
 }
@@ -441,6 +493,7 @@
   justify-content: flex-end;
 }
 .track {
+  position: relative;
   display: flex;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
@@ -457,11 +510,16 @@
 }
 .slide {
   position: relative;
-  flex: 0 0 100%;
+  flex: 0 0 78%;
   aspect-ratio: 3 / 4;
-  scroll-snap-align: start;
+  scroll-snap-align: center;
   background: var(--linho);
   overflow: hidden;
+  transition: opacity 0.3s var(--ease), filter 0.3s var(--ease);
+}
+.slideSide {
+  opacity: 0.55;
+  filter: blur(1.5px);
 }
 .zoomBox {
   position: absolute;
@@ -473,8 +531,28 @@
   height: 100%;
   transition: transform 0.4s var(--ease);
 }
-.zoomOn > svg {
-  transform: scale(1.8);
+.zoomBox {
+  transition: transform 0.4s var(--ease);
+}
+.zoomOn {
+  cursor: grab;
+}
+.trackDragging {
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
+}
+.galleryOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: var(--marfim);
+  padding: 24px;
+  overflow: auto;
+  align-content: center;
+}
+.galleryOverlay .slide {
+  flex-basis: min(86vw, 70vh);
 }
 .thumbs {
   display: flex;
@@ -601,9 +679,9 @@
   min-width: 0;
 }
 .summaryBox {
-  border: 1px solid var(--linha);
-  background: #fffdf8;
-  padding: 20px;
+  border-block: 1px solid var(--linha);
+  background: transparent;
+  padding: 20px 0;
   display: grid;
   gap: 14px;
 }
@@ -1002,8 +1080,21 @@
 @media (prefers-reduced-motion: reduce) {
   .heroItem,
   .zoomBox > svg,
+  .lookImage,
+  .slide,
   .hotspot,
+  .lookPanel,
   .addBtn {
     transition: none;
+    animation: none;
+  }
+}
+
+/* Celular: o palco do look fica visível enquanto o painel rola abaixo dele. */
+@media (max-width: 899px) {
+  .lookStage {
+    position: sticky;
+    top: 84px;
+    z-index: 1;
   }
 }

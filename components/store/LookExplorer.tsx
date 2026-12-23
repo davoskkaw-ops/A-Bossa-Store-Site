@@ -1,8 +1,8 @@
 'use client';
 
-// Look interativo: números sobre a foto abrem "Neste look" com somente aquela peça.
-// Cada número é um botão nomeado. Peças não selecionadas aparecem com "+" quando há uma seleção aberta.
-import { useState } from 'react';
+// Look interativo: um look grande com vizinhos menores e desfocados. Arrastar na horizontal (ou setas)
+// troca o look. Números sobre a foto abrem "Neste look" com somente aquela peça. Cada número é um botão nomeado.
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
 import { BagIcon } from '@/components/site/Icons';
 import { ProductArt } from '@/components/ui/ProductArt';
@@ -26,6 +26,8 @@ export interface LookHotspotView {
   n: number;
   x: number;
   y: number;
+  /** Posição para celular, quando a foto é enquadrada de outra forma. */
+  mobile?: { x: number; y: number };
   product: ProductView;
 }
 
@@ -38,6 +40,22 @@ export interface LookView {
 }
 
 const CHOICE_TEXT = { cor: 'uma cor', tamanho: 'um tamanho', volume: 'um volume' } as const;
+/** Distância (px) do arrasto que troca de look. */
+const SWIPE_PX = 60;
+/** Passo entre looks, em % da largura do próprio palco (palco de 74% + 6% de espaço). */
+const STEP_PCT = 108;
+
+function useNarrow(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 899px)');
+    const sync = () => setNarrow(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+  return narrow;
+}
 
 export function LookExplorer({ looks }: { looks: LookView[] }) {
   const { lines, add, remove } = useCart();
@@ -45,11 +63,53 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const [openN, setOpenN] = useState<number | null>(null);
   const [selections, setSelections] = useState<Record<string, Selection>>({});
   const [notice, setNotice] = useState<{ tone: 'ok' | 'erro' | 'alerta'; text: string } | null>(null);
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const narrow = useNarrow();
+  const start = useRef<number | null>(null);
+  const moved = useRef(false);
 
   const look = looks[lookIndex] ?? looks[0];
   const keyOf = (n: number) => `${look.id}:${n}`;
   const open = look.hotspots.find((h) => h.n === openN) ?? null;
   const sel: Selection = open ? selections[keyOf(open.n)] ?? defaultSelection(open.product) : {};
+
+  function goToLook(i: number) {
+    if (i < 0 || i >= looks.length || i === lookIndex) return;
+    setLookIndex(i);
+    // Ao trocar de look, a seleção temporária do look anterior sai; a sacola continua como está.
+    setSelections({});
+    setOpenN(null);
+    setNotice(null);
+  }
+
+  function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    start.current = e.clientX;
+    moved.current = false;
+    setDragging(true);
+  }
+
+  function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (start.current === null) return;
+    const dx = e.clientX - start.current;
+    if (Math.abs(dx) > 6) moved.current = true;
+    setDragX(dx);
+  }
+
+  function onPointerEnd() {
+    if (start.current === null) return;
+    const dx = dragX;
+    start.current = null;
+    setDragging(false);
+    setDragX(0);
+    if (dx <= -SWIPE_PX) goToLook(lookIndex + 1);
+    else if (dx >= SWIPE_PX) goToLook(lookIndex - 1);
+  }
+
+  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'ArrowRight') goToLook(lookIndex + 1);
+    if (e.key === 'ArrowLeft') goToLook(lookIndex - 1);
+  }
 
   function openHotspot(n: number) {
     setNotice(null);
@@ -120,22 +180,32 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const variant = open ? findVariant(open.product, sel) : undefined;
   const inCart = !!open && !!variant && lines.some((l) => l.productId === open.product.id && l.variantId === variant.sku);
 
+  // Foco do modelo: quando uma peça abre, a foto desloca-se suavemente na direção do número tocado.
+  const focusPoint = open ? (narrow && open.mobile ? open.mobile : { x: open.x, y: open.y }) : null;
+  const focusX = focusPoint ? (50 - focusPoint.x * 100) * 0.3 : 0;
+  const focusY = focusPoint ? (50 - focusPoint.y * 100) * 0.2 : 0;
+
+  function slideStyle(i: number): CSSProperties {
+    const d = i - lookIndex;
+    const current = d === 0;
+    const offset = `${d * STEP_PCT + (current ? focusX : 0)}%`;
+    const drag = dragging && current ? `${dragX}px` : '0px';
+    return {
+      transform: `translate(calc(${offset} + ${drag}), ${current ? `${focusY}%` : '0%'}) scale(${current && open ? 1.04 : 1})`,
+      opacity: current ? 1 : Math.abs(d) === 1 ? 0.5 : 0,
+      filter: current ? 'none' : 'blur(2px)',
+      transition: dragging ? 'none' : undefined,
+      zIndex: current ? 2 : 1,
+      pointerEvents: current ? 'auto' : 'none',
+    };
+  }
+
   return (
     <div className={styles.look}>
       {looks.length > 1 ? (
         <div className="chips" role="group" aria-label="Escolher look">
           {looks.map((l, i) => (
-            <button
-              key={l.id}
-              type="button"
-              className="chip"
-              aria-pressed={i === lookIndex}
-              onClick={() => {
-                setLookIndex(i);
-                setOpenN(null);
-                setNotice(null);
-              }}
-            >
+            <button key={l.id} type="button" className="chip" aria-pressed={i === lookIndex} onClick={() => goToLook(i)}>
               {l.title}
             </button>
           ))}
@@ -143,23 +213,50 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
       ) : null}
 
       <div className={styles.lookGrid}>
-        <div className={styles.lookStage}>
-          <ProductArt art={look.art} alt={look.alt} className={styles.lookImage} />
-          {look.hotspots.map((h) => {
-            const selected = openN === h.n;
-            const label = selected || openN === null ? h.n : '+';
+        <div
+          className={styles.lookStage}
+          role="region"
+          aria-roledescription="carrossel"
+          aria-label="Looks"
+          tabIndex={0}
+          onKeyDown={onKeyDown}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerEnd}
+          onPointerCancel={onPointerEnd}
+          onPointerLeave={onPointerEnd}
+        >
+          {looks.map((l, i) => {
+            const isCurrent = i === lookIndex;
             return (
-              <button
-                key={h.n}
-                type="button"
-                className={`${styles.hotspot} ${selected ? styles.hotspotOn : ''}`}
-                style={{ left: `${h.x * 100}%`, top: `${h.y * 100}%` }}
-                aria-pressed={selected}
-                aria-label={`Peça ${h.n}: ${h.product.name}${selected ? ', selecionada' : ''}`}
-                onClick={() => openHotspot(h.n)}
-              >
-                <span aria-hidden="true">{label}</span>
-              </button>
+              <div key={l.id} className={styles.lookSlide} style={slideStyle(i)} aria-hidden={isCurrent ? undefined : true}>
+                <div className={styles.lookImage}>
+                  <ProductArt art={l.art} alt={isCurrent ? l.alt : ''} />
+                </div>
+                {isCurrent
+                  ? look.hotspots.map((h) => {
+                      const selected = openN === h.n;
+                      const label = selected || openN === null ? h.n : '+';
+                      const pos = narrow && h.mobile ? h.mobile : { x: h.x, y: h.y };
+                      return (
+                        <button
+                          key={h.n}
+                          type="button"
+                          className={`${styles.hotspot} ${selected ? styles.hotspotOn : ''}`}
+                          style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, ['--i' as string]: h.n - 1 }}
+                          aria-pressed={selected}
+                          aria-label={`Peça ${h.n}: ${h.product.name}${selected ? ', selecionada' : ''}`}
+                          onClick={() => {
+                            if (moved.current) return;
+                            openHotspot(h.n);
+                          }}
+                        >
+                          <span aria-hidden="true">{label}</span>
+                        </button>
+                      );
+                    })
+                  : null}
+              </div>
             );
           })}
         </div>

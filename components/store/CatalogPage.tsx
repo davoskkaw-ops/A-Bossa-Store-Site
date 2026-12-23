@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Department, Product } from '@/lib/data/types';
-import { filterCatalog } from '@/lib/domain/catalog';
+import { PUBLICOS, filterCatalog } from '@/lib/domain/catalog';
 import { ProductCard } from './ProductCard';
 import {
   activeFilterCount,
@@ -17,6 +17,7 @@ import {
   type FilterKey,
 } from './catalog-params';
 import { PRICE_BANDS, SORT_OPTIONS, categoryLabel } from './labels';
+import { PUBLICO_LABEL } from './publico';
 import styles from './store.module.css';
 
 interface CatalogPageProps {
@@ -28,6 +29,8 @@ interface CatalogPageProps {
   products: Product[];
   params: Record<string, string | string[] | undefined>;
   emptyExtra?: ReactNode;
+  /** Para onde "Voltar ao catálogo" leva quando a busca não tem resultado. */
+  backHref?: string;
 }
 
 interface Chip {
@@ -40,9 +43,14 @@ function buildChips(query: CatalogQuery, base: string): Chip[] {
   const chips: Chip[] = [];
   const multi: [FilterKey, string[], (v: string) => string][] = [
     ['categoria', query.categoria, categoryLabel],
+    ['publico', query.publico, (v) => PUBLICO_LABEL[v as keyof typeof PUBLICO_LABEL] ?? v],
+    ['marca', query.marca, (v) => `Marca ${v}`],
     ['tamanho', query.tamanho, (v) => `Tamanho ${v}`],
     ['cor', query.cor, (v) => `Cor ${v}`],
     ['volume', query.volume, (v) => `Volume ${v}`],
+    ['familia', query.familia, (v) => `Família ${v}`],
+    ['material', query.material, (v) => `Material ${v}`],
+    ['diametro', query.diametro, (v) => `Diâmetro ${v} mm`],
   ];
   for (const [key, values, label] of multi) {
     for (const v of values) {
@@ -71,7 +79,17 @@ function FilterGroup({ legend, children }: { legend: string; children: ReactNode
   );
 }
 
-export function CatalogPage({ base, eyebrow, title, intro, department, products, params, emptyExtra }: CatalogPageProps) {
+export function CatalogPage({
+  base,
+  eyebrow,
+  title,
+  intro,
+  department,
+  products,
+  params,
+  emptyExtra,
+  backHref,
+}: CatalogPageProps) {
   const query = readCatalogQuery(params);
   const options = catalogOptions(products, department);
   const results = filterCatalog(products, toCatalogFilters(query, department));
@@ -108,6 +126,26 @@ export function CatalogPage({ base, eyebrow, title, intro, department, products,
             </FilterGroup>
           ) : null}
 
+          <FilterGroup legend="Público">
+            {PUBLICOS.map((pb) => (
+              <label key={pb} className="checkbox">
+                <input type="checkbox" name="publico" value={pb} defaultChecked={query.publico.includes(pb)} />
+                {PUBLICO_LABEL[pb]}
+              </label>
+            ))}
+          </FilterGroup>
+
+          {options.brands.length > 0 ? (
+            <FilterGroup legend="Marca">
+              {options.brands.map((m) => (
+                <label key={m} className="checkbox">
+                  <input type="checkbox" name="marca" value={m} defaultChecked={query.marca.includes(m)} />
+                  {m}
+                </label>
+              ))}
+            </FilterGroup>
+          ) : null}
+
           {options.sizes.length > 0 ? (
             <FilterGroup legend="Tamanho">
               {options.sizes.map((s) => (
@@ -136,6 +174,39 @@ export function CatalogPage({ base, eyebrow, title, intro, department, products,
                 <label key={v} className="checkbox">
                   <input type="checkbox" name="volume" value={v} defaultChecked={query.volume.includes(v)} />
                   {v}
+                </label>
+              ))}
+            </FilterGroup>
+          ) : null}
+
+          {options.olfactoryFamilies.length > 0 ? (
+            <FilterGroup legend="Família olfativa">
+              {options.olfactoryFamilies.map((f) => (
+                <label key={f} className="checkbox">
+                  <input type="checkbox" name="familia" value={f} defaultChecked={query.familia.includes(f)} />
+                  {f}
+                </label>
+              ))}
+            </FilterGroup>
+          ) : null}
+
+          {options.materials.length > 0 ? (
+            <FilterGroup legend="Material">
+              {options.materials.map((m) => (
+                <label key={m} className="checkbox">
+                  <input type="checkbox" name="material" value={m} defaultChecked={query.material.includes(m)} />
+                  {m}
+                </label>
+              ))}
+            </FilterGroup>
+          ) : null}
+
+          {options.diameters.length > 0 ? (
+            <FilterGroup legend="Diâmetro">
+              {options.diameters.map((d) => (
+                <label key={d} className="checkbox">
+                  <input type="checkbox" name="diametro" value={d} defaultChecked={query.diametro.includes(d)} />
+                  {d} mm
                 </label>
               ))}
             </FilterGroup>
@@ -210,6 +281,16 @@ export function CatalogPage({ base, eyebrow, title, intro, department, products,
       {count === 0 ? (
         <div className="notice" role="status">
           <p>Nenhuma peça encontrada com estes filtros.</p>
+          <div className={styles.filterActions} style={{ marginBottom: 12 }}>
+            {active > 0 || query.q ? (
+              <Link href={clearHref} className="btn btn--small">
+                Limpar filtros
+              </Link>
+            ) : null}
+            <Link href={backHref ?? base} className="btn btn--ghost">
+              Voltar ao catálogo
+            </Link>
+          </div>
           {emptyExtra}
         </div>
       ) : (

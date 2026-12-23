@@ -18,6 +18,7 @@ export interface ImageView {
   alt: string;
   art: ArtKind;
   placeholder: boolean;
+  color?: string;
 }
 
 export interface ProductView {
@@ -35,6 +36,7 @@ export interface ProductView {
   details: string[];
   care: string;
   optionKeys: OptionKey[];
+  fit?: string;
   images: ImageView[];
   variants: VariantView[];
 }
@@ -61,7 +63,15 @@ export function toProductView(p: Product): ProductView {
     details: [...p.details],
     care: p.care,
     optionKeys: [...p.optionKeys],
-    images: p.images.map((i) => ({ id: i.id, kind: i.kind, alt: i.alt, art: i.art, placeholder: i.placeholder })),
+    fit: p.fit,
+    images: p.images.map((i) => ({
+      id: i.id,
+      kind: i.kind,
+      alt: i.alt,
+      art: i.art,
+      placeholder: i.placeholder,
+      color: i.color,
+    })),
     variants: p.variants.map((v) => ({
       sku: v.sku,
       color: v.color,

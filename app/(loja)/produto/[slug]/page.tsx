@@ -5,11 +5,13 @@ import { getSessionUser } from '@/lib/auth/session';
 import { BRAND } from '@/lib/config/brand';
 import { categoryLabel, DEPARTMENT_LABEL } from '@/components/store/labels';
 import { ProductCard } from '@/components/store/ProductCard';
-import { ProductGallery } from '@/components/store/ProductGallery';
-import { ProductBuy } from '@/components/store/ProductBuy';
+import { ProductPdp } from '@/components/store/ProductPdp';
+import { RecentlyViewed, type RecentItem } from '@/components/store/RecentlyViewed';
+import { ProductArt } from '@/components/ui/ProductArt';
 import { toProductView } from '@/components/store/product-options';
 import {
   loadFavoriteIds,
+  loadLooksWithProduct,
   loadPublishedProductBySlug,
   loadPublishedProducts,
   loadStoreSettings,
@@ -36,9 +38,23 @@ export default async function ProdutoPage({ params }: { params: Params }) {
   const product = await loadPublishedProductBySlug(slug);
   if (!product) notFound();
 
-  const [user, settings, all] = await Promise.all([getSessionUser(), loadStoreSettings(), loadPublishedProducts()]);
+  const [user, settings, all, looks] = await Promise.all([
+    getSessionUser(),
+    loadStoreSettings(),
+    loadPublishedProducts(),
+    loadLooksWithProduct(product.id),
+  ]);
   const favoriteIds = user ? await loadFavoriteIds(user.id) : [];
   const view = toProductView(product);
+  // Só dados de vitrine vão ao navegador para "Vistos recentemente" (sem custo nem estoque interno).
+  const recentItems: RecentItem[] = all.map((p) => ({
+    id: p.id,
+    slug: p.slug,
+    name: p.name,
+    priceCents: p.priceCents,
+    art: p.images[0]?.art ?? 'acessorio',
+    categoryLabel: categoryLabel(p.category),
+  }));
 
   const sameCategory = all.filter((p) => p.id !== product.id && p.category === product.category);
   const sameDepartment = all.filter(
@@ -83,15 +99,12 @@ export default async function ProdutoPage({ params }: { params: Params }) {
           </ol>
         </nav>
 
-        <div className={styles.pdp}>
-          <ProductGallery name={product.name} images={view.images} />
-          <ProductBuy
-            product={view}
-            threshold={settings.lowStockThreshold}
-            isLoggedIn={!!user}
-            favorited={favoriteIds.includes(product.id)}
-          />
-        </div>
+        <ProductPdp
+          product={view}
+          threshold={settings.lowStockThreshold}
+          isLoggedIn={!!user}
+          favorited={favoriteIds.includes(product.id)}
+        />
 
         <section className={styles.details} aria-labelledby="detalhes-peca">
           <h2 id="detalhes-peca" className="h2">
@@ -110,15 +123,42 @@ export default async function ProdutoPage({ params }: { params: Params }) {
                 ))}
               </ul>
             </div>
+            {product.fit ? (
+              <div>
+                <h3 className="h3">Caimento</h3>
+                <p>{product.fit}</p>
+              </div>
+            ) : null}
             <div>
               <h3 className="h3">Cuidados</h3>
               <p>{product.care}</p>
             </div>
           </div>
-          <p className="hint">
-            Caimento e medidas: informação ainda não cadastrada para esta peça (pendência).
-          </p>
+          {product.fit ? null : <p className="hint">Caimento: informação ainda não cadastrada para esta peça.</p>}
         </section>
+
+        {looks.length > 0 ? (
+          <section className={styles.related} aria-labelledby="combinacoes">
+            <h2 id="combinacoes" className="h3">
+              Combinações
+            </h2>
+            <ul className="grid-products" role="list">
+              {looks.map((l) => (
+                <li key={l.id}>
+                  <Link href="/" className="product-card">
+                    <div className="product-card__media">
+                      <ProductArt art={l.art} alt={l.alt} />
+                    </div>
+                    <h3 className="product-card__name">{l.title}</h3>
+                    <p className="product-card__cat muted">Peça {l.hotspotNumber} do look</p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+
+        <RecentlyViewed currentSlug={product.slug} items={recentItems} />
 
         {related.length > 0 ? (
           <section className={styles.related} aria-labelledby="pecas-semelhantes">

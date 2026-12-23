@@ -14,7 +14,7 @@ export function ProductCard({ product: p }: { product: Product }) {
   return (
     <li>
       <Link href={`/produto/${p.slug}`} className="product-card">
-        <div className="product-card__media">
+        <div className={`product-card__media${body ? ' product-card__media--strip' : ''}`}>
           <ProductArt art={front?.art ?? 'acessorio'} />
           {body ? <ProductArt art={body.art} className="product-card__alt" /> : null}
           {p.isNew ? <span className="badge badge--ok product-card__flag">Novidade</span> : null}

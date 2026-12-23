@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
 import { BagIcon } from '@/components/site/Icons';
 import { formatBRL } from '@/lib/domain/money';
@@ -27,12 +27,18 @@ interface ProductBuyProps {
   threshold: number;
   isLoggedIn: boolean;
   favorited: boolean;
+  /** Avisa a galeria quando a cor escolhida muda, para sincronizar a foto. */
+  onColorChange?: (color: string | undefined) => void;
 }
 
-export function ProductBuy({ product, threshold, isLoggedIn, favorited }: ProductBuyProps) {
+export function ProductBuy({ product, threshold, isLoggedIn, favorited, onColorChange }: ProductBuyProps) {
   const { add, lines } = useCart();
   const [sel, setSel] = useState<Selection>(() => defaultSelection(product));
   const [notice, setNotice] = useState<{ tone: 'ok' | 'erro' | 'alerta'; text: string } | null>(null);
+  useEffect(() => {
+    // Só a cor interessa à galeria.
+    onColorChange?.(sel.color);
+  }, [sel.color]);
   const groupRefs: Record<Choice, RefObject<HTMLDivElement | null>> = {
     cor: useRef<HTMLDivElement>(null),
     tamanho: useRef<HTMLDivElement>(null),
@@ -54,6 +60,7 @@ export function ProductBuy({ product, threshold, isLoggedIn, favorited }: Produc
   }
 
   function pickColor(color: string) {
+    // A cor escolhida é a única que a galeria segue: tamanho e volume não mudam a foto.
     const r = selectionAfterColorChange(product, sel, color);
     setSel(r.selection);
     setNotice(r.notice ? { tone: 'alerta', text: r.notice } : null);
