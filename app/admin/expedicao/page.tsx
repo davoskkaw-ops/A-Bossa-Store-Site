@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { etapaPendenteExpedicao, filaExpedicao, skusDoPedido } from '@/lib/services/fulfillment';
+import { etapaPendenteExpedicao, filaExpedicao } from '@/lib/services/fulfillment';
+import { pacotesDoPedido } from '@/lib/domain/packing';
 import { BadgeExpedicao, PageHead, Vazio } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
 
@@ -18,9 +19,14 @@ export default async function Expedicao() {
         customerName: o.customerName,
         cidade: `${o.address.city}/${o.address.uf}`,
         fulfillment: o.fulfillment,
-        conferidos: o.packing.checkedSkus.length,
-        totalSkus: skusDoPedido(o).length,
-        proxima: o.packing.released ? 'Liberado: aguardando postagem' : pendente ? pendente.rotulo : 'Pronto para liberar',
+        // Com volumes, conta por volume: cada caixa tem a própria conferência.
+        conferidos: pacotesDoPedido(o).reduce((n, v) => n + v.checkedSkus.filter((s) => v.skus.includes(s)).length, 0),
+        totalSkus: pacotesDoPedido(o).reduce((n, v) => n + v.skus.length, 0),
+        proxima: pacotesDoPedido(o).every((v) => v.released)
+          ? 'Liberado: aguardando postagem'
+          : pendente
+            ? pendente.rotulo
+            : 'Pronto para liberar',
         criadoEm: o.createdAt,
       };
     }),

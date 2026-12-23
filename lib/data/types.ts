@@ -212,6 +212,11 @@ export interface PackingPhoto {
   sku?: string;
   label: string;
   takenAt: string;
+  /**
+   * Imagem comprimida (data URL, até 300 KB). Só é gravada quando o armazenamento de fotos está
+   * disponível, ou seja, na prévia (simulação). Fora dela a foto é recusada.
+   */
+  dataUrl?: string;
 }
 
 export interface Packing {
@@ -220,6 +225,17 @@ export interface Packing {
   /** Estado parcial salvo para retomar após falha de conexão. */
   lastSavedAt?: string;
   released: boolean;
+}
+
+/** Volume independente de um pedido com mais de uma caixa: conferência, fotos, lacre e rastreio próprios. */
+export interface Package extends Packing {
+  id: string;
+  numero: number;
+  /** SKUs que estão neste volume. */
+  skus: string[];
+  trackingCode?: string;
+  /** Preenchido quando o volume é marcado como enviado. */
+  shippedAt?: string;
 }
 
 export interface Order {
@@ -262,7 +278,10 @@ export interface Order {
   trackingCode?: string;
   /** Identificador do estorno no provedor de pagamento (T06e, item 22.14). */
   estornoRef?: string;
+  /** Registro de um volume só (pedido comum). Com mais de um volume, o registro fica em packages. */
   packing: Packing;
+  /** Volumes independentes. Ausente quando o pedido tem um volume só (usa packing e trackingCode). */
+  packages?: Package[];
   events: OrderEvent[];
   createdAt: string;
   updatedAt: string;

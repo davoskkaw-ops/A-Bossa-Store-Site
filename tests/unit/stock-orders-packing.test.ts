@@ -66,6 +66,7 @@ describe('registro de expedição (guia, página 18)', () => {
   it('libera somente com conferência, fotos e lacre', () => {
     const complete = {
       ...order,
+      trackingCode: 'BR123456789',
       packing: {
         checkedSkus: ['CAM-LIN-MAR-M', 'BOL-COU-CAR'],
         released: false,

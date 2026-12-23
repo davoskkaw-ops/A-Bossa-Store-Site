@@ -68,13 +68,13 @@ export async function registrarEstornoAction(orderId: string, motivo: string): P
   }
 }
 
-export async function reabrirSeparacaoAction(orderId: string, motivo: string): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.reabrirSeparacao(s, orderId, motivo, a, n));
+export async function reabrirSeparacaoAction(orderId: string, motivo: string, volumeId?: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.reabrirSeparacao(s, orderId, motivo, a, n, volumeId));
 }
 
-export async function marcarEnviadoAction(orderId: string, trackingCode: string, postado: boolean): Promise<Resultado> {
+export async function marcarEnviadoAction(orderId: string, trackingCode: string, postado: boolean, volumeId?: string): Promise<Resultado> {
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) =>
-    Expedicao.marcarEnviado(s, orderId, { trackingCode, postado }, a, n),
+    Expedicao.marcarEnviado(s, orderId, { trackingCode, postado, volumeId }, a, n),
   );
 }
 
@@ -82,20 +82,25 @@ export async function marcarEntregueAction(orderId: string): Promise<Resultado> 
   return executar(GESTAO_E_EXPEDICAO, '/admin/pedidos', (s, a, n) => Expedicao.marcarEntregue(s, orderId, a, n));
 }
 
-export async function salvarConferenciaAction(orderId: string, skus: string[]): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarConferencia(s, orderId, skus, a, n));
+/** Divide o pedido em volumes: grupos[i] são os SKUs do volume i+1. */
+export async function definirVolumesAction(orderId: string, grupos: string[][]): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.definirVolumes(s, orderId, grupos, a, n));
+}
+
+export async function salvarConferenciaAction(orderId: string, skus: string[], volumeId?: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarConferencia(s, orderId, skus, a, n, volumeId));
 }
 
 export async function registrarFotoAction(orderId: string, foto: Expedicao.FotoInput): Promise<Resultado> {
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.registrarFoto(s, orderId, foto, a, n));
 }
 
-export async function salvarRastreioAction(orderId: string, codigo: string): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarRastreio(s, orderId, codigo, a, n));
+export async function salvarRastreioAction(orderId: string, codigo: string, volumeId?: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarRastreio(s, orderId, codigo, a, n, volumeId));
 }
 
-export async function liberarExpedicaoAction(orderId: string): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.liberarExpedicao(s, orderId, a, n));
+export async function liberarExpedicaoAction(orderId: string, volumeId?: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.liberarExpedicao(s, orderId, a, n, volumeId));
 }
 
 export async function registrarConsultaAction(orderId: string): Promise<Resultado> {
