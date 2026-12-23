@@ -194,7 +194,8 @@ export interface EmailVerificationRecord {
   id: string;
   email: string;
   name: string;
-  passwordHash: string;
+  /** Senha já com hash. Sai do registro ao validar, cancelar ou substituir o código (ver removerSenha). */
+  passwordHash?: string;
   codeHash: string;
   createdAt: string;
   expiresAt: string;

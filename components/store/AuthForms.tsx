@@ -222,7 +222,13 @@ export function RegisterForm({ next }: { next: string }) {
                 <strong>{state.codigoSimulado}</strong>
               </p>
             </div>
-          ) : null}
+          ) : (
+            <div className="notice notice--alerta" role="status">
+              <p>
+                <strong>Prévia: envio simulado.</strong> O código não é exibido nesta publicação.
+              </p>
+            </div>
+          )}
           {state.aviso ? (
             <p className="notice notice--ok" role="status">
               {state.aviso}

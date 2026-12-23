@@ -9,6 +9,7 @@ import { isAccountActive, revokeAllSessions, revokeSession } from '@/lib/domain/
 import { checkPasswordPolicy, isValidEmail, normalizeEmail, requireText } from '@/lib/domain/validation';
 import { codigoTemFormato, normalizarCodigo } from '@/lib/domain/verificacao-email';
 import {
+  camposVisiveisDaEmissao,
   cancelarCodigoCadastro,
   emitirCodigoCadastro,
   reenviarCodigoCadastro,
@@ -28,7 +29,7 @@ export interface CadastroState {
   fields?: Record<string, string>;
   verificacaoId?: string;
   email?: string;
-  /** Só existe quando o envio é simulado (fora de produção ou prévia sem provedor): aparece marcado como prévia. */
+  /** Só vem quando o envio é simulado e o código pode ser exibido (fora de produção, ou com BOSSA_PREVIEW_MOSTRAR_CODIGO=1). */
   codigoSimulado?: string;
   /** Segundos até o reenvio ser liberado, contados pelo servidor no momento da resposta. */
   reenvioEmSegundos?: number;
@@ -87,7 +88,7 @@ async function enviarCadastro(formData: FormData): Promise<CadastroState> {
     fields,
     email: emissao.email,
     verificacaoId: emissao.verificacaoId,
-    codigoSimulado: emissao.codigoSimulado,
+    ...camposVisiveisDaEmissao(emissao),
     reenvioEmSegundos: emissao.reenvioEmSegundos,
   };
 }
@@ -126,7 +127,7 @@ async function reenviarEtapa(prev: CadastroState, formData: FormData): Promise<C
     fields: prev.fields,
     email: emissao.email,
     verificacaoId: emissao.verificacaoId,
-    codigoSimulado: emissao.codigoSimulado,
+    ...camposVisiveisDaEmissao(emissao),
     reenvioEmSegundos: emissao.reenvioEmSegundos,
     aviso: 'Enviamos um novo código. O anterior não vale mais.',
   };
