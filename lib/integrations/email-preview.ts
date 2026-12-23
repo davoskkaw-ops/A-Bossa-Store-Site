@@ -4,3 +4,11 @@ export function canSimulateEmail(env: NodeJS.ProcessEnv): boolean {
   if (env.EMAIL_PROVIDER_API_KEY) return false;
   return env.NODE_ENV !== 'production' || env.BOSSA_PREVIEW === '1';
 }
+
+/**
+ * O código simulado só volta ao navegador fora de produção, ou em produção com BOSSA_PREVIEW_MOSTRAR_CODIGO=1.
+ * Assim, em prévia pública, quem envia o formulário não lê o código de um e-mail alheio.
+ */
+export function mostraCodigoSimulado(env: NodeJS.ProcessEnv): boolean {
+  return env.NODE_ENV !== 'production' || env.BOSSA_PREVIEW_MOSTRAR_CODIGO === '1';
+}

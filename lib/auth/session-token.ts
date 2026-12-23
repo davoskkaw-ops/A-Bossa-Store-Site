@@ -46,12 +46,16 @@ export function readSessionToken(token: string, secret: string, nowSeconds: numb
   }
 }
 
-/** Em produção o segredo é obrigatório. Em desenvolvimento, usa um valor fixo e avisa. */
+const SEGREDO_PUBLICO = 'dev-only-secret-do-not-use-in-production-0123456789';
+
+/**
+ * Fora de produção, usa um segredo público fixo. Em produção, AUTH_SECRET com 32 caracteres ou mais é obrigatório:
+ * curto lança sempre; ausente lança, exceto na prévia com BOSSA_PREVIEW=1 exatamente.
+ */
 export function resolveAuthSecret(env: NodeJS.ProcessEnv): string {
   const secret = env.AUTH_SECRET;
   if (secret && secret.length >= 32) return secret;
-  if (env.NODE_ENV === 'production' && !env.BOSSA_PREVIEW) {
-    throw new Error('AUTH_SECRET com pelo menos 32 caracteres é obrigatório em produção.');
-  }
-  return 'dev-only-secret-do-not-use-in-production-0123456789';
+  if (env.NODE_ENV !== 'production') return SEGREDO_PUBLICO;
+  if (!secret && env.BOSSA_PREVIEW === '1') return SEGREDO_PUBLICO;
+  throw new Error('AUTH_SECRET com pelo menos 32 caracteres é obrigatório em produção.');
 }

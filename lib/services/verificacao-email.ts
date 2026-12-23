@@ -9,14 +9,21 @@ import {
   conferirCodigo,
   encerrarCodigosAtivos,
   gerarCodigo,
+  LIMITE_TENTATIVAS_POR_EMAIL,
   REENVIO_INTERVALO_MS,
+  removerSenha,
   segundosParaReenvio,
+  tentativasRecentes,
   type MotivoFalhaCodigo,
 } from '@/lib/domain/verificacao-email';
-import { canSimulateEmail } from '@/lib/integrations/email-preview';
+import { canSimulateEmail, mostraCodigoSimulado } from '@/lib/integrations/email-preview';
 
-const ENVIO_INDISPONIVEL =
-  'O envio do código de verificação por e-mail ainda não está disponível neste ambiente. A conta não foi criada.';
+/** Em produção, a mensagem diz que o envio real não está ligado nesta versão. */
+function mensagemEnvioIndisponivel(env: NodeJS.ProcessEnv): string {
+  const base = 'O envio do código de verificação por e-mail ainda não está disponível neste ambiente.';
+  const producao = env.NODE_ENV === 'production' ? ' O envio real não está ligado nesta versão.' : '';
+  return `${base}${producao} A conta não foi criada.`;
+}
 
 export interface DadosCadastro {
   name: string;
@@ -30,7 +37,7 @@ export type EmissaoCodigo =
       verificacaoId: string;
       email: string;
       reenvioEmSegundos: number;
-      /** Presente só quando o envio é simulado. Nunca vem em ambiente de envio real. */
+      /** Código da simulação. Não vai ao navegador por aqui: quem responde usa camposVisiveisDaEmissao. */
       codigoSimulado: string;
     }
   | { ok: false; error: string; reenvioEmSegundos?: number };
@@ -58,7 +65,7 @@ function confereHash(codigo: string, codeHash: string, secret: string): boolean 
 /** Emite um código novo para o e-mail. Os códigos ainda válidos dele são encerrados. */
 export async function emitirCodigoCadastro(dados: DadosCadastro, env: NodeJS.ProcessEnv = process.env): Promise<EmissaoCodigo> {
   // Antes de qualquer escrita: sem envio possível, nada muda e a conta não é criada.
-  if (!canSimulateEmail(env)) return { ok: false, error: ENVIO_INDISPONIVEL };
+  if (!canSimulateEmail(env)) return { ok: false, error: mensagemEnvioIndisponivel(env) };
   const secret = resolveAuthSecret(env);
   return write((s): EmissaoCodigo => {
     const registros = s.emailVerifications ?? [];
@@ -66,6 +73,10 @@ export async function emitirCodigoCadastro(dados: DadosCadastro, env: NodeJS.Pro
       return { ok: false, error: 'Já existe uma conta com este e-mail. Entre para continuar.' };
     }
     const agora = new Date().toISOString();
+    // Os erros dos códigos da última hora somam: trocar de código não zera a conta do e-mail.
+    if (tentativasRecentes(registros, dados.email, agora) >= LIMITE_TENTATIVAS_POR_EMAIL) {
+      return { ok: false, error: 'Muitas tentativas para este e-mail. Tente de novo em alguns minutos.' };
+    }
     const espera = segundosParaReenvio(registros, dados.email, agora);
     if (espera > 0) {
       return { ok: false, error: `Aguarde ${espera} segundos para pedir um novo código.`, reenvioEmSegundos: espera };
@@ -95,10 +106,21 @@ export async function emitirCodigoCadastro(dados: DadosCadastro, env: NodeJS.Pro
   });
 }
 
+/**
+ * Parte de uma emissão que pode voltar ao navegador. O código simulado só entra quando mostraCodigoSimulado permite:
+ * em produção, quem envia o formulário não pode ler o código de um e-mail alheio.
+ */
+export function camposVisiveisDaEmissao(
+  emissao: { codigoSimulado: string },
+  env: NodeJS.ProcessEnv = process.env,
+): { codigoSimulado?: string } {
+  return mostraCodigoSimulado(env) ? { codigoSimulado: emissao.codigoSimulado } : {};
+}
+
 /** Reenvia pelo mesmo cadastro. Só depois do intervalo; o código anterior deixa de valer. */
 export async function reenviarCodigoCadastro(verificacaoId: string, env: NodeJS.ProcessEnv = process.env): Promise<EmissaoCodigo> {
   const registro = await read((s) => (s.emailVerifications ?? []).find((r) => r.id === verificacaoId));
-  if (!registro || registro.usedAt) {
+  if (!registro || registro.usedAt || !registro.passwordHash) {
     return { ok: false, error: 'Este código não vale mais. Preencha o cadastro de novo para receber outro.' };
   }
   return emitirCodigoCadastro({ name: registro.name, email: registro.email, passwordHash: registro.passwordHash }, env);
@@ -117,8 +139,10 @@ export async function validarCodigoCadastro(
     const idx = registros.findIndex((r) => r.id === verificacaoId);
     const agora = new Date().toISOString();
     const resultado = conferirCodigo(idx >= 0 ? registros[idx] : undefined, codigo, agora, (c, h) => confereHash(c, h, secret));
-    // Grava tentativas e uso, inclusive nas falhas.
-    if (idx >= 0 && resultado.registro) registros[idx] = resultado.registro;
+    // Grava tentativas e uso, inclusive nas falhas. Ao validar, o registro guardado não leva mais a senha.
+    if (idx >= 0 && resultado.registro) {
+      registros[idx] = resultado.ok ? removerSenha(resultado.registro) : resultado.registro;
+    }
     if (!resultado.ok) {
       const restantes = resultado.tentativasRestantes;
       const aviso =
@@ -126,6 +150,7 @@ export async function validarCodigoCadastro(
       return { ok: false, error: `${MENSAGEM_FALHA[resultado.motivo]}${aviso}`, tentativasRestantes: restantes };
     }
     const { registro } = resultado;
+    if (!registro.passwordHash) return { ok: false, error: MENSAGEM_FALHA.usado };
     if (s.users.some((u) => u.email === registro.email)) {
       return { ok: false, error: 'Já existe uma conta com este e-mail. Entre para continuar.' };
     }

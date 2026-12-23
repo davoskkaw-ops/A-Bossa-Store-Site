@@ -9,6 +9,10 @@ export const CODIGO_VALIDADE_MS = 10 * 60 * 1000;
 export const REENVIO_INTERVALO_MS = 60 * 1000;
 /** Tentativas erradas por código. Ao esgotar, o código deixa de valer. */
 export const CODIGO_MAX_TENTATIVAS = 5;
+/** Janela em que as tentativas erradas somam por e-mail, nos códigos emitidos dentro dela. */
+export const JANELA_TENTATIVAS_MS = 60 * 60 * 1000;
+/** Soma de tentativas erradas, por e-mail, na janela, a partir da qual um novo código é recusado. */
+export const LIMITE_TENTATIVAS_POR_EMAIL = CODIGO_MAX_TENTATIVAS;
 
 /** Gera um código de seis dígitos com zeros à esquerda. Em produção, o gerador é crypto.randomInt. */
 export function gerarCodigo(randomInt: (max: number) => number): string {
@@ -39,13 +43,36 @@ export function segundosParaReenvio(registros: EmailVerificationRecord[], email:
   return falta > 0 ? Math.ceil(falta / 1000) : 0;
 }
 
-/** Marca como usados os códigos ainda válidos do e-mail. Um novo código ou uma correção substitui os anteriores. */
+/**
+ * Soma as tentativas erradas do e-mail nos códigos emitidos na última hora. Um reenvio não zera a conta:
+ * cada código novo herda a soma dos anteriores dentro da janela.
+ */
+export function tentativasRecentes(registros: EmailVerificationRecord[], email: string, agoraIso: string): number {
+  const inicio = Date.parse(agoraIso) - JANELA_TENTATIVAS_MS;
+  let total = 0;
+  for (const r of registros) {
+    if (r.email === email && Date.parse(r.createdAt) >= inicio) total += r.attempts;
+  }
+  return total;
+}
+
+/** Cópia do registro sem a senha guardada. O original não muda. */
+export function removerSenha(registro: EmailVerificationRecord): EmailVerificationRecord {
+  const copia = { ...registro };
+  delete copia.passwordHash;
+  return copia;
+}
+
+/**
+ * Marca como usados os códigos ainda válidos do e-mail, e tira deles a senha guardada.
+ * Um novo código ou uma correção substitui os anteriores, então a senha deixa de ficar no registro.
+ */
 export function encerrarCodigosAtivos(
   registros: EmailVerificationRecord[],
   email: string,
   agoraIso: string,
 ): EmailVerificationRecord[] {
-  return registros.map((r) => (r.email === email && !r.usedAt ? { ...r, usedAt: agoraIso } : r));
+  return registros.map((r) => (r.email === email && !r.usedAt ? { ...removerSenha(r), usedAt: agoraIso } : r));
 }
 
 export type MotivoFalhaCodigo = 'nao_encontrado' | 'usado' | 'expirado' | 'esgotado' | 'incorreto';
