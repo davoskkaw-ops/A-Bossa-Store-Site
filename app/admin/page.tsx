@@ -12,7 +12,7 @@ import {
 } from '@/lib/services/admin-catalog';
 import styles from './admin.module.css';
 
-export const metadata = { title: 'Visão geral' };
+export const metadata = { title: 'Início' };
 
 const PERIODOS = [7, 30, 90] as const;
 
@@ -46,8 +46,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageHead
-        titulo="Visão geral"
-        texto="Números do período e o que precisa de ação hoje. Cada contagem abre a mesma fila filtrada."
+        titulo="O que exige minha atenção hoje?"
+        texto="Ações urgentes primeiro. Os indicadores do período ficam abaixo e cada contagem abre a fila correspondente."
       >
         <nav aria-label="Período" className={styles.navRow}>
           {PERIODOS.map((d) => (

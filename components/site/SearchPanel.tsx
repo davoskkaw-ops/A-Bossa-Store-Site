@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
 import { categoryLabel } from '@/components/store/labels';
-import { normalizeText, searchScore, suggestionsFor } from '@/lib/domain/catalog';
+import { normalizeText, searchScore, suggestedCorrection, suggestionsFor } from '@/lib/domain/catalog';
 import { CloseButton } from './CloseButton';
 
 // Busca rápida: produtos, marcas, categorias e termos próximos. Enter leva à página de resultados.
@@ -39,6 +39,7 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   }, [catalog, query, hasQuery]);
 
   const related = useMemo(() => (hasQuery ? suggestionsFor(catalog, query) : []), [catalog, query, hasQuery]);
+  const correction = useMemo(() => (hasQuery ? suggestedCorrection(catalog, query) : null), [catalog, query, hasQuery]);
 
   const noResults = hasQuery && results.length === 0;
   // Falha de busca: o catálogo da sacola ainda não está pronto. Nova tentativa recalcula a lista.
@@ -56,7 +57,6 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
           method="get"
           className="search-panel__row"
           role="search"
-          onSubmit={onClose}
         >
           <label htmlFor="busca-input" className="sr-only">
             Buscar produtos
@@ -107,6 +107,16 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
           </ul>
         ) : null}
 
+        {correction && correction !== normalizeText(query) ? (
+          <p className="notice" role="status" style={{ marginTop: 16 }}>
+            Você quis dizer{' '}
+            <Link href={`/busca?q=${encodeURIComponent(correction)}`} onClick={onClose}>
+              {correction}
+            </Link>
+            ? A busca continua com “{query}”.
+          </p>
+        ) : null}
+
         {hasQuery && brands.length > 0 ? (
           <div style={{ marginTop: 20 }}>
             <p className="eyebrow">Marcas</p>
@@ -155,7 +165,7 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
               <Link href="/busca" className="btn btn--small" onClick={onClose}>
                 Ver todas as peças
               </Link>
-              <Link href="/feminino" className="btn btn--ghost" onClick={onClose}>
+              <Link href="/roupas" className="btn btn--ghost" onClick={onClose}>
                 Voltar ao catálogo
               </Link>
             </div>

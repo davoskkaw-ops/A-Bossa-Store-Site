@@ -12,3 +12,6 @@ screenshots/
 # Saída local do build Cloudflare
 .open-next/
 .wrangler/
+
+# Vídeos gerados na prévia
+public/media/export/

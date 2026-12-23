@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireUser } from '@/lib/auth/session';
+import { cookies } from 'next/headers';
+import { getSessionUser } from '@/lib/auth/session';
 import { formatBRL } from '@/lib/domain/money';
 import { canSimulatePayment } from '@/lib/integrations/payment-preview';
 import { CopyButton } from '@/components/store/CopyButton';
 import { SimularPagamento } from '@/components/store/SimularPagamento';
 import { ClearCartWhenPaid } from '@/components/store/ClearCartWhenPaid';
-import { loadOwnOrder } from '@/components/store/data';
+import { loadGuestOrder, loadOwnOrder } from '@/components/store/data';
 import { expireOverduePix } from '@/lib/services/payments';
 import { OrderDetails, formatDateTime } from '@/components/store/OrderDetails';
 import styles from '@/components/store/store.module.css';
@@ -21,10 +22,12 @@ type Params = Promise<{ id: string }>;
 
 export default async function PedidoPage({ params }: { params: Params }) {
   const { id } = await params;
-  const user = await requireUser(`/pedido/${id}`);
-  // Consulta: Pix que passou do prazo vira expirado antes de a tela mostrar a situação.
+  const user = await getSessionUser();
+  const jar = await cookies();
   await expireOverduePix(new Date());
-  const order = await loadOwnOrder(user.id, id);
+  const order = user
+    ? await loadOwnOrder(user.id, id)
+    : await loadGuestOrder(id, jar.get('bossa_guest_id')?.value ?? '', jar.get('bossa_guest_token')?.value ?? '');
   if (!order) notFound();
 
   const pixExpired = !!order.pixExpiresAt && new Date(order.pixExpiresAt).getTime() < Date.now();
@@ -37,6 +40,9 @@ export default async function PedidoPage({ params }: { params: Params }) {
         Pedido #{order.number}
       </h1>
       <p className="muted">Realizado em {formatDateTime(order.createdAt)}.</p>
+      <p className="notice" role="status">
+        Pagamento em modo de simulação. Nenhuma cobrança real é feita nesta prévia.
+      </p>
 
       <dl className={styles.statusGrid} aria-label="Situação do pedido">
         <div>
@@ -84,7 +90,7 @@ export default async function PedidoPage({ params }: { params: Params }) {
               <CopyButton text={order.pixCopyPaste ?? ''} label="Copiar código Pix" />
             </>
           )}
-          <p className="hint">A confirmação vem do servidor, depois da compensação do Pix. Esta página não libera o envio sozinha.</p>
+          <p className="hint">A confirmação vem do servidor. Esta página sozinha não comprova o pagamento.</p>
         </section>
       ) : null}
 
@@ -94,7 +100,7 @@ export default async function PedidoPage({ params }: { params: Params }) {
 
       {order.paymentMethod === 'cartao' && order.paymentStatus === 'pendente' ? (
         <p className="notice" role="status">
-          Cartão: o processamento está em andamento. Acompanhe a situação nesta página.
+          Cartão em simulação: o processamento está em andamento. Acompanhe a situação nesta página.
         </p>
       ) : null}
 
@@ -103,10 +109,12 @@ export default async function PedidoPage({ params }: { params: Params }) {
       </div>
 
       <div className="row" style={{ marginTop: 32 }}>
-        <Link href="/conta/pedidos" className="btn">
-          Ver meus pedidos
-        </Link>
-        <Link href="/" className="btn btn--ghost">
+        {user ? (
+          <Link href="/conta/pedidos" className="btn">
+            Ver meus pedidos
+          </Link>
+        ) : null}
+        <Link href="/roupas" className="btn btn--ghost">
           Continuar comprando
         </Link>
       </div>

@@ -59,7 +59,10 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
               <div className={styles.formGrid}>
                 <div className="field">
                   <label className="label" htmlFor={`prod-${m.id}`}>Produto</label>
-                  <select id={`prod-${m.id}`} className="select" value={m.productId} onChange={(e) => alterar(i, { productId: e.target.value, productName: produtos.find((p) => p.id === e.target.value)?.name ?? m.productName })}>
+                  <select id={`prod-${m.id}`} className="select" value={m.productId} onChange={(e) => {
+                    const nome = produtos.find((p) => p.id === e.target.value)?.name ?? m.productName;
+                    alterar(i, { productId: e.target.value, productName: nome, alt: nome });
+                  }}>
                     {produtos.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.status})</option>)}
                   </select>
                 </div>

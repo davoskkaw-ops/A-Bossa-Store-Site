@@ -3,6 +3,7 @@
 // mantidos para conferência com as telas de referência.
 import { hashPassword } from '@/lib/auth/password';
 import { COMMERCIAL_DEFAULTS } from '@/lib/config/brand';
+import { pngForArt } from '@/lib/config/media';
 import type {
   ArtKind,
   AuditEntry,
@@ -19,8 +20,8 @@ import type {
 
 const NOW = '2026-12-23T09:00:00.000Z';
 
-function img(id: string, art: ArtKind, alt: string, kind: 'frente' | 'corpo' = 'frente') {
-  return { id, kind, alt, art, placeholder: true };
+function img(id: string, art: ArtKind, alt: string, kind: 'frente' | 'corpo' = 'frente', color?: string) {
+  return { id, kind, alt, art, placeholder: true, src: pngForArt(art, color), color, autorizada: false };
 }
 
 function v(sku: string, stock: number, opts: { color?: string; size?: string; volume?: string }): Variant {
@@ -52,8 +53,9 @@ export const SEED_PRODUCTS: Product[] = [
     priceCents: 18900,
     costCents: 7200,
     images: [
-      { ...img('i-camisa-1', 'camisa', 'Camisa de linho marfim, peça em repouso'), color: 'Marfim' },
-      img('i-camisa-2', 'camisa', 'Camisa de linho no modelo', 'corpo'),
+      img('i-camisa-1', 'camisa', 'Camisa de linho marfim, peça em repouso', 'frente', 'Marfim'),
+      img('i-camisa-2', 'camisa', 'Camisa de linho no modelo', 'corpo', 'Marfim'),
+      img('i-camisa-3', 'camisa', 'Camisa de linho café, peça em repouso', 'frente', 'Café'),
     ],
     variants: [
       v('CAM-LIN-MAR-PP', 2, { color: 'Marfim', size: 'PP' }),
@@ -416,21 +418,45 @@ export const SEED_PRODUCTS: Product[] = [
       v('CIN-COU-CAF-100', 3, { color: 'Café', size: '100' }),
     ],
   }),
+  product({
+    id: 'p-colar-ouro',
+    slug: 'colar-dourado',
+    name: 'Colar dourado',
+    brand: 'Bossa',
+    description: 'Colar curto com pingente redondo. Peça de demonstração para o look.',
+    details: ['Metal com acabamento dourado', 'Comprimento 42 cm'],
+    care: 'Guardar seco, longe de perfume.',
+    category: 'acessorio',
+    department: 'complementos',
+    unisex: true,
+    isNew: true,
+    tags: ['colar', 'acessório'],
+    optionKeys: ['size'],
+    priceCents: 15900,
+    costCents: 4800,
+    images: [img('i-colar-1', 'acessorio', 'Colar dourado, peça em recorte')],
+    variants: [
+      v('COL-OUR-42', 5, { size: '42 cm' }),
+      v('COL-OUR-48', 3, { size: '48 cm' }),
+    ],
+  }),
 ];
 
 export const SEED_LOOKS: Look[] = [
   {
     id: 'look-linho',
     title: 'Linho ao sol',
-    alt: 'Modelo de camisa de linho marfim, calça de alfaiataria café e bolsa de couro',
+    alt: 'Look de demonstração com camisa de linho, calça, relógio e colar',
     art: 'camisa',
+    src: '/media/demo/look-linho.png',
     published: true,
     mobileChecked: true,
     order: 1,
     hotspots: [
-      { n: 1, productId: 'p-camisa-linho', x: 0.42, y: 0.3, mobile: { x: 0.46, y: 0.33 } },
-      { n: 2, productId: 'p-calca-alfaiataria', x: 0.44, y: 0.6, mobile: { x: 0.48, y: 0.62 } },
-      { n: 3, productId: 'p-bolsa-couro', x: 0.56, y: 0.68, mobile: { x: 0.6, y: 0.7 } },
+      { n: 1, productId: 'p-camisa-linho', x: 0.46, y: 0.38, mobile: { x: 0.48, y: 0.4 } },
+      { n: 2, productId: 'p-calca-alfaiataria', x: 0.48, y: 0.68, mobile: { x: 0.5, y: 0.7 } },
+      { n: 3, productId: 'p-relogio-aco', x: 0.68, y: 0.42, mobile: { x: 0.7, y: 0.44 } },
+      { n: 4, productId: 'p-colar-ouro', x: 0.5, y: 0.26, mobile: { x: 0.52, y: 0.28 } },
     ],
   },
   {
@@ -438,6 +464,7 @@ export const SEED_LOOKS: Look[] = [
     title: 'Alfaiataria leve',
     alt: 'Modelo com blazer de linho e vestido midi',
     art: 'blazer',
+    src: '/media/demo/look-alfaiataria.png',
     published: true,
     mobileChecked: true,
     order: 2,
@@ -449,10 +476,10 @@ export const SEED_LOOKS: Look[] = [
 ];
 
 export const SEED_HERO = [
-  { id: 'hero-1', productId: 'p-blazer-linho', order: 1, alt: 'Blazer de linho, peça em destaque', published: true },
-  { id: 'hero-2', productId: 'p-relogio-aco', order: 2, alt: 'Relógio de aço', published: true },
-  { id: 'hero-3', productId: 'p-perfume-cafe', order: 3, alt: 'Perfume café amadeirado', published: true },
-  { id: 'hero-4', productId: 'p-bolsa-couro', order: 4, alt: 'Bolsa de couro caramelo', published: true },
+  { id: 'hero-1', productId: 'p-camisa-linho', order: 1, alt: 'Camisa de linho, peça em destaque', published: true },
+  { id: 'hero-2', productId: 'p-calca-alfaiataria', order: 2, alt: 'Calça de alfaiataria', published: true },
+  { id: 'hero-3', productId: 'p-relogio-aco', order: 3, alt: 'Relógio de aço', published: true },
+  { id: 'hero-4', productId: 'p-perfume-cafe', order: 4, alt: 'Perfume café amadeirado', published: true },
 ];
 
 interface SeedUserSpec {
@@ -614,7 +641,11 @@ export function createSeedState(): StoreState {
     coupons: [],
     contentJobs,
     campaigns,
-    settings: { ...COMMERCIAL_DEFAULTS, localDeliveryCep: { ...COMMERCIAL_DEFAULTS.localDeliveryCep } },
+    settings: {
+      ...COMMERCIAL_DEFAULTS,
+      localDeliveryCep: { ...COMMERCIAL_DEFAULTS.localDeliveryCep },
+      defaultMarginPercent: 30,
+    },
     processedWebhookEvents: [],
     audit,
     sessions: [],

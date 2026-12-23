@@ -23,8 +23,8 @@ export function categoryLabel(slug: string): string {
 }
 
 export const DEPARTMENT_LABEL: Record<Department | 'novidades', string> = {
-  feminino: 'Feminino',
-  masculino: 'Masculino',
+  feminino: 'Mulheres',
+  masculino: 'Homens',
   complementos: 'Complementos',
   novidades: 'Novidades',
 };

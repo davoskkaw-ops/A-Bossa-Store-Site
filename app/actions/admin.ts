@@ -15,6 +15,7 @@ import type { Resultado } from '@/lib/services/fulfillment';
 
 const SO_GESTAO: Role[] = ['gestao'];
 const GESTAO_E_EXPEDICAO: Role[] = ['gestao', 'expedicao'];
+const CONTEUDO: Role[] = ['gestao', 'estudio'];
 
 async function executar(
   papeis: Role[],
@@ -155,15 +156,15 @@ export async function aplicarLoteAction(
 // ---------------------------------------------------------------- Vitrine, looks, promoções, configurações
 
 export async function salvarVitrineAction(itens: Catalogo.MomentoInput[]): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.salvarVitrine(s, itens, a, n));
+  return executar(CONTEUDO, '/conteudo', (s, a, n) => Catalogo.salvarVitrine(s, itens, a, n));
 }
 
 export async function salvarLookAction(input: Catalogo.LookInput): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.salvarLook(s, input, a, n));
+  return executar(CONTEUDO, '/conteudo/looks', (s, a, n) => Catalogo.salvarLook(s, input, a, n));
 }
 
 export async function restaurarVersaoLookAction(id: string): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.restaurarVersaoLook(s, id, a, n));
+  return executar(CONTEUDO, '/conteudo/looks', (s, a, n) => Catalogo.restaurarVersaoLook(s, id, a, n));
 }
 
 export async function salvarCupomAction(input: Catalogo.CupomInput): Promise<Resultado> {

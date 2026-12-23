@@ -198,7 +198,7 @@ export function ProductGallery({ name, images, color }: { name: string; images: 
               }
               onClick={zoom ? undefined : onZoomClick}
             >
-              <ProductArt art={img.art} alt={`${name}: ${img.alt}`} ajuste="caber" />
+              <ProductArt art={img.art} src={img.src} color={img.color} alt={`${name}: ${img.alt}`} ajuste="caber" />
             </div>
           </li>
         ))}
@@ -221,7 +221,7 @@ export function ProductGallery({ name, images, color }: { name: string; images: 
       ) : null}
 
       {images.some((i) => i.placeholder) ? (
-        <p className="hint">Ilustração provisória. A foto real será enviada pelo painel.</p>
+        <p className="hint">Imagem de demonstração em PNG. A foto comercial será enviada pelo painel.</p>
       ) : null}
     </div>
   );

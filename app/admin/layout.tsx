@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { requireRole } from '@/lib/auth/session';
 import { AdminNav } from '@/components/admin/AdminNav';
+import { BentoAdmin } from '@/components/bento/BentoAdmin';
 import { ITENS_NAV } from '@/components/admin/nav';
 import { papelLabel } from '@/components/admin/ui';
 import styles from './admin.module.css';
@@ -21,7 +22,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <header className={styles.top}>
         <div>
           <p className={styles.brand}>Bossa</p>
-          <p className={styles.brandSub}>Painel de gestão</p>
+          <p className={styles.brandSub}>Admin da Loja</p>
         </div>
         <p className={styles.who}>
           {usuario.name} · Papel: {papelLabel(usuario.roles)}
@@ -31,6 +32,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       <main id="conteudo-admin" className={styles.main} tabIndex={-1}>
         {children}
       </main>
+      {podeGestao ? <BentoAdmin panel="loja" /> : null}
     </div>
   );
 }

@@ -153,7 +153,7 @@ section.catalogo {
 
 .heroStage {
   position: sticky;
-  top: 84px;
+  top: 0;
   overflow: hidden;
   background: var(--marfim);
 }
@@ -166,7 +166,9 @@ section.catalogo {
   margin: 0;
   z-index: 0;
   font-family: var(--serif);
-  font-size: clamp(120px, 31vw, 560px);
+  font-size: clamp(88px, 22vw, 420px);
+  width: 80vw;
+  text-align: center;
   line-height: 0.9;
   letter-spacing: -0.02em;
   color: var(--cafe);
@@ -209,23 +211,93 @@ section.catalogo {
 }
 
 .heroArt {
-  width: min(62vw, 300px);
-  max-height: 70vh;
-  aspect-ratio: 3 / 4;
-  overflow: hidden;
-  background: var(--linho);
-  box-shadow: 0 18px 40px rgba(57, 39, 31, 0.08);
+  width: min(72vw, 420px);
+  height: min(62vh, 640px);
+  overflow: visible;
+  background: transparent;
+  filter: drop-shadow(0 18px 18px rgba(57, 39, 31, 0.16));
 }
-.heroArt > svg {
-  width: 100%;
-  height: 100%;
-}
-/* Foco da foto por tela (HOM-13). Vale para fotos reais (img); a ilustração SVG mantém o seu enquadramento. */
 .heroArt > img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: var(--foto-desktop, 50% 50%);
+  object-fit: contain;
+  object-position: center;
+}
+.heroCaption {
+  position: absolute;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+.heroName {
+  margin: 0;
+  font-family: var(--serif);
+  color: var(--cafe);
+  font-size: 22px;
+}
+.heroSkip {
+  position: absolute;
+  right: 22px;
+  bottom: 22px;
+  z-index: 3;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.heroControls {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+  z-index: 3;
+  display: flex;
+  gap: 8px;
+}
+.modaGrid,
+.compGrid {
+  display: grid;
+  gap: 24px;
+}
+.modaMedia img,
+.aboutMedia img,
+.compCard img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.modaLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 24px;
+}
+.compCard {
+  display: grid;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--cafe);
+  font-family: var(--serif);
+  font-size: 28px;
+}
+.compCard img {
+  background: transparent;
+  object-fit: contain;
+  max-height: 280px;
+}
+@media (min-width: 900px) {
+  .modaGrid {
+    grid-template-columns: 1.2fr 0.8fr;
+    align-items: center;
+    gap: 64px;
+  }
+  .compGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px;
+  }
 }
 
 .about {
@@ -317,9 +389,11 @@ section.catalogo {
   width: 100%;
   height: 100%;
 }
-.lookImage > svg {
+.lookImage > svg,
+.lookImage > img {
   width: 100%;
   height: 100%;
+  object-fit: cover;
 }
 .hotspot {
   position: absolute;

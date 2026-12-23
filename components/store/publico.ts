@@ -2,7 +2,7 @@
 import type { Publico } from '@/lib/domain/catalog';
 
 export const PUBLICO_LABEL: Record<Publico, string> = {
-  feminino: 'Feminino',
-  masculino: 'Masculino',
+  feminino: 'Mulheres',
+  masculino: 'Homens',
   unissex: 'Unissex',
 };

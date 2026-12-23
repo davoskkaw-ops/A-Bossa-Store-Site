@@ -1,18 +1,17 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
-import { BagIcon, MenuIcon, SearchIcon, UserIcon } from './Icons';
+import { BagIcon, MenuIcon, UserIcon } from './Icons';
 import { MenuPanel } from './MenuPanel';
-import { SearchPanel } from './SearchPanel';
 
 export interface HeaderUser {
   name: string;
   roles: string[];
 }
 
-/** Torna o restante da página inerte enquanto um painel está aberto: o foco não sai para fora dele. */
 function useInertBackground(open: boolean, panelId: string) {
   useEffect(() => {
     if (!open) return;
@@ -34,34 +33,31 @@ function useInertBackground(open: boolean, panelId: string) {
 }
 
 export function Header({ user }: { user: HeaderUser | null }) {
+  const pathname = usePathname() ?? '/';
+  const onHome = pathname === '/';
   const [menuOpen, setMenuOpen] = useState(false);
-  const [searchOpen, setSearchOpen] = useState(false);
   const { count, openDrawer, ready } = useCart();
   const menuBtn = useRef<HTMLButtonElement>(null);
-  const searchBtn = useRef<HTMLButtonElement>(null);
-  // Ícone que abriu o painel atual: recebe o foco ao fechar.
   const opener = useRef<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
+  const lastY = useRef(0);
+  const [hidden, setHidden] = useState(false);
+  const [compact, setCompact] = useState(!onHome);
 
   useInertBackground(menuOpen, 'menu-panel');
-  useInertBackground(searchOpen, 'search-panel');
 
   useEffect(() => {
-    const anyOpen = menuOpen || searchOpen;
-    if (!anyOpen) {
+    if (!menuOpen) {
       if (wasOpen.current && opener.current) opener.current.focus();
       opener.current = null;
     }
-    wasOpen.current = anyOpen;
-  }, [menuOpen, searchOpen]);
+    wasOpen.current = menuOpen;
+  }, [menuOpen]);
 
   useEffect(() => {
-    if (!menuOpen && !searchOpen) return;
+    if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMenuOpen(false);
-        setSearchOpen(false);
-      }
+      if (e.key === 'Escape') setMenuOpen(false);
     };
     document.addEventListener('keydown', onKey);
     const prev = document.body.style.overflow;
@@ -70,25 +66,46 @@ export function Header({ user }: { user: HeaderUser | null }) {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = prev;
     };
-  }, [menuOpen, searchOpen]);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    lastY.current = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      const goingDown = y > lastY.current + 6;
+      const goingUp = y < lastY.current - 6;
+      if (goingDown && y > 80) setHidden(true);
+      if (goingUp || y < 24) setHidden(false);
+      lastY.current = y;
+      if (onHome) {
+        const hero = document.querySelector('[data-hero-monument]');
+        if (hero) {
+          const rect = hero.getBoundingClientRect();
+          setCompact(rect.bottom < 72);
+        } else {
+          setCompact(y > window.innerHeight * 0.6);
+        }
+      } else {
+        setCompact(true);
+      }
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, [onHome]);
 
   function openMenu() {
     opener.current = menuBtn.current;
-    setSearchOpen(false);
     setMenuOpen(true);
-  }
-
-  function openSearch() {
-    opener.current = searchBtn.current;
-    setMenuOpen(false);
-    setSearchOpen(true);
   }
 
   const accountHref = user ? '/conta' : '/entrar';
 
   return (
     <>
-      <header className="site-header">
+      <header
+        className={`site-header${onHome ? ' site-header--overlay' : ''}${hidden ? ' site-header--hidden' : ''}${compact ? ' site-header--compact' : ''}`}
+      >
         <div className="site-header__inner">
           <div className="site-header__left">
             <button
@@ -102,22 +119,10 @@ export function Header({ user }: { user: HeaderUser | null }) {
             >
               <MenuIcon />
             </button>
-            <button
-              ref={searchBtn}
-              type="button"
-              className="icon-btn"
-              aria-label="Buscar"
-              aria-expanded={searchOpen}
-              aria-controls="search-panel"
-              onClick={openSearch}
-            >
-              <SearchIcon />
-            </button>
           </div>
 
-          <Link href="/" className="site-brand" aria-label="Bossa, página inicial">
-            <span className="site-brand__name">Bossa</span>
-            <span className="site-brand__est">EST. 2026</span>
+          <Link href="/" className="site-brand" aria-label="BOSSA, página inicial">
+            <span className="site-brand__name">BOSSA</span>
           </Link>
 
           <div className="site-header__right">
@@ -140,11 +145,6 @@ export function Header({ user }: { user: HeaderUser | null }) {
       {menuOpen ? (
         <div id="menu-panel">
           <MenuPanel onClose={() => setMenuOpen(false)} />
-        </div>
-      ) : null}
-      {searchOpen ? (
-        <div id="search-panel">
-          <SearchPanel onClose={() => setSearchOpen(false)} />
         </div>
       ) : null}
     </>

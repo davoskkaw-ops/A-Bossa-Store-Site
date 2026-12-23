@@ -16,13 +16,18 @@ export default function NotFound() {
             </Link>
           </li>
           <li>
-            <Link href="/feminino" className="chip">
-              Feminino
+            <Link href="/roupas" className="chip">
+              Roupas
             </Link>
           </li>
           <li>
-            <Link href="/masculino" className="chip">
-              Masculino
+            <Link href="/mulheres" className="chip">
+              Mulheres
+            </Link>
+          </li>
+          <li>
+            <Link href="/homens" className="chip">
+              Homens
             </Link>
           </li>
           <li>

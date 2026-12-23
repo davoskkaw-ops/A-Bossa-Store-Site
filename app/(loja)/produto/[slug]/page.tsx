@@ -93,7 +93,9 @@ export default async function ProdutoPage({ params }: { params: Params }) {
               <Link href="/">Início</Link>
             </li>
             <li>
-              <Link href={`/${product.department}`}>{DEPARTMENT_LABEL[product.department]}</Link>
+              <Link href={product.department === 'complementos' ? '/complementos' : product.unisex ? '/roupas' : product.department === 'feminino' ? '/mulheres' : '/homens'}>
+                {product.department === 'complementos' ? 'Complementos' : product.unisex ? 'Roupas' : DEPARTMENT_LABEL[product.department]}
+              </Link>
             </li>
             <li aria-current="page">{product.name}</li>
           </ol>
@@ -135,6 +137,13 @@ export default async function ProdutoPage({ params }: { params: Params }) {
             </div>
           </div>
           {product.fit ? null : <p className="hint">Caimento: informação ainda não cadastrada para esta peça.</p>}
+          <div>
+            <h3 id="guia-medidas" className="h3">Guia de medidas</h3>
+            <p>
+              Meça uma peça que já veste bem e compare com o tamanho escolhido. Ombro a ombro, tórax e comprimento
+              ajudam a decidir. Se a medida da peça ainda não estiver cadastrada, o painel sinaliza a falta.
+            </p>
+          </div>
         </section>
 
         {looks.length > 0 ? (
