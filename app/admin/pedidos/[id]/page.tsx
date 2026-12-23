@@ -160,6 +160,7 @@ export default async function PedidoDetalhe({ params }: { params: Promise<{ id: 
             podeEntregar={v.acoes.podeEntregar}
             trackingCode={v.trackingCode}
             naFila={v.naFila}
+            emConciliacao={v.conciliacao}
           />
           <p className="muted" style={{ fontSize: 13, marginTop: 20 }}>
             Cada ação grava operador e horário no histórico e no registro de auditoria.

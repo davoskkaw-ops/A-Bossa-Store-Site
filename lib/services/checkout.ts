@@ -1,27 +1,34 @@
 // Fechamento do pedido: valida a sacola, cota frete, calcula totais, reserva estoque e cria o pagamento.
 // O preço vem sempre do servidor. A sacola do navegador é só uma lista de variantes e quantidades.
-import { read, write } from '@/lib/data/repository';
+import { write } from '@/lib/data/repository';
 import type { Address, Order, OrderItem, Product, StoreState, Variant } from '@/lib/data/types';
 import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
+import { isFailedAttempt } from '@/lib/domain/orders';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { reserveStock, releaseReservation, type StockItem } from '@/lib/domain/stock';
 import { createPixCharge, paymentsMode } from '@/lib/payments/provider';
+import { expireOverduePixInState, releaseOverdueReservationsInState } from './payments';
 
 export const RESERVATION_MINUTES = 15;
 export const PIX_EXPIRY_MINUTES = 30;
 
 export interface CheckoutInput {
-  customer: { id: string; name: string; email: string };
+  customer: { id: string; name: string; email: string; phone?: string };
   lines: CartLine[];
   address: Address;
   method: 'pix' | 'cartao';
   couponCode?: string;
   idempotencyKey: string;
   needsProtection?: boolean;
+  /** Total que o cliente viu na revisão. Se o servidor calcular outro valor, nenhum pedido é criado. */
+  expectedTotalCents?: number;
   now: Date;
   env?: NodeJS.ProcessEnv;
 }
+
+export const FAILED_ATTEMPT_MESSAGE =
+  'Este pagamento não foi concluído. Tente de novo: a sacola e os dados de entrega foram mantidos.';
 
 export interface Shortage {
   productId: string;
@@ -31,17 +38,27 @@ export interface Shortage {
   available: number;
 }
 
+export type CheckoutSuccess = {
+  ok: true;
+  orderId: string;
+  orderNumber: number;
+  duplicate: boolean;
+  totals: Totals;
+  paymentStatus: Order['payment']['status'];
+  pix?: { copyPaste: string; qrCodeImage?: string; expiresAt: string; simulated: boolean };
+};
+
 export type CheckoutResult =
+  | CheckoutSuccess
   | {
-      ok: true;
-      orderId: string;
-      orderNumber: number;
-      duplicate: boolean;
-      totals: Totals;
-      paymentStatus: Order['payment']['status'];
-      pix?: { copyPaste: string; expiresAt: string; simulated: boolean };
-    }
-  | { ok: false; errors: string[]; shortages?: Shortage[] };
+      ok: false;
+      errors: string[];
+      shortages?: Shortage[];
+      /** Preenchido quando o total mudou: a tela leva o cliente de volta ao pagamento com o novo valor. */
+      totalChanged?: { totalCents: number };
+      /** true quando a tentativa anterior falhou: o cliente deve gerar uma nova chave e tentar de novo. */
+      retryable?: boolean;
+    };
 
 function resolveLines(
   state: StoreState,
@@ -81,46 +98,64 @@ function resolveLines(
 
 export async function createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
   const env = input.env ?? process.env;
+  const simulated = paymentsMode(env) === 'simulado';
 
-  // Idempotência: um mesmo clique repetido devolve o pedido já criado.
-  const existing = await read((s) => s.orders.find((o) => o.payment.idempotencyKey === input.idempotencyKey));
-  if (existing) {
-    if (existing.customerId !== input.customer.id) return { ok: false, errors: ['Tentativa inválida.'] };
-    return {
-      ok: true,
-      orderId: existing.id,
-      orderNumber: existing.number,
-      duplicate: true,
-      totals: {
-        subtotalCents: existing.subtotalCents,
-        shippingCents: existing.shippingCents,
-        pixDiscountCents: 0,
-        couponDiscountCents: 0,
-        discountCents: existing.discountCents,
-        discountSource: existing.discountCents ? 'cupom' : 'nenhum',
-        totalCents: existing.totalCents,
-      },
-      paymentStatus: existing.payment.status,
-      pix: existing.payment.pixCopyPaste
-        ? { copyPaste: existing.payment.pixCopyPaste, expiresAt: existing.payment.expiresAt ?? '', simulated: paymentsMode(env) === 'simulado' }
-        : undefined,
-    };
-  }
-
-  if (input.method === 'cartao' && paymentsMode(env) === 'mercado_pago') {
-    return { ok: false, errors: ['Pagamento com cartão ainda não está conectado nesta versão. Use Pix.'] };
-  }
-
-  // Fase 1: validação, frete, totais e reserva, tudo numa escrita só.
+  // Fase 1, numa escrita só: libera reservas vencidas, marca Pix vencidos, checa idempotência,
+  // valida, cota frete, calcula totais e reserva estoque. Nada entre a checagem e a reserva pode intercalar.
   type Phase1 =
-    | { ok: false; errors: string[]; shortages?: Shortage[] }
-    | { ok: true; orderId: string; orderNumber: number; pixExpiry: Date; totals: Totals };
+    | { kind: 'erro'; errors: string[]; shortages?: Shortage[]; totalChanged?: { totalCents: number }; retryable?: boolean }
+    | { kind: 'duplicado'; result: CheckoutSuccess }
+    | { kind: 'novo'; orderId: string; orderNumber: number; pixExpiry: Date; totals: Totals };
+
   const phase1: Phase1 = await write((state): Phase1 => {
+    releaseOverdueReservationsInState(state, input.now);
+    expireOverduePixInState(state, input.now);
+
+    // Idempotência: a mesma chave devolve o pedido já criado. Tentativa recusada ou expirada não é reaproveitada.
+    const existing = state.orders.find((o) => o.payment.idempotencyKey === input.idempotencyKey);
+    if (existing) {
+      if (existing.customerId !== input.customer.id) return { kind: 'erro', errors: ['Tentativa inválida.'] };
+      if (isFailedAttempt(existing)) return { kind: 'erro', errors: [FAILED_ATTEMPT_MESSAGE], retryable: true };
+      const pixDiscountCents = existing.pixDiscountCents ?? 0;
+      const couponDiscountCents = existing.couponDiscountCents ?? 0;
+      return {
+        kind: 'duplicado',
+        result: {
+          ok: true,
+          orderId: existing.id,
+          orderNumber: existing.number,
+          duplicate: true,
+          totals: {
+            subtotalCents: existing.subtotalCents,
+            shippingCents: existing.shippingCents,
+            pixDiscountCents,
+            couponDiscountCents,
+            discountCents: existing.discountCents,
+            discountSource: pixDiscountCents > 0 ? 'pix' : couponDiscountCents > 0 ? 'cupom' : 'nenhum',
+            totalCents: existing.totalCents,
+          },
+          paymentStatus: existing.payment.status,
+          pix: existing.payment.pixCopyPaste
+            ? {
+                copyPaste: existing.payment.pixCopyPaste,
+                qrCodeImage: existing.payment.qrCodeImage,
+                expiresAt: existing.payment.expiresAt ?? '',
+                simulated,
+              }
+            : undefined,
+        },
+      };
+    }
+
+    if (input.method === 'cartao' && !simulated) {
+      return { kind: 'erro', errors: ['Pagamento com cartão ainda não está conectado nesta versão. Use Pix.'] };
+    }
+
     const resolved = resolveLines(state, input.lines);
-    if (resolved.errors.length) return { ok: false, errors: resolved.errors };
+    if (resolved.errors.length) return { kind: 'erro', errors: resolved.errors };
 
     const quote = quoteShipping(input.address.cep, resolved.subtotalCents, state.settings);
-    if (quote.status !== 'ok') return { ok: false, errors: [quote.message] };
+    if (quote.status !== 'ok') return { kind: 'erro', errors: [quote.message] };
 
     const coupon = input.couponCode
       ? state.coupons.find((c) => c.code.toLowerCase() === input.couponCode!.trim().toLowerCase()) ?? null
@@ -134,7 +169,15 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       settings: state.settings,
       now: input.now,
     });
-    if (totals.couponError) return { ok: false, errors: [totals.couponError] };
+    if (totals.couponError) return { kind: 'erro', errors: [totals.couponError] };
+
+    if (input.expectedTotalCents !== undefined && input.expectedTotalCents !== totals.totalCents) {
+      return {
+        kind: 'erro',
+        errors: ['O total mudou desde a revisão do pedido. Confira o novo valor antes de confirmar.'],
+        totalChanged: { totalCents: totals.totalCents },
+      };
+    }
 
     const reserved = reserveStock(state.products, resolved.stock);
     if (!reserved.ok) {
@@ -150,7 +193,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         };
       });
       return {
-        ok: false,
+        kind: 'erro',
         errors: ['Algum item não tem estoque suficiente agora. Ajuste a sacola e tente de novo.'],
         shortages,
       };
@@ -168,9 +211,12 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       number,
       customerId: input.customer.id,
       customerName: input.customer.name,
+      customerPhone: input.customer.phone,
       items: resolved.items,
       subtotalCents: totals.subtotalCents,
       discountCents: totals.discountCents,
+      pixDiscountCents: totals.pixDiscountCents,
+      couponDiscountCents: totals.couponDiscountCents,
       shippingCents: totals.shippingCents,
       totalCents: totals.totalCents,
       couponCode: totals.discountSource === 'cupom' ? coupon?.code : undefined,
@@ -194,14 +240,17 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       updatedAt: now.toISOString(),
     };
     state.orders.push(order);
-    return { ok: true, orderId: id, orderNumber: number, pixExpiry, totals };
+    return { kind: 'novo', orderId: id, orderNumber: number, pixExpiry, totals };
   });
 
-  if (!phase1.ok) return { ok: false, errors: phase1.errors, shortages: phase1.shortages };
+  if (phase1.kind === 'erro') {
+    return { ok: false, errors: phase1.errors, shortages: phase1.shortages, totalChanged: phase1.totalChanged, retryable: phase1.retryable };
+  }
+  if (phase1.kind === 'duplicado') return phase1.result;
 
   const { orderId, orderNumber, totals } = phase1;
 
-  // Fase 2: cobrança. Falha aqui libera a reserva e preserva a sacola do cliente.
+  // Fase 2: cobrança. Falha aqui libera a reserva; o pedido fica recusado e a tentativa pode ser refeita com nova chave.
   if (input.method === 'pix') {
     try {
       const charge = await createPixCharge(
@@ -219,6 +268,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         const o = s.orders.find((x) => x.id === orderId)!;
         o.payment.providerRef = charge.providerRef;
         o.payment.pixCopyPaste = charge.copyPaste;
+        o.payment.qrCodeImage = charge.qrCodeImage;
         o.payment.expiresAt = charge.expiresAt;
         o.events.push({ at: new Date().toISOString(), actor: 'pagamento', text: charge.simulated ? 'Pix gerado em modo de simulação.' : 'Pix gerado.' });
       });
@@ -229,7 +279,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         duplicate: false,
         totals,
         paymentStatus: 'pendente',
-        pix: { copyPaste: charge.copyPaste, expiresAt: charge.expiresAt, simulated: charge.simulated },
+        pix: { copyPaste: charge.copyPaste, qrCodeImage: charge.qrCodeImage, expiresAt: charge.expiresAt, simulated: charge.simulated },
       };
     } catch {
       await write((s) => {
@@ -240,7 +290,11 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         o.fulfillment = 'cancelado';
         o.events.push({ at: new Date().toISOString(), actor: 'pagamento', text: 'Não foi possível gerar o Pix. Estoque liberado.' });
       });
-      return { ok: false, errors: ['Não foi possível gerar o Pix agora. Sua sacola foi mantida. Tente novamente.'] };
+      return {
+        ok: false,
+        errors: ['Não foi possível gerar o Pix agora. Sua sacola foi mantida. Tente novamente.'],
+        retryable: true,
+      };
     }
   }
 

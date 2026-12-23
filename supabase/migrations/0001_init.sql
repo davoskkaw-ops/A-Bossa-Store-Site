@@ -257,3 +257,18 @@ create policy auditoria_gestao on public.auditoria for select using (public.tem_
 
 -- Reserva de estoque e baixa acontecem em função transacional, nunca pelo cliente.
 -- (função a implementar com SELECT ... FOR UPDATE nas variantes, espelhando lib/domain/stock.ts)
+
+-- Sessões revogáveis (guia, página 22). O cookie leva o id da sessão; o servidor confere se ela
+-- não foi revogada a cada requisição. Encerrar uma ou todas grava revogada_em. Escrita só pelo servidor.
+alter table public.perfis add column if not exists desativada_em timestamptz;
+
+create table if not exists public.sessoes (
+  id text primary key,
+  usuario_id uuid not null references public.perfis (id) on delete cascade,
+  criada_em timestamptz not null default now(),
+  revogada_em timestamptz
+);
+
+alter table public.sessoes enable row level security;
+create policy sessoes_dono_leitura on public.sessoes
+  for select using (usuario_id = auth.uid());

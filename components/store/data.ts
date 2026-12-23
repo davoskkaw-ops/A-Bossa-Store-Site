@@ -47,6 +47,7 @@ export interface OrderView {
   paymentStatus: Order['payment']['status'];
   paymentLabel: string;
   pixCopyPaste?: string;
+  pixQrCodeImage?: string;
   pixExpiresAt?: string;
   fulfillment: Order['fulfillment'];
   fulfillmentLabel: string;
@@ -71,6 +72,7 @@ export function toOrderView(o: Order): OrderView {
     paymentStatus: o.payment.status,
     paymentLabel: PAYMENT_LABEL[o.payment.status],
     pixCopyPaste: o.payment.method === 'pix' ? o.payment.pixCopyPaste : undefined,
+    pixQrCodeImage: o.payment.method === 'pix' ? o.payment.qrCodeImage : undefined,
     pixExpiresAt: o.payment.method === 'pix' ? o.payment.expiresAt : undefined,
     fulfillment: o.fulfillment,
     fulfillmentLabel: FULFILLMENT_LABEL[o.fulfillment],

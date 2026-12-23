@@ -36,6 +36,15 @@ export async function iniciarSeparacaoAction(orderId: string): Promise<Resultado
   return executar(GESTAO_E_EXPEDICAO, '/admin/pedidos', (s, a, n) => Expedicao.iniciarSeparacao(s, orderId, a, n));
 }
 
+/** Conciliação: só a gestão decide. Motivo e histórico ficam no pedido e na auditoria. */
+export async function resolverConciliacaoAction(
+  orderId: string,
+  decisao: Expedicao.DecisaoConciliacao,
+  motivo: string,
+): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Expedicao.resolverConciliacao(s, orderId, decisao, motivo, a, n));
+}
+
 export async function cancelarPedidoAction(orderId: string, motivo: string): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Expedicao.cancelarPedido(s, orderId, motivo, a, n));
 }

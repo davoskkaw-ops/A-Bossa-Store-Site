@@ -1,9 +1,11 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
 import { read, write } from '@/lib/data/repository';
 import { hashPassword, verifyPassword } from '@/lib/auth/password';
-import { clearSessionCookie, writeSessionCookie } from '@/lib/auth/session';
+import { clearSessionCookie, endCurrentSession, getSessionUser, writeSessionCookie } from '@/lib/auth/session';
+import { isAccountActive, revokeAllSessions, revokeSession } from '@/lib/domain/sessions';
 import { checkPasswordPolicy, isValidEmail, normalizeEmail, requireText } from '@/lib/domain/validation';
 import { newId } from '@/lib/data/repository';
 import { safeNext } from '@/lib/auth/safe-next';
@@ -23,6 +25,9 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   // Mensagem genérica: não revela se o e-mail existe.
   if (!user || !verifyPassword(password, user.passwordHash)) {
     return { error: 'E-mail ou senha incorretos.', fields: { email } };
+  }
+  if (!isAccountActive(user)) {
+    return { error: 'Esta conta está desativada. Fale com a Bossa para reativá-la.', fields: { email } };
   }
   await writeSessionCookie(user.id, user.roles);
   redirect(safeNext(formData.get('next')));
@@ -59,7 +64,36 @@ export async function registerAction(_prev: AuthState, formData: FormData): Prom
   redirect(safeNext(formData.get('next')));
 }
 
+/** Sai deste navegador: a sessão atual é revogada no servidor, não só o cookie apagado. */
 export async function logoutAction(): Promise<void> {
-  await clearSessionCookie();
+  await endCurrentSession();
   redirect('/');
+}
+
+/** Encerra uma sessão da própria conta. Se for a deste navegador, sai também. */
+export async function revokeSessionAction(sid: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, error: 'Entre na sua conta para gerenciar sessões.' };
+  if (typeof sid !== 'string' || sid.length === 0 || sid.length > 80) {
+    return { ok: false, error: 'Sessão inválida.' };
+  }
+  if (sid === user.sessionId) {
+    await endCurrentSession();
+    redirect('/entrar');
+  }
+  const done = await write((s) => revokeSession(s.sessions ?? [], sid, user.id, new Date().toISOString()));
+  if (!done) return { ok: false, error: 'Essa sessão já foi encerrada.' };
+  revalidatePath('/conta/dados');
+  return { ok: true };
+}
+
+/** Encerra todas as sessões da conta, inclusive a deste navegador. */
+export async function revokeAllSessionsAction(): Promise<void> {
+  const user = await getSessionUser();
+  if (!user) redirect('/entrar?next=/conta/dados');
+  await write((s) => {
+    revokeAllSessions(s.sessions ?? [], user.id, new Date().toISOString());
+  });
+  await clearSessionCookie();
+  redirect('/entrar');
 }

@@ -1,22 +1,30 @@
 // Token de sessão assinado com HMAC-SHA256. Puro: não lê cookies. Quem chama decide onde guardar.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { Role } from '@/lib/data/types';
+import { CLIENT_SESSION_TTL_SECONDS } from '@/lib/domain/sessions';
 
 export interface SessionPayload {
   uid: string;
   roles: Role[];
+  /** Id da sessão guardada no servidor. Sem ele, o token não vale: quem revoga a sessão o derruba. */
+  sid: string;
   /** Expiração em segundos desde a época. */
   exp: number;
 }
 
-export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7;
+export const SESSION_TTL_SECONDS = CLIENT_SESSION_TTL_SECONDS;
 
 function sign(data: string, secret: string): string {
   return createHmac('sha256', secret).update(data).digest('base64url');
 }
 
-export function createSessionToken(payload: Omit<SessionPayload, 'exp'>, secret: string, nowSeconds: number): string {
-  const body: SessionPayload = { ...payload, exp: nowSeconds + SESSION_TTL_SECONDS };
+export function createSessionToken(
+  payload: Omit<SessionPayload, 'exp'>,
+  secret: string,
+  nowSeconds: number,
+  ttlSeconds: number = SESSION_TTL_SECONDS,
+): string {
+  const body: SessionPayload = { ...payload, exp: nowSeconds + ttlSeconds };
   const encoded = Buffer.from(JSON.stringify(body)).toString('base64url');
   return `${encoded}.${sign(encoded, secret)}`;
 }
@@ -31,6 +39,7 @@ export function readSessionToken(token: string, secret: string, nowSeconds: numb
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
     if (typeof payload.exp !== 'number' || payload.exp < nowSeconds) return null;
     if (!Array.isArray(payload.roles) || typeof payload.uid !== 'string') return null;
+    if (typeof payload.sid !== 'string' || payload.sid.length === 0) return null;
     return payload;
   } catch {
     return null;

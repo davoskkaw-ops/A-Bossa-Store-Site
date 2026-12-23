@@ -29,6 +29,14 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     atualizado: agora.toISOString(),
   }));
   const { resumo, serie, para } = dados;
+  const comunicacao = await read((s) => {
+    const alertas = s.audit.filter((a) => a.area === 'integracoes');
+    return {
+      avisosComErro: alertas.length,
+      ultimos: alertas.slice(-5).reverse(),
+      pixAguardando: s.orders.filter((o) => o.payment.method === 'pix' && o.payment.status === 'pendente').length,
+    };
+  });
 
   return (
     <>
@@ -110,6 +118,46 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             <span className={styles.resolverNum} aria-label={`${para.conciliacao} pedidos`}>{para.conciliacao}</span>
           </Link>
         </div>
+      </section>
+
+      <section aria-labelledby="pagamentos-titulo" className={styles.section}>
+        <h2 id="pagamentos-titulo">Pagamentos e comunicação</h2>
+        <div className={styles.resolver}>
+          <Link href="/admin/pedidos?pagamento=pendente" className={styles.resolverItem}>
+            <span>
+              <strong>Pix aguardando pagamento</strong>
+              <span className="muted" style={{ display: 'block', fontSize: 14 }}>Pedidos Pix ainda não pagos. Vencidos viram expirados.</span>
+            </span>
+            <span className={styles.resolverNum} aria-label={`${comunicacao.pixAguardando} pedidos`}>{comunicacao.pixAguardando}</span>
+          </Link>
+          <div className={styles.resolverItem}>
+            <span>
+              <strong>Avisos de pagamento com erro</strong>
+              <span className="muted" style={{ display: 'block', fontSize: 14 }}>
+                Assinatura inválida, consulta que falhou ou aviso sem pedido. Quando a consulta falha, o provedor reenvia.
+              </span>
+            </span>
+            <span className={styles.resolverNum} aria-label={`${comunicacao.avisosComErro} avisos`}>{comunicacao.avisosComErro}</span>
+          </div>
+          <div className={styles.resolverItem}>
+            <span>
+              <strong>Envios de e-mail que falharam</strong>
+              <span className="muted" style={{ display: 'block', fontSize: 14 }}>
+                O envio de e-mail ainda não está ligado nesta prévia, então não há falhas para mostrar.
+              </span>
+            </span>
+            <span className={styles.resolverNum} aria-label="0 envios">0</span>
+          </div>
+        </div>
+        {comunicacao.ultimos.length > 0 ? (
+          <ul className="muted" style={{ fontSize: 14 }}>
+            {comunicacao.ultimos.map((a) => (
+              <li key={`${a.at}-${a.text}`}>
+                {dataHora(a.at)}: {a.text}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
 
       <section aria-labelledby="grafico-titulo" className={styles.section}>

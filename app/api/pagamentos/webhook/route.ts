@@ -4,7 +4,7 @@
 import { fetchMercadoPagoPayment, mapMercadoPagoStatus, parseNotification, toCents } from '@/lib/integrations/mercado-pago-webhook';
 import { paymentsMode } from '@/lib/payments/provider';
 import { verifyWebhookSignature } from '@/lib/payments/webhook-signature';
-import { applyPaymentEvent } from '@/lib/services/payments';
+import { applyPaymentEvent, recordIntegrationAlert } from '@/lib/services/payments';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -16,11 +16,15 @@ function reply(body: Record<string, unknown>, status: number): Response {
 export async function POST(request: Request): Promise<Response> {
   const rawBody = await request.text();
   if (!verifyWebhookSignature(rawBody, request.headers.get('x-signature'), process.env.MERCADO_PAGO_WEBHOOK_SECRET)) {
+    await recordIntegrationAlert('Aviso de pagamento recusado: assinatura inválida.', new Date());
     return reply({ error: 'Assinatura inválida.' }, 401);
   }
 
   const parsed = parseNotification(rawBody);
-  if (!parsed.ok) return reply({ error: parsed.error }, 400);
+  if (!parsed.ok) {
+    await recordIntegrationAlert(`Aviso de pagamento com formato inválido: ${parsed.error}`, new Date());
+    return reply({ error: parsed.error }, 400);
+  }
   const notification = parsed.value;
   if (notification.type !== 'payment') return reply({ received: true, ignored: true }, 200);
 
@@ -33,12 +37,16 @@ export async function POST(request: Request): Promise<Response> {
     // Não confia no corpo: consulta o pagamento na API e usa status, valor e moeda consultados.
     try {
       const payment = await fetchMercadoPagoPayment(notification.paymentId, token);
-      if (payment.currencyId !== 'BRL') return reply({ error: 'Moeda divergente do pedido.' }, 422);
+      if (payment.currencyId !== 'BRL') {
+        await recordIntegrationAlert(`Pagamento ${notification.paymentId} com moeda divergente: não aplicado.`, new Date());
+        return reply({ error: 'Moeda divergente do pedido.' }, 422);
+      }
       status = payment.status;
       orderId = payment.orderId;
       amountCents = payment.transactionAmountCents;
     } catch {
       // 502 faz o provedor reenviar o aviso mais tarde.
+      await recordIntegrationAlert(`Consulta do pagamento ${notification.paymentId} falhou. O provedor vai reenviar o aviso.`, new Date());
       return reply({ error: 'Não foi possível consultar o pagamento agora.' }, 502);
     }
   } else {
@@ -55,6 +63,9 @@ export async function POST(request: Request): Promise<Response> {
     { eventId: `mp:${notification.eventId}`, orderId, providerRef: notification.paymentId, status: mapped, amountCents },
     new Date(),
   );
-  if (!outcome.ok) return reply({ error: outcome.error }, 404);
+  if (!outcome.ok) {
+    await recordIntegrationAlert(`Aviso ${notification.eventId} sem pedido correspondente.`, new Date());
+    return reply({ error: outcome.error }, 404);
+  }
   return reply({ received: true, duplicate: outcome.duplicate, note: outcome.note }, 200);
 }

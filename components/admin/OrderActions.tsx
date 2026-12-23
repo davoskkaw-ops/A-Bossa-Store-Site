@@ -10,6 +10,7 @@ import {
   marcarEntregueAction,
   marcarEnviadoAction,
   registrarEstornoAction,
+  resolverConciliacaoAction,
 } from '@/app/actions/admin';
 
 export interface AcoesPedido {
@@ -23,6 +24,8 @@ export interface AcoesPedido {
   podeEntregar: boolean;
   trackingCode?: string;
   naFila: boolean;
+  /** Pagamento chegou com reserva vencida: a expedição só libera depois da conciliação. */
+  emConciliacao?: boolean;
 }
 
 /** Ações do pedido. Cada uma é validada de novo no servidor; a tela só esconde o que não cabe. */
@@ -33,6 +36,7 @@ export function OrderActions(a: AcoesPedido) {
   const [postado, setPostado] = useState(false);
   const [motivoEstorno, setMotivoEstorno] = useState('');
   const [confirmaEstorno, setConfirmaEstorno] = useState(false);
+  const [motivoConciliacao, setMotivoConciliacao] = useState('');
 
   return (
     <div className="stack" style={{ gap: 20 }}>
@@ -99,6 +103,27 @@ export function OrderActions(a: AcoesPedido) {
           ) : (
             <p className="muted" style={{ margin: 0 }}>{a.motivoCancelar ?? 'Este pedido não pode ser cancelado.'}</p>
           )}
+        </section>
+      ) : null}
+
+      {a.podeGestao && a.emConciliacao ? (
+        <section aria-labelledby="acao-conciliacao">
+          <h3 id="acao-conciliacao" className="h3" style={{ fontSize: 22 }}>Conciliação</h3>
+          <p className="muted" style={{ margin: '0 0 12px' }}>
+            O pagamento chegou depois da liberação da reserva. Libere para expedição (se houver estoque) ou registre o estorno.
+          </p>
+          <div className="field">
+            <label className="label" htmlFor="motivo-conciliacao">Motivo da decisão</label>
+            <textarea className="textarea" id="motivo-conciliacao" value={motivoConciliacao} onChange={(e) => setMotivoConciliacao(e.target.value)} required minLength={3} maxLength={200} />
+          </div>
+          <div className="row" style={{ marginTop: 12 }}>
+            <button type="button" className="btn btn--primary" disabled={acao.pendente || motivoConciliacao.trim().length < 3} onClick={() => acao.executar(() => resolverConciliacaoAction(a.orderId, 'liberar', motivoConciliacao))}>
+              Liberar para expedição
+            </button>
+            <button type="button" className="btn" disabled={acao.pendente || motivoConciliacao.trim().length < 3} onClick={() => acao.executar(() => resolverConciliacaoAction(a.orderId, 'estornar', motivoConciliacao))}>
+              Registrar estorno
+            </button>
+          </div>
         </section>
       ) : null}
 

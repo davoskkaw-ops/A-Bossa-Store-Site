@@ -1,6 +1,7 @@
 // Adaptador de pagamento. Sem MERCADO_PAGO_ACCESS_TOKEN roda em simulação, claramente marcada.
 // Dados de cartão nunca passam por este servidor: o cartão usa o componente seguro do provedor.
 import { randomBytes } from 'node:crypto';
+import QRCode from 'qrcode';
 
 export interface PixChargeInput {
   orderId: string;
@@ -14,6 +15,8 @@ export interface PixChargeInput {
 export interface PixCharge {
   providerRef: string;
   copyPaste: string;
+  /** Imagem do QR Code em data URL (PNG). Vazia quando o provedor não devolve o QR. */
+  qrCodeImage?: string;
   expiresAt: string;
   simulated: boolean;
 }
@@ -25,9 +28,13 @@ export function paymentsMode(env: NodeJS.ProcessEnv): 'simulado' | 'mercado_pago
 export async function createPixCharge(input: PixChargeInput, env: NodeJS.ProcessEnv = process.env): Promise<PixCharge> {
   if (paymentsMode(env) === 'simulado') {
     const ref = `sim-${input.orderNumber}-${randomBytes(3).toString('hex')}`;
+    const copyPaste = `SIMULADO-PIX-BOSSA-${input.orderNumber}-${input.amountCents}`;
+    // QR gerado localmente a partir do código copia e cola: nenhum serviço externo é chamado.
+    const qrCodeImage = await QRCode.toDataURL(copyPaste, { errorCorrectionLevel: 'M', margin: 1, width: 240 });
     return {
       providerRef: ref,
-      copyPaste: `SIMULADO-PIX-BOSSA-${input.orderNumber}-${input.amountCents}`,
+      copyPaste,
+      qrCodeImage,
       expiresAt: input.expiresAt.toISOString(),
       simulated: true,
     };
@@ -52,11 +59,13 @@ export async function createPixCharge(input: PixChargeInput, env: NodeJS.Process
   if (!res.ok) throw new Error(`Mercado Pago recusou a criação do Pix (${res.status}).`);
   const data = (await res.json()) as {
     id: number | string;
-    point_of_interaction?: { transaction_data?: { qr_code?: string } };
+    point_of_interaction?: { transaction_data?: { qr_code?: string; qr_code_base64?: string } };
   };
+  const txData = data.point_of_interaction?.transaction_data;
   return {
     providerRef: String(data.id),
-    copyPaste: data.point_of_interaction?.transaction_data?.qr_code ?? '',
+    copyPaste: txData?.qr_code ?? '',
+    qrCodeImage: txData?.qr_code_base64 ? `data:image/png;base64,${txData.qr_code_base64}` : undefined,
     expiresAt: input.expiresAt.toISOString(),
     simulated: false,
   };

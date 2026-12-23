@@ -9,7 +9,7 @@ import { createCheckoutAction, quoteCartAction } from '@/app/actions/checkout';
 import { useCart } from '@/components/cart/CartProvider';
 import { formatBRL } from '@/lib/domain/money';
 import { SelectField, TextField } from './Field';
-import { clearCheckoutDraft, loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
+import { loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
 import {
   normalizeAddressInput,
   UF_LIST,
@@ -57,8 +57,8 @@ const EMPTY_NEW = { cep: '', street: '', number: '', complement: '', district: '
 
 export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPercent }: CheckoutFlowProps) {
   const router = useRouter();
-  const { lines, ready, clear } = useCart();
-  const [attemptKey] = useState(newAttemptKey);
+  const { lines, ready } = useCart();
+  const [attemptKey, setAttemptKey] = useState(newAttemptKey);
   const [step, setStep] = useState<Step>(1);
   const [name, setName] = useState(userName);
   const [phone, setPhone] = useState('');
@@ -71,6 +71,7 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitErrors, setSubmitErrors] = useState<string[]>([]);
   const [quote, setQuote] = useState<CartQuoteResult | null>(null);
+  const [quoteTick, setQuoteTick] = useState(0);
   const [pending, startTransition] = useTransition();
   const requestId = useRef(0);
 
@@ -93,6 +94,11 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
     if (draftReady) saveCheckoutDraft({ cep: cepAtivo, cupom });
   }, [draftReady, cepAtivo, cupom]);
 
+  // Mudou o CEP: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
+  useEffect(() => {
+    setQuote(null);
+  }, [cepAtivo]);
+
   // Recalcula preço, frete, desconto e total no servidor a cada mudança relevante.
   useEffect(() => {
     if (!ready || lines.length === 0) return;
@@ -107,7 +113,7 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, lines, cepAtivo, cupom, method]);
+  }, [ready, lines, cepAtivo, cupom, method, quoteTick]);
 
   function goTo(next: Step) {
     setErrors({});
@@ -139,10 +145,11 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
   }
 
   function confirm() {
-    if (!ok || !ok.canCheckout) {
+    if (!ok || !ok.canCheckout || !ok.totals) {
       setSubmitErrors(['Revise a sacola, o frete e o cupom antes de confirmar.']);
       return;
     }
+    const expectedTotalCents = ok.totals.totalCents;
     setSubmitErrors([]);
     startTransition(async () => {
       const result = await createCheckoutAction({
@@ -155,12 +162,20 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
         method,
         couponCode: cupom.trim() || undefined,
         idempotencyKey: attemptKey,
+        expectedTotalCents,
       });
+      // A sacola só é esvaziada quando o pagamento é confirmado (ver pedido/[id]).
       if (result.ok) {
-        clearCheckoutDraft();
         router.push(`/pedido/${result.orderId}`);
-        clear();
         return;
+      }
+      // Tentativa recusada ou expirada: a próxima usa outra chave, para não reaproveitar o pedido anterior.
+      if (result.retryable) setAttemptKey(newAttemptKey());
+      // O total mudou: recalcula no servidor e mostra o novo valor antes de nova confirmação.
+      if (result.totalChanged) {
+        setQuote(null);
+        setQuoteTick((t) => t + 1);
+        setStep(3);
       }
       setSubmitErrors([...result.errors, ...(result.shortages ?? [])]);
       if (result.fieldErrors) {
@@ -184,6 +199,7 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
   }
 
   const discountLabel = ok?.totals?.discountSource === 'pix' ? 'Desconto Pix' : 'Cupom';
+  const calculando = quote === null && lines.length > 0;
 
   return (
     <div className={styles.checkoutLayout}>
@@ -227,10 +243,13 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
               inputMode="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              hint="Pendência: o telefone ainda não é guardado no pedido nesta prévia."
+              hint="Usamos este número para avisar sobre a entrega."
               error={errors.phone}
             />
             <div className={styles.stepActions}>
+              <Link href="/sacola" className="btn">
+                Voltar à sacola
+              </Link>
               <button type="button" className="btn btn--primary" onClick={continueFromDados}>
                 Continuar para entrega
               </button>
@@ -490,11 +509,11 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
             ) : null}
             <div>
               <dt>Entrega</dt>
-              <dd>{ok?.shipping.status === 'ok' ? formatBRL(ok.shipping.priceCents) : 'A calcular'}</dd>
+              <dd>{ok?.shipping.status === 'ok' ? formatBRL(ok.shipping.priceCents) : calculando ? 'Calculando' : 'A calcular'}</dd>
             </div>
             <div className={styles.grandTotal}>
               <dt>Total</dt>
-              <dd>{ok?.totals ? formatBRL(ok.totals.totalCents) : '—'}</dd>
+              <dd>{ok?.totals ? formatBRL(ok.totals.totalCents) : calculando ? 'Calculando' : '—'}</dd>
             </div>
           </dl>
         </details>
