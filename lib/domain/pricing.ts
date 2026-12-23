@@ -1,8 +1,14 @@
 // Precificação do pedido: subtotal, descontos, frete e total. Tudo em centavos.
 import { percentOf } from './money';
-import type { Coupon, SiteSettings } from '@/lib/data/types';
+import type { Coupon, Order, SiteSettings } from '@/lib/data/types';
 
 export type DiscountSource = 'pix' | 'cupom' | 'nenhum';
+
+/** Item da sacola com a categoria e o total da linha, para cupons restritos por categoria. */
+export interface CouponItem {
+  category: string;
+  totalCents: number;
+}
 
 export interface TotalsInput {
   subtotalCents: number;
@@ -12,6 +18,28 @@ export interface TotalsInput {
   couponCode?: string;
   settings: Pick<SiteSettings, 'pixDiscountPercent' | 'discountsAccumulate'>;
   now: Date;
+  /** Itens da sacola. Necessário quando o cupom tem categorias. */
+  itens?: CouponItem[];
+  /** Quantas vezes este cliente já usou o cupom (pedidos pagos ou em aberto). */
+  usosDoCliente?: number;
+}
+
+/** Itens da sacola com categoria e total de linha, a partir das linhas já validadas e dos produtos. */
+export function itensParaCupom(
+  products: { id: string; category: string; priceCents: number }[],
+  lines: { productId: string; qty: number }[],
+): CouponItem[] {
+  return lines.flatMap((l) => {
+    const p = products.find((x) => x.id === l.productId);
+    return p ? [{ category: p.category, totalCents: p.priceCents * l.qty }] : [];
+  });
+}
+
+/** Base de cálculo do cupom: todo o subtotal, ou só os itens das categorias elegíveis. */
+export function baseElegivelCupom(coupon: Coupon, subtotalCents: number, itens?: CouponItem[]): number {
+  if (!coupon.categories?.length) return subtotalCents;
+  if (!itens) return 0;
+  return itens.filter((i) => coupon.categories!.includes(i.category)).reduce((acc, i) => acc + i.totalCents, 0);
 }
 
 export interface Totals {
@@ -25,19 +53,61 @@ export interface Totals {
   couponError?: string;
 }
 
-export function couponDiscountFor(coupon: Coupon, subtotalCents: number): number {
-  if (coupon.percent) return percentOf(subtotalCents, coupon.percent);
-  if (coupon.fixedCents) return Math.min(coupon.fixedCents, subtotalCents);
+export function couponDiscountFor(coupon: Coupon, subtotalCents: number, itens?: CouponItem[]): number {
+  const base = baseElegivelCupom(coupon, subtotalCents, itens);
+  if (coupon.percent) return percentOf(base, coupon.percent);
+  if (coupon.fixedCents) return Math.min(coupon.fixedCents, base);
   return 0;
 }
 
+export interface CouponCheckOptions {
+  itens?: CouponItem[];
+  usosDoCliente?: number;
+}
+
 /** Valida um cupom para o subtotal atual. Retorna a mensagem de erro ou null. */
-export function validateCoupon(coupon: Coupon | null | undefined, subtotalCents: number, now: Date): string | null {
+export function validateCoupon(
+  coupon: Coupon | null | undefined,
+  subtotalCents: number,
+  now: Date,
+  opts: CouponCheckOptions = {},
+): string | null {
   if (!coupon) return 'Cupom não encontrado.';
   if (!coupon.active) return 'Este cupom não está ativo.';
+  if (coupon.startsAt && new Date(coupon.startsAt).getTime() > now.getTime()) return 'Este cupom ainda não está válido.';
   if (new Date(coupon.expiresAt).getTime() < now.getTime()) return 'Este cupom expirou.';
+  if (coupon.perCustomerLimit !== undefined && (opts.usosDoCliente ?? 0) >= coupon.perCustomerLimit) {
+    return 'Você já usou este cupom o número máximo de vezes.';
+  }
   if (subtotalCents < coupon.minSubtotalCents) return 'O valor mínimo da compra para este cupom ainda não foi atingido.';
+  if (coupon.categories?.length && baseElegivelCupom(coupon, subtotalCents, opts.itens) <= 0) {
+    return 'Este cupom não vale para os itens da sacola.';
+  }
   return null;
+}
+
+/** Usos do cupom por um cliente: pedidos pagos ou ainda em aberto (cancelados e recusados não contam). */
+export function usosDoCupomPorCliente(orders: Order[], code: string, customerId: string): number {
+  const alvo = code.trim().toUpperCase();
+  return orders.filter(
+    (o) =>
+      o.customerId === customerId &&
+      o.couponCode?.toUpperCase() === alvo &&
+      (o.payment.status === 'aprovado' || o.payment.status === 'pendente'),
+  ).length;
+}
+
+/** Cupons que o cliente pode usar agora: ativos, no período, sem exceder o limite por pessoa. */
+export function cuponsElegiveisParaCliente(
+  coupons: Coupon[],
+  orders: Order[],
+  customerId: string | null,
+  now: Date,
+): (Coupon & { usosDoCliente: number })[] {
+  return coupons
+    .map((c) => ({ c, usos: customerId ? usosDoCupomPorCliente(orders, c.code, customerId) : 0 }))
+    .filter(({ c, usos }) => validateCoupon(c, c.minSubtotalCents, now, { usosDoCliente: usos }) === null)
+    .map(({ c, usos }) => ({ ...c, usosDoCliente: usos }));
 }
 
 /**
@@ -50,9 +120,10 @@ export function computeTotals(input: TotalsInput): Totals {
   let couponError: string | undefined;
 
   if (input.couponCode) {
-    const err = validateCoupon(input.coupon ?? null, subtotalCents, now);
+    const opts = { itens: input.itens, usosDoCliente: input.usosDoCliente };
+    const err = validateCoupon(input.coupon ?? null, subtotalCents, now, opts);
     if (err) couponError = err;
-    else if (input.coupon) couponDiscountCents = couponDiscountFor(input.coupon, subtotalCents);
+    else if (input.coupon) couponDiscountCents = couponDiscountFor(input.coupon, subtotalCents, input.itens);
   }
 
   const pixDiscountCents =

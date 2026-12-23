@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 import { requireUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { NameForm, PasswordForm } from '@/components/store/AccountForms';
+import { PreferencesForm } from '@/components/store/PreferencesForm';
+import { normalizarPreferencias } from '@/lib/domain/preferences';
 import styles from '@/components/store/store.module.css';
 
 export const metadata: Metadata = { title: 'Dados e segurança', robots: { index: false, follow: false } };
@@ -14,6 +16,7 @@ export default async function DadosPage() {
       <h1 className="h2">Dados e segurança</h1>
       <p className="muted">E-mail de acesso: {account?.email ?? user.email}. A troca de e-mail ainda não está disponível.</p>
       <NameForm initialName={account?.name ?? user.name} />
+      <PreferencesForm inicial={normalizarPreferencias(account?.preferences)} />
       <PasswordForm />
     </div>
   );

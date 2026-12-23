@@ -12,7 +12,18 @@ import { parseBRLToCents } from '@/lib/domain/money';
 import { reais } from './format';
 import type { Coupon } from '@/lib/data/types';
 
-export interface CupomLinha { code: string; percent?: number; fixedCents?: number; minSubtotalCents: number; expiresAt: string; active: boolean; validade: string }
+export interface CupomLinha {
+  code: string;
+  percent?: number;
+  fixedCents?: number;
+  minSubtotalCents: number;
+  expiresAt: string;
+  active: boolean;
+  validade: string;
+  inicio: string;
+  limitePorCliente: string;
+  categorias: string[];
+}
 
 export interface CouponFormProps {
   cupons: CupomLinha[];
@@ -20,18 +31,30 @@ export interface CouponFormProps {
   acumula: boolean;
   entregaCents: number;
   agoraIso: string;
+  categorias: { chave: string; rotulo: string }[];
 }
 
-interface Campos { code: string; tipo: 'percentual' | 'valor'; valor: string; minimo: string; validade: string; ativo: boolean }
-const VAZIO: Campos = { code: '', tipo: 'percentual', valor: '', minimo: '', validade: '', ativo: false };
+interface Campos {
+  code: string;
+  tipo: 'percentual' | 'valor';
+  valor: string;
+  minimo: string;
+  inicio: string;
+  validade: string;
+  limitePorCliente: string;
+  categorias: string[];
+  ativo: boolean;
+}
+const VAZIO: Campos = { code: '', tipo: 'percentual', valor: '', minimo: '', inicio: '', validade: '', limitePorCliente: '', categorias: [], ativo: false };
 
 /** Cupom com simulação do total antes de ativar. A simulação usa o mesmo cálculo do checkout. */
-export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, agoraIso }: CouponFormProps) {
+export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, agoraIso, categorias }: CouponFormProps) {
   const acao = useAcao();
   const [c, setC] = useState<Campos>(VAZIO);
   const [simSubtotal, setSimSubtotal] = useState('');
   const [simPix, setSimPix] = useState(false);
   const [simFrete, setSimFrete] = useState('');
+  const [simCusto, setSimCusto] = useState('');
   const agora = new Date(agoraIso);
 
   const set = <K extends keyof Campos>(k: K, v: Campos[K]) => setC((atual) => ({ ...atual, [k]: v }));
@@ -43,6 +66,9 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
       valor: x.percent !== undefined ? String(x.percent) : ((x.fixedCents ?? 0) / 100).toFixed(2).replace('.', ','),
       minimo: x.minSubtotalCents ? (x.minSubtotalCents / 100).toFixed(2).replace('.', ',') : '',
       validade: x.validade,
+      inicio: x.inicio,
+      limitePorCliente: x.limitePorCliente,
+      categorias: x.categorias,
       ativo: x.active,
     });
   }
@@ -60,10 +86,13 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
       minSubtotalCents: minimo,
       expiresAt: new Date(Number.isNaN(t) ? 0 : t).toISOString(),
       active: true,
+      ...(c.categorias.length ? { categories: c.categorias } : {}),
+      ...(c.limitePorCliente.trim() ? { perCustomerLimit: Number(c.limitePorCliente) } : {}),
       ...(c.tipo === 'percentual' ? { percent: valorNum } : { fixedCents: valorNum }),
     };
   }
-  const erroCupom = rascunho && subtotal !== null ? validateCoupon(rascunho, subtotal, agora) : null;
+  // Cupom com categorias não tem como ser validado sem os itens da sacola: a simulação avisa em vez de recusar.
+  const erroCupom = rascunho && subtotal !== null && !rascunho.categories?.length ? validateCoupon(rascunho, subtotal, agora) : null;
   const total = subtotal !== null && frete !== null
     ? computeTotals({
         subtotalCents: subtotal,
@@ -110,7 +139,19 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          acao.executar(() => salvarCupomAction({ code: c.code, tipo: c.tipo, valor: c.valor, minimo: c.minimo, validade: c.validade, ativo: c.ativo }));
+          acao.executar(() =>
+            salvarCupomAction({
+              code: c.code,
+              tipo: c.tipo,
+              valor: c.valor,
+              minimo: c.minimo,
+              inicio: c.inicio,
+              validade: c.validade,
+              limitePorCliente: c.limitePorCliente,
+              categorias: c.categorias,
+              ativo: c.ativo,
+            }),
+          );
         }}
       >
         <fieldset className={styles.fieldset}>
@@ -137,6 +178,29 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               <input id="cupom-minimo" className="input" inputMode="decimal" value={c.minimo} onChange={(e) => set('minimo', e.target.value)} />
             </div>
             <div className="field">
+              <label className="label" htmlFor="cupom-inicio">Válido a partir de (opcional)</label>
+              <input id="cupom-inicio" className="input" type="date" value={c.inicio} onChange={(e) => set('inicio', e.target.value)} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="cupom-limite">Limite de usos por pessoa (opcional)</label>
+              <input id="cupom-limite" className="input" inputMode="numeric" value={c.limitePorCliente} onChange={(e) => set('limitePorCliente', e.target.value)} />
+            </div>
+            <fieldset className="field">
+              <legend className="label">Categorias elegíveis (vazio = todas)</legend>
+              {categorias.map((k) => (
+                <label key={k.chave} className={cls.checkboxLine}>
+                  <input
+                    type="checkbox"
+                    checked={c.categorias.includes(k.chave)}
+                    onChange={(e) =>
+                      set('categorias', e.target.checked ? [...c.categorias, k.chave] : c.categorias.filter((x) => x !== k.chave))
+                    }
+                  />
+                  {k.rotulo}
+                </label>
+              ))}
+            </fieldset>
+            <div className="field">
               <label className="label" htmlFor="cupom-validade">Válido até (obrigatório)</label>
               <input id="cupom-validade" className="input" type="date" value={c.validade} onChange={(e) => set('validade', e.target.value)} />
               <span className="hint">Até o fim do dia, horário de Recife.</span>
@@ -156,6 +220,10 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               <input id="sim-subtotal" className="input" inputMode="decimal" value={simSubtotal} onChange={(e) => setSimSubtotal(e.target.value)} />
             </div>
             <div className="field">
+              <label className="label" htmlFor="sim-custo">Custo dos itens simulados em reais (para a margem)</label>
+              <input id="sim-custo" className="input" inputMode="decimal" value={simCusto} onChange={(e) => setSimCusto(e.target.value)} />
+            </div>
+            <div className="field">
               <label className="label" htmlFor="sim-frete">Frete em reais (vazio = entrega local)</label>
               <input id="sim-frete" className="input" inputMode="decimal" value={simFrete} onChange={(e) => setSimFrete(e.target.value)} />
             </div>
@@ -173,9 +241,18 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               <dt>Cupom</dt><dd>- {reais(total.couponDiscountCents)}{erroCupom ? ` (não aplica: ${erroCupom})` : ''}</dd>
               <dt>Frete</dt><dd>{reais(total.shippingCents)}</dd>
               <dt>Total</dt><dd><strong>{reais(total.totalCents)}</strong></dd>
+              <dt>Margem simulada (antes das taxas)</dt>
+              <dd>
+                {simCusto.trim() && parseBRLToCents(simCusto) !== null
+                  ? reais(total.totalCents - (parseBRLToCents(simCusto) ?? 0))
+                  : 'incompleta: informe o custo dos itens'}
+              </dd>
             </dl>
           )}
           <p className="hint" style={{ margin: '8px 0 0' }}>Descontos não acumulam por padrão. Configurações definem a regra.</p>
+          {rascunho?.categories?.length ? (
+            <p className="hint" style={{ margin: '8px 0 0' }}>Cupom por categoria: a simulação não tem itens, então o desconto aparece na sacola e no checkout.</p>
+          ) : null}
         </fieldset>
 
         <div className={cls.actions}>

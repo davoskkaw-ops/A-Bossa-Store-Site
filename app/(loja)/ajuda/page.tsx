@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CHANNELS, FAQ } from '@/components/store/institutional';
+import { SupportForm } from '@/components/store/SupportForm';
+import { loadOwnOrders } from '@/components/store/data';
+import { getSessionUser } from '@/lib/auth/session';
 import styles from '@/components/store/store.module.css';
 
 export const metadata: Metadata = {
@@ -9,7 +12,9 @@ export const metadata: Metadata = {
   alternates: { canonical: '/ajuda' },
 };
 
-export default function AjudaPage() {
+export default async function AjudaPage() {
+  const user = await getSessionUser();
+  const pedidos = user ? (await loadOwnOrders(user.id)).map((o) => ({ id: o.id, number: o.number })) : [];
   return (
     <section className="section container" aria-labelledby="ajuda-titulo">
       <p className="eyebrow">Atendimento</p>
@@ -28,6 +33,16 @@ export default function AjudaPage() {
               </details>
             ))}
           </div>
+          {user ? (
+            <div style={{ marginTop: 24 }}>
+              <SupportForm orders={pedidos} />
+            </div>
+          ) : (
+            <p className="notice" role="status" style={{ marginTop: 24 }}>
+              Para enviar uma mensagem, <Link href="/entrar?next=%2Fajuda">entre na sua conta</Link>. As mensagens ficam no
+              seu histórico de atendimento.
+            </p>
+          )}
           <p className="hint">
             Regras de troca, entrega e reembolso: <Link href="/politicas/trocas">trocas</Link>,{' '}
             <Link href="/politicas/entregas">entregas</Link> e <Link href="/politicas/reembolsos">reembolsos</Link>.

@@ -38,6 +38,12 @@ export interface Variant {
   stock: number;
   /** Quantidade reservada por tentativas de pagamento em aberto. */
   reserved: number;
+  /** Peso da variação em gramas (expedição). */
+  weightGrams?: number;
+  /** Dimensões da embalagem em centímetros. */
+  dimensionsCm?: { length: number; width: number; height: number };
+  /** Estoque mínimo desta variação. Quando ausente, vale o limiar global das configurações. */
+  minStock?: number;
 }
 
 export interface Product {
@@ -59,6 +65,8 @@ export interface Product {
   priceCents: number;
   /** Custo unitário para cálculo de margem. Ausente = dado incompleto. */
   costCents?: number;
+  /** Despesas unitárias (embalagem, separação etc.) somadas ao custo na sugestão de preço. */
+  unitExpenseCents?: number;
   images: ProductImage[];
   variants: Variant[];
   createdAt: string;
@@ -71,6 +79,8 @@ export interface LookHotspot {
   /** Posição relativa na imagem (0 a 1). */
   x: number;
   y: number;
+  /** Coordenadas relativas por formato. Quando ausentes, vale x e y. */
+  positions?: { mobile?: { x: number; y: number }; desktop?: { x: number; y: number } };
 }
 
 export interface Look {
@@ -82,6 +92,10 @@ export interface Look {
   /** Pode aparecer no carrossel de abertura. */
   published: boolean;
   order: number;
+  /** Enquadramento da foto: escala (1 = original) e deslocamento relativo. */
+  frame?: { scale: number; offsetX: number; offsetY: number };
+  /** Versão móvel conferida antes da publicação. */
+  mobileChecked?: boolean;
 }
 
 export interface HeroMoment {
@@ -91,6 +105,9 @@ export interface HeroMoment {
   order: number;
   alt: string;
   published: boolean;
+  /** Textos editáveis por tela. */
+  title?: string;
+  subtitle?: string;
 }
 
 export type Role = 'cliente' | 'gestao' | 'expedicao' | 'estudio';
@@ -107,6 +124,13 @@ export interface Address {
   uf: string;
 }
 
+export interface CustomerPreferences {
+  canais: { email: boolean; whatsapp: boolean };
+  alertas: { precoBaixou: boolean; reposicao: boolean; sacolaAbandonada: boolean };
+  /** Limite de frequência dos avisos automáticos. */
+  frequencia: 'semanal' | 'mensal';
+}
+
 export interface UserAccount {
   id: string;
   name: string;
@@ -115,6 +139,8 @@ export interface UserAccount {
   roles: Role[];
   favorites: string[];
   addresses: Address[];
+  /** Preferências de canal e de alerta. Ausente = padrão (ver lib/domain/preferences.ts). */
+  preferences?: CustomerPreferences;
   createdAt: string;
 }
 
@@ -200,6 +226,8 @@ export interface Order {
   /** Entrega com proteção (embalagem extra), exige foto da proteção aplicada. */
   needsProtection: boolean;
   trackingCode?: string;
+  /** Identificador do estorno no provedor de pagamento (T06e, item 22.14). */
+  estornoRef?: string;
   packing: Packing;
   events: OrderEvent[];
   createdAt: string;
@@ -211,8 +239,14 @@ export interface Coupon {
   percent?: number;
   fixedCents?: number;
   minSubtotalCents: number;
+  /** Início da validade. Ausente = vale desde já. */
+  startsAt?: string;
   expiresAt: string;
   active: boolean;
+  /** Usos máximos por cliente. Ausente = sem limite. */
+  perCustomerLimit?: number;
+  /** Categorias elegíveis. Ausente ou vazio = todos os itens. */
+  categories?: string[];
 }
 
 export type ContentChannel = 'instagram' | 'tiktok' | 'google_ads' | 'meta_ads';
@@ -289,6 +323,65 @@ export interface SiteSettings {
   localDeliveryCents: number;
   localDeliveryCep: { from: string; to: string };
   freeShippingFromCents: number | null;
+  /** Taxas sobre a venda (marketplace, pagamento etc.), em percentual. Usadas no preço sugerido e no lucro. */
+  feesPercent?: number;
+  /** Margem-alvo por categoria, em percentual. Categoria sem valor = margem incompleta. */
+  marginByCategory?: Record<string, number>;
+}
+
+/** Mensagem de atendimento do cliente, com resposta da equipe (C-14, C-16). */
+export interface SupportMessage {
+  id: string;
+  userId: string;
+  customerName: string;
+  tema: 'pedido' | 'entrega' | 'troca' | 'pagamento' | 'outro';
+  orderId?: string;
+  body: string;
+  /** Só o nome e o tamanho do anexo ficam guardados. O arquivo não é armazenado nesta prévia. */
+  attachment?: { name: string; sizeBytes: number };
+  status: 'aberta' | 'respondida';
+  reply?: { by: string; text: string; at: string };
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Troca de parte de um pedido, com protocolo de acompanhamento (C-02, P-11). */
+export interface Exchange {
+  id: string;
+  protocolo: string;
+  userId: string;
+  orderId: string;
+  sku: string;
+  qty: number;
+  motivo: string;
+  attachment?: { name: string; sizeBytes: number };
+  status: 'solicitada' | 'em_analise' | 'aprovada' | 'recusada' | 'concluida';
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Lançamento financeiro: custos fixos e variáveis, entradas, saídas e reservas (P-49). */
+export interface FinanceEntry {
+  id: string;
+  kind: 'custo_fixo' | 'custo_variavel' | 'entrada' | 'saida' | 'reserva';
+  label: string;
+  amountCents: number;
+  /** Data civil no formato AAAA-MM-DD. */
+  date: string;
+  actor: string;
+  createdAt: string;
+}
+
+/** Movimento de estoque por variação (item 22.8). Ajustes, reservas, baixas e devoluções. */
+export interface StockMovement {
+  id: string;
+  sku: string;
+  delta: number;
+  tipo: 'entrada' | 'saida' | 'devolucao' | 'ajuste' | 'reserva' | 'baixa' | 'liberacao';
+  motivo: string;
+  ator: string;
+  pedidoId?: string;
+  criadoEm: string;
 }
 
 export interface AuditEntry {
@@ -312,4 +405,8 @@ export interface StoreState {
   settings: SiteSettings;
   processedWebhookEvents: string[];
   audit: AuditEntry[];
+  messages: SupportMessage[];
+  exchanges: Exchange[];
+  financeEntries: FinanceEntry[];
+  stockMovements: StockMovement[];
 }

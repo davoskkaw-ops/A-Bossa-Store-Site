@@ -1,8 +1,13 @@
-// Preço e margem. Fórmula do guia (página 17): preço = custo / (1 - taxas - margem).
+// Preço, margem, lançamentos e conciliação. Fórmula do guia (página 17): preço = (custo + despesas) / (1 - taxas - margem).
+import type { FinanceEntry, Order } from '@/lib/data/types';
+
 export interface PriceInput {
   costCents: number | undefined;
+  /** Despesas unitárias (embalagem, separação etc.). Ausente = zero. */
+  unitExpenseCents?: number;
   feesPercent: number;
-  marginPercent: number;
+  /** Margem-alvo da categoria. Ausente = dado incompleto. */
+  marginPercent?: number;
 }
 
 export type PriceSuggestion =
@@ -14,22 +19,108 @@ export function suggestPrice(input: PriceInput): PriceSuggestion {
   if (input.costCents === undefined || input.costCents === null) {
     return { status: 'incompleto', message: 'Falta o custo unitário. Preencha para sugerir o preço.' };
   }
+  if (input.marginPercent === undefined || input.marginPercent === null) {
+    return { status: 'incompleto', message: 'Falta a margem-alvo da categoria. Defina em Configurações.' };
+  }
   const denominator = 1 - (input.feesPercent + input.marginPercent) / 100;
   if (denominator <= 0) {
     return { status: 'invalido', message: 'Taxas somadas à margem chegam a 100% ou mais. Ajuste os percentuais.' };
   }
-  return { status: 'ok', priceCents: Math.ceil(input.costCents / denominator) };
+  const base = input.costCents + (input.unitExpenseCents ?? 0);
+  return { status: 'ok', priceCents: Math.ceil(base / denominator) };
 }
 
 export interface ProfitInput {
   priceCents: number;
   costCents: number | undefined;
   feesPercent: number;
+  unitExpenseCents?: number;
 }
 
-/** Lucro estimado. Sem custo, o resultado é null e a tela deve marcar como incompleto. */
+/** Lucro estimado por unidade: preço - custo - despesas unitárias - taxas. Sem custo, o resultado é null. */
 export function estimatedProfitCents(input: ProfitInput): number | null {
   if (input.costCents === undefined || input.costCents === null) return null;
   const fees = Math.round((input.priceCents * input.feesPercent) / 100);
-  return input.priceCents - input.costCents - fees;
+  return input.priceCents - input.costCents - (input.unitExpenseCents ?? 0) - fees;
+}
+
+/** Texto da regra do lucro estimado, mostrado nas telas de financeiro, visão geral e relatórios. */
+export function regraLucroTexto(feesPercent: number): string {
+  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra.`;
+}
+
+// ---------------------------------------------------------------- Lançamentos (P-49)
+
+export interface ResumoLancamentos {
+  custosFixosCents: number;
+  custosVariaveisCents: number;
+  entradasCents: number;
+  saidasCents: number;
+  reservasCents: number;
+  /** Entradas menos saídas, custos e reservas. */
+  saldoLivreCents: number;
+  quantidade: number;
+}
+
+/** Soma os lançamentos no intervalo de datas civis (AAAA-MM-DD, inclusive). */
+export function resumoLancamentos(entries: FinanceEntry[], de?: string, ate?: string): ResumoLancamentos {
+  const dentro = entries.filter((e) => (!de || e.date >= de) && (!ate || e.date <= ate));
+  const soma = (kind: FinanceEntry['kind']) =>
+    dentro.filter((e) => e.kind === kind).reduce((acc, e) => acc + e.amountCents, 0);
+  const custosFixosCents = soma('custo_fixo');
+  const custosVariaveisCents = soma('custo_variavel');
+  const entradasCents = soma('entrada');
+  const saidasCents = soma('saida');
+  const reservasCents = soma('reserva');
+  return {
+    custosFixosCents,
+    custosVariaveisCents,
+    entradasCents,
+    saidasCents,
+    reservasCents,
+    saldoLivreCents: entradasCents - saidasCents - custosFixosCents - custosVariaveisCents - reservasCents,
+    quantidade: dentro.length,
+  };
+}
+
+// ---------------------------------------------------------------- Conciliação simples (P-50)
+
+export type TipoDivergencia =
+  | 'conciliacao_pendente'
+  | 'estorno_sem_referencia'
+  | 'valor_divergente'
+  | 'cancelado_com_pagamento';
+
+export interface Divergencia {
+  orderId: string;
+  number: number;
+  tipo: TipoDivergencia;
+  texto: string;
+}
+
+export const DIVERGENCIA_LABEL: Record<TipoDivergencia, string> = {
+  conciliacao_pendente: 'Pagamento chegou após a liberação do estoque',
+  estorno_sem_referencia: 'Estornado sem identificador de estorno',
+  valor_divergente: 'Total não bate com subtotal, desconto e frete',
+  cancelado_com_pagamento: 'Cancelado com pagamento aprovado (falta estorno)',
+};
+
+/** Confere pedidos contra os valores registrados. Não altera nada. */
+export function conciliarPedidos(orders: Order[]): Divergencia[] {
+  const achados: Divergencia[] = [];
+  for (const o of orders) {
+    const base = { orderId: o.id, number: o.number };
+    if (o.reconciliationNeeded) achados.push({ ...base, tipo: 'conciliacao_pendente', texto: DIVERGENCIA_LABEL.conciliacao_pendente });
+    if (o.payment.status === 'estornado' && !o.estornoRef) {
+      achados.push({ ...base, tipo: 'estorno_sem_referencia', texto: DIVERGENCIA_LABEL.estorno_sem_referencia });
+    }
+    const esperado = Math.max(0, o.subtotalCents - o.discountCents + o.shippingCents);
+    if (o.totalCents !== esperado && o.payment.status !== 'pendente') {
+      achados.push({ ...base, tipo: 'valor_divergente', texto: DIVERGENCIA_LABEL.valor_divergente });
+    }
+    if (o.fulfillment === 'cancelado' && o.payment.status === 'aprovado') {
+      achados.push({ ...base, tipo: 'cancelado_com_pagamento', texto: DIVERGENCIA_LABEL.cancelado_com_pagamento });
+    }
+  }
+  return achados;
 }

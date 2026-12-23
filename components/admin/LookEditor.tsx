@@ -28,6 +28,7 @@ export function LookEditor({ look, produtos, temVersao }: { look: LookInicial; p
   const [titulo, setTitulo] = useState(look.title);
   const [alt, setAlt] = useState(look.alt);
   const [publicado, setPublicado] = useState(look.published);
+  const [versaoMovel, setVersaoMovel] = useState(false);
   const [marcadores, setMarcadores] = useState<LookHotspot[]>(look.hotspots);
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [modo, setModo] = useState<'adicionar' | 'mover'>('adicionar');
@@ -65,7 +66,7 @@ export function LookEditor({ look, produtos, temVersao }: { look: LookInicial; p
   function salvar(e: React.FormEvent) {
     e.preventDefault();
     acao.executar(
-      () => salvarLookAction({ id: look.id, title: titulo, alt, published: publicado, hotspots: marcadores.map((m) => ({ n: m.n, productId: m.productId, x: m.x, y: m.y })) }),
+      () => salvarLookAction({ id: look.id, title: titulo, alt, published: publicado, versaoMovelConferida: versaoMovel, hotspots: marcadores.map((m) => ({ n: m.n, productId: m.productId, x: m.x, y: m.y })) }),
     );
   }
 
@@ -122,6 +123,14 @@ export function LookEditor({ look, produtos, temVersao }: { look: LookInicial; p
           <input type="checkbox" checked={publicado} onChange={(e) => setPublicado(e.target.checked)} />
           Publicado na vitrine (só publica se não houver avisos)
         </label>
+        <label className={cls.checkboxLine}>
+          <input type="checkbox" checked={versaoMovel} onChange={(e) => setVersaoMovel(e.target.checked)} />
+          Versão móvel (390 px) conferida. Obrigatório para publicar.
+        </label>
+        <div aria-label="Prévia em 390 px" style={{ width: 390, maxWidth: '100%', border: '1px dashed var(--cafe, #564036)', padding: 8 }}>
+          <ProductArt art={look.art} className="" />
+          <p className="hint" style={{ margin: '8px 0 0' }}>Prévia em 390 px. Confira os números sobre a foto antes de publicar.</p>
+        </div>
 
         <fieldset className={styles.fieldset}>
           <legend>Números do look</legend>

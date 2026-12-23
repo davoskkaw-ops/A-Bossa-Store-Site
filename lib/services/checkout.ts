@@ -3,7 +3,7 @@
 import { read, write } from '@/lib/data/repository';
 import type { Address, Order, OrderItem, Product, StoreState, Variant } from '@/lib/data/types';
 import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
-import { computeTotals, type Totals } from '@/lib/domain/pricing';
+import { computeTotals, itensParaCupom, usosDoCupomPorCliente, type Totals } from '@/lib/domain/pricing';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { reserveStock, releaseReservation, type StockItem } from '@/lib/domain/stock';
 import { createPixCharge, paymentsMode } from '@/lib/payments/provider';
@@ -133,6 +133,8 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       couponCode: input.couponCode,
       settings: state.settings,
       now: input.now,
+      itens: itensParaCupom(state.products, input.lines),
+      usosDoCliente: input.couponCode ? usosDoCupomPorCliente(state.orders, input.couponCode, input.customer.id) : 0,
     });
     if (totals.couponError) return { ok: false, errors: [totals.couponError] };
 

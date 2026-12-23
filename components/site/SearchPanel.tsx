@@ -7,8 +7,9 @@ import { normalizeText } from '@/lib/domain/catalog';
 import { CloseButton } from './CloseButton';
 
 export function SearchPanel({ onClose }: { onClose: () => void }) {
-  const { catalog } = useCart();
+  const { catalog, ready } = useCart();
   const [query, setQuery] = useState('');
+  const [tentativa, setTentativa] = useState(0);
 
   const results = useMemo(() => {
     const q = normalizeText(query);
@@ -24,6 +25,8 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   }, [catalog]);
 
   const hasQuery = normalizeText(query).length > 0;
+  // Falha de busca: o catálogo da sacola ainda não está pronto. Nova tentativa recalcula a lista.
+  const falhou = hasQuery && !ready;
 
   return (
     <div className="search-panel" role="dialog" aria-modal="true" aria-label="Busca">
@@ -56,6 +59,22 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
             Buscar
           </button>
         </form>
+        {hasQuery ? (
+          <div className="row" style={{ marginTop: 8 }}>
+            <button type="button" className="btn btn--small btn--ghost" onClick={() => setQuery('')}>
+              Limpar filtros
+            </button>
+          </div>
+        ) : null}
+
+        {falhou ? (
+          <div className="notice" style={{ marginTop: 16 }} role="alert" key={tentativa}>
+            <p style={{ margin: '0 0 12px' }}>Não foi possível buscar agora. Verifique a conexão e tente de novo.</p>
+            <button type="button" className="btn btn--small" onClick={() => setTentativa((t) => t + 1)}>
+              Tentar de novo
+            </button>
+          </div>
+        ) : null}
 
         {hasQuery && results.length > 0 ? (
           <ul className="search-panel__results" aria-label="Resultados rápidos">
@@ -73,6 +92,14 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
         {hasQuery && results.length === 0 ? (
           <div className="notice" style={{ marginTop: 24 }} role="status">
             <p style={{ margin: '0 0 12px' }}>Nenhum resultado para “{query}”.</p>
+            <div className="row" style={{ marginBottom: 12 }}>
+              <button type="button" className="btn btn--small" onClick={() => setQuery('')}>
+                Limpar filtros
+              </button>
+              <Link href="/feminino" className="btn btn--small btn--ghost" onClick={onClose}>
+                Voltar ao catálogo
+              </Link>
+            </div>
             <div className="chips">
               {suggestions.map((s) => (
                 <Link key={s} href={`/busca?q=${encodeURIComponent(s)}`} className="chip" onClick={onClose}>

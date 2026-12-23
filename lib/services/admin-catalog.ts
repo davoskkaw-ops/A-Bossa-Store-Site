@@ -13,6 +13,7 @@ import type {
   Product,
   ProductImage,
   ProductStatus,
+  StockMovement,
   StoreState,
   Variant,
 } from '@/lib/data/types';
@@ -115,6 +116,37 @@ export interface ProdutoVarianteInput {
   size: string;
   volume: string;
   stock: number;
+  /** Peso em gramas (texto do formulário). Ausente = manter o valor atual; vazio = sem peso. */
+  weightText?: string;
+  /** Dimensões da embalagem em cm, no formato LxCxA (por exemplo 30x20x5). */
+  dimensionsText?: string;
+  /** Estoque mínimo desta variação. Vazio = vale o limiar global. */
+  minStockText?: string;
+}
+
+/** Peso em gramas: undefined = não informado, null = inválido. */
+export function lerPesoGramas(t: string | undefined): number | null | undefined {
+  if (t === undefined || !t.trim()) return undefined;
+  const n = Number(t.trim().replace(',', '.'));
+  return Number.isInteger(n) && n > 0 && n <= 100000 ? n : null;
+}
+
+/** Dimensões LxCxA em cm: undefined = não informado, null = inválido. */
+export function lerDimensoesCm(t: string | undefined): { length: number; width: number; height: number } | null | undefined {
+  if (t === undefined || !t.trim()) return undefined;
+  const m = t.trim().toLowerCase().replace(/\s/g, '').replace(',', '.').match(/^(\d+(?:\.\d)?)x(\d+(?:\.\d)?)x(\d+(?:\.\d)?)$/);
+  if (!m) return null;
+  const [length, width, height] = m.slice(1).map(Number);
+  const cabe = (n: number) => n > 0 && n <= 200;
+  if (!cabe(length) || !cabe(width) || !cabe(height)) return null;
+  return { length, width, height };
+}
+
+/** Estoque mínimo: undefined = não informado, null = inválido. */
+export function lerEstoqueMinimo(t: string | undefined): number | null | undefined {
+  if (t === undefined || !t.trim()) return undefined;
+  const n = Number(t.trim());
+  return Number.isInteger(n) && n >= 0 && n <= 99999 ? n : null;
 }
 
 export interface ProdutoImagemInput {
@@ -143,6 +175,8 @@ export interface ProdutoInput {
   variants: ProdutoVarianteInput[];
   images: ProdutoImagemInput[];
   motivoEstoque?: string;
+  /** Despesas unitárias em reais (texto). Vazio = zero. */
+  unitExpenseText?: string;
 }
 
 export function salvarProduto(state: StoreState, input: ProdutoInput, actor: string, now: Date): Resultado {
@@ -167,6 +201,12 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     if (c === null) erros.costText = 'Custo inválido. Use reais, por exemplo 72,00.';
     else custo = c;
   }
+  let despesa: number | undefined;
+  if (input.unitExpenseText?.trim()) {
+    const d = parseBRLToCents(input.unitExpenseText);
+    if (d === null || d < 0) erros.unitExpenseText = 'Despesa unitária inválida. Use reais, por exemplo 4,50.';
+    else despesa = d;
+  }
 
   const optionKeys = input.optionKeys.filter((k, i, arr) => OPTION_KEYS.includes(k) && arr.indexOf(k) === i);
   const outrosSkus = skusEmUso(state, atual?.id);
@@ -181,6 +221,9 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     if (!Number.isInteger(v.stock) || v.stock < 0 || v.stock > 99999) {
       erros[`${base}.stock`] = 'Estoque físico: número inteiro de 0 a 99999.';
     }
+    if (lerPesoGramas(v.weightText) === null) erros[`${base}.weight`] = 'Peso em gramas: número inteiro de 1 a 100000.';
+    if (lerDimensoesCm(v.dimensionsText) === null) erros[`${base}.dimensions`] = 'Dimensões no formato LxCxA em cm, por exemplo 30x20x5.';
+    if (lerEstoqueMinimo(v.minStockText) === null) erros[`${base}.minStock`] = 'Estoque mínimo: número inteiro de 0 a 99999.';
     for (const k of optionKeys) {
       const campo = k === 'color' ? v.color : k === 'size' ? v.size : v.volume;
       if (!campo.trim()) erros[`${base}.${k}`] = `Preencha ${OPTION_LABEL[k].toLowerCase()} desta variação.`;
@@ -225,6 +268,12 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     const sku = v.sku.trim().toUpperCase();
     const av = atual?.variants.find((x) => x.sku === sku);
     const out: Variant = { sku, stock: v.stock, reserved: av?.reserved ?? 0 };
+    const peso = v.weightText !== undefined ? lerPesoGramas(v.weightText) : av?.weightGrams;
+    if (typeof peso === 'number') out.weightGrams = peso;
+    const dimensoes = v.dimensionsText !== undefined ? lerDimensoesCm(v.dimensionsText) : av?.dimensionsCm;
+    if (dimensoes) out.dimensionsCm = dimensoes;
+    const minimo = v.minStockText !== undefined ? lerEstoqueMinimo(v.minStockText) : av?.minStock;
+    if (typeof minimo === 'number') out.minStock = minimo;
     if (optionKeys.includes('color') && v.color.trim()) out.color = v.color.trim();
     if (optionKeys.includes('size') && v.size.trim()) out.size = v.size.trim();
     if (optionKeys.includes('volume') && v.volume.trim()) out.volume = v.volume.trim();
@@ -248,6 +297,7 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     optionKeys,
     priceCents: preco as number,
     costCents: custo,
+    unitExpenseCents: despesa,
     images: imagens,
     variants: variantes,
     createdAt: atual?.createdAt ?? now.toISOString(),
@@ -383,6 +433,11 @@ function validarDelta(tipo: TipoMovimento, delta: number): string | null {
   return null;
 }
 
+/** Movimento de estoque por variação (item 22.8). Gravado na mesma escrita do ajuste. */
+export function registrarMovimento(state: StoreState, m: Omit<StockMovement, 'id'>): void {
+  state.stockMovements.push({ id: novoId('mov'), ...m });
+}
+
 export function ajustarEstoque(state: StoreState, input: AjusteEstoqueInput, actor: string, now: Date): Resultado {
   const erroMotivo = motivoValido(input.motivo);
   if (erroMotivo) return falha(erroMotivo);
@@ -397,6 +452,7 @@ export function ajustarEstoque(state: StoreState, input: AjusteEstoqueInput, act
   const antes = v.stock;
   v.stock = novo;
   prod.updatedAt = now.toISOString();
+  registrarMovimento(state, { sku: input.sku, delta: input.delta, tipo: input.tipo, motivo: input.motivo.trim(), ator: actor, criadoEm: now.toISOString() });
   const sinal = input.delta > 0 ? `+${input.delta}` : `${input.delta}`;
   auditar(
     state,
@@ -499,6 +555,7 @@ export function aplicarLote(
     const achado = todas.find((x) => x.v.sku === l.sku.toUpperCase())!;
     const antes = achado.v.stock;
     achado.v.stock = antes + l.delta;
+    registrarMovimento(state, { sku: achado.v.sku, delta: l.delta, tipo: 'ajuste', motivo: motivo.trim(), ator: actor, criadoEm: now.toISOString() });
     achado.p.updatedAt = now.toISOString();
     const sinal = l.delta > 0 ? `+${l.delta}` : `${l.delta}`;
     auditar(
@@ -519,12 +576,14 @@ export function estoqueVendido(state: StoreState, sku: string): number {
 }
 
 export function produtoTemEstoqueBaixo(p: Product, limiar: number): boolean {
-  return p.status === 'publicado' && p.variants.some((v) => availableOf(v) <= limiar);
+  return p.status === 'publicado' && p.variants.some((v) => availableOf(v) <= (v.minStock ?? limiar));
 }
 
 // ---------------------------------------------------------------- Vitrine e looks
 
 export interface MomentoInput {
+  titulo?: string;
+  subtitulo?: string;
   id: string;
   productId: string;
   ordem: number;
@@ -542,6 +601,9 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
   if (ordens.some((o, i) => o !== i + 1)) return falha('A ordem deve ser 1, 2, 3 e 4, sem repetir.');
   for (const i of itens) {
     if (!i.alt.trim()) return falha('Cada momento precisa de texto alternativo.');
+    if ((i.titulo ?? '').trim().length > 120 || (i.subtitulo ?? '').trim().length > 240) {
+      return falha('Título até 120 caracteres e texto de apoio até 240 caracteres.');
+    }
     const p = state.products.find((x) => x.id === i.productId);
     if (!p) return falha('Produto de um momento não existe.');
     if (i.publicado && p.status !== 'publicado') return falha(`${p.name} não está publicado. Publique o produto ou despublique o momento.`);
@@ -550,7 +612,15 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
   state.hero = itens
     .slice()
     .sort((a, b) => a.ordem - b.ordem)
-    .map((i) => ({ id: i.id, productId: i.productId, order: i.ordem, alt: i.alt.trim(), published: i.publicado }));
+    .map((i) => ({
+      id: i.id,
+      productId: i.productId,
+      order: i.ordem,
+      alt: i.alt.trim(),
+      published: i.publicado,
+      title: i.titulo?.trim() || undefined,
+      subtitle: i.subtitulo?.trim() || undefined,
+    }));
   auditar(state, 'vitrine', actor, 'Vitrine: ordem e publicação dos momentos da abertura alteradas.', now, anterior);
   return ok('Vitrine salva.');
 }
@@ -568,6 +638,10 @@ export interface LookInput {
   alt: string;
   published: boolean;
   hotspots: MarcadorInput[];
+  /** Confirmação de que a versão de 390 px foi conferida. Obrigatória para publicar. */
+  versaoMovelConferida?: boolean;
+  /** Enquadramento da foto: escala de 1 a 3 e deslocamento de -0,5 a 0,5. */
+  enquadramento?: { scale: number; offsetX: number; offsetY: number };
 }
 
 /** Avisos do look: vínculo inativo, número repetido, marcadores sobrepostos e look sem números. */
@@ -612,12 +686,20 @@ export function salvarLook(state: StoreState, input: LookInput, actor: string, n
   if (input.published) {
     const avisos = avisosLook(hs, state.products);
     if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
+    if (!input.versaoMovelConferida) return falha('Confirme que a versão móvel (390 px) foi conferida antes de publicar.');
+  }
+  if (input.enquadramento) {
+    const { scale, offsetX, offsetY } = input.enquadramento;
+    const ok3 = scale >= 1 && scale <= 3 && Math.abs(offsetX) <= 0.5 && Math.abs(offsetY) <= 0.5;
+    if (!ok3) return falha('Enquadramento fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
   }
   const snapshot = structuredClone(atual);
   atual.title = titulo;
   atual.alt = input.alt.trim();
   atual.published = input.published;
   atual.hotspots = hs;
+  atual.mobileChecked = !!input.versaoMovelConferida;
+  if (input.enquadramento) atual.frame = { ...input.enquadramento };
   auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${titulo}).`, now, snapshot);
   return ok('Look salvo.');
 }
@@ -651,8 +733,14 @@ export interface CupomInput {
   tipo: 'percentual' | 'valor';
   valor: string;
   minimo: string;
+  /** Início da validade, AAAA-MM-DD. Vazio = vale desde já. */
+  inicio?: string;
   validade: string;
   ativo: boolean;
+  /** Usos máximos por cliente. Vazio = sem limite. */
+  limitePorCliente?: string;
+  /** Categorias elegíveis. Vazio = todos os itens. */
+  categorias?: string[];
 }
 
 export function salvarCupom(state: StoreState, input: CupomInput, actor: string, now: Date): Resultado {
@@ -676,6 +764,19 @@ export function salvarCupom(state: StoreState, input: CupomInput, actor: string,
     if (m === null || m < 0) erros.minimo = 'Compra mínima em reais, por exemplo 200,00.';
     else minimo = m;
   }
+  let startsAt: string | undefined;
+  if (input.inicio?.trim()) {
+    const t0 = Date.parse(`${input.inicio.trim()}T00:00:00-03:00`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.inicio.trim()) || Number.isNaN(t0)) erros.inicio = 'Data de início inválida.';
+    else startsAt = new Date(t0).toISOString();
+  }
+  let limite: number | undefined;
+  if (input.limitePorCliente?.trim()) {
+    const n = Number(input.limitePorCliente.trim());
+    if (!Number.isInteger(n) || n < 1 || n > 999) erros.limitePorCliente = 'Limite por pessoa: número inteiro de 1 a 999.';
+    else limite = n;
+  }
+  const categorias = Array.from(new Set((input.categorias ?? []).map((c) => c.trim()).filter(Boolean)));
   let expiresAt = '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.validade)) {
     erros.validade = 'Informe a data de validade.';
@@ -687,6 +788,7 @@ export function salvarCupom(state: StoreState, input: CupomInput, actor: string,
       if (input.ativo && t < now.getTime()) erros.validade = 'Cupom ativo com validade vencida.';
     }
   }
+  if (startsAt && expiresAt && startsAt > expiresAt) erros.inicio = 'O início deve ser anterior ao fim da validade.';
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
   const cupom: Coupon = {
     code: codigo,
@@ -694,6 +796,9 @@ export function salvarCupom(state: StoreState, input: CupomInput, actor: string,
     expiresAt,
     active: input.ativo,
     ...(percent !== undefined ? { percent } : { fixedCents }),
+    ...(startsAt ? { startsAt } : {}),
+    ...(limite !== undefined ? { perCustomerLimit: limite } : {}),
+    ...(categorias.length ? { categories: categorias } : {}),
   };
   const idx = state.coupons.findIndex((c) => c.code === codigo);
   const anterior = idx >= 0 ? structuredClone(state.coupons[idx]) : undefined;
@@ -726,6 +831,10 @@ export interface ConfigInput {
   cepDe: string;
   cepAte: string;
   freteGratisDe: string;
+  /** Taxas sobre a venda, em percentual (texto). Ausente = manter o valor atual. */
+  taxasPercent?: string;
+  /** Margem-alvo por categoria, em percentual (texto). Vazio = categoria sem margem. */
+  margens?: Record<string, string>;
 }
 
 export function salvarConfig(state: StoreState, input: ConfigInput, actor: string, now: Date): Resultado {
@@ -744,6 +853,22 @@ export function salvarConfig(state: StoreState, input: ConfigInput, actor: strin
     if (g === null || g < 0) erros.freteGratisDe = 'Valor mínimo em reais, ou deixe em branco.';
     else gratis = g;
   }
+  let taxas = state.settings.feesPercent ?? 0;
+  if (input.taxasPercent !== undefined) {
+    const r = lerTaxas(input.taxasPercent, '0');
+    if (!r.ok) erros.taxasPercent = r.erro;
+    else taxas = r.taxas;
+  }
+  const margens: Record<string, number> = { ...(state.settings.marginByCategory ?? {}) };
+  for (const [categoria, texto] of Object.entries(input.margens ?? {})) {
+    if (!texto.trim()) {
+      delete margens[categoria];
+      continue;
+    }
+    const r = lerTaxas('0', texto);
+    if (!r.ok) erros[`margem.${categoria}`] = `Margem de ${categoria}: percentual entre 0 e 99.`;
+    else margens[categoria] = r.margem;
+  }
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
   const anterior = structuredClone(state.settings);
   state.settings = {
@@ -753,6 +878,8 @@ export function salvarConfig(state: StoreState, input: ConfigInput, actor: strin
     localDeliveryCents: entrega as number,
     localDeliveryCep: { from: input.cepDe, to: input.cepAte },
     freeShippingFromCents: gratis,
+    feesPercent: taxas,
+    marginByCategory: margens,
   };
   auditar(state, 'config', actor, 'Configurações da loja alteradas.', now, anterior);
   return ok('Configurações salvas.');
@@ -786,18 +913,34 @@ export interface LinhaFinanceiro {
   completo: boolean;
 }
 
-export function linhasFinanceiro(products: Product[], taxas: number, margem: number): LinhaFinanceiro[] {
+/**
+ * Linhas do financeiro. Margem: a da categoria (settings.marginByCategory) quando informada; sem ela, a margem global.
+ * Categoria sem margem fica incompleta e não recebe preço sugerido.
+ */
+export function linhasFinanceiro(
+  products: Product[],
+  taxas: number,
+  margem: number | undefined,
+  margensPorCategoria?: Record<string, number>,
+): LinhaFinanceiro[] {
   return products.map((p) => {
     const custo = p.costCents ?? null;
+    const margemDaLinha = margensPorCategoria ? margensPorCategoria[p.category] : margem;
+    const despesa = p.unitExpenseCents ?? 0;
     return {
       id: p.id,
       nome: p.name,
       status: p.status,
       precoCents: p.priceCents,
       custoCents: custo,
-      sugestao: suggestPrice({ costCents: custo ?? undefined, feesPercent: taxas, marginPercent: margem }),
-      lucroCents: estimatedProfitCents({ priceCents: p.priceCents, costCents: custo ?? undefined, feesPercent: taxas }),
-      completo: custo !== null,
+      sugestao: suggestPrice({
+        costCents: custo ?? undefined,
+        unitExpenseCents: despesa,
+        feesPercent: taxas,
+        marginPercent: margemDaLinha,
+      }),
+      lucroCents: estimatedProfitCents({ priceCents: p.priceCents, costCents: custo ?? undefined, feesPercent: taxas, unitExpenseCents: despesa }),
+      completo: custo !== null && margemDaLinha !== undefined,
     };
   });
 }
@@ -878,6 +1021,7 @@ export function contagensParaResolver(state: StoreState) {
   return {
     paraEnviar: state.orders.filter(estaNaFilaExpedicao).length,
     estoqueBaixo: state.products.filter((p) => produtoTemEstoqueBaixo(p, limiar)).length,
+    mensagensSemResposta: state.messages.filter((m) => m.status === 'aberta').length,
     conciliacao: state.orders.filter((o) => o.reconciliationNeeded).length,
   };
 }

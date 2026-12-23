@@ -11,6 +11,8 @@ import {
   validateEndereco,
   validateNomeCompleto,
 } from '@/components/store/checkout-rules';
+import { normalizarPreferencias } from '@/lib/domain/preferences';
+import { cancelarPeloCliente, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
 
 export interface AccountState {
   ok?: boolean;
@@ -151,3 +153,85 @@ export async function changePasswordAction(_prev: AccountState, formData: FormDa
   });
   return { ok: true, message: 'Senha alterada com sucesso.' };
 }
+
+// ---------------------------------------------------------------- Atendimento, trocas, cancelamento e preferências
+
+function arquivoAnexo(formData: FormData): { name: string; sizeBytes: number } | undefined {
+  const anexo = formData.get('anexo');
+  if (anexo instanceof File && anexo.size > 0) return { name: anexo.name, sizeBytes: anexo.size };
+  return undefined;
+}
+
+/** Mensagem ao atendimento. Só aceita pedido da própria conta; o anexo guarda apenas nome e tamanho. */
+export async function enviarAtendimentoAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, message: 'Entre na sua conta para enviar uma mensagem.' };
+  const orderId = field(formData, 'orderId').trim();
+  const result = await write((s) =>
+    registrarMensagem(
+      s,
+      user.id,
+      { tema: field(formData, 'tema'), orderId: orderId || undefined, body: field(formData, 'body'), attachment: arquivoAnexo(formData) },
+      new Date(),
+    ),
+  );
+  if (!result.ok) return { ok: false, message: result.erro, errors: result.erros };
+  revalidatePath('/ajuda');
+  return { ok: true, message: result.mensagem };
+}
+
+/** Pedido de troca parcial. Protocolo é devolvido na mensagem de sucesso. */
+export async function solicitarTrocaAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, message: 'Entre na sua conta para pedir uma troca.' };
+  const orderId = field(formData, 'orderId').trim();
+  const qty = Number(field(formData, 'qty'));
+  const result = await write((s) =>
+    solicitarTroca(
+      s,
+      user.id,
+      orderId,
+      { sku: field(formData, 'sku'), qty, motivo: field(formData, 'motivo'), attachment: arquivoAnexo(formData) },
+      new Date(),
+    ),
+  );
+  if (!result.ok) return { ok: false, message: result.erro, errors: result.erros };
+  revalidatePath(`/conta/pedidos/${orderId}`);
+  revalidatePath('/conta/trocas');
+  return { ok: true, message: result.mensagem };
+}
+
+/** Cancelamento pelo cliente: só antes da separação e sem pagamento aprovado. */
+export async function cancelarPedidoClienteAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, message: 'Entre na sua conta para cancelar um pedido.' };
+  const orderId = field(formData, 'orderId').trim();
+  const result = await write((s) => cancelarPeloCliente(s, user.id, orderId, field(formData, 'motivo'), new Date()));
+  if (!result.ok) return { ok: false, message: result.erro };
+  revalidatePath(`/conta/pedidos/${orderId}`);
+  revalidatePath('/conta/pedidos');
+  return { ok: true, message: 'Pedido cancelado. A reserva de estoque foi liberada.' };
+}
+
+/** Preferências de canal e alerta. Campos não enviados ficam desligados. */
+export async function salvarPreferenciasAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, message: 'Entre na sua conta para salvar preferências.' };
+  const marcado = (nome: string) => formData.get(nome) === 'on';
+  const prefs = normalizarPreferencias({
+    canais: { email: marcado('email'), whatsapp: marcado('whatsapp') },
+    alertas: { precoBaixou: marcado('precoBaixou'), reposicao: marcado('reposicao'), sacolaAbandonada: marcado('sacolaAbandonada') },
+    frequencia: field(formData, 'frequencia'),
+  });
+  const salvo = await write((s) => {
+    const u = s.users.find((x) => x.id === user.id);
+    if (!u) return false;
+    u.preferences = prefs;
+    s.audit.push({ at: new Date().toISOString(), actor: `cliente:${user.id}`, area: 'conta', text: 'Preferências de comunicação alteradas.' });
+    return true;
+  });
+  if (!salvo) return { ok: false, message: 'Conta não encontrada.' };
+  revalidatePath('/conta/dados');
+  return { ok: true, message: 'Preferências salvas.' };
+}
+

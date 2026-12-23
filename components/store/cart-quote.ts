@@ -1,7 +1,7 @@
 // Cálculo da sacola no servidor: preço, estoque, frete e cupom. Função pura sobre o estado.
 import type { StoreState } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
-import { computeTotals } from '@/lib/domain/pricing';
+import { computeTotals, itensParaCupom, usosDoCupomPorCliente } from '@/lib/domain/pricing';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { availableOf } from '@/lib/domain/stock';
 import type { CartQuote, CartQuoteItem, ShippingView } from './checkout-rules';
@@ -21,6 +21,8 @@ export function buildCartQuote(
   couponCode: string,
   method: 'pix' | 'cartao',
   now: Date,
+  /** Cliente logado: o limite de uso do cupom por pessoa é conferido pelo mesmo cálculo do checkout. */
+  customerId?: string | null,
 ): CartQuote {
   const items: CartQuoteItem[] = lines.map((line) => {
     const product = state.products.find((p) => p.id === line.productId && p.status === 'publicado');
@@ -67,6 +69,8 @@ export function buildCartQuote(
     couponCode: couponCode || undefined,
     settings: state.settings,
     now,
+    itens: itensParaCupom(state.products, lines),
+    usosDoCliente: couponCode && customerId ? usosDoCupomPorCliente(state.orders, couponCode, customerId) : 0,
   });
 
   const canCheckout =

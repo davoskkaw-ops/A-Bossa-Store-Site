@@ -8,6 +8,7 @@ import { newId, read, write } from '@/lib/data/repository';
 import type { Address } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
 import { createCheckout } from '@/lib/services/checkout';
+import { pedidoDoCliente, planejarCompraNovamente, type AvisoCompra } from '@/lib/services/atendimento';
 import { buildCartQuote } from '@/components/store/cart-quote';
 import {
   normalizeAddressInput,
@@ -31,7 +32,8 @@ export async function quoteCartAction(input: {
   const method = input.method === 'pix' ? 'pix' : 'cartao';
   const cep = typeof input.cep === 'string' ? input.cep.slice(0, 12) : '';
   const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
-  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date()));
+  const usuario = await getSessionUser();
+  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date(), usuario?.id ?? null));
 }
 
 export interface CheckoutSubmitInput {
@@ -121,3 +123,19 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
   revalidatePath('/conta/pedidos');
   return { ok: true, orderId: result.orderId, orderNumber: result.orderNumber };
 }
+
+/** "Comprar novamente": devolve linhas para a sacola com estoque e preço atuais, e avisos do que mudou. */
+export async function comprarNovamenteAction(
+  orderId: string,
+): Promise<{ ok: true; linhas: CartLine[]; avisos: AvisoCompra[] } | { ok: false; erro: string }> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, erro: 'Entre na sua conta para comprar novamente.' };
+  if (typeof orderId !== 'string' || orderId.length === 0 || orderId.length > 60) return { ok: false, erro: 'Pedido inválido.' };
+  const plano = await read((s) => {
+    const o = pedidoDoCliente(s, user.id, orderId);
+    return o ? planejarCompraNovamente(s, o) : null;
+  });
+  if (!plano) return { ok: false, erro: 'Pedido não encontrado.' };
+  return { ok: true, linhas: plano.linhas, avisos: plano.avisos };
+}
+

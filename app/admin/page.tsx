@@ -4,6 +4,7 @@ import { exigirGestao } from '@/components/admin/access';
 import { Aviso, Badge, PageHead } from '@/components/admin/ui';
 import { SalesChart } from '@/components/admin/SalesChart';
 import { dataHora, reais } from '@/components/admin/format';
+import { regraLucroTexto } from '@/lib/domain/finance';
 import {
   contagensParaResolver,
   resumoPeriodo,
@@ -15,20 +16,24 @@ export const metadata = { title: 'Visão geral' };
 
 const PERIODOS = [7, 30, 90] as const;
 
-export default async function VisaoGeral({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
+export default async function VisaoGeral({ searchParams }: { searchParams: Promise<{ periodo?: string; comparar?: string }> }) {
   await exigirGestao();
   const sp = await searchParams;
   const dias = (PERIODOS as readonly number[]).includes(Number(sp.periodo)) ? Number(sp.periodo) : 7;
+  const comparar = sp.comparar === '1';
   const agora = new Date();
 
   const dados = await read((s) => ({
-    resumo: resumoPeriodo(s, agora, dias, 0),
+    resumo: resumoPeriodo(s, agora, dias, s.settings.feesPercent ?? 0),
+    taxas: s.settings.feesPercent ?? 0,
     serie: serieDiaria(s, agora, 7),
+    serieAnterior: serieDiaria(s, new Date(agora.getTime() - 7 * 86_400_000), 7),
     para: contagensParaResolver(s),
     limiar: s.settings.lowStockThreshold,
     atualizado: agora.toISOString(),
   }));
   const { resumo, serie, para } = dados;
+  const linkPedidos = (extra = '') => `/admin/pedidos?periodo=${dias}${extra}`;
 
   return (
     <>
@@ -55,30 +60,30 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       <section aria-labelledby="kpi-titulo" className={styles.section} style={{ marginTop: 0 }}>
         <h2 id="kpi-titulo" className="sr-only">Indicadores do período</h2>
         <div className="kpis">
-          <div className="kpi">
-            <div className="kpi__value">{resumo.pedidos}</div>
-            <div className="kpi__label">Pedidos criados</div>
-          </div>
-          <div className="kpi">
-            <div className="kpi__value">{reais(resumo.vendasCents)}</div>
-            <div className="kpi__label">Vendas (pagos: {resumo.pagos})</div>
-          </div>
-          <div className="kpi">
-            <div className="kpi__value">{resumo.ticketMedioCents === null ? '—' : reais(resumo.ticketMedioCents)}</div>
-            <div className="kpi__label">Ticket médio</div>
-          </div>
-          <div className="kpi">
-            <div className="kpi__value">{reais(resumo.lucroCents)}</div>
-            <div className="kpi__label">
-              Lucro estimado{' '}
-              {resumo.lucroIncompleto ? <Badge tom="alerta">incompleto</Badge> : null}
-            </div>
-          </div>
+          <Link href={linkPedidos()} className="kpi">
+            <span className="kpi__value">{resumo.pedidos}</span>
+            <span className="kpi__label">Pedidos criados</span>
+          </Link>
+          <Link href={linkPedidos('&pagamento=aprovado')} className="kpi">
+            <span className="kpi__value">{reais(resumo.vendasCents)}</span>
+            <span className="kpi__label">Vendas (pagos: {resumo.pagos})</span>
+          </Link>
+          <Link href={linkPedidos('&pagamento=aprovado')} className="kpi">
+            <span className="kpi__value">{resumo.ticketMedioCents === null ? '—' : reais(resumo.ticketMedioCents)}</span>
+            <span className="kpi__label">Ticket médio</span>
+          </Link>
+          <Link href={linkPedidos('&pagamento=aprovado')} className="kpi">
+            <span className="kpi__value">{reais(resumo.lucroCents)}</span>
+            <span className="kpi__label">
+              Lucro estimado {resumo.lucroIncompleto ? <Badge tom="alerta">incompleto</Badge> : null}
+            </span>
+          </Link>
         </div>
+        <p className="muted" style={{ fontSize: 13 }}>{regraLucroTexto(dados.taxas)}</p>
         {resumo.lucroIncompleto ? (
           <Aviso tipo="alerta" titulo="Lucro incompleto">
             Falta custo unitário em: {resumo.produtosSemCusto.join(', ')}. O valor mostrado é parcial. Preencha o custo em
-            Produtos para fechar o cálculo. Taxas não descontadas aqui (0%); ajuste em Financeiro.
+            Produtos para fechar o cálculo. As taxas e a margem ficam em Financeiro.
           </Aviso>
         ) : null}
       </section>
@@ -102,6 +107,13 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             </span>
             <span className={styles.resolverNum} aria-label={`${para.estoqueBaixo} produtos`}>{para.estoqueBaixo}</span>
           </Link>
+          <Link href="/admin/atendimento?status=aberta" className={styles.resolverItem}>
+            <span>
+              <strong>Mensagens sem resposta</strong>
+              <span className="muted" style={{ display: 'block', fontSize: 14 }}>Mensagens de clientes aguardando a equipe.</span>
+            </span>
+            <span className={styles.resolverNum} aria-label={`${para.mensagensSemResposta} mensagens`}>{para.mensagensSemResposta}</span>
+          </Link>
           <Link href="/admin/pedidos?pagamento=conciliacao" className={styles.resolverItem}>
             <span>
               <strong>Pagamentos em conciliação</strong>
@@ -114,7 +126,12 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
 
       <section aria-labelledby="grafico-titulo" className={styles.section}>
         <h2 id="grafico-titulo">Últimos 7 dias</h2>
-        <SalesChart pontos={serie} titulo="Vendas por dia" />
+        <p>
+          <Link href={comparar ? `/admin?periodo=${dias}` : `/admin?periodo=${dias}&comparar=1`} className="btn btn--small">
+            {comparar ? 'Ocultar período anterior' : 'Comparar com os 7 dias anteriores'}
+          </Link>
+        </p>
+        <SalesChart pontos={serie} titulo="Vendas por dia" anterior={comparar ? dados.serieAnterior : undefined} />
       </section>
 
       <p className="muted" style={{ marginTop: 24, fontSize: 13 }}>

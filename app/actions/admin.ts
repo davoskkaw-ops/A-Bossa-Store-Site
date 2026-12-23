@@ -9,6 +9,8 @@ import type { Role, StoreState } from '@/lib/data/types';
 import { applyPaymentEvent } from '@/lib/services/payments';
 import * as Catalogo from '@/lib/services/admin-catalog';
 import * as Expedicao from '@/lib/services/fulfillment';
+import * as Financeiro from '@/lib/services/financeiro';
+import * as Atendimento from '@/lib/services/atendimento';
 import type { Resultado } from '@/lib/services/fulfillment';
 
 const SO_GESTAO: Role[] = ['gestao'];
@@ -157,3 +159,14 @@ export async function salvarCupomAction(input: Catalogo.CupomInput): Promise<Res
 export async function salvarConfigAction(input: Catalogo.ConfigInput): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/configuracoes', (s, a, n) => Catalogo.salvarConfig(s, input, a, n));
 }
+
+// ---------------------------------------------------------------- Atendimento, financeiro
+
+export async function responderMensagemAction(id: string, texto: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/atendimento', (s, a, n) => Atendimento.responderMensagem(s, id, texto, a, n));
+}
+
+export async function registrarLancamentoAction(input: Financeiro.LancamentoInput): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/financeiro', (s, a, n) => Financeiro.registrarLancamento(s, input, a, n));
+}
+

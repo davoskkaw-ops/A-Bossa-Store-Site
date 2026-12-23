@@ -596,6 +596,10 @@ export function createSeedState(): StoreState {
     settings: { ...COMMERCIAL_DEFAULTS, localDeliveryCep: { ...COMMERCIAL_DEFAULTS.localDeliveryCep } },
     processedWebhookEvents: [],
     audit,
+    messages: [],
+    exchanges: [],
+    financeEntries: [],
+    stockMovements: [],
   };
 }
 

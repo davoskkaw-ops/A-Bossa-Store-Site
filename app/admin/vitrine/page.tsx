@@ -19,6 +19,8 @@ export default async function Vitrine() {
         productName: s.products.find((p) => p.id === h.productId)?.name ?? 'Produto removido',
         alt: h.alt,
         publicado: h.published,
+        titulo: h.title ?? '',
+        subtitulo: h.subtitle ?? '',
       })),
     produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status })),
     looks: s.looks.map((l) => ({
