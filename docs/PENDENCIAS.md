@@ -136,3 +136,29 @@ Fechados nesta rodada: CAD-11 a CAD-16 (cadastro com código, na prévia), P-57 
 | 24.11 | não feito | Evidências: capturas e gravação curta | Há capturas em `/mnt/project-files/bossa/evidencias/` (computador, celular, produto, painel e look). Faltam a gravação curta e as capturas em todas as larguras pedidas. |
 
 Os itens que a auditoria marcou como dependentes de autorização ou serviço externo continuam em aberto por design: envio real de e-mail (CAD-10 a CAD-19, a parte de envio), Melhor Envio, Mercado Pago com cartão, anúncios e redes, e a retenção de dados.
+
+## 8. Reconstrução visual conforme o guia de 55 páginas
+
+Comparativo antes e depois em `/mnt/project-files/bossa/comparativo/` (home, catálogo e página da peça em 1440 px; home e catálogo em 390 px; sobre). Capturas em `/mnt/project-files/bossa/antes/` e `/mnt/project-files/bossa/depois/`.
+
+Feito nesta rodada (código e prévia local, sem publicação):
+
+- Abertura: BOSSA em café atrás da peça, peça centralizada no eixo da logo, sem ficha lateral; a peça leva ao produto.
+- Look: palco em largura total com painel fechado; o painel lista as peças, a aberta expandida e as demais com "+".
+- Menu B: Novidades pequeno, Feminino e Masculino grandes, Complementos médio.
+- Faixa "A Bossa" em 55/45; página Sobre sem metade vazia e sem a nota de pendência.
+- Rodapé: marca em cerca de 90% da largura do conteúdo, bandeiras coloridas, sem "a confirmar".
+- Catálogo: sem marcadores, cartões com altura de nome fixa, topo mais compacto.
+- Página da peça: foto limitada à altura da tela, com modo "caber" para mostrar a peça inteira.
+- Bento: atalho de 48 px no celular, oculto enquanto a página rola; cinco expressões já existiam.
+- Painéis: indicadores sem sublinhado e com valor acima do rótulo.
+- Textos de bastidor removidos da vitrine: "pendência", "aguardando conexão", "a confirmar" (ajuda, entrar, checkout).
+
+Limites que permanecem:
+
+- Fotos reais não existem na prévia. Os placeholders mantêm a mesma geometria. O guia pede fotos editoriais, que entram pelo painel.
+- A fonte Didot precisa de licença confirmada. Bodoni Moda continua como aproximação.
+- Catálogo em 1440 px: a primeira peça aparece em cerca de 410 px de uma tela de 900 px. O guia pede o primeiro quarto (cerca de 225 px). O cabeçalho fixo e o título ocupam o resto; reduzir mais exige mover a contagem de peças para a linha dos filtros.
+- Conta: o bloco "Último pedido" com o status de entrega aparece só com pedidos reais.
+- Painéis e estúdio: a estrutura do guia está presente; a tela "Criação automática" do estúdio usa o nome "Visão geral" e a tela de campanhas ainda não foi comparada com a página 20.
+- Prévia navegável para o Davi: não publicada. Publicar exige autorização expressa.
