@@ -193,6 +193,15 @@ function todosLiberados(o: Order): boolean {
   return pacotesDoPedido(o).every((v) => v.released);
 }
 
+/** Rastreios dos volumes, na ordem do volume, sem repetir código: "AA..., BB...". */
+function codigosDosVolumes(o: Order): string {
+  const codigos = [...(o.packages ?? [])]
+    .sort((a, b) => a.numero - b.numero)
+    .map((p) => p.trackingCode)
+    .filter((c): c is string => !!c);
+  return Array.from(new Set(codigos)).join(', ');
+}
+
 /**
  * Divide o pedido em volumes. grupos[i] são os SKUs do volume i+1; cada SKU vai para um volume só.
  * Só antes de qualquer conferência ou foto, com pagamento aprovado e a separação iniciada.
@@ -223,6 +232,8 @@ export function definirVolumes(state: StoreState, orderId: string, grupos: strin
     photos: [],
     released: false,
   }));
+  // Rastreio de nível de pedido, anterior à divisão, não pode aparecer ao cliente: cada volume tem o seu.
+  o.trackingCode = undefined;
   log(state, o, actor, `pedido dividido em ${grupos.length} volumes.`, now);
   return ok(`Pedido dividido em ${grupos.length} volumes.`);
 }
@@ -363,8 +374,8 @@ export interface FotoInput {
   /** Volume da foto. Obrigatório quando o pedido tem volumes. */
   volumeId?: string;
   /**
-   * Imagem comprimida (data URL, até 300 KB). A tela sempre envia. Sem ela, a foto guarda só rótulo e horário,
-   * como antes (uso interno e testes).
+   * Imagem comprimida (data URL, até 300 KB). Obrigatória quando a gravação de fotos está disponível:
+   * sem ela a ação recusa, e foto sem imagem nunca libera volume.
    */
   dataUrl?: string;
 }
@@ -391,10 +402,9 @@ export function registrarFoto(
   const alvo = res.alvo;
   const bloqueio = bloqueioEdicao(o, alvo);
   if (bloqueio) return { ...bloqueio, etapa: input.step };
-  if (input.dataUrl !== undefined) {
-    const erroFoto = validarFotoDataUrl(input.dataUrl);
-    if (erroFoto) return falha(erroFoto, input.step);
-  }
+  if (!input.dataUrl) return falha('Foto não recebida. Tire a foto de novo.', input.step);
+  const erroFoto = validarFotoDataUrl(input.dataUrl);
+  if (erroFoto) return falha(erroFoto, input.step);
   const at = now.toISOString();
   const id = `ph-${now.getTime().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const fotos = alvo.registro.photos;
@@ -454,6 +464,8 @@ export function salvarRastreio(
   if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.', 'caixa_fechada');
   if (o.fulfillment !== 'em_separacao' && o.fulfillment !== 'embalado') return falha('O pedido não está em separação.', 'caixa_fechada');
   if (alvo.pacote?.shippedAt) return falha('Este volume já foi enviado.', 'caixa_fechada');
+  const bloqueio = bloqueioEdicao(o, alvo);
+  if (bloqueio) return { ...bloqueio, etapa: 'caixa_fechada' };
   const code = normalizarRastreio(codigo);
   if (!code) return falha('Informe o código de rastreio com 8 a 30 letras ou números.', 'caixa_fechada');
   gravarRastreioDoAlvo(o, alvo, code);
@@ -515,7 +527,10 @@ export function marcarEnviado(
   alvo.pacote.trackingCode = code;
   alvo.pacote.shippedAt = now.toISOString();
   const todos = pacotesDoPedido(o).every((v) => v.enviado);
-  if (todos) o.fulfillment = 'enviado';
+  if (todos) {
+    o.fulfillment = 'enviado';
+    o.trackingCode = codigosDosVolumes(o);
+  }
   log(state, o, actor, `${alvo.rotulo}marcado como enviado. Rastreio ${code}.`, now);
   return ok(todos ? 'Pedido marcado como enviado. Todos os volumes foram postados.' : `Volume ${alvo.numero} marcado como enviado.`);
 }
@@ -573,12 +588,18 @@ export function resolverConciliacao(
     return ok('Conciliação resolvida. Pedido liberado para expedição.');
   }
 
-  if (!canTransitionPayment(o.payment.status, 'estornado')) return falha('Só é possível estornar pagamento aprovado.');
+  // Pagamento já estornado no provedor (aviso após envio parcial) também chega aqui para fechar a conciliação.
+  if (o.payment.status !== 'estornado' && !canTransitionPayment(o.payment.status, 'estornado')) {
+    return falha('Só é possível estornar pagamento aprovado.');
+  }
   if (o.fulfillment === 'enviado' || o.fulfillment === 'entregue') {
     return falha('Pedido já enviado: a devolução é tratada fora do painel.');
   }
   if (o.stockConsumed) {
-    state.products = restock(state.products, items);
+    // Unidades de volume já enviado não voltam ao estoque: só repõe o que não saiu.
+    const enviados = new Set((o.packages ?? []).filter((p) => !!p.shippedAt).flatMap((p) => p.skus));
+    const reposicao = items.filter((i) => !enviados.has(i.variantId));
+    if (reposicao.length) state.products = restock(state.products, reposicao);
     o.stockConsumed = false;
   }
   o.payment.status = 'estornado';
