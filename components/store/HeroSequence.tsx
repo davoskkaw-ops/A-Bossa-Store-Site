@@ -6,7 +6,8 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ProductArt } from '@/components/ui/ProductArt';
 import { formatBRL } from '@/lib/domain/money';
-import type { ArtKind } from '@/lib/data/types';
+import { objectPositionCss } from '@/lib/domain/framing';
+import type { ArtKind, PosicaoFoto } from '@/lib/data/types';
 import styles from './store.module.css';
 
 export interface HeroItem {
@@ -17,10 +18,20 @@ export interface HeroItem {
   category: string;
   art: ArtKind;
   alt: string;
+  /** Foco da foto por tela (object-position), em percentual. */
+  objectPosition: PosicaoFoto;
 }
 
 /** Altura do cabeçalho fixo (globals.css: .site-header__inner, min-height 84px). */
 const HEADER_PX = 84;
+
+/** Variáveis de foco da foto: uma para o computador e outra para o celular (consumidas em store.module.css). */
+function fotoStyle(p: PosicaoFoto): CSSProperties {
+  return {
+    ['--foto-desktop' as string]: objectPositionCss(p.desktop),
+    ['--foto-movel' as string]: objectPositionCss(p.mobile),
+  } as CSSProperties;
+}
 
 /** Índice do item atual para um progresso fracionário (0 a n-1). */
 function indexFor(progress: number, n: number): number {
@@ -109,7 +120,7 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
               aria-hidden={current ? undefined : true}
               inert={!current}
             >
-              <div className={styles.heroArt}>
+              <div className={styles.heroArt} style={fotoStyle(item.objectPosition)}>
                 <ProductArt art={item.art} alt={item.alt} />
               </div>
               <div className={styles.heroCaption}>

@@ -25,6 +25,7 @@ export default async function Promocoes() {
     pixDescontoPercent: s.settings.pixDiscountPercent,
     acumula: s.settings.discountsAccumulate,
     entregaCents: s.settings.localDeliveryCents,
+    taxasPercent: s.settings.feesPercent ?? 0,
   }));
 
   return (
@@ -39,6 +40,7 @@ export default async function Promocoes() {
           pixDescontoPercent={dados.pixDescontoPercent}
           acumula={dados.acumula}
           entregaCents={dados.entregaCents}
+          taxasPercent={dados.taxasPercent}
           agoraIso={agora.toISOString()}
           categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))}
         />

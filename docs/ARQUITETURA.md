@@ -51,6 +51,18 @@
 6. Bento nunca pede senha, código ou cartão.
 7. Em produção, a persistência em memória é recusada, a menos que `BOSSA_PREVIEW=1` (só para prévia local).
 
+## Base visual (item 24.01)
+Mesma nota do comentário de bloco em `app/globals.css`. Regras para escrever CSS novo; não são variáveis.
+- Espaçamento: escala de 4, 8, 12, 16, 24, 32, 48 e 64 px. Margens, preenchimentos e intervalos usam esses valores.
+  Exceções do guia: alvos de toque de 44 px e margens de 18 a 24 px no celular. Estilos antigos fora da escala podem ser ajustados quando forem tocados.
+- Ícones: traço de 1,4 px, pontas e junções arredondadas, grade de 24 px, cor herdada (currentColor).
+  Referência: `.icon-btn svg` e `components/site/Icons.tsx`. Ícone fora de `.icon-btn` repete essa regra.
+- Botões: retangulares, raio de 2 px (`--raio`). Sem pílulas e sem degradês.
+- Cores: marfim (fundo), linho (áreas secundárias), café (títulos e ações), cacau (leitura e detalhes).
+- Tipografia: Bodoni Moda nos títulos, nomes de produto e botões principais; Jost no restante.
+  A licença da fonte depende de confirmação do responsável (item 24.07).
+- Acessibilidade: foco visível (`:focus-visible`), alvos de 44 px e movimento reduzido respeitado.
+
 ## Convenções de UI
 - Textos em português do Brasil, com acentos.
 - Classes compartilhadas em `app/globals.css`: `.btn`, `.btn--primary`, `.field`, `.input`, `.label`, `.hint`, `.field-error`, `.notice`, `.badge`, `.chip`, `.swatch`, `.grid-products`, `.product-card`, `.table`, `.table-wrap`, `.panel`, `.kpis`, `.kpi`, `.row`, `.h1`, `.h2`, `.h3`, `.lead`, `.eyebrow`, `.muted`, `.price`, `.container`, `.section`.

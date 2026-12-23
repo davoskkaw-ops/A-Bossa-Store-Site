@@ -7,7 +7,8 @@ import { useCart } from '@/components/cart/CartProvider';
 import { BagIcon } from '@/components/site/Icons';
 import { ProductArt } from '@/components/ui/ProductArt';
 import { formatBRL } from '@/lib/domain/money';
-import type { ArtKind } from '@/lib/data/types';
+import { enquadramentoDaTela, pontoNoPalco, transformDoEnquadramento } from '@/lib/domain/framing';
+import type { ArtKind, Enquadramento } from '@/lib/data/types';
 import { swatchFor } from './labels';
 import {
   colorsOf,
@@ -36,6 +37,9 @@ export interface LookView {
   title: string;
   alt: string;
   art: ArtKind;
+  /** Enquadramento da foto no computador e no celular (22.10). Ausente = original. */
+  frame?: Enquadramento;
+  frameMobile?: Enquadramento;
   hotspots: LookHotspotView[];
 }
 
@@ -61,6 +65,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const { lines, add, remove } = useCart();
   const [lookIndex, setLookIndex] = useState(0);
   const [openN, setOpenN] = useState<number | null>(null);
+  /** Celular: painel inferior expansível por botão (HOM-27). No computador o painel fica sempre aberto. */
+  const [painelAberto, setPainelAberto] = useState(false);
   const [selections, setSelections] = useState<Record<string, Selection>>({});
   const [notice, setNotice] = useState<{ tone: 'ok' | 'erro' | 'alerta'; text: string } | null>(null);
   const [dragX, setDragX] = useState(0);
@@ -73,6 +79,10 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const keyOf = (n: number) => `${look.id}:${n}`;
   const open = look.hotspots.find((h) => h.n === openN) ?? null;
   const sel: Selection = open ? selections[keyOf(open.n)] ?? defaultSelection(open.product) : {};
+
+  /** Posição do número no palco: coordenada da imagem depois do enquadramento desta tela. */
+  const posicaoDo = (h: LookHotspotView, celular: boolean, enq: Enquadramento) =>
+    pontoNoPalco(celular && h.mobile ? h.mobile : { x: h.x, y: h.y }, enq);
 
   function goToLook(i: number) {
     if (i < 0 || i >= looks.length || i === lookIndex) return;
@@ -122,6 +132,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
       setSelections((prev) => ({ ...prev, [keyOf(n)]: defaultSelection(h.product) }));
     }
     setOpenN(n);
+    setPainelAberto(true);
   }
 
   function update(n: number, next: Selection) {
@@ -181,7 +192,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const inCart = !!open && !!variant && lines.some((l) => l.productId === open.product.id && l.variantId === variant.sku);
 
   // Foco do modelo: quando uma peça abre, a foto desloca-se suavemente na direção do número tocado.
-  const focusPoint = open ? (narrow && open.mobile ? open.mobile : { x: open.x, y: open.y }) : null;
+  const focusPoint = open ? posicaoDo(open, narrow, enquadramentoDaTela(look, narrow)) : null;
   const focusX = focusPoint ? (50 - focusPoint.x * 100) * 0.3 : 0;
   const focusY = focusPoint ? (50 - focusPoint.y * 100) * 0.2 : 0;
 
@@ -230,14 +241,14 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
             const isCurrent = i === lookIndex;
             return (
               <div key={l.id} className={styles.lookSlide} style={slideStyle(i)} aria-hidden={isCurrent ? undefined : true}>
-                <div className={styles.lookImage}>
+                <div className={styles.lookImage} style={{ transform: transformDoEnquadramento(enquadramentoDaTela(l, narrow)) }}>
                   <ProductArt art={l.art} alt={isCurrent ? l.alt : ''} />
                 </div>
                 {isCurrent
                   ? look.hotspots.map((h) => {
                       const selected = openN === h.n;
                       const label = selected || openN === null ? h.n : '+';
-                      const pos = narrow && h.mobile ? h.mobile : { x: h.x, y: h.y };
+                      const pos = posicaoDo(h, narrow, enquadramentoDaTela(look, narrow));
                       return (
                         <button
                           key={h.n}
@@ -261,116 +272,129 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
           })}
         </div>
 
-        <section className={styles.lookPanel} aria-labelledby="neste-look">
-          <h3 id="neste-look" className="h3">
-            Neste look
-          </h3>
+        <section className={styles.lookPanel} aria-labelledby="neste-look" data-expandido={painelAberto ? 'true' : 'false'}>
+          <div className={styles.lookPanelHead}>
+            <h3 id="neste-look" className="h3">
+              Neste look
+            </h3>
+            <button
+              type="button"
+              className={styles.sheetToggle}
+              aria-expanded={painelAberto}
+              aria-controls="look-painel-corpo"
+              onClick={() => setPainelAberto((v) => !v)}
+            >
+              {painelAberto ? 'Recolher painel' : open ? `Ver peça ${open.n}` : 'Abrir painel'}
+            </button>
+          </div>
 
-          {!open ? (
-            <p className="muted">Toque em um número na foto para ver a peça e escolher cor e tamanho.</p>
-          ) : (
-            <div className={styles.lookItem}>
-              <div className={styles.lookItemMedia}>
-                <ProductArt art={open.product.images[0]?.art ?? 'acessorio'} alt={open.product.name} />
-              </div>
-              <div className={styles.lookItemBody}>
-                <p className="eyebrow">Peça {open.n}</p>
-                <p className={styles.lookItemName}>{open.product.name}</p>
-                <p className="price">{formatBRL(open.product.priceCents)}</p>
+          <div id="look-painel-corpo" className={styles.lookPanelBody}>
+            {!open ? (
+              <p className="muted">Toque em um número na foto para ver a peça e escolher cor e tamanho.</p>
+            ) : (
+              <div className={styles.lookItem}>
+                <div className={styles.lookItemMedia}>
+                  <ProductArt art={open.product.images[0]?.art ?? 'acessorio'} alt={open.product.name} />
+                </div>
+                <div className={styles.lookItemBody}>
+                  <p className="eyebrow">Peça {open.n}</p>
+                  <p className={styles.lookItemName}>{open.product.name}</p>
+                  <p className="price">{formatBRL(open.product.priceCents)}</p>
 
-                {colors.length > 0 ? (
-                  <fieldset className={styles.optionGroup}>
-                    <legend className={styles.legend}>Cor{sel.color ? `: ${sel.color}` : ''}</legend>
-                    <div className={styles.swatches}>
-                      {colors.map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          className={styles.swatchBtn}
-                          aria-pressed={sel.color === c}
-                          onClick={() => chooseColor(c)}
-                        >
-                          <span className={styles.swatchDot} style={{ background: swatchFor(c) }} aria-hidden="true" />
-                          <span>{c}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
-
-                {sizes.length > 0 ? (
-                  <fieldset className={styles.optionGroup}>
-                    <legend className={styles.legend}>Tamanho{sel.size ? `: ${sel.size}` : ''}</legend>
-                    <div className={styles.sizeRow}>
-                      {sizes.map((s) => {
-                        const v = findVariant(open.product, { ...sel, size: s });
-                        const out = !v || v.available <= 0;
-                        return (
+                  {colors.length > 0 ? (
+                    <fieldset className={styles.optionGroup}>
+                      <legend className={styles.legend}>Cor{sel.color ? `: ${sel.color}` : ''}</legend>
+                      <div className={styles.swatches}>
+                        {colors.map((c) => (
                           <button
-                            key={s}
+                            key={c}
                             type="button"
-                            className={styles.sizeBtn}
-                            aria-pressed={sel.size === s}
-                            disabled={out}
-                            aria-label={out ? `Tamanho ${s}, esgotado` : `Tamanho ${s}`}
-                            onClick={() => chooseSize(s)}
+                            className={styles.swatchBtn}
+                            aria-pressed={sel.color === c}
+                            onClick={() => chooseColor(c)}
                           >
-                            {s}
+                            <span className={styles.swatchDot} style={{ background: swatchFor(c) }} aria-hidden="true" />
+                            <span>{c}</span>
                           </button>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                ) : null}
+                        ))}
+                      </div>
+                    </fieldset>
+                  ) : null}
 
-                {volumes.length > 0 ? (
-                  <fieldset className={styles.optionGroup}>
-                    <legend className={styles.legend}>Volume{sel.volume ? `: ${sel.volume}` : ''}</legend>
-                    <div className={styles.sizeRow}>
-                      {volumes.map((vol) => {
-                        const v = findVariant(open.product, { ...sel, volume: vol });
-                        const out = !v || v.available <= 0;
-                        return (
-                          <button
-                            key={vol}
-                            type="button"
-                            className={styles.sizeBtn}
-                            aria-pressed={sel.volume === vol}
-                            disabled={out}
-                            aria-label={out ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
-                            onClick={() => chooseVolume(vol)}
-                          >
-                            {vol}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </fieldset>
-                ) : null}
+                  {sizes.length > 0 ? (
+                    <fieldset className={styles.optionGroup}>
+                      <legend className={styles.legend}>Tamanho{sel.size ? `: ${sel.size}` : ''}</legend>
+                      <div className={styles.sizeRow}>
+                        {sizes.map((s) => {
+                          const v = findVariant(open.product, { ...sel, size: s });
+                          const out = !v || v.available <= 0;
+                          return (
+                            <button
+                              key={s}
+                              type="button"
+                              className={styles.sizeBtn}
+                              aria-pressed={sel.size === s}
+                              disabled={out}
+                              aria-label={out ? `Tamanho ${s}, esgotado` : `Tamanho ${s}`}
+                              onClick={() => chooseSize(s)}
+                            >
+                              {s}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  ) : null}
 
-                {inCart ? (
-                  <button type="button" className="btn btn--block" onClick={removeFromBag}>
-                    Retirar da sacola
+                  {volumes.length > 0 ? (
+                    <fieldset className={styles.optionGroup}>
+                      <legend className={styles.legend}>Volume{sel.volume ? `: ${sel.volume}` : ''}</legend>
+                      <div className={styles.sizeRow}>
+                        {volumes.map((vol) => {
+                          const v = findVariant(open.product, { ...sel, volume: vol });
+                          const out = !v || v.available <= 0;
+                          return (
+                            <button
+                              key={vol}
+                              type="button"
+                              className={styles.sizeBtn}
+                              aria-pressed={sel.volume === vol}
+                              disabled={out}
+                              aria-label={out ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
+                              onClick={() => chooseVolume(vol)}
+                            >
+                              {vol}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </fieldset>
+                  ) : null}
+
+                  {inCart ? (
+                    <button type="button" className="btn btn--block" onClick={removeFromBag}>
+                      Retirar da sacola
+                    </button>
+                  ) : (
+                    <button type="button" className={styles.addBtn} onClick={addToBag}>
+                      <BagIcon />
+                      Adicionar à sacola
+                    </button>
+                  )}
+
+                  <button type="button" className="btn btn--ghost btn--small" onClick={() => setOpenN(null)}>
+                    Fechar peça
                   </button>
-                ) : (
-                  <button type="button" className={styles.addBtn} onClick={addToBag}>
-                    <BagIcon />
-                    Adicionar à sacola
-                  </button>
-                )}
-
-                <button type="button" className="btn btn--ghost btn--small" onClick={() => setOpenN(null)}>
-                  Fechar peça
-                </button>
+                </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {notice ? (
-            <p className={notice.tone === 'erro' ? 'field-error' : 'hint'} role={notice.tone === 'erro' ? 'alert' : 'status'}>
-              {notice.text}
-            </p>
-          ) : null}
+            {notice ? (
+              <p className={notice.tone === 'erro' ? 'field-error' : 'hint'} role={notice.tone === 'erro' ? 'alert' : 'status'}>
+                {notice.text}
+              </p>
+            ) : null}
+          </div>
         </section>
       </div>
     </div>
