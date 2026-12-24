@@ -10,6 +10,7 @@ import {
   cancelScheduleContentJob,
   createContentJob,
   editContentVersion,
+  gerarNovasVersoes,
   pauseContentJob,
   publishContentJob,
   regenerateContentJob,
@@ -69,6 +70,20 @@ export async function criarConteudo(_prev: StudioState, formData: FormData): Pro
   if (result.status === 'falhou') return { error: 'A geração simulada falhou. Veja o motivo na fila de produção.' };
   const warn = result.warnings.length ? ` Atenção: ${result.warnings.join(' ')}` : '';
   return { message: `Pronto para revisão (simulado).${warn}` };
+}
+
+/** Gerar novas versões: a próxima versão de cada peça do produto, com o número de cada uma. */
+export async function gerarVersoes(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await gerarNovasVersoes(text(formData, 'produto'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  const prontas = result.pecas.filter((p) => p.versao !== undefined).map((p) => `${p.canais}, versão ${p.versao}`);
+  const falhas = result.pecas.filter((p) => p.erro).map((p) => `${p.canais}: ${p.erro}`);
+  const pronto = prontas.length ? `Pronto para revisão: ${prontas.join('; ')}.` : '';
+  if (falhas.length) return { error: `${pronto} Não foi gerado: ${falhas.join(' ')}`.trim() };
+  const refeitas = result.pecas.some((p) => (p.versao ?? 0) > 1);
+  return { message: refeitas ? `${pronto} As versões anteriores continuam guardadas.` : pronto };
 }
 
 /** Editor: grava uma nova versão e preserva as anteriores. A prévia mostra o resultado antes de salvar. */

@@ -445,6 +445,44 @@ export async function findJob(jobId: string): Promise<{ job: ContentJob; product
   });
 }
 
+/** Cria a tarefa e já gera a primeira versão, na mesma escrita: na_fila -> gerando -> pronto_para_revisao (ou falhou). */
+function criarTarefa(
+  s: StoreState,
+  product: Product,
+  dados: Pick<ContentJob, 'campaignId' | 'channels' | 'format'> & { origem: Origem },
+  actor: string,
+  at: string,
+): ContentJob {
+  const job: ContentJob = {
+    id: newId('job'),
+    productId: product.id,
+    ...dados,
+    status: 'na_fila',
+    versions: [],
+    regenerationsUsed: 0,
+    createdAt: at,
+    updatedAt: at,
+  };
+  s.contentJobs.push(job);
+  generate(job, product, at);
+  audit(s, actor, `Tarefa ${job.id} criada para ${product.name} (origem: ${ORIGEM_LABEL[dados.origem].toLowerCase()}).`, at);
+  return job;
+}
+
+/** Gera a próxima versão da tarefa. As anteriores ficam guardadas, mesmo quando a geração falha. */
+function refazerTarefa(s: StoreState, job: ContentJob, product: Product, actor: string, at: string): void {
+  job.regenerationsUsed += 1;
+  generate(job, product, at);
+  audit(
+    s,
+    actor,
+    job.status === 'falhou'
+      ? `Peça ${job.id} não foi refeita: ${job.failureReason}`
+      : `Peça ${job.id} refeita (versão ${job.versions.length}). As anteriores foram guardadas.`,
+    at,
+  );
+}
+
 export async function createContentJob(
   input: { productId: string; channels: string[]; format: string; origem?: string; campaignId?: string },
   actor: string,
@@ -476,24 +514,7 @@ export async function createContentJob(
     if (!product) return { ok: false, error: 'Escolha um produto da lista.', field: 'produto' };
     if (product.status === 'arquivado') return { ok: false, error: 'Peça arquivada não gera conteúdo. Escolha uma peça publicada.', field: 'produto' };
     if (product.status !== 'publicado') return { ok: false, error: 'Só peças publicadas geram conteúdo.', field: 'produto' };
-    const at = now.toISOString();
-    const job: ContentJob = {
-      id: newId('job'),
-      productId: product.id,
-      origem,
-      campaignId,
-      channels: channels as ContentChannel[],
-      format: format as ContentFormat,
-      status: 'na_fila',
-      versions: [],
-      regenerationsUsed: 0,
-      createdAt: at,
-      updatedAt: at,
-    };
-    s.contentJobs.push(job);
-    // na_fila -> gerando -> pronto_para_revisao (ou falhou), na mesma escrita (geração simulada).
-    generate(job, product, at);
-    audit(s, actor, `Tarefa ${job.id} criada para ${product.name} (origem: ${ORIGEM_LABEL[origem].toLowerCase()}).`, at);
+    const job = criarTarefa(s, product, { origem, campaignId, channels: channels as ContentChannel[], format }, actor, now.toISOString());
     return { ok: true, jobId: job.id, status: job.status, warnings: mediaWarnings(product) };
   });
 }
@@ -508,11 +529,54 @@ export async function regenerateContentJob(jobId: string, actor: string, now: Da
     if (!canTransitionJob(job.status, 'gerando')) return { ok: false, error: 'Esta peça não pode ser refeita agora.' };
     const product = s.products.find((p) => p.id === job.productId);
     if (!product || product.status !== 'publicado') return { ok: false, error: 'O produto não está publicado. Não é possível refazer.' };
-    const at = now.toISOString();
-    job.regenerationsUsed += 1;
-    generate(job, product, at);
-    audit(s, actor, `Peça ${job.id} refeita (versão ${job.versions.length}). As anteriores foram guardadas.`, at);
+    refazerTarefa(s, job, product, actor, now.toISOString());
+    if (job.status === 'falhou') return { ok: false, error: job.failureReason ?? 'A geração simulada falhou.' };
     return { ok: true, versionCount: job.versions.length };
+  });
+}
+
+/** As peças que a criação automática mantém para cada produto: uma por grupo de canais. */
+const CONJUNTO: { channels: ContentChannel[]; format: ContentFormat }[] = [
+  { channels: ['instagram', 'tiktok'], format: 'video_vertical' },
+  { channels: ['google_ads'], format: 'anuncio' },
+  { channels: ['meta_ads'], format: 'anuncio' },
+];
+
+export interface PecaGerada {
+  canais: string;
+  /** Número da versão gerada. Ausente quando a geração falhou. */
+  versao?: number;
+  erro?: string;
+}
+
+/**
+ * Gerar novas versões: cada peça do conjunto que ainda pode mudar ganha a próxima versão, sem criar tarefa repetida.
+ * Peça nova só quando o canal não tem nenhuma, ou quando a que existe já foi aprovada e não pode mudar por baixo.
+ */
+export async function gerarNovasVersoes(productId: string, actor: string, now: Date = new Date()): Promise<Result<{ pecas: PecaGerada[] }>> {
+  return write((s) => {
+    const product = s.products.find((p) => p.id === productId);
+    if (!product || product.status !== 'publicado') return { ok: false, error: 'Só peças publicadas geram conteúdo.' };
+    const at = now.toISOString();
+    const abertas = s.contentJobs
+      .filter((j) => j.productId === productId && canRegenerate(j).ok)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const feitas: ContentJob[] = [];
+    for (const g of CONJUNTO) {
+      const comCanal = abertas.filter((j) => j.format === g.format && j.channels.some((c) => g.channels.includes(c)));
+      const existente = comCanal.find((j) => j.channels.length === g.channels.length && g.channels.every((c) => j.channels.includes(c))) ?? comCanal[0];
+      // Um anúncio que serve ao Google e à Meta aparece nos dois grupos e muda uma vez só.
+      if (existente && feitas.includes(existente)) continue;
+      if (existente) refazerTarefa(s, existente, product, actor, at);
+      feitas.push(existente ?? criarTarefa(s, product, { origem: 'produto', ...g, channels: [...g.channels] }, actor, at));
+    }
+    return {
+      ok: true,
+      pecas: feitas.map((j) => ({
+        canais: j.channels.map((c) => CHANNEL_LABEL[c]).join(' e '),
+        ...(j.status === 'falhou' ? { erro: j.failureReason ?? 'A geração simulada falhou.' } : { versao: j.versions.length }),
+      })),
+    };
   });
 }
 

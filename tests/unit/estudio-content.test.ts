@@ -9,6 +9,7 @@ import {
   createContentJob,
   draftText,
   findJob,
+  gerarNovasVersoes,
   mediaWarnings,
   publishContentJob,
   regenerateContentJob,
@@ -112,6 +113,81 @@ describe('refazer', () => {
     await approveContentJob(id, (await findJob(id))!.job.versions[0].id, 'Ana', NOW);
     expect((await regenerateContentJob(id, 'Ana', NOW)).ok).toBe(false);
     expect((await findJob(id))!.job.versions).toHaveLength(1);
+  });
+});
+
+describe('gerar novas versões', () => {
+  const daPeca = () => getState().contentJobs.filter((j) => j.productId === 'p-blazer-linho');
+  const gerar = () => gerarNovasVersoes('p-blazer-linho', 'Ana', NOW);
+
+  it('a primeira vez cria uma peça por canal; a segunda leva cada uma à próxima versão, sem repetir tarefa', async () => {
+    const primeira = await gerar();
+    expect(primeira.ok && primeira.pecas.map((p) => [p.canais, p.versao])).toEqual([
+      ['Instagram e TikTok', 1],
+      ['Google Ads', 1],
+      ['Meta Ads', 1],
+    ]);
+    const ids = daPeca().map((j) => j.id);
+    const segunda = await gerar();
+    expect(segunda.ok && segunda.pecas.map((p) => p.versao)).toEqual([2, 2, 2]);
+    await gerar();
+    expect(daPeca().map((j) => j.id)).toEqual(ids);
+    expect(daPeca().map((j) => j.versions.length)).toEqual([3, 3, 3]);
+  });
+
+  it('peça rejeitada ganha a próxima versão e volta para a revisão', async () => {
+    await gerar();
+    await rejectContentJob(daPeca()[1].id, 'Trocar a foto', 'Ana', NOW);
+    await gerar();
+    expect(daPeca()).toHaveLength(3);
+    expect(daPeca()[1].status).toBe('pronto_para_revisao');
+    expect(daPeca()[1].versions).toHaveLength(2);
+  });
+
+  it('peça aprovada não muda: o canal ganha uma peça nova, e só uma', async () => {
+    await gerar();
+    const aprovada = daPeca()[1];
+    await approveContentJob(aprovada.id, aprovada.versions[0].id, 'Ana', NOW);
+    await gerar();
+    await gerar();
+    expect(daPeca()).toHaveLength(4);
+    expect(daPeca()[1]).toMatchObject({ id: aprovada.id, status: 'aprovado', approvedVersionId: aprovada.versions[0].id });
+    expect(daPeca()[1].versions).toHaveLength(1);
+    expect(daPeca()[3].channels).toEqual(['google_ads']);
+    expect(daPeca()[3].versions).toHaveLength(2);
+  });
+
+  it('anúncio que serve ao Google e à Meta ganha uma versão só', async () => {
+    await createContentJob({ productId: 'p-blazer-linho', channels: ['google_ads', 'meta_ads'], format: 'anuncio' }, 'Ana', NOW);
+    const r = await gerar();
+    expect(r.ok && r.pecas.map((p) => [p.canais, p.versao])).toEqual([
+      ['Instagram e TikTok', 1],
+      ['Google Ads e Meta Ads', 2],
+    ]);
+    expect(daPeca()).toHaveLength(2);
+  });
+
+  it('diz qual peça falhou e por quê, sem esconder as que deram certo', async () => {
+    getState().products = getState().products.map((p) => (p.id === 'p-blazer-linho' ? { ...p, images: [] } : p));
+    const r = await gerar();
+    expect(r.ok && r.pecas.map((p) => [p.versao, Boolean(p.erro)])).toEqual([
+      [undefined, true],
+      [1, false],
+      [1, false],
+    ]);
+  });
+
+  it('refazer uma peça que falha devolve o erro, em vez de anunciar uma versão que não existe', async () => {
+    const id = await novaTarefa(['instagram'], 'video_vertical');
+    getState().products = getState().products.map((p) => (p.id === 'p-camisa-linho' ? { ...p, images: [] } : p));
+    expect((await regenerateContentJob(id, 'Ana', NOW)).ok).toBe(false);
+    expect((await findJob(id))!.job.versions).toHaveLength(1);
+  });
+
+  it('recusa peça que não está publicada', async () => {
+    getState().products = getState().products.map((p) => (p.id === 'p-blazer-linho' ? { ...p, status: 'arquivado' as const } : p));
+    expect((await gerar()).ok).toBe(false);
+    expect(daPeca()).toHaveLength(0);
   });
 });
 

@@ -12,6 +12,7 @@ import {
   criarCampanha,
   criarConteudo,
   editarCampanha,
+  gerarVersoes,
   rejeitarPeca,
   type StudioState,
 } from '@/app/actions/estudio';
@@ -155,31 +156,6 @@ export function ActionForm({
   );
 }
 
-const CONJUNTO: { canais: string[]; formato: string }[] = [
-  { canais: ['instagram', 'tiktok'], formato: 'video_vertical' },
-  { canais: ['google_ads'], formato: 'anuncio' },
-  { canais: ['meta_ads'], formato: 'anuncio' },
-];
-
-/** Gera uma tarefa para cada grupo de canais. Todas ficam em rascunho, prontas para revisão. */
-async function gerarConjunto(_prev: StudioState, fd: FormData): Promise<StudioState> {
-  const produto = String(fd.get('produto') ?? '');
-  let prontas = 0;
-  let erro = '';
-  for (const g of CONJUNTO) {
-    const f = new FormData();
-    f.set('origem', 'produto');
-    f.set('produto', produto);
-    f.set('formato', g.formato);
-    g.canais.forEach((c) => f.append('canais', c));
-    const res = await criarConteudo(EMPTY, f);
-    if (res.error) erro = res.error;
-    else prontas += 1;
-  }
-  if (erro) return { error: prontas ? `${prontas} de ${CONJUNTO.length} versões geradas. ${erro}` : erro };
-  return { message: `Pronto para revisão: ${prontas} versões novas, em rascunho.` };
-}
-
 export interface PecaOrigem {
   id: string;
   name: string;
@@ -188,7 +164,7 @@ export interface PecaOrigem {
 
 /** Linha de origem: a peça, de onde ela vem, a troca de peça e a geração das versões. */
 export function OrigemDaPeca({ peca, pecas, foto }: { peca: PecaOrigem; pecas: PecaOrigem[]; foto?: string }) {
-  const { state, pending, form } = useEnvio(gerarConjunto);
+  const { state, pending, form } = useEnvio(gerarVersoes);
   const [trocando, setTrocando] = useState(false);
   const id = useId();
   return (
