@@ -19,6 +19,8 @@ export function eventosParaCliente(
     .map((e) => {
       let texto = e.text
         .replace(/^marcado como /i, 'Pedido ')
+        // O modo em que o Pix foi gerado interessa só à gestão, que continua com a anotação inteira.
+        .replace(/^pix gerado( em modo de simulação)?\.$/i, 'Código Pix gerado.')
         .replace(/^conciliação resolvida com estorno\..*$/i, 'Pagamento estornado.');
       // A pessoa vê quanto voltou; a anotação da equipe fica na gestão.
       texto = texto.replace(/^(devolução de [^:]+ registrada):.*$/i, '$1.');
