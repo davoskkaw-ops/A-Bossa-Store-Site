@@ -13,7 +13,7 @@ export function NavConfiguracoes({ atual }: { atual: (typeof PAGINAS)[number]['h
   return (
     <nav aria-label="Páginas de Configurações" className={styles.navRow}>
       {PAGINAS.map((p) => (
-        <Link key={p.href} href={p.href} aria-current={p.href === atual ? 'true' : undefined}>
+        <Link key={p.href} href={p.href} style={{ minWidth: 44 }} aria-current={p.href === atual ? 'true' : undefined}>
           {p.rotulo}
         </Link>
       ))}

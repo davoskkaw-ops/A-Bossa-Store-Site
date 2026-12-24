@@ -1,13 +1,19 @@
 import Link from 'next/link';
 import { BRAND } from '@/lib/config/brand';
+import { read } from '@/lib/data/repository';
+import type { LinksDaLoja } from '@/lib/data/types';
+import { destinoDoCanal, MEIOS_DE_PAGAMENTO, NOME_DO_CANAL, type Canal } from '@/lib/domain/textos';
+import { LINKS, publicado } from '@/lib/services/textos';
+import { LinkDoCanal } from './LinkDoCanal';
 import { AssinaturaGrande } from './Wordmark';
 
 // Rodapé centralizado (prompt, seção 09; guia, página 8): quatro colunas, bandeiras e assinatura.
-// Instagram, TikTok, WhatsApp e E-mail ainda não têm perfil ou número informado pela loja: enquanto isso,
-// levam ao "Fale conosco" do site, sem inventar endereços. A troca pelos destinos reais está em docs/PENDENCIAS.md.
+// Os canais e as bandeiras vêm de Configurações, Textos da loja. Canal sem endereço leva ao "Fale conosco" do site.
 const CONTATO = '/ajuda#contato';
 
-const COLUMNS = [
+type Item = { label: string; href: string } | { canal: Canal };
+
+const COLUMNS: { title: string; links: Item[] }[] = [
   {
     title: 'Ajuda',
     links: [
@@ -29,32 +35,24 @@ const COLUMNS = [
     title: BRAND.institutionalName,
     links: [
       { label: 'Sobre a marca', href: '/sobre' },
-      { label: 'Instagram', href: CONTATO },
-      { label: 'TikTok', href: CONTATO },
+      { canal: 'instagram' },
+      { canal: 'tiktok' },
     ],
   },
   {
     title: 'Atendimento',
     links: [
       { label: 'Fale conosco', href: CONTATO },
-      { label: 'WhatsApp', href: CONTATO },
-      { label: 'E-mail', href: CONTATO },
+      { canal: 'whatsapp' },
+      { canal: 'email' },
       { label: 'Acompanhar pedido', href: '/conta/pedidos' },
     ],
   },
 ];
 
-// Símbolos oficiais em cor sobre base clara. A lista definitiva depende dos meios habilitados no Mercado Pago.
-const PAYMENTS = [
-  { nome: 'Visa', arquivo: 'visa' },
-  { nome: 'Mastercard', arquivo: 'mastercard' },
-  { nome: 'Elo', arquivo: 'elo' },
-  { nome: 'American Express', arquivo: 'amex' },
-  { nome: 'Hipercard', arquivo: 'hipercard' },
-  { nome: 'Pix', arquivo: 'pix' },
-];
-
-export function Footer() {
+/** `rascunho` só na prévia da gestão: mostra os links e as bandeiras ainda não publicados. */
+export async function Footer({ rascunho }: { rascunho?: LinksDaLoja } = {}) {
+  const links = rascunho ?? (await read((s) => publicado(s, LINKS)));
   return (
     <footer className="site-footer">
       <nav className="site-footer__cols" aria-label="Rodapé">
@@ -62,21 +60,28 @@ export function Footer() {
           <div key={col.title}>
             <h2 className="site-footer__title">{col.title}</h2>
             <ul className="site-footer__list">
-              {col.links.map((l) => (
-                <li key={l.label}>
-                  <Link href={l.href}>{l.label}</Link>
-                </li>
-              ))}
+              {col.links.map((l) =>
+                'canal' in l ? (
+                  <li key={l.canal}>
+                    <LinkDoCanal href={destinoDoCanal(links, l.canal) ?? CONTATO}>{NOME_DO_CANAL[l.canal]}</LinkDoCanal>
+                  </li>
+                ) : (
+                  <li key={l.label}>
+                    <Link href={l.href}>{l.label}</Link>
+                  </li>
+                ),
+              )}
             </ul>
           </div>
         ))}
       </nav>
       <ul className="site-footer__pay" aria-label="Formas de pagamento">
-        {PAYMENTS.map((p) => (
-          <li key={p.nome} className={p.arquivo === 'pix' ? 'site-footer__pix' : undefined}>
+        {/* Símbolos oficiais em cor sobre base clara. */}
+        {MEIOS_DE_PAGAMENTO.filter((m) => links.meios.includes(m.id)).map((p) => (
+          <li key={p.nome} className={p.id === 'pix' ? 'site-footer__pix' : undefined}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`/bandeiras/${p.arquivo}.svg`} alt={p.nome} width={78} height={50} loading="lazy" decoding="async" />
-            {p.arquivo === 'pix' ? <span aria-hidden="true">pix</span> : null}
+            <img src={`/bandeiras/${p.id}.svg`} alt={p.nome} width={78} height={50} loading="lazy" decoding="async" />
+            {p.id === 'pix' ? <span aria-hidden="true">pix</span> : null}
           </li>
         ))}
       </ul>

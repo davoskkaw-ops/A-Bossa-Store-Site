@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { Footer } from '@/components/site/Footer';
 import { BagIcon, MenuIcon, SearchIcon, UserIcon } from '@/components/site/Icons';
 import { Assinatura } from '@/components/site/Wordmark';
@@ -9,7 +10,9 @@ export const metadata = { title: 'Página não encontrada' };
 // Endereço que não existe em lugar nenhum: fica fora da casca da loja. O cabeçalho tem a mesma aparência, mas só com
 // links (o menu abre na página inicial; busca, conta e sacola têm página própria). Não usa a casca completa porque o Next envia este arquivo junto de
 // todas as páginas, e ela levaria a sessão e o catálogo em dobro.
-export default function NotFound() {
+export default async function NotFound() {
+  // O rodapé muda quando a gestão publica links: a página não pode ficar com o da montagem do site.
+  await connection();
   return (
     <>
       <a href="#conteudo" className="skip-link">

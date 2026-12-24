@@ -1,8 +1,8 @@
 // Textos e links da loja editados em Configurações: publicado, rascunho, histórico e restauração.
 // Mesmo modelo da vitrine: salvar não muda a loja, publicar guarda na auditoria a versão que sai, e restaurar a devolve.
 // Funções puras sobre StoreState; o papel é conferido em app/actions/textos.ts.
-import type { LinksDaLoja, PoliticasEAjuda, StoreState, TextosDaLoja, TextosDoAviso, VersoesDeTexto } from '@/lib/data/types';
-import { lerAvisos, lerLinks, lerPoliticas, listaPorExtenso, mudancasDeAvisos, mudancasDeLinks, mudancasDePoliticas, type Leitura } from '@/lib/domain/textos';
+import type { LinksDaLoja, PerguntaFrequente, PoliticasEAjuda, StoreState, TextosDaLoja, TextosDoAviso, VersoesDeTexto } from '@/lib/data/types';
+import { lerAvisos, lerLinks, lerPoliticas, listaPorExtenso, mudancasDeAvisos, mudancasDeLinks, mudancasDePoliticas, perguntasDaAjuda, type Leitura } from '@/lib/domain/textos';
 import { AVISOS_PADRAO, LINKS_PADRAO, PERGUNTAS_PADRAO, POLITICAS_PADRAO } from '@/lib/domain/textos-padrao';
 import { auditar, historicoDe, temVersaoAnterior, ultimaReposicao, ultimaVersao } from './admin-catalog';
 import { falha, ok, type Resultado } from './fulfillment';
@@ -58,6 +58,13 @@ export function publicado<T>(state: StoreState, g: GrupoDeTexto<T>): T {
 /** O rascunho, quando existe; senão, o que está na loja. Só para a gestão. */
 export function emEdicao<T>(state: StoreState, g: GrupoDeTexto<T>): T {
   return versoesDe(state, g)?.rascunho ?? publicado(state, g);
+}
+
+/** O que a Ajuda mostra. `rascunho` só na prévia da gestão, e só para o grupo indicado. */
+export function textosDaAjuda(state: StoreState, rascunho?: 'links' | 'politicas'): { links: LinksDaLoja; perguntas: PerguntaFrequente[] } {
+  const links = rascunho === 'links' ? emEdicao(state, LINKS) : publicado(state, LINKS);
+  const { perguntas } = rascunho === 'politicas' ? emEdicao(state, POLITICAS) : publicado(state, POLITICAS);
+  return { links, perguntas: perguntasDaAjuda(perguntas, links.meios, state.settings.installments?.max ?? 1) };
 }
 
 export interface SituacaoDoGrupo<T> {
