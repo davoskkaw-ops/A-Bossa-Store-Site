@@ -15,7 +15,7 @@ import {
   restaurarVersaoVitrineAction,
   salvarVitrineAction,
 } from '@/app/actions/admin';
-import { pendenciasDaAbertura, type PecaDaAbertura } from '@/lib/domain/abertura';
+import { pendenciasDaAbertura, type AvisoDaAbertura, type PecaDaAbertura } from '@/lib/domain/abertura';
 import { POSICAO_FOTO_PADRAO } from '@/lib/domain/framing';
 import type { PosicaoFoto } from '@/lib/data/types';
 
@@ -34,7 +34,7 @@ const limite = (v: string) => Math.min(100, Math.max(0, Number(v) || 0));
  * Os quatro destaques da abertura, na ordem de exibição: rascunho, comparação com a loja, publicação e restauração.
  * A ordem muda por botões de subir e descer (sem arrastar), com 44 px de alvo.
  */
-export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, temVersao, reposicao, versao, recusa }: {
+export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, temVersao, reposicao, versao, recusa, avisos }: {
   /** O rascunho, quando existe; senão, a abertura publicada. */
   momentos: MomentoEditavel[];
   naLoja: MomentoEditavel[];
@@ -47,6 +47,8 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
   versao: string;
   /** O rascunho veio de uma publicação recusada: quem mudou a loja antes, e quando. */
   recusa: MudancaDaVersao | null;
+  /** Peças da abertura que está na loja e que mudaram depois da publicação. */
+  avisos: AvisoDaAbertura[];
 }) {
   const acao = useAcao();
   const [itens, setItens] = useState<MomentoEditavel[]>(inicial);
@@ -103,6 +105,18 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
   return (
     <div>
       {recusa && temRascunho ? <OutraVersao mudanca={recusa} oque="a abertura" /> : null}
+      {avisos.length > 0 ? (
+        <div className={`notice notice--alerta ${cls.aviso}`}>
+          <p style={{ margin: 0 }}>A abertura que está na loja pede atenção:</p>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+            {avisos.map((a) => (
+              <li key={a.detalhe}>
+                {a.item}. {a.detalhe} {a.href === '/admin/vitrine' ? <a href="#destaques">{a.acao}</a> : <Link href={a.href}>{a.acao}</Link>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className={cls.situacao}>
         <p>{temRascunho ? 'Você está editando um rascunho. A loja continua com a abertura publicada.' : 'Esta é a abertura que está na loja.'}</p>
         <button type="button" className={cls.botaoFoto} aria-expanded={comparando} aria-controls="abertura-na-loja" onClick={() => setComparando((x) => !x)}>
@@ -125,7 +139,7 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
         </ol>
       </div>
 
-      <ol className={cls.itens} aria-label="Destaques da abertura, na ordem de exibição">
+      <ol id="destaques" className={cls.itens} aria-label="Destaques da abertura, na ordem de exibição">
         {itens.map((m, i) => {
           const nome = nomeDe(m.productId);
           const peca = pecaDe(m.productId);

@@ -1,6 +1,7 @@
 // Abertura da página inicial: recorte de cada peça e o que falta para publicar. Funções puras, sem DOM.
 import type { HeroMoment, Product, ProductImage, ProductStatus, RecorteDaAbertura, StoreState } from '@/lib/data/types';
 import { fotoRecorte } from './fotos';
+import { availableOf } from './stock';
 
 /** A abertura apresenta sempre quatro destaques (prompt, seções 06 e 15). */
 export const DESTAQUES_DA_ABERTURA = 4;
@@ -76,4 +77,35 @@ export function pendenciasDaAbertura(momentos: Pick<HeroMoment, 'productId'>[], 
     if (!peca.recorte) faltas.push(`${onde} ${peca.name} não tem foto recortada, sem fundo. Envie a foto na ficha da peça ou escolha outra.`);
   });
   return faltas;
+}
+
+export interface AvisoDaAbertura {
+  item: string;
+  detalhe: string;
+  /** A peça some da abertura (alta) ou aparece sem poder ser comprada (média). */
+  severidade: 'alta' | 'media';
+  /** Onde se resolve, e o nome do link na tela da vitrine. */
+  href: string;
+  acao: string;
+}
+
+/** O que mudou nas peças da abertura que está na loja e pede uma decisão da gestão. */
+export function avisosDaAbertura(state: Aberturas & Pick<StoreState, 'products'>): AvisoDaAbertura[] {
+  return [...state.hero].sort((a, b) => a.order - b.order).flatMap((h, i): AvisoDaAbertura[] => {
+    const onde = `Destaque ${i + 1} da abertura:`;
+    const some = 'Some da abertura até alguém';
+    const p = state.products.find((x) => x.id === h.productId);
+    if (!p) return [{ item: `Destaque ${i + 1}`, detalhe: `${onde} peça removida do catálogo. ${some} trocar o destaque.`, severidade: 'alta', href: '/admin/vitrine', acao: 'Trocar o destaque' }];
+    if (p.status !== 'publicado') {
+      const situacao = p.status === 'arquivado' ? 'peça arquivada' : 'peça em rascunho';
+      return [{ item: p.name, detalhe: `${onde} ${situacao}. ${some} trocar o destaque.`, severidade: 'alta', href: '/admin/vitrine', acao: 'Trocar o destaque' }];
+    }
+    if (!recorteDoMomento(state, h, p)) {
+      return [{ item: p.name, detalhe: `${onde} peça sem foto recortada. ${some} enviar a foto ou trocar o destaque.`, severidade: 'alta', href: `/admin/produtos/${p.id}#recorte`, acao: 'Enviar a foto recortada' }];
+    }
+    if (p.variants.every((v) => availableOf(v) <= 0)) {
+      return [{ item: p.name, detalhe: `${onde} peça sem estoque em nenhuma opção. Continua na abertura, mas não pode ser comprada.`, severidade: 'media', href: `/admin/estoque?q=${encodeURIComponent(p.name)}`, acao: 'Ver o estoque' }];
+    }
+    return [];
+  });
 }

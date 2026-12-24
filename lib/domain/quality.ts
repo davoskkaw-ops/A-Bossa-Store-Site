@@ -1,5 +1,6 @@
 // Qualidade e alertas da gestão (P-52, P-54). Função pura sobre o estado: lista achados, sem alterar nada.
 import type { Look, Order, Product, StoreState } from '@/lib/data/types';
+import { avisosDaAbertura } from './abertura';
 import { campoDosLinks, NOME_DO_CANAL, pendenciasDosLinks } from './textos';
 import { LINKS_PADRAO } from './textos-padrao';
 
@@ -52,6 +53,9 @@ function lookAchados(look: Look, produtos: Product[]): AchadoQualidade[] {
     if (!p || p.status !== 'publicado') {
       out.push({ ...base, severidade: 'alta', detalhe: `Marcador ${h.n} aponta para produto inativo ou inexistente.` });
     }
+    if (p && h.color && !p.variants.some((v) => v.color === h.color)) {
+      out.push({ ...base, severidade: 'media', detalhe: `Número ${h.n}: a cor ${h.color} não existe mais em ${p.name}. Escolha outra cor.` });
+    }
   }
   for (let i = 0; i < look.hotspots.length; i++) {
     for (let j = i + 1; j < look.hotspots.length; j++) {
@@ -97,7 +101,7 @@ export interface OpcoesQualidade {
 
 /** Varredura completa. Cada achado aponta a tela onde a correção acontece. */
 export function auditarQualidade(
-  state: Pick<StoreState, 'products' | 'looks' | 'orders' | 'textos'>,
+  state: Pick<StoreState, 'products' | 'looks' | 'orders' | 'textos' | 'hero' | 'heroDraft' | 'heroCutouts'>,
   now: Date,
   opts: OpcoesQualidade = {},
 ): AchadoQualidade[] {
@@ -117,6 +121,7 @@ export function auditarQualidade(
       });
     }
   }
+  for (const { item, detalhe, severidade, href } of avisosDaAbertura(state)) achados.push({ area: 'vitrine', item, detalhe, severidade, href });
   for (const look of state.looks) achados.push(...lookAchados(look, state.products));
 
   achados.push(...textosAchados(state.textos));

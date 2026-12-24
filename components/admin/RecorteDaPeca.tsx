@@ -49,7 +49,7 @@ export function RecorteDaPeca({ valor, peca, naLoja, erros, ocupado, onOcupado, 
   }
 
   const situacao = enviado
-    ? naLoja?.destaque && 'Esta peça está na abertura: ao salvar, a loja passa a mostrar esta foto.'
+    ? naLoja?.destaque && 'Esta peça está na abertura da loja. Se você trocar a foto, a abertura muda quando a ficha for salva.'
     : naLoja?.preparado
       ? 'Esta é a foto recortada que a loja já tem. Se você enviar outra, a nova vale na abertura.'
       : naLoja?.destaque
