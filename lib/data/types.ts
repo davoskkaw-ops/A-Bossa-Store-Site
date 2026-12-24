@@ -319,6 +319,10 @@ export interface OrderItem {
   optionsLabel: string;
   unitPriceCents: number;
   qty: number;
+  /** Custo da unidade no dia da venda. Ausente em pedido antigo: o lucro usa o custo atual da peça. */
+  unitCostCents?: number;
+  /** Despesa unitária (embalagem, separação) no dia da venda. Ausente em pedido antigo: usa a atual da peça. */
+  unitExpenseCents?: number;
 }
 
 export interface OrderEvent {
