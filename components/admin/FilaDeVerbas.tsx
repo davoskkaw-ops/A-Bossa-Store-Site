@@ -12,28 +12,40 @@ import { AreaField, Marcar } from './campos';
 import { reais } from './format';
 import { StatusMsg } from './StatusMsg';
 import { Badge, Miniatura, Vazio } from './ui';
-import { useAcao } from './useAcao';
+import { useAcao, type Aviso } from './useAcao';
 
 export type VerbaNaTela = VerbaPedida & { foto?: string; fotoCriativo?: string };
 
 export function FilaDeVerbas({ verbas }: { verbas: VerbaNaTela[] }) {
   const [decidida, setDecidida] = useState('');
+  const [semEfeito, setSemEfeito] = useState<{ id: string; texto: string } | null>(null);
   const retorno = useRef<HTMLDivElement>(null);
+  // Outra pessoa decidiu ou o estúdio retirou o pedido: a recusa do servidor não pode sumir junto com ele.
+  const saiu = semEfeito && !verbas.some((v) => v.id === semEfeito.id) ? `${semEfeito.texto} O pedido saiu desta lista.` : '';
+  const aviso: Aviso = saiu ? { tipo: 'erro', texto: saiu } : decidida ? { tipo: 'ok', texto: decidida } : null;
   // O pedido decidido sai da lista: a mensagem fica aqui em cima e recebe o foco.
   useEffect(() => {
-    if (decidida) retorno.current?.focus();
-  }, [decidida]);
+    if (saiu || decidida) retorno.current?.focus();
+  }, [saiu, decidida]);
   return (
     <>
       <div ref={retorno} tabIndex={-1} className={cls.verbaRetorno}>
-        {decidida ? <StatusMsg aviso={{ tipo: 'ok', texto: decidida }} /> : null}
+        <StatusMsg aviso={aviso} />
       </div>
       {verbas.length === 0 ? (
         <Vazio>Nenhuma verba à espera. Quando o estúdio pedir aprovação de uma campanha, ela aparece aqui.</Vazio>
       ) : (
         <ul className={`${styles.lista} ${styles.stack}`} aria-label="Verbas à espera da sua decisão">
           {verbas.map((v) => (
-            <Pedido key={`${v.id}-${v.valorCents}`} v={v} aoDecidir={setDecidida} />
+            <Pedido
+              key={v.id}
+              v={v}
+              aoDecidir={(mensagem) => {
+                setSemEfeito(null);
+                setDecidida(mensagem);
+              }}
+              aoFalhar={(texto) => setSemEfeito({ id: v.id, texto: `${v.nome}: ${texto}` })}
+            />
           ))}
         </ul>
       )}
@@ -41,32 +53,50 @@ export function FilaDeVerbas({ verbas }: { verbas: VerbaNaTela[] }) {
   );
 }
 
-function Pedido({ v, aoDecidir }: { v: VerbaNaTela; aoDecidir: (mensagem: string) => void }) {
+const FORM_VAZIO = { contaConfirmada: false, valor: '', limite: '' };
+
+function Pedido({ v, aoDecidir, aoFalhar }: { v: VerbaNaTela; aoDecidir: (mensagem: string) => void; aoFalhar: (erro: string) => void }) {
   const id = useId();
-  const autorizar = useAcao();
-  const recusar = useAcao();
-  const [form, setForm] = useState({ contaConfirmada: false, valor: '', limite: '' });
+  const autorizar = useAcao({ atualizarNaRecusa: true });
+  const recusar = useAcao({ atualizarNaRecusa: true });
+  const [form, setForm] = useState(FORM_VAZIO);
   const [motivo, setMotivo] = useState('');
   const [erros, setErros] = useState<Record<string, string>>({});
   const pedido = reais(v.valorCents);
   const ocupado = autorizar.pendente || recusar.pendente;
+  const [valorVisto, setValorVisto] = useState(v.valorCents);
+  const [mudanca, setMudanca] = useState('');
+  // O valor novo pede nova conferência: o que foi preenchido valia para o valor antigo.
+  if (valorVisto !== v.valorCents) {
+    setValorVisto(v.valorCents);
+    setMudanca(`O estúdio mudou o valor pedido de ${reais(valorVisto)} para ${pedido} por dia enquanto esta tela estava aberta. Nada foi decidido. Confira e decida de novo.`);
+    setForm(FORM_VAZIO);
+    setErros({});
+  }
+  const avisoDaAutorizacao: Aviso = mudanca ? { tipo: 'erro', texto: mudanca } : autorizar.aviso?.tipo === 'erro' && Object.keys(erros).length === 0 ? autorizar.aviso : null;
+  const falhou = (r: { erro: string; erros?: Record<string, string> } | null) => {
+    setErros(r?.erros ?? {});
+    if (r && !r.erros) aoFalhar(r.erro);
+  };
 
   function enviar(e: FormEvent) {
     e.preventDefault();
     setErros({});
+    setMudanca('');
     autorizar.executar(
       () => autorizarVerbaAction({ campanha: v.id, ...form }),
       (r) => aoDecidir(`${v.nome}: ${r.mensagem}`),
-      (r) => setErros(r?.erros ?? {}),
+      falhou,
     );
   }
   function enviarRecusa(e: FormEvent) {
     e.preventDefault();
     setErros({});
+    setMudanca('');
     recusar.executar(
       () => recusarVerbaAction(v.id, motivo),
       (r) => aoDecidir(`${v.nome}: ${r.mensagem}`),
-      (r) => setErros(r?.erros ?? {}),
+      falhou,
     );
   }
 
@@ -142,7 +172,7 @@ function Pedido({ v, aoDecidir }: { v: VerbaNaTela; aoDecidir: (mensagem: string
 
         <div>
           <form onSubmit={enviar} noValidate aria-label={`Autorizar a verba de ${v.nome}`}>
-            <StatusMsg aviso={autorizar.aviso?.tipo === 'erro' && Object.keys(erros).length === 0 ? autorizar.aviso : null} />
+            <StatusMsg aviso={avisoDaAutorizacao} />
             <Marcar
               checked={form.contaConfirmada}
               onChange={(e) => setForm((f) => ({ ...f, contaConfirmada: e.target.checked }))}
@@ -186,7 +216,7 @@ function Pedido({ v, aoDecidir }: { v: VerbaNaTela; aoDecidir: (mensagem: string
           <details className={styles.dias}>
             <summary>Recusar o pedido</summary>
             <form onSubmit={enviarRecusa} noValidate aria-label={`Recusar a verba de ${v.nome}`}>
-              <StatusMsg aviso={recusar.aviso?.tipo === 'erro' && !erros.motivo ? recusar.aviso : null} />
+              <StatusMsg aviso={recusar.aviso?.tipo === 'erro' && !erros.motivo && !mudanca ? recusar.aviso : null} />
               <AreaField
                 id={`${id}-motivo`}
                 label="Motivo da recusa"

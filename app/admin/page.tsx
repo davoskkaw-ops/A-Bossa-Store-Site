@@ -107,6 +107,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             {para.conciliacao > 0 ? (
               <LinhaResolver numero={para.conciliacao} unidade="pedidos" texto="Pagamentos em conciliação" href="/admin/pedidos?pagamento=conciliacao" />
             ) : null}
+            {para.contestacoes > 0 ? (
+              <LinhaResolver numero={para.contestacoes} unidade="pedidos" texto="Cobranças em contestação" href="/admin/pedidos?pagamento=contestacao" />
+            ) : null}
             {dados.verbas > 0 ? (
               <LinhaResolver numero={dados.verbas} unidade="campanhas" texto="Verbas de campanha à espera" href={`/admin/financeiro/verbas?periodo=${periodo}`} />
             ) : null}

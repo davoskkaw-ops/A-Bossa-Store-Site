@@ -34,6 +34,7 @@ export default async function Avisos() {
         <h2 id="avisos-pagamento" className="h3">Pagamentos</h2>
         <ul className={styles.resolver} style={{ marginTop: 10 }}>
           <LinhaResolver numero={d.conciliacao} unidade="pedidos" texto="Pagamentos em conciliação" apoio="Chegaram depois da liberação do estoque ou com valor diferente." href="/admin/pedidos?pagamento=conciliacao" />
+          <LinhaResolver numero={d.contestacoes} unidade="pedidos" texto="Cobranças em contestação" apoio="O comprador reclamou no banco ou no provedor. O pedido que não saiu fica retido até o resultado." href="/admin/pedidos?pagamento=contestacao" />
           <LinhaResolver numero={d.pendentes} unidade="pedidos" texto="Pedidos aguardando pagamento" apoio="Pix ainda não pago ou cartão em análise. Os vencidos passam a expirados." href="/admin/pedidos?pagamento=pendente" />
           <LinhaResolver numero={d.alertas} unidade="avisos" texto="Avisos de pagamento com erro" apoio="Mensagens do provedor que não puderam ser confirmadas ou ligadas a um pedido." />
         </ul>

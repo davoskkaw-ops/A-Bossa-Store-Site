@@ -32,7 +32,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     const c = contagensParaResolver(s);
     if (!podeGestao) return c.paraEnviar;
     const links = pendenciasDosLinks(publicado(s, LINKS));
-    return c.conciliacao + c.mensagensSemResposta + verbasAguardando(s) + s.audit.filter((a) => a.area === 'integracoes').length
+    return c.conciliacao + c.contestacoes + c.mensagensSemResposta + verbasAguardando(s) + s.audit.filter((a) => a.area === 'integracoes').length
       + links.semEndereco.length + (links.meiosSemConferencia ? 1 : 0) + alertasDeAcesso(s, new Date()).length;
   });
   const marca = (

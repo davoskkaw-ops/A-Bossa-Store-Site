@@ -67,6 +67,15 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
     setV((atual) => ({ ...atual, variants: atual.variants.map((x, idx) => (idx === i ? { ...x, ...patch } : x)) }));
   const setImg = (i: number, patch: Partial<Imagem>) =>
     setV((atual) => ({ ...atual, images: atual.images.map((x, idx) => (idx === i ? { ...x, ...patch } : x)) }));
+  /** Leva para a tela o estoque de agora onde o que ela mostrava ficou para trás. Quantidade digitada sobre valor atual fica. */
+  const conferirEstoques = (estoques: Record<string, number>) =>
+    setV((atual) => ({
+      ...atual,
+      variants: atual.variants.map((x) => {
+        const agora = estoques[x.sku.trim().toUpperCase()];
+        return agora === undefined || agora === x.estoqueMostrado ? x : { ...x, stock: agora, estoqueMostrado: agora };
+      }),
+    }));
   const alternarOpcao = (k: OptionKey) =>
     set('optionKeys', v.optionKeys.includes(k) ? v.optionKeys.filter((x) => x !== k) : [...v.optionKeys, k]);
 
@@ -118,6 +127,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
     iniciar(async () => {
       try {
         const r = await salvarProdutoAction({ ...v, id: modo === 'editar' ? produtoId : undefined });
+        if (r.estoques) conferirEstoques(r.estoques);
         if (r.ok) {
           setErros({});
           setAviso({ tipo: 'ok', texto: r.mensagem });
@@ -217,7 +227,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
         <div className={styles.formGrid}>
           <Texto id="price" label="Preço em reais *" value={v.priceText} onChange={(x) => set('priceText', x)} erro={erros.priceText} ajuda="Por exemplo, 189,00." inputMode="decimal" />
           <Texto id="cost" label="Custo unitário em reais" value={v.costText} onChange={(x) => set('costText', x)} erro={erros.costText} ajuda="Sem custo, o lucro fica incompleto." inputMode="decimal" />
-          <Texto id="unit-expense" label="Despesas por unidade em reais" value={v.unitExpenseText ?? ''} onChange={(x) => set('unitExpenseText', x)} erro={erros.unitExpenseText} ajuda="Embalagem e separação. Entram no preço sugerido." inputMode="decimal" />
+          <Texto id="unit-expense" label="Despesas por unidade em reais" value={v.unitExpenseText ?? ''} onChange={(x) => set('unitExpenseText', x)} erro={erros.unitExpenseText} ajuda="Embalagem e separação. Entram no preço sugerido e no lucro." inputMode="decimal" />
         </div>
       </fieldset>
 

@@ -1,5 +1,5 @@
 // Preço, margem, lançamentos e conciliação. Fórmula do guia (página 17): preço = (custo + despesas) / (1 - taxas - margem).
-import type { FinanceEntry, Order } from '@/lib/data/types';
+import type { FinanceEntry, Order, OrderItem, Product } from '@/lib/data/types';
 import { contestacaoAberta } from './contestacao';
 import { formatBRL } from './money';
 import { restanteADevolver, totalDevolvido } from './reembolso';
@@ -53,6 +53,21 @@ export function estimatedProfitCents(input: ProfitInput): number | null {
 }
 
 /**
+ * Custo e despesa de uma unidade vendida: os do dia da venda, guardados no pedido. Pedido antigo, que não guardou
+ * nenhum dos dois, usa os atuais da peça.
+ */
+export function custosDoItem(
+  item: Pick<OrderItem, 'unitCostCents' | 'unitExpenseCents'>,
+  peca: Pick<Product, 'costCents' | 'unitExpenseCents'> | undefined,
+): { costCents: number | undefined; unitExpenseCents: number } {
+  const guardou = item.unitCostCents !== undefined || item.unitExpenseCents !== undefined;
+  return {
+    costCents: item.unitCostCents ?? peca?.costCents,
+    unitExpenseCents: (guardou ? item.unitExpenseCents : peca?.unitExpenseCents) ?? 0,
+  };
+}
+
+/**
  * Base da margem da simulação (P-43): subtotal menos descontos concedidos. Frete não entra no lucro.
  */
 export function baseMargemCents(input: { subtotalCents: number; descontoCents: number }): number {
@@ -70,7 +85,7 @@ export function margemSimulada(input: { totalCents: number; custoCents: number |
 
 /** Texto da regra do lucro estimado, mostrado nas telas de financeiro, visão geral e relatórios. */
 export function regraLucroTexto(feesPercent: number): string {
-  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra. Devoluções saem das vendas e do lucro no dia em que são registradas; pedido estornado antes do envio sai inteiro da conta.`;
+  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra. Custo e despesas são os do dia da venda; em pedido antigo, os atuais da peça. Devoluções saem das vendas e do lucro no dia em que são registradas; pedido estornado antes do envio sai inteiro da conta.`;
 }
 
 // ---------------------------------------------------------------- Lançamentos (P-49)
@@ -131,6 +146,24 @@ export const DIVERGENCIA_LABEL: Record<TipoDivergencia, string> = {
   contestacao_aberta: 'Cobrança em contestação',
 };
 
+/** O total que os preços, os descontos e o frete do pedido somam. */
+function totalPelasPartesCents(o: Pick<Order, 'subtotalCents' | 'discountCents' | 'shippingCents'>): number {
+  return Math.max(0, o.subtotalCents - o.discountCents + o.shippingCents);
+}
+
+/**
+ * Valor de venda do pedido: quanto a loja recebeu por ele, com frete. Vendas, ticket, lucro, conciliação e o total de cada
+ * cliente leem daqui; pagamento aceito com valor diferente do total muda só esta função.
+ */
+export function valorDaVendaCents(o: Pick<Order, 'totalCents'>): number {
+  return o.totalCents;
+}
+
+/** O que foi recebido a mais ou a menos que a soma das partes do pedido. Entra no lucro. */
+export function diferencaRecebidaCents(o: Pick<Order, 'totalCents' | 'subtotalCents' | 'discountCents' | 'shippingCents'>): number {
+  return valorDaVendaCents(o) - totalPelasPartesCents(o);
+}
+
 /** Confere pedidos contra os valores registrados. Não altera nada. */
 export function conciliarPedidos(orders: Order[]): Divergencia[] {
   const achados: Divergencia[] = [];
@@ -140,8 +173,7 @@ export function conciliarPedidos(orders: Order[]): Divergencia[] {
     if (o.payment.status === 'estornado' && !o.estornoRef) {
       achados.push({ ...base, tipo: 'estorno_sem_referencia', texto: DIVERGENCIA_LABEL.estorno_sem_referencia });
     }
-    const esperado = Math.max(0, o.subtotalCents - o.discountCents + o.shippingCents);
-    if (o.totalCents !== esperado && o.payment.status !== 'pendente') {
+    if (o.totalCents !== totalPelasPartesCents(o) && o.payment.status !== 'pendente') {
       achados.push({ ...base, tipo: 'valor_divergente', texto: DIVERGENCIA_LABEL.valor_divergente });
     }
     if (o.fulfillment === 'cancelado' && o.payment.status === 'aprovado') {
@@ -177,8 +209,9 @@ export function movimentoDoPedido(o: Order, desde = -Infinity, ate = Infinity): 
   // Estorno anterior ao registro por valor: conta no dia da própria compra.
   const semRegistro = totalDevolvido(o) - registradas.reduce((soma, r) => soma + r.amountCents, 0);
   const devolucoes = semRegistro > 0 ? [{ at: o.createdAt, amountCents: semRegistro }, ...registradas] : registradas;
-  const m = { ...vazio, vendaCents: dentro(o.createdAt) ? o.totalCents : 0 };
-  const produtosCents = o.totalCents - o.shippingCents;
+  const valorCents = valorDaVendaCents(o);
+  const m = { ...vazio, vendaCents: dentro(o.createdAt) ? valorCents : 0 };
+  const produtosCents = valorCents - o.shippingCents;
   let acumulado = 0;
   for (const d of devolucoes) {
     const antes = Math.min(acumulado, produtosCents);
@@ -186,7 +219,7 @@ export function movimentoDoPedido(o: Order, desde = -Infinity, ate = Infinity): 
     if (!dentro(d.at)) continue;
     m.devolvidoCents += d.amountCents;
     m.devolvidoSemFreteCents += Math.min(acumulado, produtosCents) - antes;
-    if (acumulado >= o.totalCents && o.fulfillment === 'cancelado') m.desfeito = true;
+    if (acumulado >= valorCents && o.fulfillment === 'cancelado') m.desfeito = true;
   }
   return m;
 }
@@ -202,7 +235,7 @@ export interface ResumoConciliacao {
 /** Dinheiro dos pedidos, pelo mesmo registro que a página de cada um mostra. */
 export function resumoConciliacao(orders: Order[]): ResumoConciliacao {
   const pagos = orders.filter(foiPago);
-  const recebidoCents = pagos.reduce((soma, o) => soma + o.totalCents, 0);
+  const recebidoCents = pagos.reduce((soma, o) => soma + valorDaVendaCents(o), 0);
   const devolvidoCents = pagos.reduce((soma, o) => soma + totalDevolvido(o), 0);
   const emContestacaoCents = pagos.reduce((soma, o) => soma + Math.min(contestacaoAberta(o)?.amountCents ?? 0, restanteADevolver(o)), 0);
   return { recebidoCents, devolvidoCents, emContestacaoCents, liquidoCents: recebidoCents - devolvidoCents };

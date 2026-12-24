@@ -1,6 +1,7 @@
-import { normalizeText } from '@/lib/domain/catalog';
-import { restanteADevolver } from '@/lib/domain/reembolso';
-import type { StoreState } from '@/lib/data/types';
+import { contemPalavras } from '@/lib/domain/busca';
+import { valorDaVendaCents } from '@/lib/domain/finance';
+import { totalDevolvido } from '@/lib/domain/reembolso';
+import type { Order, StoreState } from '@/lib/data/types';
 
 export interface ClienteLinha { id: string; nome: string; email: string; pedidos: number; pagoCents: number; ultimo: string }
 
@@ -15,12 +16,19 @@ export function listarClientes(s: StoreState, q = ''): ClienteLinha[] {
       id: o.customerId, nome: o.customerName, email: s.users.find((u) => u.id === o.customerId)?.email ?? '', pedidos: 0, pagoCents: 0, ultimo: '',
     };
     c.pedidos += 1;
-    if (o.payment.status === 'aprovado') c.pagoCents += restanteADevolver(o);
+    if (o.payment.status === 'aprovado') c.pagoCents += Math.max(0, valorDaVendaCents(o) - totalDevolvido(o));
     if (o.createdAt > c.ultimo) c.ultimo = o.createdAt;
     mapa.set(o.customerId, c);
   }
-  const termo = normalizeText(q);
   return [...mapa.values()]
-    .filter((c) => !termo || normalizeText(`${c.nome} ${c.email}`).includes(termo))
+    .filter((c) => contemPalavras(`${c.nome} ${c.email}`, q))
     .sort((a, b) => b.ultimo.localeCompare(a.ultimo) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/** Pedidos de uma conta, pelo código dela: pessoas com o mesmo nome não se misturam. null = conta desconhecida. */
+export function pedidosDaConta(s: StoreState, id: string): { nome: string; email?: string; pedidos: Order[] } | null {
+  const pedidos = s.orders.filter((o) => o.customerId === id);
+  const usuario = s.users.find((u) => u.id === id);
+  const nome = usuario?.name ?? pedidos[0]?.customerName;
+  return nome ? { nome, email: usuario?.email, pedidos } : null;
 }

@@ -10,7 +10,7 @@ import { produtoTemEstoqueBaixo, PRODUCT_STATUS_LABEL } from '@/lib/services/adm
 import { read } from '@/lib/data/repository';
 import { paginar } from '@/lib/domain/paginacao';
 import { availableOf } from '@/lib/domain/stock';
-import { normalizeText } from '@/lib/domain/catalog';
+import { contemPalavras } from '@/lib/domain/busca';
 import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Produtos' };
@@ -29,10 +29,9 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
 
   const todos = await read((s) => {
     const limiar = s.settings.lowStockThreshold;
-    const termo = normalizeText(q);
     return s.products
       .filter((p) => !status || p.status === status)
-      .filter((p) => !termo || normalizeText(`${p.name} ${p.brand} ${p.variants.map((v) => v.sku).join(' ')}`).includes(termo))
+      .filter((p) => contemPalavras(`${p.name} ${p.brand} ${p.variants.map((v) => v.sku).join(' ')}`, q))
       .filter((p) => estoque !== 'baixo' || produtoTemEstoqueBaixo(p, limiar))
       .map((p) => ({
         id: p.id,

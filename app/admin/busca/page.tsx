@@ -6,7 +6,7 @@ import { Badge, BadgeSituacao, PageHead, Peca, Vazio } from '@/components/admin/
 import { dataHora, reais } from '@/components/admin/format';
 import { TextField } from '@/components/store/Field';
 import { read } from '@/lib/data/repository';
-import { normalizeText } from '@/lib/domain/catalog';
+import { contemPalavras } from '@/lib/domain/busca';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { PRODUCT_STATUS_LABEL } from '@/lib/services/admin-catalog';
 import { filtrarPedidos } from '@/lib/services/fulfillment';
@@ -19,13 +19,12 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
   const q = String((await searchParams).q ?? '').trim().slice(0, 80);
   const r = q
     ? await read((s) => {
-        const termo = normalizeText(q);
         const pedidos = filtrarPedidos(s.orders, { q, porPagina: 6 });
         return {
           totalPedidos: pedidos.total,
           pedidos: pedidos.itens.map((o) => ({ id: o.id, number: o.number, cliente: o.customerName, em: o.createdAt, pagamento: o.payment.status, expedicao: o.fulfillment, conciliacao: o.reconciliationNeeded, retirada: !!o.pickup, total: o.totalCents })),
           produtos: s.products
-            .filter((p) => normalizeText(`${p.name} ${p.brand} ${p.variants.map((v) => v.sku).join(' ')}`).includes(termo))
+            .filter((p) => contemPalavras(`${p.name} ${p.brand} ${p.variants.map((v) => v.sku).join(' ')}`, q))
             .map((p) => ({ id: p.id, nome: p.name, src: srcPrincipal(p.images), status: p.status, preco: p.priceCents })),
           clientes: listarClientes(s, q),
         };

@@ -6,7 +6,8 @@ import { ProductForm } from '@/components/admin/ProductForm';
 import { ProductActions } from '@/components/admin/ProductActions';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
-import { PRODUCT_STATUS_LABEL, temVersaoAnterior, textoAuditoria, ultimaReposicao, type ProdutoInput } from '@/lib/services/admin-catalog';
+import { PRODUCT_STATUS_LABEL, temVersaoAnterior, ultimaReposicao, type ProdutoInput } from '@/lib/services/admin-catalog';
+import { historicoDaPeca } from '@/lib/services/historico';
 
 export const metadata = { title: 'Editar produto' };
 
@@ -29,11 +30,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
       reposicao: ultimaReposicao(s, `Produto ${p.id}:`),
       temPedidos: s.orders.some((o) => o.items.some((i) => i.productId === p.id)),
       pedidos: s.orders.filter((o) => o.items.some((i) => i.productId === p.id)).length,
-      historico: s.audit
-        .filter((e) => e.text.startsWith(`Produto ${p.id}:`) || (e.area === 'estoque' && p.variants.some((x) => e.text.startsWith(`${x.sku}:`) || e.text.startsWith(`Estoque ${x.sku}:`) || e.text.startsWith(`Lote ${x.sku}:`))))
-        .slice(-15)
-        .reverse()
-        .map((e) => ({ at: e.at, actor: e.actor, text: textoAuditoria(e.text) })),
+      historico: historicoDaPeca(s, p.id),
       inicial: {
         id: p.id,
         name: p.name,
@@ -61,6 +58,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
           size: x.size ?? '',
           volume: x.volume ?? '',
           stock: x.stock,
+          estoqueMostrado: x.stock,
           weightText: x.weightGrams === undefined ? '' : String(x.weightGrams),
           dimensionsText: x.dimensionsCm ? `${x.dimensionsCm.length}x${x.dimensionsCm.width}x${x.dimensionsCm.height}` : '',
           minStockText: x.minStock === undefined ? '' : String(x.minStock),

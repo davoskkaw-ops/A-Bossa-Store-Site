@@ -1,6 +1,6 @@
 // Lançamentos financeiros do painel (P-49): custos fixos e variáveis, entradas, saídas e reservas.
 // Função sobre StoreState. Quem chama confere o papel (app/actions/admin.ts) e faz a escrita dentro de write().
-import { parseBRLToCents } from '@/lib/domain/money';
+import { formatBRL, parseBRLToCents } from '@/lib/domain/money';
 import type { FinanceEntry, StoreState } from '@/lib/data/types';
 import { falha, ok, type Resultado } from './fulfillment';
 
@@ -44,7 +44,7 @@ export function registrarLancamento(state: StoreState, input: LancamentoInput, a
     at,
     actor,
     area: 'config',
-    text: `Lançamento financeiro: ${TIPO_LANCAMENTO_LABEL[kind].toLowerCase()} ${label}, ${valor} centavos em ${input.date}.`,
+    text: `Lançamento financeiro: ${TIPO_LANCAMENTO_LABEL[kind].toLowerCase()} ${label}, ${formatBRL(valor)} em ${input.date.split('-').reverse().join('/')}.`,
   });
   return ok('Lançamento registrado.');
 }
