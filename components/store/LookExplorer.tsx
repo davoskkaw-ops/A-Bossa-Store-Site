@@ -21,9 +21,12 @@ import type { Enquadramento } from '@/lib/data/types';
 import { swatchFor } from './labels';
 import {
   SELECAO_VAZIA,
+  avisoDaTroca,
+  diferencaDaVariante,
   escolherNaPeca,
   esgotado,
   incluirPeca,
+  linhaParaTrocar,
   pecaDaAcao,
   retirarPeca,
   tocarPeca,
@@ -131,7 +134,7 @@ function IconeCerto() {
 }
 
 export function LookExplorer({ looks }: { looks: LookView[] }) {
-  const { lines, add, remove, openDrawer } = useCart();
+  const { lines, catalog, add, remove, openDrawer } = useCart();
   // Com três looks ou mais, a chegada mostra o segundo no centro, com vizinhos dos dois lados (como "02 / 06" no guia).
   const [indice, setIndice] = useState(() => (looks.length >= 3 ? 1 : 0));
   const [aberto, setAberto] = useState(false);
@@ -150,6 +153,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const ultimaMarca = useRef<number | null>(null);
   const gesto = useRef<{ x: number; y: number; ativo: boolean } | null>(null);
   const arrastou = useRef(false);
+  /** Variação de cada produto que este painel pôs na sacola (código do produto: código da variação). */
+  const postas = useRef<Record<string, string>>({});
 
   const look = looks[Math.min(indice, looks.length - 1)];
   const selDe = useCallback(
@@ -160,6 +165,9 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     const v = findVariant(h.product, selDe(h));
     return !!v && lines.some((l) => l.productId === h.product.id && l.variantId === v.sku);
   };
+  /** Outra variação da mesma peça que está na sacola e que "Adicionar à sacola" vai trocar. */
+  const outraNaSacola = (h: LookHotspotView) =>
+    linhaParaTrocar(lines, h.product.id, findVariant(h.product, selDe(h))?.sku, postas.current[h.product.id]);
 
   const fechar = useCallback((devolverFoco: boolean) => {
     setAberto(false);
@@ -257,24 +265,37 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
       }
     }
     const feitas: string[] = [];
+    const trocas: string[] = [];
     const falhas: string[] = [];
     for (const h of alvo) {
       if (naSacola(h)) continue;
-      const v = findVariant(h.product, selDe(h));
-      if (v && add(h.product.id, v.sku, 1)) feitas.push(h.product.name);
-      else falhas.push(h.product.name);
+      const p = h.product;
+      const v = findVariant(p, selDe(h));
+      // A sacola confere o estoque de novo: sem unidade da variação nova, a que já está lá não sai.
+      const disponivel = catalog.find((x) => x.id === p.id)?.variants.find((x) => x.sku === v?.sku)?.available ?? 0;
+      if (!v || disponivel <= 0) {
+        falhas.push(p.name);
+        continue;
+      }
+      const antiga = outraNaSacola(h);
+      const varianteAntiga = p.variants.find((x) => x.sku === antiga?.variantId);
+      // Na troca, a quantidade que a pessoa deixou na sacola continua valendo.
+      if (antiga) remove(p.id, antiga.variantId);
+      add(p.id, v.sku, antiga?.qty ?? 1);
+      postas.current[p.id] = v.sku;
+      if (antiga && varianteAntiga) trocas.push(avisoDaTroca(p, varianteAntiga, v, antiga.qty));
+      else feitas.push(p.name);
     }
     if (falhas.length > 0) {
       setAviso({ tom: 'erro', texto: `Sem unidades disponíveis agora: ${listar(falhas)}.` });
-    } else if (feitas.length > 0) {
-      setAviso({ tom: 'ok', texto: `Na sacola: ${listar(feitas)}.` });
+      return;
     }
+    const partes = feitas.length > 0 ? [...trocas, `Na sacola: ${listar(feitas)}.`] : trocas;
+    if (partes.length > 0) setAviso({ tom: 'ok', texto: partes.join(' ') });
   }
 
-  function retirarDaSacola(h: LookHotspotView) {
-    const v = findVariant(h.product, selDe(h));
-    if (!v) return;
-    remove(h.product.id, v.sku);
+  function retirarDaSacola(h: LookHotspotView, sku: string) {
+    remove(h.product.id, sku);
     setAviso({ tom: 'ok', texto: `${h.product.name} saiu da sacola.` });
   }
 
@@ -541,6 +562,12 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                   const recorte = fotoDaCor ? !!fotoDaCor.recorte : !h.thumb && !!fotoInfo(foto)?.alfa;
                   const resumo = [sel.color, sel.size, sel.volume].filter(Boolean).join(' · ');
                   const rotulo = `${h.n}. ${p.name}`;
+                  const outra = outraNaSacola(h);
+                  const varianteNaSacola = outra
+                    ? p.variants.find((v) => v.sku === outra.variantId)
+                    : naSacola(h)
+                      ? findVariant(p, sel)
+                      : undefined;
                   return (
                     <div
                       key={h.n}
@@ -573,10 +600,15 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
 
                         {!emLinha && incluida && resumo ? <p className={styles.linhaResumo}>{resumo}</p> : null}
 
-                        {naSacola(h) ? (
+                        {varianteNaSacola ? (
                           <p className={styles.linhaResumo}>
-                            Na sacola ·{' '}
-                            <button type="button" className={styles.textoBotao} onClick={() => retirarDaSacola(h)}>
+                            Na sacola{outra ? `: ${diferencaDaVariante(varianteNaSacola, sel)}` : ''} ·{' '}
+                            <button
+                              type="button"
+                              className={styles.textoBotao}
+                              aria-label={`Retirar ${p.name} da sacola`}
+                              onClick={() => retirarDaSacola(h, varianteNaSacola.sku)}
+                            >
                               Retirar
                             </button>
                           </p>

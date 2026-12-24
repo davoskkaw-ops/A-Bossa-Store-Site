@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   SELECAO_VAZIA,
+  avisoDaTroca,
   escolherNaPeca,
   incluirPeca,
+  linhaParaTrocar,
   pecaDaAcao,
   retirarPeca,
   tocarPeca,
@@ -104,5 +106,43 @@ describe('look: peça em edição separada das peças incluídas', () => {
     expect(pecaDaAcao(tocarPeca(s, bolsa, true), [1, 2, 3])).toBe(1);
     expect(pecaDaAcao(incluirPeca(s, bolsa), [1, 2, 3])).toBe(3);
     expect(pecaDaAcao(SELECAO_VAZIA, [1, 2, 3])).toBe(1);
+  });
+});
+
+describe('look: trocar o tamanho de uma peça que já está na sacola', () => {
+  const linha = (variantId: string, qty = 1, productId = 'camisa') => ({ productId, variantId, qty });
+
+  it('a variação nova toma o lugar da que está na sacola', () => {
+    const antiga = linha('CAM-M');
+    expect(linhaParaTrocar([linha('BOL', 1, 'bolsa'), antiga], 'camisa', 'CAM-P')).toBe(antiga);
+  });
+
+  it('não há troca quando a variação escolhida já está na sacola ou a peça não está nela', () => {
+    expect(linhaParaTrocar([linha('CAM-M')], 'camisa', 'CAM-M')).toBeUndefined();
+    expect(linhaParaTrocar([linha('CAM-M'), linha('CAM-P')], 'camisa', 'CAM-P')).toBeUndefined();
+    expect(linhaParaTrocar([linha('BOL', 1, 'bolsa')], 'camisa', 'CAM-P')).toBeUndefined();
+  });
+
+  it('com dois tamanhos na sacola, só troca o que veio deste painel', () => {
+    const doPainel = linha('CAM-M');
+    const daPaginaDaPeca = linha('CAM-G', 2);
+    expect(linhaParaTrocar([daPaginaDaPeca, doPainel], 'camisa', 'CAM-P', 'CAM-M')).toBe(doPainel);
+    expect(linhaParaTrocar([daPaginaDaPeca, doPainel], 'camisa', 'CAM-P')).toBeUndefined();
+  });
+
+  it('o aviso diz de qual tamanho para qual', () => {
+    const [p, m] = camisa.product.variants;
+    expect(avisoDaTroca(camisa.product, m, p, 1)).toBe('Camisa de linho: o tamanho foi trocado de M para P.');
+  });
+
+  it('o aviso nomeia a cor e avisa quando o estoque não cobre a quantidade que estava na sacola', () => {
+    const caramelo = { sku: 'BOL', color: 'Caramelo', available: 2 };
+    const cafe = { sku: 'BOL-CAF', color: 'Café', available: 1 };
+    expect(avisoDaTroca(bolsa.product, caramelo, cafe, 3)).toBe(
+      'Bolsa de couro: a cor foi trocada de Caramelo para Café. Só há 1 unidade disponível, e a quantidade foi ajustada.',
+    );
+    const marfimM = { sku: 'A', color: 'Marfim', size: 'M', available: 5 };
+    const cafeP = { sku: 'B', color: 'Café', size: 'P', available: 5 };
+    expect(avisoDaTroca(camisa.product, marfimM, cafeP, 1)).toBe('Camisa de linho: Marfim, M foi trocado por Café, P.');
   });
 });

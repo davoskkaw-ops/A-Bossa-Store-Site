@@ -1,6 +1,7 @@
 // Seleção temporária do painel "Neste look" (prompt, seção 08). A peça em edição é separada das peças incluídas:
 // mudar o foco de uma linha não apaga escolhas anteriores nem adiciona o restante do look. Funções puras, sem DOM.
-import { selecaoComOpcoesUnicas, type ProductView, type Selection } from './product-options';
+import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
+import { selecaoComOpcoesUnicas, type ProductView, type Selection, type VariantView } from './product-options';
 
 export interface PecaDoLook {
   /** Número da peça sobre a foto. */
@@ -65,4 +66,41 @@ export function retirarPeca(s: SelecaoDoLook, n: number): SelecaoDoLook {
 export function pecaDaAcao(s: SelecaoDoLook, numeros: number[]): number | undefined {
   if (s.emEdicao !== null && s.incluidas.includes(s.emEdicao)) return s.emEdicao;
   return s.incluidas[s.incluidas.length - 1] ?? s.emEdicao ?? numeros[0];
+}
+
+/**
+ * O painel representa uma unidade de cada peça: adicionar outra variação troca a que já está na sacola.
+ * Se a pessoa juntou mais de uma variação da peça por conta própria, só a que veio deste painel pode ser trocada.
+ */
+export function linhaParaTrocar(
+  linhas: CartLine[],
+  productId: string,
+  skuNovo: string | undefined,
+  skuDoPainel?: string,
+): CartLine | undefined {
+  const daPeca = linhas.filter((l) => l.productId === productId);
+  if (daPeca.some((l) => l.variantId === skuNovo)) return undefined;
+  return daPeca.find((l) => l.variantId === skuDoPainel) ?? (daPeca.length === 1 ? daPeca[0] : undefined);
+}
+
+/** O que distingue uma variação da outra: "M", "Caramelo" ou "Marfim, M". */
+export function diferencaDaVariante(v: Selection, outra: Selection): string {
+  return (['color', 'size', 'volume'] as const)
+    .filter((k) => v[k] && v[k] !== outra[k])
+    .map((k) => v[k])
+    .join(', ');
+}
+
+export function avisoDaTroca(p: ProductView, antiga: VariantView, nova: VariantView, quantidade: number): string {
+  const de = diferencaDaVariante(antiga, nova);
+  const para = diferencaDaVariante(nova, antiga);
+  const mudou = (['color', 'size', 'volume'] as const).filter((k) => antiga[k] !== nova[k]);
+  const nomes = { color: 'a cor foi trocada', size: 'o tamanho foi trocado', volume: 'o volume foi trocado' };
+  const troca = mudou.length === 1 ? `${nomes[mudou[0]]} de ${de} para ${para}` : `${de} foi trocado por ${para}`;
+  const limite = Math.min(MAX_QTY_PER_LINE, nova.available);
+  const falta =
+    quantidade > limite
+      ? ` Só há ${limite} ${limite === 1 ? 'unidade disponível' : 'unidades disponíveis'}, e a quantidade foi ajustada.`
+      : '';
+  return `${p.name}: ${troca}.${falta}`;
 }
