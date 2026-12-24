@@ -3,15 +3,17 @@
 // Server actions da compra: cotação da sacola (preço, estoque, frete e cupom) e criação do pedido.
 // Nada disto confia no navegador: preço, frete, total e estoque são recalculados aqui.
 import { revalidatePath } from 'next/cache';
+import type { AccountState } from '@/app/actions/conta';
 import { getSessionUser } from '@/lib/auth/session';
 import { newId, read, write } from '@/lib/data/repository';
 import type { Address } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
 import { ENDERECO_DA_RETIRADA } from '@/lib/domain/retirada';
 import { mesmoEndereco } from '@/lib/domain/tentativas';
+import { cancelarPedidoComCobranca } from '@/lib/services/cancelamento';
 import { createCheckout } from '@/lib/services/checkout';
 import { formaRecusada } from '@/lib/services/textos';
-import { pedidoDoCliente, planejarCompraNovamente, type AvisoCompra } from '@/lib/services/atendimento';
+import { cancelarPeloCliente, pedidoDoCliente, planejarCompraNovamente, type AvisoCompra } from '@/lib/services/atendimento';
 import { buildCartQuote } from '@/components/store/cart-quote';
 import {
   normalizeAddressInput,
@@ -178,3 +180,16 @@ export async function comprarNovamenteAction(
   return { ok: true, linhas: plano.linhas, avisos: plano.avisos };
 }
 
+/** Cancelamento pela própria pessoa: só o pedido dela, antes da separação e sem pagamento aprovado. */
+export async function cancelarMeuPedidoAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
+  const user = await getSessionUser();
+  if (!user) return { ok: false, message: 'Entre na sua conta para cancelar um pedido.' };
+  const orderId = String(formData.get('orderId') ?? '').trim();
+  const motivo = String(formData.get('motivo') ?? '');
+  const agora = new Date();
+  const r = await cancelarPedidoComCobranca(orderId, (s) => cancelarPeloCliente(s, user.id, orderId, motivo, agora), agora);
+  if (!r.ok) return { ok: false, message: r.erro };
+  revalidatePath(`/conta/pedidos/${orderId}`);
+  revalidatePath('/conta/pedidos');
+  return { ok: true, message: `Pedido cancelado. A reserva de estoque foi liberada.${r.cobrancaAberta ? ' Não pague a cobrança deste pedido.' : ''}` };
+}

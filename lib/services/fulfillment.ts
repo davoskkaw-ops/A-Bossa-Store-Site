@@ -268,7 +268,10 @@ export function iniciarSeparacao(state: StoreState, orderId: string, actor: stri
   return ok('Separação iniciada.');
 }
 
-/** Cancela pedido ainda não pago. Pedido pago não se cancela: é estorno, pelo fluxo de pagamento. */
+/**
+ * Cancela pedido ainda não pago. Pedido pago não se cancela: é estorno, pelo fluxo de pagamento.
+ * A cobrança fica marcada como aberta até o provedor confirmar o encerramento (lib/services/cancelamento.ts).
+ */
 export function cancelarPedido(state: StoreState, orderId: string, motivo: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
@@ -276,15 +279,19 @@ export function cancelarPedido(state: StoreState, orderId: string, motivo: strin
   if (erroMotivo) return falha(erroMotivo);
   const recusa = recusaDaAcao(o, 'cancelar');
   if (recusa) return falha(recusa);
-  if (o.reservationExpiresAt) {
+  const reservado = !!o.reservationExpiresAt;
+  if (reservado) {
     const itens = o.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
     state.products = releaseReservation(state.products, itens);
     o.reservationExpiresAt = undefined;
   }
-  if (o.payment.status === 'pendente') o.payment.status = 'expirado';
+  if (o.payment.status === 'pendente') {
+    o.payment.status = 'expirado';
+    if (o.payment.providerRef) o.chargeToClose = { ref: o.payment.providerRef };
+  }
   o.fulfillment = 'cancelado';
   o.cancelledAt = now.toISOString();
-  log(state, o, actor, `cancelado: ${motivo.trim()}. Cobrança encerrada e reserva liberada.`, now);
+  log(state, o, actor, `cancelado: ${motivo.trim()}.${reservado ? ' Reserva liberada.' : ''}`, now);
   return ok('Pedido cancelado.');
 }
 

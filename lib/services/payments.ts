@@ -39,6 +39,7 @@ function anotarRecebido(order: Order, amountCents: number, ref: string | undefin
     // Pedido vencido, recusado ou cancelado volta a esperar: entrou dinheiro, e o destino dele ainda não foi decidido.
     order.payment.status = 'pendente';
     if (order.fulfillment === 'cancelado') order.fulfillment = 'a_separar';
+    order.chargeToClose = undefined;
     order.received = { amountCents, orderTotalCents: order.totalCents, at, refs: ref ? [ref] : [] };
   }
   order.reconciliationNeeded = true;
@@ -236,6 +237,7 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
       // Pix vencido e pago depois: o cancelamento automático volta para 'a_separar', à espera da conciliação.
       if (lateAfterExpiry && order.fulfillment === 'cancelado') order.fulfillment = 'a_separar';
       order.reservationExpiresAt = undefined;
+      order.chargeToClose = undefined;
       order.payment.status = 'aprovado';
       pushEvent(order, 'pagamento', 'Pagamento aprovado.', at);
       prepararEmail(state, order, 'pagamento_confirmado', now);

@@ -487,6 +487,8 @@ export interface Order {
   };
   /** Preenchido quando o valor recebido não foi o total. O valor pago do pedido é valorPago (lib/domain/recebimento). */
   received?: ReceivedPayment;
+  /** Cobrança de pedido cancelado que o provedor ainda não confirmou como encerrada: ela ainda pode ser paga. */
+  chargeToClose?: { ref: string };
   /** Desconto dado pela loja ao aceitar um pagamento a menos. Já está somado em discountCents. */
   storeDiscountCents?: number;
   /** Tentativas anteriores desta compra, da mais antiga para a mais nova. Ausente = só houve uma. */

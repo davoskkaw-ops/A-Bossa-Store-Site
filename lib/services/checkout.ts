@@ -20,7 +20,8 @@ import {
   pedidoEmAberto,
   podeTentarDeNovo,
 } from '@/lib/domain/tentativas';
-import { cancelPixCharge, createPixCharge, paymentsMode } from '@/lib/payments/provider';
+import { cancelCharge, createPixCharge, paymentsMode } from '@/lib/payments/provider';
+import { encerrarCobranca } from './cancelamento';
 import { prepararEmail } from './emails-pedido';
 import { expireOverduePixInState, recordIntegrationAlert, releaseOverdueReservationsInState } from './payments';
 
@@ -155,7 +156,7 @@ function respostaDoPedido(o: Order, simulated: boolean): CheckoutSuccess {
 /** Pede ao provedor que encerre o Pix trocado por outra tentativa. Se falhar, a gestão é avisada. */
 async function encerrarPixTrocado(providerRef: string, orderNumber: number, env: NodeJS.ProcessEnv): Promise<void> {
   try {
-    await cancelPixCharge(providerRef, env);
+    await cancelCharge(providerRef, env);
   } catch {
     await recordIntegrationAlert(
       `Pedido #${orderNumber}: o Pix da tentativa anterior não pôde ser encerrado e ainda pode ser pago.`,
@@ -391,23 +392,32 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         },
         env,
       );
-      const atual = await write((s) => {
+      const situacao = await write((s): 'atual' | 'trocada' | 'cancelada' => {
         const o = s.orders.find((x) => x.id === orderId)!;
         // Outra tentativa entrou enquanto o Pix era gerado: a referência fica no histórico, e este Pix é encerrado.
         if (o.payment.idempotencyKey !== input.idempotencyKey) {
           const trocada = o.previousPayments?.find((t) => t.idempotencyKey === input.idempotencyKey);
           if (trocada) trocada.providerRef = charge.providerRef;
-          return false;
+          return 'trocada';
         }
         o.payment.providerRef = charge.providerRef;
+        // Pedido cancelado enquanto o Pix era gerado: o código não é mostrado, e a cobrança é encerrada.
+        if (o.cancelledAt) {
+          o.chargeToClose = { ref: charge.providerRef };
+          return 'cancelada';
+        }
         o.payment.pixCopyPaste = charge.copyPaste;
         o.payment.qrCodeImage = charge.qrCodeImage;
         o.payment.expiresAt = charge.expiresAt;
         o.events.push({ at: new Date().toISOString(), actor: 'pagamento', text: charge.simulated ? 'Pix gerado em modo de simulação.' : 'Pix gerado.' });
         prepararEmail(s, o, 'pedido_recebido', input.now);
-        return true;
+        return 'atual';
       });
-      if (!atual) await encerrarPixTrocado(charge.providerRef, orderNumber, env);
+      if (situacao === 'trocada') await encerrarPixTrocado(charge.providerRef, orderNumber, env);
+      if (situacao === 'cancelada') {
+        await encerrarCobranca(orderId, charge.providerRef, new Date(), env);
+        return { ok: false, errors: ['Este pedido foi cancelado antes de o Pix ficar pronto. Nada foi cobrado.'], retryable: true };
+      }
       return {
         ok: true,
         orderId,
@@ -420,7 +430,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     } catch {
       await write((s) => {
         const o = s.orders.find((x) => x.id === orderId)!;
-        if (o.payment.idempotencyKey !== input.idempotencyKey) return;
+        if (o.payment.idempotencyKey !== input.idempotencyKey || o.cancelledAt) return;
         if (o.reservationExpiresAt) s.products = releaseReservation(s.products, itensDeEstoque(o));
         o.reservationExpiresAt = undefined;
         o.payment.status = 'recusado';

@@ -57,6 +57,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       recebidoCents: o.received ? valorPago(o) : undefined,
       descontoDaLojaCents: o.storeDiscountCents,
       emConferencia: !!recebido,
+      cobrancaAberta: podeGestao && !!o.chargeToClose,
       contestacoes: podeGestao ? o.disputes ?? [] : [],
       retida: expedicaoRetida(o),
       fotos: podeGestao ? fotosDoPedido(o) : [],
@@ -112,6 +113,10 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
 
       {v.conciliacao ? (
         <Aviso titulo="Em conciliação">{v.emConferencia ? 'O pagamento chegou com valor diferente do total.' : 'O pagamento precisa de conferência.'} A separação fica parada até a decisão{podeGestao ? '' : ' da gestão'}.</Aviso>
+      ) : null}
+
+      {v.cobrancaAberta ? (
+        <Aviso titulo="Cobrança ainda aberta">O provedor não confirmou o encerramento da cobrança deste pedido cancelado, e ela ainda pode ser paga. Encerre a cobrança no painel do provedor. Se ela for paga, o pedido volta para a conciliação.</Aviso>
       ) : null}
 
       {v.retida ? <Aviso titulo="Expedição retida">{podeGestao ? 'A cobrança está em contestação. Para seguir antes do resultado, use Liberar mesmo assim, em Ações.' : RETIDA}</Aviso> : null}

@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import type { Role, StoreState } from '@/lib/data/types';
+import { cancelarPedidoComCobranca } from '@/lib/services/cancelamento';
 import * as Contestacao from '@/lib/services/contestacao';
 import { aceitarRecebido, devolverRecebido } from '@/lib/services/recebimento';
 import { registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
@@ -62,7 +63,15 @@ export async function devolverRecebidoAction(orderId: string, input: { motivo: s
 }
 
 export async function cancelarPedidoAction(orderId: string, motivo: string): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Expedicao.cancelarPedido(s, orderId, motivo, a, n));
+  const usuario = await requireRole(SO_GESTAO, '/admin/pedidos');
+  try {
+    const agora = new Date();
+    const r = await cancelarPedidoComCobranca(orderId, (s) => Expedicao.cancelarPedido(s, orderId, motivo, usuario.name, agora), agora);
+    if (r.ok) revalidatePath('/admin', 'layout');
+    return r;
+  } catch {
+    return { ok: false, erro: 'Não foi possível gravar agora. O que você preencheu continua na tela; tente de novo.' };
+  }
 }
 
 /** Devolução de parte ou de todo o valor. Ao completar o total, o pagamento fica estornado. */
