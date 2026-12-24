@@ -4,7 +4,7 @@ import { Icone, MarcaCanal, type NomeIcone } from '@/components/studio/Icones';
 import { cenasDaPrevia, PreviaDoCanal, tipoDePrevia } from '@/components/studio/PreviaDoCanal';
 import { ActionForm, CriarConteudoForm, OrigemDaPeca } from '@/components/studio/StudioForms';
 import type { ContentChannel, ContentJob, ContentVersion, Product } from '@/lib/data/types';
-import { canEditCampaign } from '@/lib/domain/content';
+import { canEditCampaign, pecaDoCartao } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { fotoPrincipal } from '@/lib/domain/fotos';
 import { periodoDaCampanha } from '@/lib/services/campaigns';
@@ -137,7 +137,7 @@ export default async function CriarConteudoPage({ searchParams }: { searchParams
     );
   }
 
-  const daPeca = jobs.filter((j) => j.productId === peca.id && j.versions.length > 0);
+  const daPeca = jobs.filter((j) => j.productId === peca.id);
   const campanha = campanhas.find((c) => c.productId === peca.id);
   const ativas = campanhas.filter((c) => c.status === 'ativa').length;
   const novaCampanha = `/estudio/campanhas?peca=${encodeURIComponent(peca.id)}#nova-campanha`;
@@ -173,7 +173,7 @@ export default async function CriarConteudoPage({ searchParams }: { searchParams
         <h2 id="pronto-titulo">Pronto para revisão</h2>
         <div className={styles.cartoes}>
           {GRUPOS.map((g) => (
-            <Cartao key={g.id} grupo={g} peca={peca} job={daPeca.find((j) => j.channels.some((c) => g.canais.includes(c)))} />
+            <Cartao key={g.id} grupo={g} peca={peca} job={pecaDoCartao(daPeca, g)} />
           ))}
         </div>
       </section>

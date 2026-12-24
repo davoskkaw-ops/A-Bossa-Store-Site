@@ -115,6 +115,11 @@ export function canRegenerate(job: Pick<ContentJob, 'status'>): { ok: boolean; r
   return { ok: true };
 }
 
+/** A peça mais recente de um cartão da criação automática: a do formato que o cartão anuncia, em um dos canais dele. */
+export function pecaDoCartao(jobs: ContentJob[], cartao: { canais: ContentChannel[]; formato: ContentJob['format'] }): ContentJob | undefined {
+  return jobs.find((j) => j.versions.length > 0 && j.format === cartao.formato && j.channels.some((c) => cartao.canais.includes(c)));
+}
+
 export interface PublishGate {
   publishEnabled: boolean;
   connected: boolean;
