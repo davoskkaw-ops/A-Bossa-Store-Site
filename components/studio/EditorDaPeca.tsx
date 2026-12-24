@@ -9,23 +9,22 @@ import { useActionState, useEffect, useId, useState, startTransition, type FormE
 import { agendarPeca, aprovarPeca, editarVersao, type StudioState } from '@/app/actions/estudio';
 import { TextField } from '@/components/store/Field';
 import { FotoPeca } from '@/components/ui/FotoPeca';
-import { LIMITE_LEGENDA, parseCenas } from '@/lib/domain/content';
+import { LIMITE_LEGENDA } from '@/lib/domain/content';
 import { interpretarAjuste, type Rascunho } from './ajuste';
 import { Icone, MarcaCanal } from './Icones';
-import { Previa, type CenaPrevia } from './Previa';
+import { Previa } from './Previa';
+import { cenasDaPrevia, type FotoComNome } from './PreviaDoCanal';
 import { AreaTexto, Retorno, useFocoNoErro } from './StudioForms';
 import styles from './studio.module.css';
 
-export interface ImagemEditor {
-  id: string;
-  src: string;
-  label: string;
-  recorte: boolean;
-}
+export type ImagemEditor = FotoComNome;
 
 export interface BaseEditor extends Rascunho {
   id: string;
   numero: number;
+  /** Título e descrição do anúncio nesta versão. */
+  titulo?: string;
+  descricao?: string;
 }
 
 const VAZIO: StudioState = {};
@@ -129,18 +128,8 @@ export function EditorDaPeca({
   const mudou = JSON.stringify(r) !== JSON.stringify(rascunhoDe(base));
   const video = r.formato === 'video_vertical';
   const formato = FORMATOS.find((f) => f.value === r.formato) ?? FORMATOS[0]!;
-  const cenas = parseCenas(r.cenas);
   const escolhida = imagens.find((i) => i.id === r.imagem) ?? imagens[0];
-  const ordenadas = escolhida ? [escolhida, ...imagens.filter((i) => i.id !== escolhida.id)] : [];
-  const fotos = ordenadas.filter((i) => !i.recorte).length ? ordenadas.filter((i) => !i.recorte) : ordenadas;
-  const cenasPrevia: CenaPrevia[] = video
-    ? cenas.flatMap((c, i) => {
-        const foto = imagens.find((x) => x.label.replace(/[;\n]+/g, ',').slice(0, 80).trim() === c) ?? fotos[i % Math.max(1, fotos.length)];
-        return foto ? [{ src: foto.src, label: c }] : [];
-      })
-    : escolhida
-      ? [{ src: escolhida.src, label: escolhida.label }]
-      : [];
+  const cenasPrevia = video ? cenasDaPrevia(r.cenas, imagens, r.imagem) : escolhida ? [{ src: escolhida.src, label: escolhida.label }] : [];
   const social = r.formato !== 'anuncio';
   const canaisVisiveis = CANAIS.filter((c) => completo || c.social === social || r.canais.includes(c.value) || base.canais.includes(c.value));
 
@@ -160,8 +149,9 @@ export function EditorDaPeca({
     if (res.mudancas.length) {
       setR(res.rascunho);
       setPedido('');
-      setAjuste({ mudancas: res.mudancas, antes: r });
-    } else setAjuste({ mudancas: [], aviso: res.aviso });
+    }
+    // O que não entrou aparece sempre, mesmo quando o resto do pedido foi aplicado.
+    setAjuste({ mudancas: res.mudancas, aviso: res.aviso, antes: r });
   }
 
   function enviar(e: FormEvent<HTMLFormElement>, acao: (fd: FormData) => void) {
@@ -182,7 +172,10 @@ export function EditorDaPeca({
           key={`${r.formato}-${base.id}`}
           cenas={cenasPrevia}
           duracao={Number(r.duracao) || 15}
-          video={video}
+          formato={r.formato}
+          canais={r.canais}
+          titulo={base.titulo ?? nome}
+          descricao={base.descricao}
           proporcao={formato.proporcao}
           alt={`Prévia de ${nome}`}
           texto={r.texto.trim()}
@@ -390,7 +383,7 @@ export function EditorDaPeca({
                   </button>
                 </>
               )}
-              {ajuste.aviso}
+              {ajuste.aviso && <span className={styles.ajusteAviso}>{ajuste.aviso}</span>}
             </p>
           </form>
         )}

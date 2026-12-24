@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
-import { Badge, PageHead, Peca, Vazio, Voltar } from '@/components/admin/ui';
+import { Badge, PageHead, Paginacao, Peca, Vazio, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { Icone } from '@/components/admin/icones';
 import { lerPeriodo } from '@/components/admin/periodo';
@@ -8,14 +8,16 @@ import { SelectField, TextField } from '@/components/store/Field';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { produtoTemEstoqueBaixo, PRODUCT_STATUS_LABEL } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
+import { paginar } from '@/lib/domain/paginacao';
 import { availableOf } from '@/lib/domain/stock';
 import { normalizeText } from '@/lib/domain/catalog';
 import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Produtos' };
 
-type SP = { q?: string; status?: string; estoque?: string; periodo?: string };
+type SP = { q?: string; status?: string; estoque?: string; periodo?: string; pagina?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
+const POR_PAGINA = 10;
 
 export default async function Produtos({ searchParams }: { searchParams: Promise<SP> }) {
   await exigirGestao();
@@ -25,7 +27,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
   const estoque = um(sp.estoque);
   const periodo = lerPeriodo(um(sp.periodo));
 
-  const lista = await read((s) => {
+  const todos = await read((s) => {
     const limiar = s.settings.lowStockThreshold;
     const termo = normalizeText(q);
     return s.products
@@ -47,6 +49,13 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   });
+  const lista = paginar(todos, Number(um(sp.pagina)), POR_PAGINA);
+  const query: Record<string, string> = {
+    ...(q ? { q } : {}),
+    ...(status ? { status } : {}),
+    ...(estoque ? { estoque } : {}),
+    ...(periodo ? { periodo } : {}),
+  };
 
   return (
     <>
@@ -65,12 +74,13 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
           <option value="">Todos</option>
           <option value="baixo">Estoque baixo</option>
         </SelectField>
+        {periodo ? <input type="hidden" name="periodo" value={periodo} /> : null}
         <button type="submit" className="btn">Filtrar</button>
       </form>
 
-      <p className={styles.contagem} aria-live="polite">{lista.length} {lista.length === 1 ? 'produto' : 'produtos'}</p>
+      <p className={styles.contagem} aria-live="polite">{lista.total} {lista.total === 1 ? 'produto' : 'produtos'}</p>
 
-      {lista.length === 0 ? (
+      {lista.itens.length === 0 ? (
         <Vazio>Nenhum produto com estes filtros. <Link href="/admin/produtos">Ver todos os produtos</Link></Vazio>
       ) : (
         <table className={styles.tabela}>
@@ -86,7 +96,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
             </tr>
           </thead>
           <tbody>
-            {lista.map((p) => (
+            {lista.itens.map((p) => (
               <tr key={p.id}>
                 <td>
                   <Peca src={p.src} nome={p.name} href={`/admin/produtos/${p.id}`}>
@@ -108,6 +118,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
           </tbody>
         </table>
       )}
+      <Paginacao base="/admin/produtos" pagina={lista.pagina} paginas={lista.paginas} query={query} />
     </>
   );
 }

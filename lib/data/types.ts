@@ -477,6 +477,8 @@ export interface ContentVersion {
   /** Versão de origem quando esta foi criada no editor, e quem editou. */
   origemVersaoId?: string;
   editadaPor?: string;
+  /** Quem recusou esta versão, por quê e quando. Fica na versão para a próxima não herdar o motivo. */
+  rejeicao?: { por: string; motivo: string; em: string };
 }
 
 export interface ContentJob {
@@ -489,7 +491,7 @@ export interface ContentJob {
   format: 'post' | 'video_vertical' | 'anuncio';
   status: ContentJobStatus;
   versions: ContentVersion[];
-  /** Uma única refação é permitida por tarefa. */
+  /** Quantas vezes a peça foi refeita. Só histórico: refazer não tem limite. */
   regenerationsUsed: number;
   approvedBy?: string;
   /** Versão escolhida na aprovação. Calendário e biblioteca usam esta versão. */
@@ -529,6 +531,8 @@ export interface Campaign {
     limitCents: number;
     at: string;
   };
+  /** Recusa da verba pelo responsável. Some quando a equipe pede a aprovação de novo. */
+  budgetRefusal?: { by: string; reason: string; at: string };
   status: CampaignStatus;
   statusReason?: string;
   createdAt: string;

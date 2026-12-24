@@ -10,6 +10,7 @@ import {
   cancelScheduleContentJob,
   createContentJob,
   editContentVersion,
+  gerarNovasVersoes,
   pauseContentJob,
   publishContentJob,
   regenerateContentJob,
@@ -22,8 +23,10 @@ import {
   authorizeCampaignBudget,
   changeCampaignBudget,
   createCampaign,
+  editCampaign,
   pauseCampaign,
   requestCampaignApproval,
+  type CampaignInput,
 } from '@/lib/services/campaigns';
 
 export interface StudioState {
@@ -44,6 +47,12 @@ function refreshStudio(): void {
   revalidatePath(DEST, 'layout');
 }
 
+/** Pedidos e mudanças de verba também mudam a fila da gestão. */
+function refreshVerbas(): void {
+  refreshStudio();
+  revalidatePath('/admin', 'layout');
+}
+
 export async function criarConteudo(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const result = await createContentJob(
@@ -61,6 +70,20 @@ export async function criarConteudo(_prev: StudioState, formData: FormData): Pro
   if (result.status === 'falhou') return { error: 'A geração simulada falhou. Veja o motivo na fila de produção.' };
   const warn = result.warnings.length ? ` Atenção: ${result.warnings.join(' ')}` : '';
   return { message: `Pronto para revisão (simulado).${warn}` };
+}
+
+/** Gerar novas versões: a próxima versão de cada peça do produto, com o número de cada uma. */
+export async function gerarVersoes(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await gerarNovasVersoes(text(formData, 'produto'), user.name);
+  if (!result.ok) return { error: result.error };
+  refreshStudio();
+  const prontas = result.pecas.filter((p) => p.versao !== undefined).map((p) => `${p.canais}, versão ${p.versao}`);
+  const falhas = result.pecas.filter((p) => p.erro).map((p) => `${p.canais}: ${p.erro}`);
+  const pronto = prontas.length ? `Pronto para revisão: ${prontas.join('; ')}.` : '';
+  if (falhas.length) return { error: `${pronto} Não foi gerado: ${falhas.join(' ')}`.trim() };
+  const refeitas = result.pecas.some((p) => (p.versao ?? 0) > 1);
+  return { message: refeitas ? `${pronto} As versões anteriores continuam guardadas.` : pronto };
 }
 
 /** Editor: grava uma nova versão e preserva as anteriores. A prévia mostra o resultado antes de salvar. */
@@ -99,7 +122,7 @@ export async function rejeitarPeca(_prev: StudioState, formData: FormData): Prom
   const result = await rejectContentJob(text(formData, 'job'), text(formData, 'motivo'), user.name);
   if (!result.ok) return { error: result.error, field: result.field ?? 'motivo' };
   refreshStudio();
-  return { message: 'Peça rejeitada. O motivo ficou no histórico.' };
+  return { message: 'Peça rejeitada. O motivo aparece na peça e na lista de aprovações.' };
 }
 
 export async function refazerPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
@@ -107,7 +130,7 @@ export async function refazerPeca(_prev: StudioState, formData: FormData): Promi
   const result = await regenerateContentJob(text(formData, 'job'), user.name);
   if (!result.ok) return { error: result.error };
   refreshStudio();
-  return { message: `Nova versão gerada (versão ${result.versionCount}). Refação usada.` };
+  return { message: `Versão ${result.versionCount} gerada. As anteriores continuam guardadas.` };
 }
 
 export async function agendarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
@@ -151,36 +174,52 @@ export async function publicarPeca(_prev: StudioState, formData: FormData): Prom
   return { message: 'Peça publicada.' };
 }
 
+function lerCampanha(formData: FormData, dailyBudgetCents: number): CampaignInput {
+  return {
+    name: text(formData, 'nome'),
+    channel: text(formData, 'canal'),
+    productId: text(formData, 'produto') || undefined,
+    objective: text(formData, 'objetivo'),
+    audience: text(formData, 'publico'),
+    startAt: text(formData, 'inicio') || undefined,
+    endAt: text(formData, 'termino') || undefined,
+    dailyBudgetCents,
+    criativos: text(formData, 'criativos') || undefined,
+    textos: text(formData, 'textos') || undefined,
+    paginaDestino: text(formData, 'paginaDestino') || undefined,
+  };
+}
+
+const ORCAMENTO_INVALIDO: StudioState = { error: 'Informe o orçamento diário em reais, por exemplo 50,00.', field: 'orcamento' };
+
 export async function criarCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const budget = parseBRLToCents(text(formData, 'orcamento'));
-  if (budget === null) return { error: 'Informe o orçamento diário em reais, por exemplo 50,00.', field: 'orcamento' };
-  const result = await createCampaign(
-    {
-      name: text(formData, 'nome'),
-      channel: text(formData, 'canal'),
-      productId: text(formData, 'produto') || undefined,
-      objective: text(formData, 'objetivo'),
-      audience: text(formData, 'publico'),
-      startAt: text(formData, 'inicio') || undefined,
-      endAt: text(formData, 'termino') || undefined,
-      dailyBudgetCents: budget,
-      criativos: text(formData, 'criativos') || undefined,
-      textos: text(formData, 'textos') || undefined,
-      paginaDestino: text(formData, 'paginaDestino') || undefined,
-    },
-    user.name,
-  );
+  if (budget === null) return ORCAMENTO_INVALIDO;
+  const result = await createCampaign(lerCampanha(formData, budget), user.name);
   if (!result.ok) return { error: result.error, field: result.field };
   refreshStudio();
   return { message: 'Rascunho criado. Peça a aprovação quando estiver pronto.' };
+}
+
+/** Editar rascunho ou campanha pausada. Orçamento em branco só vale enquanto ele nunca foi definido; o serviço confere. */
+export async function editarCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const orcamento = text(formData, 'orcamento');
+  const budget = orcamento === '' ? 0 : parseBRLToCents(orcamento);
+  if (budget === null) return ORCAMENTO_INVALIDO;
+  const result = await editCampaign(text(formData, 'campanha'), lerCampanha(formData, budget), user.name);
+  if (!result.ok) return { error: result.error, field: result.field };
+  if (result.mudou.length === 0) return { message: 'Nada mudou nesta campanha.' };
+  refreshStudio();
+  return { message: `Campanha salva. Mudou: ${result.mudou.join(', ')}.${result.pedeNovaAutorizacao ? ' A verba precisa de nova autorização: peça a aprovação de novo.' : ''}` };
 }
 
 export async function pedirAprovacaoCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const result = await requestCampaignApproval(text(formData, 'campanha'), user.name);
   if (!result.ok) return { error: result.error };
-  refreshStudio();
+  refreshVerbas();
   return { message: 'Aprovação pedida ao responsável.' };
 }
 
@@ -189,15 +228,16 @@ export async function autorizarVerba(_prev: StudioState, formData: FormData): Pr
   const user = await requireRole([...ROLE], DEST);
   const valor = parseBRLToCents(text(formData, 'valor'));
   const limite = parseBRLToCents(text(formData, 'limite'));
+  if (text(formData, 'conta') !== '1') return { error: 'Confirme a conta de anúncios antes de autorizar.', field: 'conta' };
   if (valor === null) return { error: 'Informe o valor autorizado em reais.', field: 'valor' };
   if (limite === null) return { error: 'Informe o limite em reais.', field: 'limite' };
   const result = await authorizeCampaignBudget(
     text(formData, 'campanha'),
-    { by: text(formData, 'responsavel'), dailyBudgetCents: valor, limitCents: limite },
+    { by: user.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true },
     { name: user.name, roles: user.roles },
   );
-  if (!result.ok) return { error: result.error };
-  refreshStudio();
+  if (!result.ok) return { error: result.error, field: result.field };
+  refreshVerbas();
   return { message: 'Verba autorizada. A campanha está aprovada para ativação.' };
 }
 
@@ -207,7 +247,7 @@ export async function alterarVerba(_prev: StudioState, formData: FormData): Prom
   if (valor === null) return { error: 'Informe o orçamento diário em reais.', field: 'valor' };
   const result = await changeCampaignBudget(text(formData, 'campanha'), valor, user.name);
   if (!result.ok) return { error: result.error };
-  refreshStudio();
+  refreshVerbas();
   return { message: 'Verba alterada. Será preciso nova autorização.' };
 }
 

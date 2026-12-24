@@ -3,6 +3,7 @@ import { LinhaResolver, PageHead } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
 import { read } from '@/lib/data/repository';
 import { contagensParaResolver } from '@/lib/services/admin-catalog';
+import { verbasAguardando } from '@/lib/services/campaigns';
 import styles from '../admin.module.css';
 
 export const metadata = { title: 'Avisos' };
@@ -14,6 +15,7 @@ export default async function Avisos() {
     const para = contagensParaResolver(s);
     return {
       ...para,
+      verbas: verbasAguardando(s),
       pendentes: s.orders.filter((o) => o.payment.status === 'pendente').length,
       alertas: alertas.length,
       ultimos: alertas.slice(-5).reverse().map((a) => ({ at: a.at, text: a.text })),
@@ -34,6 +36,12 @@ export default async function Avisos() {
             {d.ultimos.map((a) => <li key={`${a.at}-${a.text}`}><time dateTime={a.at}>{dataHora(a.at)}</time>{a.text}</li>)}
           </ol>
         ) : null}
+      </section>
+      <section aria-labelledby="avisos-campanhas" className={styles.secao}>
+        <h2 id="avisos-campanhas">Campanhas</h2>
+        <ul className={styles.resolver}>
+          <LinhaResolver numero={d.verbas} unidade="campanhas" texto="Verbas à espera da sua autorização" apoio="O estúdio pediu. Sem a sua decisão, a campanha não ativa." href="/admin/financeiro/verbas" />
+        </ul>
       </section>
       <section aria-labelledby="avisos-comunicacao" className={styles.secao}>
         <h2 id="avisos-comunicacao">Comunicação</h2>

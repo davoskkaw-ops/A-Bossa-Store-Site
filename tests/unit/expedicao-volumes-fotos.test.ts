@@ -196,6 +196,34 @@ describe('fotos do registro', () => {
     expect(o.packages?.[0].photos[0].dataUrl).toBe(FOTO_PEQUENA);
   });
 
+  it('a mesma requisição repetida não cria segundo registro, e uma foto nova substitui com registro', () => {
+    const state = estadoLimpo();
+    const o = pedidoEmDoisVolumes(state);
+    salvarConferencia(state, o.id, [SKU_A], ATOR, AGORA, 'vol-1');
+    const produto = { step: 'fotos_produtos' as const, sku: SKU_A, volumeId: 'vol-1' };
+    const enviar = (foto: Parameters<typeof registrarFoto>[2], minutos: number) =>
+      registrarFoto(state, o.id, foto, ATOR, new Date(AGORA.getTime() + minutos * 60_000), PREVIA);
+    enviar({ ...produto, dataUrl: FOTO_PEQUENA }, 0);
+    const primeira = structuredClone(o);
+    const auditoria = state.audit.length;
+
+    expect(enviar({ ...produto, dataUrl: FOTO_PEQUENA }, 1).ok).toBe(true);
+    expect(o).toEqual(primeira);
+    expect(state.audit.length).toBe(auditoria);
+
+    // "Repetir a foto" com outra captura: troca a imagem e fica no histórico.
+    expect(enviar({ ...produto, dataUrl: fotoDeBytes(60) }, 2).ok).toBe(true);
+    expect(o.packages?.[0].photos).toHaveLength(1);
+    expect(o.packages?.[0].photos[0].id).not.toBe(primeira.packages?.[0].photos[0].id);
+    expect(o.events.length).toBe(primeira.events.length + 1);
+
+    // A mesma imagem em outra etapa é outro registro.
+    const eventos = o.events.length;
+    expect(enviar({ step: 'caixa_aberta', tipo: 'geral', volumeId: 'vol-1', dataUrl: fotoDeBytes(60) }, 3).ok).toBe(true);
+    expect(enviar({ step: 'caixa_aberta', tipo: 'geral', volumeId: 'vol-1', dataUrl: fotoDeBytes(60) }, 4).ok).toBe(true);
+    expect(o.events.length).toBe(eventos + 1);
+  });
+
   it('foto acima de 300 KB é recusada e nada é gravado', () => {
     const state = estadoLimpo();
     const o = pedidoEmDoisVolumes(state);

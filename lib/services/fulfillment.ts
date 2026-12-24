@@ -368,6 +368,7 @@ export interface FotoInput {
 
 /**
  * Registra uma foto no volume indicado. Cada etapa só aceita o que a anterior já permitiu.
+ * Uma imagem diferente substitui a anterior e fica no histórico; a mesma imagem de novo não gera registro.
  * Fora de produção (ou com BOSSA_PREVIEW=1) a imagem é guardada no estado da prévia. Em produção recusa.
  */
 export function registrarFoto(
@@ -426,6 +427,10 @@ export function registrarFoto(
     nova = { id, step: 'caixa_fechada', label: 'lacre', takenAt: at, dataUrl: input.dataUrl };
     manter = fotos.filter((p) => p.step !== 'caixa_fechada');
   }
+
+  // A mesma imagem para o mesmo lugar é a requisição repetida (resposta perdida, toque duplo): nada muda.
+  const atual = fotos.find((p) => !manter.includes(p));
+  if (atual?.dataUrl === nova.dataUrl) return ok('Esta foto já estava registrada.');
 
   alvo.registro.photos = [...manter, nova];
   alvo.registro.lastSavedAt = at;

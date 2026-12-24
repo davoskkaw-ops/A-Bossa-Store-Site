@@ -7,6 +7,7 @@ import {
   campaignReport,
   changeCampaignBudget,
   createCampaign,
+  editCampaign,
   pauseCampaign,
   requestCampaignApproval,
   canAuthorizeBudget,
@@ -44,7 +45,7 @@ async function campanhaAprovada(): Promise<string> {
   const c = await createCampaign(base, EDITOR.name, NOW);
   if (!c.ok) throw new Error(c.error);
   await requestCampaignApproval(c.campaignId, EDITOR.name, NOW);
-  const auth = await authorizeCampaignBudget(c.campaignId, { by: 'Marina Responsável', dailyBudgetCents: 5000, limitCents: 6000 }, GESTAO, NOW);
+  const auth = await authorizeCampaignBudget(c.campaignId, { by: 'Marina Responsável', dailyBudgetCents: 5000, limitCents: 6000, accountConfirmed: true }, GESTAO, NOW);
   if (!auth.ok) throw new Error(auth.error);
   return c.campaignId;
 }
@@ -83,7 +84,7 @@ describe('autorização de verba', () => {
     if (!c.ok) throw new Error(c.error);
     await requestCampaignApproval(c.campaignId, EDITOR.name, NOW);
     expect(canAuthorizeBudget(EDITOR.roles)).toBe(false);
-    const r = await authorizeCampaignBudget(c.campaignId, { by: 'Ana', dailyBudgetCents: 5000, limitCents: 5000 }, EDITOR, NOW);
+    const r = await authorizeCampaignBudget(c.campaignId, { by: 'Ana', dailyBudgetCents: 5000, limitCents: 5000, accountConfirmed: true }, EDITOR, NOW);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('não autorizam gasto');
     expect(statusOf(c.campaignId)).toBe('aguardando_aprovacao');
@@ -93,13 +94,13 @@ describe('autorização de verba', () => {
     const c = await createCampaign(base, EDITOR.name, NOW);
     if (!c.ok) throw new Error(c.error);
     await requestCampaignApproval(c.campaignId, EDITOR.name, NOW);
-    const valorErrado = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 4000, limitCents: 5000 }, EDITOR_E_GESTAO, NOW);
+    const valorErrado = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 4000, limitCents: 5000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(valorErrado.ok).toBe(false);
-    const limiteMenor = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 5000, limitCents: 4000 }, EDITOR_E_GESTAO, NOW);
+    const limiteMenor = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 5000, limitCents: 4000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(limiteMenor.ok).toBe(false);
-    const semNome = await authorizeCampaignBudget(c.campaignId, { by: ' ', dailyBudgetCents: 5000, limitCents: 5000 }, EDITOR_E_GESTAO, NOW);
+    const semNome = await authorizeCampaignBudget(c.campaignId, { by: ' ', dailyBudgetCents: 5000, limitCents: 5000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(semNome.ok).toBe(false);
-    const ok = await authorizeCampaignBudget(c.campaignId, { by: 'Rui Dono', dailyBudgetCents: 5000, limitCents: 6000 }, EDITOR_E_GESTAO, NOW);
+    const ok = await authorizeCampaignBudget(c.campaignId, { by: 'Rui Dono', dailyBudgetCents: 5000, limitCents: 6000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(ok.ok).toBe(true);
     const camp = getState().campaigns.find((x) => x.id === c.campaignId)!;
     expect(camp.status).toBe('aprovada');
@@ -167,6 +168,61 @@ describe('relatório honesto', () => {
     expect(rep.metrics).toBeNull();
     expect(rep.message).toBe('Sem medição disponível');
     expect(rep.source).toContain('Meta Ads');
-    expect(rep.period).toBe('2027-01-10 a 2027-01-31');
+    expect(rep.period).toBe('10/01/2027 a 31/01/2027');
+  });
+});
+
+describe('edição da campanha', () => {
+  async function rascunho() {
+    const c = await createCampaign({ ...base, startAt: undefined, endAt: undefined }, EDITOR.name, NOW);
+    if (!c.ok) throw new Error(c.error);
+    return c.campaignId;
+  }
+  const doId = (id: string) => getState().campaigns.find((x) => x.id === id)!;
+
+  it('rascunho muda na mesma campanha, com o que mudou no histórico', async () => {
+    const id = await rascunho();
+    const total = getState().campaigns.length;
+    const r = await editCampaign(id, { ...base, audience: 'Olinda', textos: 'Linho para o verão' }, EDITOR.name, NOW);
+    expect(r).toMatchObject({ ok: true, mudou: ['público', 'período', 'textos'], pedeNovaAutorizacao: false });
+    expect(getState().campaigns).toHaveLength(total);
+    expect(doId(id)).toMatchObject({ startAt: '2027-01-10', endAt: '2027-01-31', audience: 'Olinda', status: 'rascunho' });
+    expect(getState().audit.at(-1)!.text).toContain('Mudou: público, período, textos');
+  });
+
+  it('sem mudança, não grava histórico', async () => {
+    const id = await rascunho();
+    const antes = getState().audit.length;
+    expect(await editCampaign(id, { ...base, startAt: undefined, endAt: undefined }, EDITOR.name, NOW)).toMatchObject({ ok: true, mudou: [] });
+    expect(getState().audit).toHaveLength(antes);
+  });
+
+  it('o orçamento ainda não definido pode continuar assim no rascunho, mas não pode ser apagado', async () => {
+    expect((await editCampaign('camp-linho-google', { ...base, dailyBudgetCents: 0 }, EDITOR.name, NOW)).ok).toBe(true);
+    const id = await rascunho();
+    const r = await editCampaign(id, { ...base, dailyBudgetCents: 0 }, EDITOR.name, NOW);
+    expect(r).toMatchObject({ ok: false, field: 'orcamento' });
+  });
+
+  it('pausada: mudar orçamento ou conta derruba a autorização; mudar o texto, não', async () => {
+    const id = await campanhaAprovada();
+    doId(id).status = 'pausada';
+    await editCampaign(id, { ...base, textos: 'Novo texto' }, EDITOR.name, NOW);
+    expect(doId(id).budgetAuthorization).toBeDefined();
+    const r = await editCampaign(id, { ...base, textos: 'Novo texto', dailyBudgetCents: 7000 }, EDITOR.name, NOW);
+    expect(r).toMatchObject({ ok: true, mudou: ['orçamento'], pedeNovaAutorizacao: true });
+    expect(doId(id)).toMatchObject({ status: 'pausada', dailyBudgetCents: 7000 });
+    expect(doId(id).budgetAuthorization).toBeUndefined();
+    expect((await activateCampaign(id, 'Ana', NOW, ADS_LIGADO_COM_CREDENCIAL)).ok).toBe(false);
+  });
+
+  it('à espera da verba, aprovada ou ativa não edita; dados inválidos são recusados', async () => {
+    const id = await rascunho();
+    expect(await editCampaign(id, { ...base, objective: '' }, EDITOR.name, NOW)).toMatchObject({ ok: false, field: 'objetivo' });
+    for (const status of ['aguardando_aprovacao', 'aprovada', 'ativa'] as const) {
+      doId(id).status = status;
+      expect((await editCampaign(id, base, EDITOR.name, NOW)).ok).toBe(false);
+    }
+    expect(doId(id).startAt).toBeUndefined();
   });
 });

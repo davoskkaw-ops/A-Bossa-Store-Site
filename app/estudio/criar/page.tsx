@@ -1,13 +1,15 @@
 import Link from 'next/link';
 import { criarConteudo } from '@/app/actions/estudio';
-import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Icone, MarcaCanal, type NomeIcone } from '@/components/studio/Icones';
+import { cenasDaPrevia, PreviaDoCanal, tipoDePrevia } from '@/components/studio/PreviaDoCanal';
 import { ActionForm, CriarConteudoForm, OrigemDaPeca } from '@/components/studio/StudioForms';
-import type { ContentChannel, ContentJob, Product } from '@/lib/data/types';
+import type { ContentChannel, ContentJob, ContentVersion, Product } from '@/lib/data/types';
+import { canEditCampaign } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { fotoPrincipal } from '@/lib/domain/fotos';
+import { periodoDaCampanha } from '@/lib/services/campaigns';
 import { isContentFormat, JOB_STATUS_LABEL, listCampaignOrigins, mediaWarnings } from '@/lib/services/content';
-import { dadosDaCriacao, DURACAO_SUGERIDA, fotoDaVersao, fotoDeConteudo, fotoDeDetalhe } from '../dados';
+import { baseDoEditor, dadosDaCriacao, DURACAO_SUGERIDA, fotoDaVersao, fotoDeConteudo, fotoDeDetalhe, imagensDoEditor } from '../dados';
 import styles from '../estudio.module.css';
 
 interface Grupo {
@@ -24,44 +26,43 @@ const GRUPOS: Grupo[] = [
   { id: 'meta', nome: 'Meta Ads', detalhe: 'Instagram e Facebook', canais: ['meta_ads'], formato: 'anuncio' },
 ];
 
-function dataCurta(iso?: string): string {
-  return iso ? iso.split('-').reverse().join('/') : '';
+/** Foto do cartão: a mesma que a revisão mostra. No vídeo, a da primeira cena. */
+function fotoDoCartao(job: ContentJob, versao: ContentVersion, peca: Product): string | undefined {
+  const src = fotoDaVersao(job, versao, peca);
+  if (job.format !== 'video_vertical') return src;
+  const imagens = imagensDoEditor(peca, src);
+  const base = baseDoEditor(job, versao, imagens, src);
+  return cenasDaPrevia(base.cenas, imagens, base.imagem)[0]?.src ?? src;
 }
-
-/** Enquadramento de detalhe no anúncio da Meta, quando a foto inteira repetiria a do vídeo. */
-const DETALHE: Record<string, string | undefined> = { '/fotos/camisa-de-linho/corpo': styles.detalhePunho };
 
 function Cartao({ grupo, job, peca }: { grupo: Grupo; job?: ContentJob; peca: Product }) {
   const versao = job ? (job.versions.find((v) => v.id === job.approvedVersionId) ?? job.versions[job.versions.length - 1]) : undefined;
   const sugerida = grupo.id === 'meta' ? fotoDeDetalhe(peca)?.src : fotoDeConteudo(peca)?.src;
-  const src = (job && versao ? fotoDaVersao({ channels: grupo.canais, format: job.format }, versao, peca) : undefined) ?? sugerida;
-  const video = (job?.format ?? grupo.formato) === 'video_vertical';
-  const alt = `${grupo.nome}: prévia com ${peca.name}`;
+  const formato = job?.format ?? grupo.formato;
+  const tipo = tipoDePrevia(grupo.canais[0], formato);
+  const video = tipo === 'video';
   const href = job ? `/estudio/aprovacoes/${encodeURIComponent(job.id)}` : undefined;
-  const detalhe = grupo.id === 'meta' && src ? DETALHE[src] : undefined;
   const segundos = versao?.duracaoSeg ?? DURACAO_SUGERIDA;
+  const previa = (
+    <PreviaDoCanal
+      tipo={tipo}
+      src={(job && versao ? fotoDoCartao(job, versao, peca) : undefined) ?? sugerida}
+      alt={`${grupo.nome}: prévia com ${peca.name}`}
+      titulo={versao?.titulo ?? peca.name}
+      descricao={versao?.descricao}
+      texto={video ? versao?.capa || versao?.texto : versao?.texto || versao?.capa}
+      sizes="(min-width: 1000px) 30vw, 90vw"
+      priority={video}
+      className={tipo === 'pesquisa' ? styles.anuncioNoCartao : ''}
+    />
+  );
 
   const midia =
-    grupo.id === 'google' ? (
-      <div className={styles.anuncio}>
-        <p>
-          <strong>Patrocinado</strong> · Bossa
-        </p>
-        <p className={styles.anuncioTitulo}>{versao?.titulo ?? peca.name} | Bossa</p>
-        <p>{versao?.descricao ?? 'Veja cores e tamanhos na loja.'}</p>
-        <FotoPeca src={src} alt={alt} proporcao="1.6 / 1" foco="50% 3%" sizes="(min-width: 1000px) 28vw, 90vw" />
-      </div>
+    tipo === 'pesquisa' ? (
+      previa
     ) : (
       <div className={styles.midia}>
-        <FotoPeca
-          src={src}
-          alt={alt}
-          proporcao="1 / 1"
-          foco={video ? '50% 10%' : detalhe ? '0 100%' : '50% 50%'}
-          sizes="(min-width: 1000px) 30vw, 90vw"
-          priority={video}
-          className={detalhe}
-        />
+        {previa}
         {video && (
           <>
             {href && (
@@ -139,16 +140,18 @@ export default async function CriarConteudoPage({ searchParams }: { searchParams
   const ativas = campanhas.filter((c) => c.status === 'ativa').length;
   const novaCampanha = `/estudio/campanhas?peca=${encodeURIComponent(peca.id)}#nova-campanha`;
   const daCampanha = campanha ? `/estudio/campanhas/${encodeURIComponent(campanha.id)}` : novaCampanha;
-  const periodo = campanha?.startAt || campanha?.endAt ? [dataCurta(campanha.startAt), dataCurta(campanha.endAt)].filter(Boolean).join(' a ') : undefined;
-  const ajustes: { icone: NomeIcone; rotulo: string; valor?: string; href: string }[] = [
-    { icone: 'publico', rotulo: 'Público', valor: campanha?.audience || undefined, href: daCampanha },
-    {
-      icone: 'moedas',
-      rotulo: 'Orçamento',
-      valor: campanha && campanha.dailyBudgetCents > 0 ? `${formatBRL(campanha.dailyBudgetCents)} por dia` : undefined,
-      href: campanha ? `${daCampanha}#verba` : novaCampanha,
-    },
-    { icone: 'calendario', rotulo: 'Período', valor: periodo, href: periodo ? daCampanha : novaCampanha },
+  const editavel = campanha !== undefined && canEditCampaign(campanha.status).ok;
+  // "Definir" abre o campo na campanha que já existe. Sem campanha, abre o formulário de uma nova.
+  const ajuste = (icone: NomeIcone, rotulo: string, valor: string | undefined, campo: string, parte = '') => ({
+    icone,
+    rotulo,
+    valor: valor ?? (campanha && !editavel ? 'Não definido' : undefined),
+    href: !campanha ? novaCampanha : !valor && editavel ? `${daCampanha}?editar=${campo}#editar` : `${daCampanha}${parte}`,
+  });
+  const ajustes = [
+    ajuste('publico', 'Público', campanha?.audience || undefined, 'publico'),
+    ajuste('moedas', 'Orçamento', campanha && campanha.dailyBudgetCents > 0 ? `${formatBRL(campanha.dailyBudgetCents)} por dia` : undefined, 'orcamento', '#verba'),
+    ajuste('calendario', 'Período', campanha?.startAt || campanha?.endAt ? periodoDaCampanha(campanha) : undefined, 'inicio'),
   ];
   const avisos = mediaWarnings(peca);
 

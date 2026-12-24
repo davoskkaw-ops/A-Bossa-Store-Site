@@ -2,12 +2,12 @@
 // Um editor cria e pede aprovação, mas só quem tem o papel "gestao" autoriza verba.
 // Nenhuma chamada real de API de anúncios: ativação passa pelos adaptadores, que recusam nesta versão.
 import { newId, read, write } from '@/lib/data/repository';
-import type { AuditEntry, Campaign, CampaignStatus, Role } from '@/lib/data/types';
-import { authorizeBudget, canActivateCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, isPaginaDestinoValida } from '@/lib/domain/content';
+import type { AuditEntry, Campaign, CampaignStatus, Role, StoreState } from '@/lib/data/types';
+import { authorizeBudget, canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, isPaginaDestinoValida } from '@/lib/domain/content';
 import { activateGoogleAdsCampaign, isGoogleAdsConnected } from '@/lib/integrations/google-ads';
 import { activateMetaAdsCampaign, isMetaAdsConnected } from '@/lib/integrations/meta-ads';
 import { formatBRL } from '@/lib/domain/money';
-import { adsGate } from '@/lib/integrations/status';
+import { adsGate, isChannelConnected } from '@/lib/integrations/status';
 import type { Result } from './content';
 
 export const CHANNEL_NAME: Record<Campaign['channel'], string> = {
@@ -50,7 +50,7 @@ function validateText(value: string, field: string, label: string, min: number, 
   return null;
 }
 
-export function validateCampaignInput(input: CampaignInput): FieldError | null {
+export function validateCampaignInput(input: CampaignInput, opcoes: { semOrcamento?: boolean } = {}): FieldError | null {
   const name = validateText(input.name, 'nome', 'Nome da campanha', 3, 120);
   if (name) return name;
   if (input.channel !== 'google_ads' && input.channel !== 'meta_ads') return { field: 'canal', message: 'Escolha o canal: Google Ads ou Meta Ads.' };
@@ -70,6 +70,7 @@ export function validateCampaignInput(input: CampaignInput): FieldError | null {
   if (input.startAt && !DATE_RE.test(input.startAt)) return { field: 'inicio', message: 'Data de início inválida.' };
   if (input.endAt && !DATE_RE.test(input.endAt)) return { field: 'termino', message: 'Data de término inválida.' };
   if (input.startAt && input.endAt && input.endAt < input.startAt) return { field: 'termino', message: 'A data de término é anterior ao início.' };
+  if (input.dailyBudgetCents === 0 && opcoes.semOrcamento) return null;
   if (!Number.isSafeInteger(input.dailyBudgetCents) || input.dailyBudgetCents <= 0) {
     return { field: 'orcamento', message: 'Informe um orçamento diário maior que zero.' };
   }
@@ -92,17 +93,7 @@ export async function createCampaign(input: CampaignInput, actor: string, now: D
     const at = now.toISOString();
     const campaign: Campaign = {
       id: newId('camp'),
-      name: input.name.trim(),
-      channel: input.channel as Campaign['channel'],
-      productId: input.productId || undefined,
-      objective: input.objective.trim(),
-      audience: input.audience.trim(),
-      startAt: input.startAt || undefined,
-      endAt: input.endAt || undefined,
-      dailyBudgetCents: input.dailyBudgetCents,
-      criativos: input.criativos?.trim() || undefined,
-      textos: input.textos?.trim() || undefined,
-      paginaDestino: input.paginaDestino?.trim() || undefined,
+      ...dadosDaCampanha(input),
       status: 'rascunho',
       createdAt: at,
       updatedAt: at,
@@ -110,6 +101,70 @@ export async function createCampaign(input: CampaignInput, actor: string, now: D
     s.campaigns.push(campaign);
     audit(s, actor, `Campanha ${campaign.id} criada como rascunho por ${actor}.`, at);
     return { ok: true, campaignId: campaign.id };
+  });
+}
+
+/** Os dados preparados pela equipe, já sem espaços sobrando e com vazio como ausente. */
+function dadosDaCampanha(input: CampaignInput) {
+  return {
+    name: input.name.trim(),
+    channel: input.channel as Campaign['channel'],
+    productId: input.productId || undefined,
+    objective: input.objective.trim(),
+    audience: input.audience.trim(),
+    startAt: input.startAt || undefined,
+    endAt: input.endAt || undefined,
+    dailyBudgetCents: input.dailyBudgetCents,
+    criativos: input.criativos?.trim() || undefined,
+    textos: input.textos?.trim() || undefined,
+    paginaDestino: input.paginaDestino?.trim() || undefined,
+  };
+}
+
+const ROTULO_DADO: [string, (keyof ReturnType<typeof dadosDaCampanha>)[]][] = [
+  ['nome', ['name']],
+  ['canal', ['channel']],
+  ['peça', ['productId']],
+  ['objetivo', ['objective']],
+  ['público', ['audience']],
+  ['período', ['startAt', 'endAt']],
+  ['orçamento', ['dailyBudgetCents']],
+  ['criativos', ['criativos']],
+  ['textos', ['textos']],
+  ['página de destino', ['paginaDestino']],
+];
+
+/**
+ * Editar um rascunho ou uma campanha pausada, sem criar outra. Trocar a conta ou o orçamento derruba a verba já
+ * autorizada: o responsável confirma conta, valor e limite de novo.
+ */
+export async function editCampaign(
+  campaignId: string,
+  input: CampaignInput,
+  actor: string,
+  now: Date = new Date(),
+): Promise<Result<{ mudou: string[]; pedeNovaAutorizacao: boolean }>> {
+  return write((s) => {
+    const c = s.campaigns.find((x) => x.id === campaignId);
+    if (!c) return { ok: false, error: 'Campanha não encontrada.' };
+    const gate = canEditCampaign(c.status);
+    if (!gate.ok) return { ok: false, error: gate.reason ?? 'Esta campanha não pode ser editada agora.' };
+    // Rascunho sem orçamento definido continua assim até alguém definir.
+    const error = validateCampaignInput(input, { semOrcamento: c.dailyBudgetCents === 0 });
+    if (error) return { ok: false, error: error.message, field: error.field };
+    if (input.productId && input.productId !== c.productId && s.products.find((p) => p.id === input.productId)?.status !== 'publicado') {
+      return { ok: false, error: 'Escolha um produto publicado ou deixe em branco.', field: 'produto' };
+    }
+    const dados = dadosDaCampanha(input);
+    const mudou = ROTULO_DADO.filter(([, campos]) => campos.some((k) => c[k] !== dados[k])).map(([rotulo]) => rotulo);
+    if (mudou.length === 0) return { ok: true, mudou, pedeNovaAutorizacao: false };
+    const pedeNovaAutorizacao = c.budgetAuthorization !== undefined && (c.dailyBudgetCents !== dados.dailyBudgetCents || c.channel !== dados.channel);
+    const at = now.toISOString();
+    Object.assign(c, dados);
+    if (pedeNovaAutorizacao) c.budgetAuthorization = undefined;
+    c.updatedAt = at;
+    audit(s, actor, `Campanha ${c.id}: editada por ${actor}. Mudou: ${mudou.join(', ')}.${pedeNovaAutorizacao ? ' Nova autorização de verba necessária.' : ''}`, at);
+    return { ok: true, mudou, pedeNovaAutorizacao };
   });
 }
 
@@ -121,6 +176,7 @@ export async function requestCampaignApproval(campaignId: string, actor: string,
     if (!gate.ok) return { ok: false, error: gate.reason ?? 'Não é possível pedir aprovação agora.' };
     const at = now.toISOString();
     c.status = 'aguardando_aprovacao';
+    c.budgetRefusal = undefined;
     c.updatedAt = at;
     audit(s, actor, `Campanha ${c.id}: pedido de aprovação enviado por ${actor}.`, at);
     return { ok: true };
@@ -131,7 +187,11 @@ export interface BudgetInput {
   by: string;
   dailyBudgetCents: number;
   limitCents: number;
+  /** O responsável conferiu em qual conta de anúncios a verba será gasta. */
+  accountConfirmed: boolean;
 }
+
+export const LIMITE_MOTIVO_RECUSA = 300;
 
 /** Autorizar verba. Só com o papel "gestao": editor não autoriza gasto. */
 export async function authorizeCampaignBudget(
@@ -143,6 +203,7 @@ export async function authorizeCampaignBudget(
   if (!canAuthorizeBudget(actor.roles)) {
     return { ok: false, error: 'Somente o responsável pela verba pode autorizar. Editores criam e exportam, mas não autorizam gasto.' };
   }
+  if (!input.accountConfirmed) return { ok: false, error: 'Confirme a conta de anúncios antes de autorizar.', field: 'conta' };
   return write((s) => {
     const c = s.campaigns.find((x) => x.id === campaignId);
     if (!c) return { ok: false, error: 'Campanha não encontrada.' };
@@ -152,7 +213,26 @@ export async function authorizeCampaignBudget(
     c.budgetAuthorization = { by: input.by.trim(), dailyBudgetCents: input.dailyBudgetCents, limitCents: input.limitCents, at };
     c.status = 'aprovada';
     c.updatedAt = at;
-    audit(s, actor.name, `Campanha ${c.id}: verba autorizada por ${input.by.trim()} (limite registrado).`, at);
+    audit(s, actor.name, `Campanha ${c.id}: verba autorizada por ${input.by.trim()}. ${CHANNEL_NAME[c.channel]}, ${formatBRL(input.dailyBudgetCents)} por dia, limite de ${formatBRL(input.limitCents)} por dia.`, at);
+    return { ok: true };
+  });
+}
+
+/** Recusar a verba pedida. Só com o papel "gestao". A campanha volta para rascunho com o motivo, para a equipe corrigir. */
+export async function refuseCampaignBudget(campaignId: string, reason: string, actor: { name: string; roles: Role[] }, now: Date = new Date()): Promise<Result> {
+  if (!canAuthorizeBudget(actor.roles)) return { ok: false, error: 'Somente o responsável pela verba pode recusar o pedido.' };
+  const erro = validateText(reason, 'motivo', 'O motivo', 3, LIMITE_MOTIVO_RECUSA);
+  if (erro) return { ok: false, error: erro.message, field: erro.field };
+  return write((s) => {
+    const c = s.campaigns.find((x) => x.id === campaignId);
+    if (!c) return { ok: false, error: 'Campanha não encontrada.' };
+    if (c.status !== 'aguardando_aprovacao') return { ok: false, error: 'Esta campanha não está mais à espera de verba.' };
+    const at = now.toISOString();
+    c.status = 'rascunho';
+    c.budgetAuthorization = undefined;
+    c.budgetRefusal = { by: actor.name, reason: reason.trim(), at };
+    c.updatedAt = at;
+    audit(s, actor.name, `Campanha ${c.id}: verba recusada por ${actor.name}. Motivo: ${reason.trim()}`, at);
     return { ok: true };
   });
 }
@@ -243,8 +323,20 @@ export function campaignReport(c: Pick<Campaign, 'channel' | 'startAt' | 'endAt'
     metrics: null,
     message: 'Sem medição disponível',
     source: `${CHANNEL_NAME[c.channel]} (${connected ? 'conta conectada' : 'integração não conectada'})`,
-    period: c.startAt && c.endAt ? `${c.startAt} a ${c.endAt}` : 'Período não definido',
+    period: periodoDaCampanha(c),
   };
+}
+
+function dataCurta(dia: string): string {
+  return dia.split('-').reverse().join('/');
+}
+
+/** Período por extenso. Só o início ou só o término também aparecem. */
+export function periodoDaCampanha(c: Pick<Campaign, 'startAt' | 'endAt'>): string {
+  if (c.startAt && c.endAt) return `${dataCurta(c.startAt)} a ${dataCurta(c.endAt)}`;
+  if (c.startAt) return `A partir de ${dataCurta(c.startAt)}`;
+  if (c.endAt) return `Até ${dataCurta(c.endAt)}`;
+  return 'Período não definido';
 }
 
 /** Histórico da campanha: edições, aprovações, autorizações e pausas. */
@@ -264,7 +356,16 @@ export interface CampaignRow {
   statusLabel: string;
   dailyBudgetCents: number;
   authorized: boolean;
+  /** Situação da verba em palavras, para a lista. */
+  verba: string;
   updatedAt: string;
+}
+
+function situacaoDaVerba(c: Campaign): string {
+  if (c.budgetAuthorization) return `Verba autorizada por ${c.budgetAuthorization.by}`;
+  if (c.status === 'aguardando_aprovacao') return 'Verba à espera do responsável';
+  if (c.budgetRefusal) return `Verba recusada: ${c.budgetRefusal.reason}`;
+  return 'Verba ainda não pedida';
 }
 
 export async function listCampaigns(): Promise<CampaignRow[]> {
@@ -282,6 +383,7 @@ export async function listCampaigns(): Promise<CampaignRow[]> {
         statusLabel: CAMPAIGN_STATUS_LABEL[c.status],
         dailyBudgetCents: c.dailyBudgetCents,
         authorized: !!c.budgetAuthorization,
+        verba: situacaoDaVerba(c),
         updatedAt: c.updatedAt,
       }))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
@@ -298,4 +400,85 @@ export async function findCampaign(campaignId: string): Promise<{ campaign: Camp
       audit: campaignHistory(s.audit, campaign.id),
     };
   });
+}
+
+/** Campanhas cuja verba espera a decisão do responsável. */
+export function verbasAguardando(state: Pick<StoreState, 'campaigns'>): number {
+  return state.campaigns.filter((c) => c.status === 'aguardando_aprovacao').length;
+}
+
+export interface VerbaPedida {
+  id: string;
+  nome: string;
+  productId?: string;
+  peca: string | null;
+  /** Conta de anúncios e o estado real da conexão. */
+  conta: string;
+  contaConectada: boolean;
+  valorCents: number;
+  periodo: string;
+  objetivo: string;
+  publico: string;
+  paginaDestino?: string;
+  textos?: string;
+  /** Peça de conteúdo aprovada para esta conta. Ausente = nenhuma aprovada ainda. */
+  criativo?: { jobId: string; versao: number; aprovadoPor?: string; titulo?: string; legenda: string };
+}
+
+export interface VerbaDecidida {
+  id: string;
+  nome: string;
+  conta: string;
+  decisao: 'autorizada' | 'recusada';
+  por: string;
+  em: string;
+  valorCents: number;
+  limiteCents?: number;
+  motivo?: string;
+}
+
+function criativoAprovado(state: Pick<StoreState, 'contentJobs'>, c: Campaign): VerbaPedida['criativo'] {
+  const job = state.contentJobs
+    .filter((j) => j.approvedVersionId && j.channels.includes(c.channel) && (j.campaignId === c.id || (c.productId !== undefined && j.productId === c.productId)))
+    .sort((a, b) => Number(b.campaignId === c.id) - Number(a.campaignId === c.id) || b.updatedAt.localeCompare(a.updatedAt))[0];
+  const indice = job ? job.versions.findIndex((v) => v.id === job.approvedVersionId) : -1;
+  const versao = job?.versions[indice];
+  if (!job || !versao) return undefined;
+  return { jobId: job.id, versao: indice + 1, aprovadoPor: job.approvedBy, titulo: versao.titulo, legenda: versao.caption };
+}
+
+/** Fila de verbas da gestão: o que espera decisão, com o que o responsável precisa conferir, e o que já foi decidido. */
+export async function verbasParaDecidir(env: NodeJS.ProcessEnv): Promise<{ aguardando: VerbaPedida[]; decididas: VerbaDecidida[] }> {
+  return read((s) => ({
+    aguardando: s.campaigns
+      .filter((c) => c.status === 'aguardando_aprovacao')
+      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt))
+      .map((c) => ({
+        id: c.id,
+        nome: c.name,
+        productId: c.productId,
+        peca: s.products.find((p) => p.id === c.productId)?.name ?? null,
+        conta: CHANNEL_NAME[c.channel],
+        contaConectada: isChannelConnected(c.channel, env),
+        valorCents: c.dailyBudgetCents,
+        periodo: periodoDaCampanha(c),
+        objetivo: c.objective,
+        publico: c.audience,
+        paginaDestino: c.paginaDestino,
+        textos: c.textos,
+        criativo: criativoAprovado(s, c),
+      })),
+    decididas: s.campaigns
+      .flatMap((c): VerbaDecidida[] => {
+        const base = { id: c.id, nome: c.name, conta: CHANNEL_NAME[c.channel], valorCents: c.dailyBudgetCents };
+        if (c.budgetAuthorization) {
+          const { by, at, limitCents } = c.budgetAuthorization;
+          return [{ ...base, decisao: 'autorizada', por: by, em: at, limiteCents: limitCents }];
+        }
+        if (c.budgetRefusal) return [{ ...base, decisao: 'recusada', por: c.budgetRefusal.by, em: c.budgetRefusal.at, motivo: c.budgetRefusal.reason }];
+        return [];
+      })
+      .sort((a, b) => b.em.localeCompare(a.em))
+      .slice(0, 10),
+  }));
 }

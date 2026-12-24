@@ -5,7 +5,7 @@ import { canPublish } from '@/lib/domain/content';
 import { publishGate } from '@/lib/integrations/status';
 import { cancelarAgendamento, pausarAgendamento, publicarPeca, retomarAgendamento } from '@/app/actions/estudio';
 import { channelSituations, listJobs, toSaoPauloInput } from '@/lib/services/content';
-import { fotosDasTarefas, semSigla } from '../dados';
+import { fotosDasTarefas } from '../dados';
 import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
 
@@ -56,7 +56,7 @@ export default async function CalendarioPage() {
                     {canais.map((c) => (
                       <li key={c.channel}>
                         {c.label}: {c.connected ? 'conta conectada' : 'conta de destino não conectada'}.
-                        {c.pendencias.length > 0 && ` Falta: ${semSigla(c.pendencias.join('; '))}.`}
+                        {c.pendencias.length > 0 && ` Falta: ${c.pendencias.join('; ')}.`}
                       </li>
                     ))}
                   </ul>

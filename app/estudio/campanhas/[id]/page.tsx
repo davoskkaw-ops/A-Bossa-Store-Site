@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { FotoPeca } from '@/components/ui/FotoPeca';
-import { ActionForm, AlterarVerbaForm, AutorizarVerbaForm } from '@/components/studio/StudioForms';
+import { Icone } from '@/components/studio/Icones';
+import { ActionForm, AlterarVerbaForm, AutorizarVerbaForm, CampanhaForm } from '@/components/studio/StudioForms';
 import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha } from '@/app/actions/estudio';
 import { getSessionUser } from '@/lib/auth/session';
-import { canActivateCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL } from '@/lib/domain/content';
+import { canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { adsGate } from '@/lib/integrations/status';
 import { canAuthorizeBudget, campaignReport, CHANNEL_NAME, findCampaign } from '@/lib/services/campaigns';
@@ -12,8 +13,8 @@ import { formatDateTime } from '@/lib/services/content';
 import { dadosDaCriacao, fotoDeConteudo } from '../../dados';
 import styles from '../../estudio.module.css';
 
-export default async function CampanhaPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function CampanhaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ editar?: string }> }) {
+  const [{ id }, { editar }] = await Promise.all([params, searchParams]);
   const [found, { pecas }, user] = await Promise.all([findCampaign(id), dadosDaCriacao(), getSessionUser()]);
   if (!found) notFound();
   const { campaign: c, productName, audit } = found;
@@ -23,7 +24,9 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
   const pedido = formatBRL(c.dailyBudgetCents);
   const reqGate = canRequestCampaignApproval(c);
   const actGate = canActivateCampaign(c, adsGate(c.channel, env));
+  const edicao = canEditCampaign(c.status);
   const auth = c.budgetAuthorization;
+  const recusa = c.budgetRefusal;
   const historico = [...audit].reverse();
   const src = fotoDeConteudo(pecas.find((p) => p.id === c.productId))?.src;
   const dados: [string, string | undefined][] = [
@@ -36,7 +39,11 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
       'Verba',
       auth
         ? `Autorizada por ${auth.by} em ${formatDateTime(auth.at)}. Limite de ${formatBRL(auth.limitCents)} por dia.`
-        : 'À espera do responsável. Sem autorização, a campanha não ativa.',
+        : c.status === 'aguardando_aprovacao'
+          ? 'À espera do responsável. Sem autorização, a campanha não ativa.'
+          : recusa
+            ? `Recusada por ${recusa.by} em ${formatDateTime(recusa.at)}.`
+            : 'Ainda não pedida. Só o responsável, na gestão da loja, autoriza.',
     ],
     ['Página de destino', c.paginaDestino],
     ['Criativos', c.criativos],
@@ -72,9 +79,54 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
         </dl>
       </div>
 
+      <section id="editar" className={styles.edicao} aria-label="Editar campanha">
+        {edicao.ok ? (
+          <details className={styles.abre} open={Boolean(editar)}>
+            <summary>
+              <Icone nome="editar" />
+              Editar campanha
+              <Icone nome="baixo" />
+            </summary>
+            <CampanhaForm
+              key={editar ?? ''}
+              foco={editar}
+              produtos={[
+                // A peça vinculada continua na lista mesmo que tenha saído da loja.
+                ...(c.productId && !pecas.some((p) => p.id === c.productId) ? [{ id: c.productId, name: `${productName ?? 'Peça removida'} (fora da loja)` }] : []),
+                ...pecas.map((p) => ({ id: p.id, name: p.name })),
+              ]}
+              produtoInicial={c.productId}
+              destinoInicial={c.paginaDestino}
+              campanha={{
+                id: c.id,
+                nome: c.name,
+                canal: c.channel,
+                objetivo: c.objective,
+                publico: c.audience,
+                orcamento: c.dailyBudgetCents > 0 ? (c.dailyBudgetCents / 100).toFixed(2).replace('.', ',') : '',
+                inicio: c.startAt ?? '',
+                termino: c.endAt ?? '',
+                criativos: c.criativos ?? '',
+                textos: c.textos ?? '',
+              }}
+            />
+          </details>
+        ) : (
+          <p className={styles.miudo}>
+            {edicao.reason}
+            {c.status === 'aguardando_aprovacao' && ' Se algo precisa mudar agora, peça ao responsável para recusar o pedido: a campanha volta para rascunho.'}
+          </p>
+        )}
+      </section>
+
       <section id="verba" className={styles.secao} aria-labelledby="acoes-titulo">
         <h2 id="acoes-titulo">Aprovação e verba</h2>
         <div className={styles.pilha}>
+          {recusa && (
+            <p className="notice notice--erro">
+              Verba recusada por {recusa.by}. Motivo: {recusa.reason}
+            </p>
+          )}
           {(c.status === 'rascunho' || c.status === 'pausada') && (
             <ActionForm
               action={pedirAprovacaoCampanha}
@@ -87,9 +139,11 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
             />
           )}
 
-          {c.status === 'aguardando_aprovacao' && podeAutorizar && <AutorizarVerbaForm campanhaId={c.id} pedido={pedido} />}
+          {c.status === 'aguardando_aprovacao' && podeAutorizar && (
+            <AutorizarVerbaForm campanhaId={c.id} pedido={pedido} conta={`${CHANNEL_NAME[c.channel]}${adsGate(c.channel, env).connected ? '' : ', ainda não conectada'}`} />
+          )}
           {c.status === 'aguardando_aprovacao' && !podeAutorizar && (
-            <p className="notice notice--alerta">À espera do responsável. Só o papel de gestão autoriza gasto.</p>
+            <p className="notice notice--alerta">À espera do responsável. O pedido já está na fila de verbas da gestão, e só ela autoriza gasto.</p>
           )}
 
           {c.status === 'aprovada' && (
@@ -105,7 +159,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
 
           {c.status === 'ativa' && <ActionForm action={pausarCampanha} hidden={{ campanha: c.id }} label="Pausar campanha" />}
 
-          {c.status !== 'ativa' && <AlterarVerbaForm key={c.dailyBudgetCents} campanhaId={c.id} atual={pedido} />}
+          {!edicao.ok && c.status !== 'ativa' && <AlterarVerbaForm key={c.dailyBudgetCents} campanhaId={c.id} atual={pedido} />}
         </div>
       </section>
 

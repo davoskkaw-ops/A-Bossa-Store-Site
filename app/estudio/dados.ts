@@ -3,6 +3,7 @@
 import { read } from '@/lib/data/repository';
 import type { Campaign, ContentJob, ContentVersion, Product, ProductImage } from '@/lib/data/types';
 import { fotoNoCorpo, fotoPrincipal } from '@/lib/domain/fotos';
+import { nomeDaCena } from '@/components/studio/PreviaDoCanal';
 import type { BaseEditor, ImagemEditor } from '@/components/studio/EditorDaPeca';
 
 export const DURACAO_SUGERIDA = 15;
@@ -41,10 +42,6 @@ export function imagensDoEditor(product: Product, src: string | undefined): Imag
     .map((i) => ({ id: i.id, src: i.src!, label: i.alt || product.name, recorte: i.recorte === true }));
 }
 
-function nomeDaCena(label: string): string {
-  return label.replace(/[;\n]+/g, ',').slice(0, 80).trim();
-}
-
 /** Uma cena por foto disponível. É uma sugestão: a pessoa muda a ordem e salva a versão. */
 export function cenasSugeridas(imagens: ImagemEditor[]): string[] {
   const fotos = imagens.filter((i) => !i.recorte);
@@ -65,6 +62,8 @@ export function baseDoEditor(job: ContentJob, version: ContentVersion, imagens: 
     imagem: imagens.find((i) => i.src === src)?.id ?? imagens[0]?.id ?? '',
     formato: job.format,
     canais: [...job.channels],
+    titulo: version.titulo,
+    descricao: version.descricao,
   };
 }
 

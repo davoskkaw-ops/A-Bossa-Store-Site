@@ -8,7 +8,7 @@ import { refazerPeca } from '@/app/actions/estudio';
 import { canEditVersion, canRegenerate } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
-import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao, semSigla } from '../../dados';
+import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao } from '../../dados';
 import styles from '../../estudio.module.css';
 
 const NOTA_PREVIA = 'Prévia montada com as fotos da loja. O arquivo final ainda não é gerado aqui.';
@@ -85,7 +85,11 @@ export default async function RevisaoPage({
               <Link href="/estudio/calendario">Abrir no calendário</Link>
             </p>
           )}
-          {job.status === 'rejeitado' && <p className="notice notice--alerta">Peça rejeitada. O motivo ficou no histórico.</p>}
+          {row.rejeicao && (
+            <p className="notice notice--alerta">
+              Versão {versions.length} rejeitada por {row.rejeicao.por}. Motivo: {row.rejeicao.motivo}
+            </p>
+          )}
         </EditorDaPeca>
       ) : (
         <div className={styles.vazio}>
@@ -112,6 +116,11 @@ export default async function RevisaoPage({
                     <h3>Versão {i + 1}</h3>
                     {v.id === job.approvedVersionId && <p className="badge badge--ok">Versão aprovada</p>}
                     <p>{v.caption}</p>
+                    {v.rejeicao && (
+                      <p>
+                        <strong>Rejeitada</strong> por {v.rejeicao.por} em {formatDateTime(v.rejeicao.em)}. Motivo: {v.rejeicao.motivo}
+                      </p>
+                    )}
                     {v.texto && <p>Texto na peça: {v.texto}</p>}
                     {v.capa && <p>Capa: {v.capa}</p>}
                     {v.duracaoSeg !== undefined && (
@@ -155,7 +164,7 @@ export default async function RevisaoPage({
               label="Refazer"
               disabled={!regen.ok}
               pendingText="Gerando…"
-              reason={regen.ok ? 'Gera outra versão e guarda a atual. Só pode ser usado uma vez por peça.' : regen.reason}
+              reason={regen.ok ? 'Gera outra versão e guarda a atual.' : regen.reason}
             />
             {emRevisao && <RejeitarForm jobId={job.id} />}
           </div>
@@ -170,7 +179,7 @@ export default async function RevisaoPage({
               <dt>{s.label}</dt>
               <dd>
                 {s.connected ? 'Conectado.' : 'Não conectado.'}
-                {s.pendencias.length > 0 && ` Falta: ${semSigla(s.pendencias.join('; '))}.`}
+                {s.pendencias.length > 0 && ` Falta: ${s.pendencias.join('; ')}.`}
               </dd>
             </div>
           ))}
@@ -195,7 +204,7 @@ export default async function RevisaoPage({
             <a
               className="btn"
               href={`data:text/plain;charset=utf-8,${encodeURIComponent(draftText(job, { name: row.productName, slug: product?.slug }, exportVersion, env))}`}
-              download={`rascunho-${job.id}.txt`}
+              download={`rascunho-${product?.slug ?? 'peca'}-versao-${versions.indexOf(exportVersion) + 1}.txt`}
             >
               Exportar rascunho
             </a>
