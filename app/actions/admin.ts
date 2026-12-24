@@ -67,6 +67,10 @@ export async function marcarEnviadoAction(orderId: string, trackingCode: string,
   );
 }
 
+export async function marcarDisponivelAction(orderId: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.marcarDisponivelParaRetirada(s, orderId, a, n));
+}
+
 export async function marcarEntregueAction(orderId: string): Promise<Resultado> {
   return executar(GESTAO_E_EXPEDICAO, '/admin/pedidos', (s, a, n) => Expedicao.marcarEntregue(s, orderId, a, n));
 }

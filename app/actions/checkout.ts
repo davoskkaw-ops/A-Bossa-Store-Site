@@ -7,6 +7,7 @@ import { getSessionUser } from '@/lib/auth/session';
 import { newId, read, write } from '@/lib/data/repository';
 import type { Address } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
+import { ENDERECO_DA_RETIRADA } from '@/lib/domain/retirada';
 import { mesmoEndereco } from '@/lib/domain/tentativas';
 import { createCheckout } from '@/lib/services/checkout';
 import { pedidoDoCliente, planejarCompraNovamente, type AvisoCompra } from '@/lib/services/atendimento';
@@ -29,6 +30,7 @@ export async function quoteCartAction(input: {
   method: 'pix' | 'cartao';
   /** Nova tentativa: a cotação é feita com os itens do pedido, e não com os da sacola. */
   pedidoId?: string;
+  retirada?: boolean;
 }): Promise<CartQuoteResult> {
   const lines = sanitizeLines(input?.lines);
   if (!lines) return { ok: false, error: 'Sua sacola precisa ser atualizada. Recarregue a página.' };
@@ -36,7 +38,7 @@ export async function quoteCartAction(input: {
   const cep = typeof input.cep === 'string' ? input.cep.slice(0, 12) : '';
   const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
   const usuario = await getSessionUser();
-  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date(), usuario?.id ?? null, idDePedido(input.pedidoId)));
+  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date(), usuario?.id ?? null, idDePedido(input.pedidoId), input.retirada === true));
 }
 
 function idDePedido(valor: unknown): string | undefined {
@@ -52,6 +54,8 @@ export interface CheckoutSubmitInput {
   addressId?: string;
   address?: AddressInput;
   saveAddress?: boolean;
+  /** Retirada combinada: o endereço não é pedido nem guardado. O servidor confere se a loja oferece. */
+  retirada?: boolean;
   method: 'pix' | 'cartao';
   /** Parcelas no cartão, conferidas de novo no servidor. */
   installments?: number;
@@ -94,9 +98,12 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     return { ok: false, errors: Object.values(dados), fieldErrors: dados };
   }
 
+  const retirada = input.retirada === true;
   let address: Address;
   let saveForAccount = false;
-  if (input.addressId) {
+  if (retirada) {
+    address = ENDERECO_DA_RETIRADA;
+  } else if (input.addressId) {
     const saved = await read((s) => s.users.find((u) => u.id === user.id)?.addresses.find((a) => a.id === input.addressId));
     if (!saved) {
       return { ok: false, errors: ['Escolha um endereço salvo válido.'], fieldErrors: { addressId: 'Endereço não encontrado.' } };
@@ -120,6 +127,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     lines,
     pedidoId: idDePedido(input.pedidoId),
     address,
+    retirada,
     method: input.method,
     installments: typeof input.installments === 'number' ? input.installments : undefined,
     couponCode: coupon || undefined,

@@ -504,6 +504,11 @@
   line-height: 1.45;
   color: var(--cacau);
 }
+/* Texto escrito pela gestão: as quebras de linha dela valem. */
+.instrucoes {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
 .estadoEnvio {
   margin: 0;
   padding: 16px 0;

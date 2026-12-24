@@ -3,7 +3,7 @@
 import styles from '@/app/admin/admin.module.css';
 import { useState } from 'react';
 import { TextField } from '@/components/store/Field';
-import { Marcar } from './campos';
+import { AreaField, Marcar } from './campos';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarConfigAction } from '@/app/actions/admin';
@@ -49,6 +49,12 @@ export function ConfigForm({ inicial, categorias }: { inicial: ConfigLojaInput; 
           <TextField id="cep-ate" label="CEP final" inputMode="numeric" value={v.cepAte} onChange={(e) => set('cepAte', e.target.value)} maxLength={8} hint="Fim da área de entrega local." />
           <TextField id="gratis" error={erros.freteGratisDe} label="Frete grátis a partir de" inputMode="decimal" value={v.freteGratisDe} onChange={(e) => set('freteGratisDe', e.target.value)} hint="Em reais. Vazio não oferece frete grátis." />
         </div>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>Retirada combinada</legend>
+        <Marcar checked={v.retirada} onChange={(e) => set('retirada', e.target.checked)}>Oferecer a retirada na compra, sem frete.</Marcar>
+        <AreaField id="retirada-instrucoes" error={erros.retiradaInstrucoes} label="Onde e como retirar" value={v.retiradaInstrucoes} onChange={(e) => set('retiradaInstrucoes', e.target.value)} maxLength={400} rows={4} hint="O cliente lê este texto na etapa Entrega e no pedido. Informe local, dias e horários." />
       </fieldset>
 
       <fieldset className={styles.fieldset}>

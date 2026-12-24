@@ -5,9 +5,10 @@ import type { Address, ArtKind, Order, Product, SupportMessage } from '@/lib/dat
 import type { CartLine } from '@/lib/domain/cart';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
-import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
+import { isOpenForCustomer, PAYMENT_LABEL, rotuloDaExpedicao } from '@/lib/domain/orders';
 import { linhasDoPedido, podeTentarDeNovo } from '@/lib/domain/tentativas';
 import { totalDevolvido } from '@/lib/domain/reembolso';
+import { instrucoesDeRetirada } from '@/lib/domain/retirada';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
   return read((s) => s.products.filter((p) => p.status === 'publicado'));
@@ -20,10 +21,13 @@ export async function loadPublishedProductBySlug(slug: string): Promise<Product 
 export async function loadStoreSettings(): Promise<{
   pixDiscountPercent: number;
   lowStockThreshold: number;
+  /** Instruções da retirada combinada, ou null quando a loja não oferece. */
+  retirada: string | null;
 }> {
   return read((s) => ({
     pixDiscountPercent: s.settings.pixDiscountPercent,
     lowStockThreshold: s.settings.lowStockThreshold,
+    retirada: instrucoesDeRetirada(s.settings),
   }));
 }
 
@@ -101,6 +105,8 @@ export interface OrderView {
   devolvidoCents: number;
   shippingLabel: string;
   trackingCode?: string;
+  /** Instruções da retirada combinada. Ausente = entrega no endereço. */
+  retirada?: string;
   address: Omit<Address, 'id'>;
   events: { at: string; text: string }[];
 }
@@ -126,7 +132,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     pixQrCodeImage: o.payment.method === 'pix' ? o.payment.qrCodeImage : undefined,
     pixExpiresAt: o.payment.method === 'pix' ? o.payment.expiresAt : undefined,
     fulfillment: o.fulfillment,
-    fulfillmentLabel: FULFILLMENT_LABEL[o.fulfillment],
+    fulfillmentLabel: rotuloDaExpedicao(o.fulfillment, !!o.pickup),
     isOpen: isOpenForCustomer(o),
     podeTentarDeNovo: podeTentarDeNovo(o),
     cancelado: !!o.cancelledAt,
@@ -145,6 +151,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     devolvidoCents: totalDevolvido(o),
     shippingLabel: o.shippingLabel,
     trackingCode: o.trackingCode,
+    retirada: o.pickup?.instructions,
     address: {
       label: o.address.label,
       cep: o.address.cep,

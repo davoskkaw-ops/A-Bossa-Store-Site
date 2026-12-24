@@ -37,4 +37,6 @@ export const COMMERCIAL_DEFAULTS = {
   freeShippingFromCents: null as number | null,
   /** Só à vista, até a responsável definir o parcelamento em Configurações. */
   installments: { max: 1, minCents: 0 },
+  /** Desligada até a responsável dizer onde e como a retirada acontece. */
+  pickup: { enabled: false as boolean, instructions: '' as string },
 } as const;

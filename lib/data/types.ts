@@ -306,6 +306,8 @@ export interface PaymentAttempt extends OrderAmounts {
   idempotencyKey: string;
   expiresAt?: string;
   installments?: number;
+  /** Como a pessoa ia receber nesta tentativa. Volta a valer se ela for a paga e a forma tiver mudado depois. */
+  delivery?: Pick<Order, 'address' | 'shippingLabel' | 'pickup'>;
   endedAt: string;
 }
 
@@ -336,6 +338,8 @@ export interface Order {
   customerPhone?: string;
   address: Address;
   shippingLabel: string;
+  /** Retirada combinada, com as instruções mostradas na compra. Ausente = entrega no endereço. */
+  pickup?: { instructions: string };
   payment: {
     method: PaymentMethod;
     status: PaymentStatus;
@@ -499,6 +503,8 @@ export interface SiteSettings {
   freeShippingFromCents: number | null;
   /** Parcelas no cartão: número máximo (1 = só à vista) e valor mínimo de cada uma. Ausente = só à vista. */
   installments?: { readonly max: number; readonly minCents: number };
+  /** Retirada combinada. Só aparece na compra ligada e com instruções. Ausente = desligada. */
+  pickup?: { readonly enabled: boolean; readonly instructions: string };
   /** Taxas sobre a venda (marketplace, pagamento etc.), em percentual. Usadas no preço sugerido e no lucro. */
   feesPercent?: number;
   /** Margem-alvo por categoria, em percentual. Categoria sem valor = margem incompleta. */

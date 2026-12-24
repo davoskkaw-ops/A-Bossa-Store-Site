@@ -19,7 +19,7 @@ const comprar = (extra: Partial<Parameters<typeof createCheckout>[0]>) =>
 
 const config: ConfigLojaInput = {
   pixDescontoPercent: '5', acumula: false, estoqueBaixo: '3', entregaLocal: '12,00', cepDe: '50000000', cepAte: '53999999', freteGratisDe: '',
-  parcelasMax: '6', parcelaMinima: '50,00',
+  parcelasMax: '6', parcelaMinima: '50,00', retirada: false, retiradaInstrucoes: '',
 };
 
 beforeEach(() => resetState());

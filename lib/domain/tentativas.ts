@@ -71,7 +71,8 @@ export function valoresDoPedido(o: Order): OrderAmounts {
 /** Guarda a tentativa atual no histórico do pedido, antes de outra tomar o lugar dela. */
 export function arquivarTentativa(o: Order, at: string): PaymentAttempt {
   const { method, status, providerRef, idempotencyKey, expiresAt, installments } = o.payment;
-  const tentativa: PaymentAttempt = { method, status, providerRef, idempotencyKey, expiresAt, installments, endedAt: at, ...valoresDoPedido(o) };
+  const delivery = { address: o.address, shippingLabel: o.shippingLabel, pickup: o.pickup };
+  const tentativa: PaymentAttempt = { method, status, providerRef, idempotencyKey, expiresAt, installments, delivery, endedAt: at, ...valoresDoPedido(o) };
   o.previousPayments = [...(o.previousPayments ?? []), tentativa];
   return tentativa;
 }

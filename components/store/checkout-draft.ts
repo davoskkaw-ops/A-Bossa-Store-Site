@@ -57,6 +57,8 @@ export interface DadosDraft {
   choice: string;
   novo: NovoEndereco;
   saveNew: boolean;
+  /** Retirada combinada no lugar da entrega: dispensa o endereço. */
+  retirada: boolean;
   method: 'pix' | 'cartao';
   parcelas: number;
   /** Cupom da nova tentativa. Na compra comum ele fica no rascunho partilhado com a sacola. */
@@ -67,9 +69,9 @@ const texto = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, m
 
 /**
  * Lê o rascunho guardado e devolve só o que ainda vale. O de outra conta é ignorado, um endereço salvo que não existe
- * mais vira endereço novo, e a etapa nunca passa da primeira que ainda tem algo a preencher.
+ * mais vira endereço novo, a retirada só volta se a loja ainda a oferece, e a etapa nunca passa da primeira que ainda tem algo a preencher.
  */
-export function lerDadosDraft(raw: string | null, dono: string, addresses: readonly Pick<Address, 'id'>[]): DadosDraft | null {
+export function lerDadosDraft(raw: string | null, dono: string, addresses: readonly Pick<Address, 'id'>[], podeRetirar: boolean): DadosDraft | null {
   if (!raw) return null;
   let d: Record<string, unknown>;
   try {
@@ -92,7 +94,8 @@ export function lerDadosDraft(raw: string | null, dono: string, addresses: reado
   const phone = texto(d.phone, 20);
   const choice = addresses.some((a) => a.id === d.choice) ? (d.choice as string) : 'novo';
   const dadosOk = Object.keys(validateDados({ name: name.trim(), phone })).length === 0;
-  const enderecoOk = choice !== 'novo' || Object.keys(validateEndereco(normalizeAddressInput(novo))).length === 0;
+  const retirada = podeRetirar && d.retirada === true;
+  const enderecoOk = retirada || choice !== 'novo' || Object.keys(validateEndereco(normalizeAddressInput(novo))).length === 0;
   const limite = !dadosOk ? 1 : !enderecoOk ? 2 : 3;
   const pedida = d.step === 3 ? 3 : d.step === 2 ? 2 : 1;
   return {
@@ -102,6 +105,7 @@ export function lerDadosDraft(raw: string | null, dono: string, addresses: reado
     choice,
     novo,
     saveNew: d.saveNew === true,
+    retirada,
     method: d.method === 'cartao' ? 'cartao' : 'pix',
     parcelas: typeof d.parcelas === 'number' && Number.isInteger(d.parcelas) ? d.parcelas : 1,
     cupom: typeof d.cupom === 'string' ? d.cupom.slice(0, 40) : undefined,
@@ -121,7 +125,7 @@ export function comCepDaSacola(
   if (salvo) return { ...d, choice: salvo.id };
   return {
     ...d,
-    step: Math.min(d.step, 2) as DadosDraft['step'],
+    step: d.retirada ? d.step : (Math.min(d.step, 2) as DadosDraft['step']),
     choice: 'novo',
     novo: { ...ENDERECO_VAZIO, cep: `${cep.slice(0, 5)}-${cep.slice(5)}` },
   };
@@ -129,9 +133,14 @@ export function comCepDaSacola(
 
 const chaveDosDados = (pedidoId?: string) => (pedidoId ? `${KEY_DADOS}.${pedidoId}` : KEY_DADOS);
 
-export function loadDadosDraft(dono: string, addresses: readonly Pick<Address, 'id'>[], pedidoId?: string): DadosDraft | null {
+export function loadDadosDraft(
+  dono: string,
+  addresses: readonly Pick<Address, 'id'>[],
+  podeRetirar: boolean,
+  pedidoId?: string,
+): DadosDraft | null {
   try {
-    return lerDadosDraft(window.sessionStorage.getItem(chaveDosDados(pedidoId)), dono, addresses);
+    return lerDadosDraft(window.sessionStorage.getItem(chaveDosDados(pedidoId)), dono, addresses, podeRetirar);
   } catch {
     return null;
   }

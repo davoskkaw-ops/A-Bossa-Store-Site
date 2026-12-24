@@ -79,7 +79,7 @@ export function TotaisDoPedido({ order }: { order: OrderView }) {
         ) : null}
         <div>
           <dt>Frete</dt>
-          <dd>{order.shippingCents === 0 ? 'Grátis' : formatBRL(order.shippingCents)}</dd>
+          <dd>{order.retirada ? 'Sem frete' : order.shippingCents === 0 ? 'Grátis' : formatBRL(order.shippingCents)}</dd>
         </div>
       </dl>
       <dl className={s.total}>
@@ -103,6 +103,29 @@ export function TotaisDoPedido({ order }: { order: OrderView }) {
 
 export function EntregaDoPedido({ order }: { order: OrderView }) {
   const a = order.address;
+  if (order.retirada) {
+    return (
+      <section className={s.secao} aria-labelledby="entrega-pedido">
+        <h2 id="entrega-pedido" className="h3">
+          Retirada
+        </h2>
+        {order.fulfillment === 'cancelado' ? (
+          <p className={s.suave}>Pedido encerrado: não há retirada.</p>
+        ) : (
+          <>
+            <p className={s.instrucoes}>{order.retirada}</p>
+            <p className={s.suave}>
+              {order.fulfillment === 'entregue'
+                ? 'Retirado.'
+                : order.fulfillment === 'enviado'
+                  ? 'Disponível para retirada.'
+                  : 'Esta página mostra quando o pedido estiver disponível para retirada.'}
+            </p>
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <section className={s.secao} aria-labelledby="entrega-pedido">
       <h2 id="entrega-pedido" className="h3">

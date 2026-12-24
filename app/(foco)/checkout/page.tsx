@@ -42,6 +42,7 @@ async function carregarRetomada(userId: string, orderId: string): Promise<Retoma
         city: o.address.city,
         uf: o.address.uf,
       },
+      retirada: !!o.pickup,
       method: o.payment.method,
       parcelas: o.payment.installments ?? 1,
       cupom: o.requestedCoupon ?? o.couponCode ?? '',
@@ -84,6 +85,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Bus
       paymentMode={paymentsMode(process.env)}
       pixDiscountPercent={settings.pixDiscountPercent}
       fotosNoCorpo={fotosNoCorpoPorSku(produtos)}
+      retirada={settings.retirada}
       retomada={retomada}
     />
   );

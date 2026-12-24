@@ -8,7 +8,7 @@ import { regraLucroTexto } from '@/lib/domain/finance';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
 import { resumoPeriodo, serieDiaria, totaisPorSituacao } from '@/lib/services/admin-catalog';
-import { FULFILLMENT_LABEL, PAYMENT_LABEL } from '@/lib/domain/orders';
+import { FULFILLMENT_LABEL, PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
 import type { FulfillmentStatus, PaymentStatus } from '@/lib/data/types';
 
 export const metadata = { title: 'Relatórios' };
@@ -25,8 +25,9 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
     taxas: s.settings.feesPercent ?? 0,
     serie: serieDiaria(s, agora, dias),
     situacao: totaisPorSituacao(s),
+    temRetirada: s.orders.some((o) => o.pickup),
   }));
-  const { resumo, serie, situacao, taxas } = dados;
+  const { resumo, serie, situacao, taxas, temRetirada } = dados;
 
   return (
     <>
@@ -83,7 +84,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
             <thead><tr><th scope="col">Expedição</th><th scope="col" className="num">Pedidos</th></tr></thead>
             <tbody>
               {(Object.keys(FULFILLMENT_LABEL) as FulfillmentStatus[]).map((k) => (
-                <tr key={k}><td><Link href={`/admin/pedidos?expedicao=${k}`}>{FULFILLMENT_LABEL[k]}</Link></td><td className="num">{situacao.porExpedicao[k] ?? 0}</td></tr>
+                <tr key={k}><td><Link href={`/admin/pedidos?expedicao=${k}`}>{rotuloDoFiltro(k, temRetirada)}</Link></td><td className="num">{situacao.porExpedicao[k] ?? 0}</td></tr>
               ))}
             </tbody>
           </table>

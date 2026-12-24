@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import type { OrderView } from '@/components/store/data';
 import styles from '@/components/store/conta.module.css';
 import { formatBRL } from '@/lib/domain/money';
-import { ETAPAS, linhaDoPagamento, type SituacaoDoPedido, type Tom } from './situacao';
+import { linhaDoPagamento, type SituacaoDoPedido, type Tom } from './situacao';
 
 const BADGE: Record<Tom, string> = { ok: 'badge--ok', alerta: 'badge--alerta', erro: 'badge--erro', neutro: '' };
 
@@ -11,10 +11,10 @@ export function Destaque({ situacao }: { situacao: SituacaoDoPedido }) {
   return <span className={`badge ${BADGE[situacao.destaque.tom]} ${styles.estado}`}>{situacao.destaque.texto}</span>;
 }
 
-function Progresso({ feitas }: { feitas: number }) {
+function Progresso({ feitas, nomes }: { feitas: number; nomes: readonly string[] }) {
   return (
     <ol className={styles.progresso} aria-label="Andamento da entrega">
-      {ETAPAS.map((nome, i) => {
+      {nomes.map((nome, i) => {
         const feita = i < feitas;
         return (
           <li key={nome} className={styles.etapa} data-feita={feita} aria-current={i === feitas - 1 ? 'step' : undefined}>
@@ -55,7 +55,7 @@ export function Andamento({
       </p>
       <p className={styles.pagamento}>{linhaDoPagamento(order, situacao)}</p>
       {situacao.etapas !== undefined ? (
-        <Progresso feitas={situacao.etapas} />
+        <Progresso feitas={situacao.etapas} nomes={situacao.nomes} />
       ) : (
         <p className={styles.encerrado}>Pedido encerrado: nada será enviado.</p>
       )}
@@ -63,7 +63,7 @@ export function Andamento({
         <p className={styles.rastreio}>
           Código de rastreio: <strong>{order.trackingCode}</strong>
         </p>
-      ) : semRastreio && situacao.etapas !== undefined && situacao.etapas < 4 ? (
+      ) : semRastreio && !order.retirada && situacao.etapas !== undefined && situacao.etapas < 4 ? (
         <p className={styles.rastreio}>O código de rastreio aparece aqui depois da postagem.</p>
       ) : null}
       {children ? <div className={styles.acoes}>{children}</div> : null}

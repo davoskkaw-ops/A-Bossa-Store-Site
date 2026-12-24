@@ -3,15 +3,16 @@ import type { StoreState } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
 import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente } from '@/lib/domain/pricing';
+import { cotarRetirada } from '@/lib/domain/retirada';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { availableOf } from '@/lib/domain/stock';
 import { linhasDoPedido, pedidoDaMesmaCompra, pixAbertoDoCliente } from '@/lib/domain/tentativas';
 import type { CartQuote, CartQuoteItem, ShippingView } from './checkout-rules';
 
-function shippingFor(rawCep: string, subtotalCents: number, state: StoreState): ShippingView {
+function shippingFor(rawCep: string, subtotalCents: number, state: StoreState, retirada: boolean): ShippingView {
   const cep = rawCep.replace(/\D/g, '');
-  if (!cep) return { status: 'sem_cep', message: 'Informe o CEP para calcular o frete.' };
-  const q = quoteShipping(cep, subtotalCents, state.settings);
+  if (!retirada && !cep) return { status: 'sem_cep', message: 'Informe o CEP para calcular o frete.' };
+  const q = retirada ? cotarRetirada(state.settings) : quoteShipping(cep, subtotalCents, state.settings);
   if (q.status === 'ok') return { status: 'ok', label: q.label, priceCents: q.priceCents, days: q.days };
   return { status: q.status, message: q.message };
 }
@@ -27,6 +28,8 @@ export function buildCartQuote(
   customerId?: string | null,
   /** Nova tentativa de um pedido: valem os itens dele. */
   pedidoId?: string,
+  /** Retirada combinada: sem CEP e sem frete, quando a loja oferece. */
+  retirada = false,
 ): CartQuote {
   const pedido = customerId
     ? pedidoId
@@ -71,7 +74,7 @@ export function buildCartQuote(
   });
 
   const subtotalCents = items.reduce((acc, i) => acc + i.lineTotalCents, 0);
-  const shipping = shippingFor(rawCep, subtotalCents, state);
+  const shipping = shippingFor(rawCep, subtotalCents, state, retirada);
   const shippingCents = shipping.status === 'ok' ? shipping.priceCents : 0;
   const coupon = couponCode
     ? state.coupons.find((c) => c.code.toLowerCase() === couponCode.toLowerCase()) ?? null

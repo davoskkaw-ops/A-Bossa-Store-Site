@@ -110,7 +110,7 @@ export default async function ContaPage() {
                 ) : (
                   <>
                     <Link href={`/conta/pedidos/${last.id}`} className="btn btn--primary">
-                      {situacao.etapas === undefined ? 'Ver pedido' : 'Rastrear pedido'}
+                      {situacao.etapas === undefined || last.retirada ? 'Ver pedido' : 'Rastrear pedido'}
                     </Link>
                     <RebuyButton orderId={last.id} />
                   </>

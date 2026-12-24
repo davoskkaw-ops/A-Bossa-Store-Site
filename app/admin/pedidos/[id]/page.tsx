@@ -50,6 +50,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       payment: o.payment.status,
       conciliacao: o.reconciliationNeeded,
       address: o.address,
+      retirada: o.pickup?.instructions,
       shippingLabel: o.shippingLabel,
       fulfillment: o.fulfillment,
       trackingCode: o.trackingCode,
@@ -66,6 +67,19 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
           o.payment.status === 'aprovado'
             ? 'Pedido pago não se cancela. Registre o estorno abaixo, pelo fluxo de pagamento.'
             : 'Este pedido não pode mais ser cancelado.',
+        retirada: o.pickup
+          ? {
+              disponivel: o.fulfillment === 'embalado' && o.packing.released,
+              aviso:
+                o.fulfillment === 'entregue'
+                  ? 'Retirada registrada.'
+                  : o.fulfillment === 'cancelado'
+                    ? 'Pedido encerrado: não há retirada.'
+                    : o.fulfillment === 'enviado'
+                      ? 'O cliente já vê o pedido como disponível.'
+                      : 'Libere a expedição antes de marcar como disponível. Veja o registro de expedição.',
+            }
+          : undefined,
         envio: envio.ok
           ? { ok: true as const }
           : { ok: false as const, reason: `${envio.reason ?? 'Não é possível marcar como enviado.'} Veja o registro de expedição.` },
@@ -80,7 +94,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       <Voltar href={`/admin/pedidos${volta ? `?${volta}` : ''}`}>Pedidos</Voltar>
       <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}, criado em ${dataHora(v.createdAt)}`}>
         <BadgePagamento status={v.payment} conciliacao={v.conciliacao} />
-        <BadgeExpedicao status={v.fulfillment} />
+        <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />
       </PageHead>
 
       {v.conciliacao ? (
@@ -130,15 +144,26 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
 
           <section className={styles.secao} aria-labelledby="entrega-titulo">
             <h2 id="entrega-titulo">Entrega</h2>
-            <p style={{ margin: 0 }}>
-              {v.address.street}, {v.address.number}{v.address.complement ? `, ${v.address.complement}` : ''}<br />
-              {v.address.district}, {v.address.city}/{v.address.uf}, CEP {v.address.cep}
-            </p>
-            <dl className={styles.kv}>
-              <dt>Forma de envio</dt><dd>{v.shippingLabel}</dd>
-              <dt>Código de rastreio</dt><dd>{v.trackingCode ?? 'ainda não informado'}</dd>
-              {v.needsProtection ? <><dt>Embalagem</dt><dd>exige proteção</dd></> : null}
-            </dl>
+            {v.retirada ? (
+              <>
+                <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{v.retirada}</p>
+                <dl className={styles.kv}>
+                  <dt>Forma de receber</dt><dd>{v.shippingLabel}</dd>
+                </dl>
+              </>
+            ) : (
+              <>
+                <p style={{ margin: 0 }}>
+                  {v.address.street}, {v.address.number}{v.address.complement ? `, ${v.address.complement}` : ''}<br />
+                  {v.address.district}, {v.address.city}/{v.address.uf}, CEP {v.address.cep}
+                </p>
+                <dl className={styles.kv}>
+                  <dt>Forma de envio</dt><dd>{v.shippingLabel}</dd>
+                  <dt>Código de rastreio</dt><dd>{v.trackingCode ?? 'ainda não informado'}</dd>
+                  {v.needsProtection ? <><dt>Embalagem</dt><dd>exige proteção</dd></> : null}
+                </dl>
+              </>
+            )}
           </section>
 
           <section className={styles.secao} aria-labelledby="comunicacao-titulo">
@@ -189,6 +214,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             podeCancelar={v.acoes.podeCancelar}
             motivoCancelar={v.acoes.motivoCancelar}
             envio={v.acoes.envio}
+            retirada={v.acoes.retirada}
             podeEntregar={v.acoes.podeEntregar}
             trackingCode={v.trackingCode}
             naFila={v.naFila}

@@ -9,6 +9,8 @@ export const ROTULO_ETAPA: Record<string, string> = {
 /** Texto da etapa pendente para a tela, com o volume quando o pedido tem mais de um. */
 export function textoEtapa(p: { etapa: string; rotulo: string }): string {
   const volume = /^Volume \d+/.exec(p.rotulo)?.[0];
-  const nome = ROTULO_ETAPA[p.etapa] ?? p.rotulo;
+  // Na retirada não há postagem, e o nome da etapa não fala em rastreio.
+  const semRastreio = p.etapa === 'caixa_fechada' && !p.rotulo.includes('rastreio');
+  const nome = semRastreio ? '4. Caixa fechada e lacre' : ROTULO_ETAPA[p.etapa] ?? p.rotulo;
   return volume ? `${volume}, ${nome}` : nome;
 }

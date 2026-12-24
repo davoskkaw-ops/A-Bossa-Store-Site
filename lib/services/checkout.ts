@@ -8,6 +8,7 @@ import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
 import { isFailedAttempt } from '@/lib/domain/orders';
 import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente, type Totals } from '@/lib/domain/pricing';
+import { cotarRetirada, ENDERECO_DA_RETIRADA, instrucoesDeRetirada } from '@/lib/domain/retirada';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { reserveStock, releaseReservation, type StockItem } from '@/lib/domain/stock';
 import {
@@ -30,6 +31,8 @@ export interface CheckoutInput {
   /** Nova tentativa de um pedido do próprio cliente: valem os itens dele, e não os da sacola. */
   pedidoId?: string;
   address: Address;
+  /** Retirada combinada, quando a loja oferece: sem frete, e o endereço informado não é guardado no pedido. */
+  retirada?: boolean;
   method: 'pix' | 'cartao';
   /** Parcelas no cartão. Ausente = à vista. */
   installments?: number;
@@ -213,7 +216,9 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     const resolved = resolveLines(state, lines);
     if (resolved.errors.length) return { kind: 'erro', errors: resolved.errors };
 
-    const quote = quoteShipping(input.address.cep, resolved.subtotalCents, state.settings);
+    const retirada = input.retirada === true;
+    const address = retirada ? ENDERECO_DA_RETIRADA : input.address;
+    const quote = retirada ? cotarRetirada(state.settings) : quoteShipping(address.cep, resolved.subtotalCents, state.settings);
     if (quote.status !== 'ok') return { kind: 'erro', errors: [quote.message] };
 
     const coupon = input.couponCode
@@ -254,7 +259,8 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       aberto.payment.method === input.method &&
       aberto.totalCents === totals.totalCents &&
       aberto.requestedCoupon === cupomInformado &&
-      mesmoEndereco(aberto.address, input.address)
+      !!aberto.pickup === retirada &&
+      mesmoEndereco(aberto.address, address)
     ) {
       aberto.customerName = input.customer.name;
       aberto.customerPhone = input.customer.phone;
@@ -300,8 +306,9 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       totalCents: totals.totalCents,
       couponCode: totals.discountSource === 'cupom' ? coupon?.code : undefined,
       requestedCoupon: cupomInformado,
-      address: input.address,
+      address,
       shippingLabel: quote.label,
+      pickup: retirada ? { instructions: instrucoesDeRetirada(state.settings)! } : undefined,
       payment: {
         method: input.method,
         status: 'pendente',

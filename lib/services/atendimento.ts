@@ -2,7 +2,7 @@
 // Funções sobre StoreState: quem chama (app/actions/*) valida a sessão e faz a escrita dentro de write().
 // Todo registro do cliente é filtrado pelo dono (userId): um cliente nunca lê ou altera o pedido de outro.
 import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
-import { FULFILLMENT_LABEL } from '@/lib/domain/orders';
+import { rotuloDaExpedicao } from '@/lib/domain/orders';
 import { gerarProtocolo, validarMensagem, validarTroca, type MensagemInput, type TrocaInput } from '@/lib/domain/atendimento';
 import { availableOf } from '@/lib/domain/stock';
 import type { Exchange, Order, StoreState, SupportMessage } from '@/lib/data/types';
@@ -118,7 +118,7 @@ export function cancelarPeloCliente(state: StoreState, userId: string, orderId: 
     return falha('Pedido pago: o cancelamento depende do estorno pelo pagamento, que ainda não está ligado. Fale com o atendimento.');
   }
   if (o.fulfillment !== 'a_separar') {
-    return falha(`Não é possível cancelar: o pedido está ${FULFILLMENT_LABEL[o.fulfillment].toLowerCase()}. Fale com o atendimento.`);
+    return falha(`Não é possível cancelar: o pedido está ${rotuloDaExpedicao(o.fulfillment, !!o.pickup).toLowerCase()}. Fale com o atendimento.`);
   }
   return cancelarPedido(state, o.id, motivo, `cliente:${userId}`, now);
 }

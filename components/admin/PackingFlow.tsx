@@ -17,6 +17,7 @@ import {
   definirVolumesAction,
   iniciarSeparacaoAction,
   liberarExpedicaoAction,
+  marcarDisponivelAction,
   marcarEnviadoAction,
   registrarConsultaAction,
   registrarFotoAction,
@@ -49,6 +50,8 @@ export interface PackingFlowProps {
   orderId: string;
   itens: Item[];
   precisaProtecao: boolean;
+  /** Pedido de retirada: não tem postagem nem código de rastreio. */
+  retirada: boolean;
   fulfillment: string;
   pagamentoOk: boolean;
   pacotes: PacoteTela[];
@@ -312,7 +315,7 @@ export function PackingFlow(p: PackingFlowProps) {
     const passo1 = pk.skus.every((s) => pk.marcados.includes(s));
     const passo2 = pk.skus.every((s) => !!fotoProduto(s));
     const passo3 = !!fotoCaixa('geral') && (!p.precisaProtecao || !!fotoCaixa('protecao'));
-    const passo4 = !!lacre && !!pk.rastreio;
+    const passo4 = !!lacre && (p.retirada || !!pk.rastreio);
     const podeEnviar = pk.liberado && !pk.enviado && (pk.multiplo || p.fulfillment === 'embalado');
     const situacao = pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
 
@@ -375,7 +378,7 @@ export function PackingFlow(p: PackingFlowProps) {
         {etapa(4, 'Caixa fechada e lacre', passo4, (
           <>
             {renderFoto(pk, { step: 'caixa_fechada', volumeId: vol }, 'Caixa fechada com o lacre', '', lacre, 'Fotografar', !fotoLiberada)}
-            <form
+            {!p.retirada ? <form
               style={{ marginTop: 18, maxWidth: 460 }}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -392,7 +395,7 @@ export function PackingFlow(p: PackingFlowProps) {
                 disabled={!editavel}
               />
               <button type="submit" className="btn" disabled={!editavel || pendente}>Salvar código</button>
-            </form>
+            </form> : null}
           </>
         ))}
 
@@ -401,12 +404,12 @@ export function PackingFlow(p: PackingFlowProps) {
             <>
               {pk.faltam.length > 0 ? (
                 <div className={styles.larga}>
-                  <p style={{ margin: '0 0 4px' }}>Falta para liberar o envio:</p>
+                  <p style={{ margin: '0 0 4px' }}>Falta para liberar {p.retirada ? 'a retirada' : 'o envio'}:</p>
                   <ul style={{ margin: '0 0 16px', paddingLeft: 20 }} aria-label="O que falta">
                     {pk.faltam.map((f) => <li key={f}>{f}</li>)}
                   </ul>
                 </div>
-              ) : <p>Tudo registrado. Libere para postar.</p>}
+              ) : <p>Tudo registrado. {p.retirada ? 'Libere para a retirada.' : 'Libere para postar.'}</p>}
               <button
                 type="button"
                 className="btn btn--primary"
@@ -417,11 +420,15 @@ export function PackingFlow(p: PackingFlowProps) {
               </button>
             </>
           ) : pk.enviado ? (
-            <p style={{ margin: 0 }}>Enviado com o rastreio {pk.rastreio}.</p>
+            <p style={{ margin: 0 }}>{p.retirada ? 'O cliente já vê o pedido como disponível para retirada.' : `Enviado com o rastreio ${pk.rastreio}.`}</p>
           ) : (
             <div style={{ maxWidth: 460 }}>
-              <p>Confirme a postagem antes de marcar como enviado.</p>
-              <form
+              <p>{p.retirada ? 'Marque quando a peça puder ser retirada. O pedido do cliente passa a mostrar.' : 'Confirme a postagem antes de marcar como enviado.'}</p>
+              {p.retirada ? (
+                <button type="button" className="btn btn--primary" disabled={pendente} onClick={() => acao.executar(() => marcarDisponivelAction(p.orderId))}>
+                  Marcar como disponível
+                </button>
+              ) : <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   acao.executar(() => marcarEnviadoAction(p.orderId, rastreio, !!postado[pk.id], vol));
@@ -432,7 +439,7 @@ export function PackingFlow(p: PackingFlowProps) {
                 <button type="submit" className="btn btn--primary" style={{ marginTop: 8 }} disabled={!postado[pk.id] || pendente || !podeEnviar}>
                   {pk.multiplo ? 'Marcar volume como enviado' : 'Marcar como enviado'}
                 </button>
-              </form>
+              </form>}
               <form
                 style={{ marginTop: 28 }}
                 onSubmit={(e) => {
@@ -455,7 +462,7 @@ export function PackingFlow(p: PackingFlowProps) {
               </form>
             </div>
           )
-        ), pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : 'Bloqueado')}
+        ), pk.enviado ? (p.retirada ? 'Disponível' : 'Enviado') : pk.liberado ? 'Liberado' : 'Bloqueado')}
       </div>
     );
   }

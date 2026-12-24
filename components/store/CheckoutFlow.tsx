@@ -16,6 +16,7 @@ import type { CartLine } from '@/lib/domain/cart';
 import { lineKey } from '@/lib/domain/cart';
 import { textoDaParcela } from '@/lib/domain/parcelas';
 import { formatBRL } from '@/lib/domain/money';
+import { PRAZO_RETIRADA, ROTULO_RETIRADA } from '@/lib/domain/retirada';
 import { useBuscaPorCep } from './busca-cep';
 import { AvisoPixAberto } from './AvisoPixAberto';
 import { SelectField, TextField } from './Field';
@@ -61,6 +62,7 @@ export interface RetomadaView {
   name: string;
   phone: string;
   address: Omit<SavedAddressView, 'id' | 'label'>;
+  retirada: boolean;
   method: 'pix' | 'cartao';
   parcelas: number;
   /** Cupom guardado no pedido: vale em qualquer aba ou sessão. */
@@ -80,6 +82,8 @@ interface CheckoutFlowProps {
   pixDiscountPercent: number;
   /** Foto no corpo de cada variação (por SKU, sempre da mesma cor), para as miniaturas do resumo. */
   fotosNoCorpo?: Record<string, string>;
+  /** Instruções da retirada combinada. Ausente = a loja só entrega. */
+  retirada?: string | null;
   retomada?: RetomadaView | null;
 }
 
@@ -145,9 +149,10 @@ function estadoInicial(
   addresses: SavedAddressView[],
   retomada: RetomadaView | null,
   paymentMode: CheckoutFlowProps['paymentMode'],
-): { step: Step; name: string; phone: string; choice: string; novo: NovoEndereco; method: 'pix' | 'cartao' } {
+  podeRetirar: boolean,
+): { step: Step; name: string; phone: string; choice: string; novo: NovoEndereco; retirar: boolean; method: 'pix' | 'cartao' } {
   if (!retomada) {
-    return { step: 1, name: userName, phone: '', choice: addresses[0]?.id ?? 'novo', novo: ENDERECO_VAZIO, method: 'pix' };
+    return { step: 1, name: userName, phone: '', choice: addresses[0]?.id ?? 'novo', novo: ENDERECO_VAZIO, retirar: false, method: 'pix' };
   }
   const a = retomada.address;
   const igual = addresses.find(
@@ -167,13 +172,15 @@ function estadoInicial(
   const name = retomada.name || userName;
   const phone = formatarTelefone(retomada.phone);
   const dadosOk = semErros(validateDados({ name: name.trim(), phone }));
-  const enderecoOk = igual ? true : semErros(validateEndereco(normalizeAddressInput(novo)));
+  const retirar = podeRetirar && retomada.retirada;
+  const enderecoOk = igual || retirar ? true : semErros(validateEndereco(normalizeAddressInput(novo)));
   return {
     step: !dadosOk ? 1 : !enderecoOk ? 2 : 3,
     name,
     phone,
     choice: igual ? igual.id : 'novo',
     novo,
+    retirar,
     method: retomada.method === 'cartao' && paymentMode === 'simulado' ? 'cartao' : 'pix',
   };
 }
@@ -220,6 +227,7 @@ export function CheckoutFlow({
   paymentMode,
   pixDiscountPercent,
   fotosNoCorpo,
+  retirada = null,
   retomada = null,
 }: CheckoutFlowProps) {
   const router = useRouter();
@@ -227,13 +235,14 @@ export function CheckoutFlow({
   // Numa nova tentativa a compra é a do pedido: a sacola fica como está.
   const lines = retomada ? retomada.lines : sacola;
   const [attemptKey, setAttemptKey] = useState(newAttemptKey);
-  const [inicio] = useState(() => estadoInicial(userName, addresses, retomada, paymentMode));
+  const [inicio] = useState(() => estadoInicial(userName, addresses, retomada, paymentMode, retirada !== null));
   const [step, setStep] = useState<Step>(inicio.step);
   const [name, setName] = useState(inicio.name);
   const [phone, setPhone] = useState(inicio.phone);
   const [choice, setChoice] = useState<string>(inicio.choice);
   const [novo, setNovo] = useState<NovoEndereco>(inicio.novo);
   const [saveNew, setSaveNew] = useState(false);
+  const [retirar, setRetirar] = useState(inicio.retirar);
   const [method, setMethod] = useState<'pix' | 'cartao'>(inicio.method);
   const [numeroDeParcelas, setNumeroDeParcelas] = useState(retomada?.parcelas ?? 1);
   // Cupom: o campo e o código aplicado ao cálculo são separados (só vale depois de "Aplicar").
@@ -270,7 +279,7 @@ export function CheckoutFlow({
   // Rascunho da sacola: CEP e cupom já usados lá aparecem aqui. Numa nova tentativa, valem o endereço e o cupom do pedido.
   useEffect(() => {
     const draft = loadCheckoutDraft();
-    const guardado = loadDadosDraft(userId, addresses, retomada?.orderId);
+    const guardado = loadDadosDraft(userId, addresses, retirada !== null, retomada?.orderId);
     const codigo = retomada ? guardado?.cupom ?? retomada.cupom : draft.cupom;
     setCupom(codigo);
     setCupomCampo(codigo);
@@ -287,6 +296,7 @@ export function CheckoutFlow({
       setChoice(d.choice);
       setNovo(d.novo);
       setSaveNew(d.saveNew);
+      setRetirar(d.retirada);
       setNumeroDeParcelas(d.parcelas);
       if (d.method === 'pix' || paymentMode === 'simulado') setMethod(d.method);
     } else if (!retomada) {
@@ -309,15 +319,15 @@ export function CheckoutFlow({
     if (!draftReady) return;
     saveDadosDraft(
       userId,
-      { step, name, phone, choice, novo, saveNew, method, parcelas: numeroDeParcelas, cupom: retomada ? cupom : undefined },
+      { step, name, phone, choice, novo, saveNew, retirada: retirar, method, parcelas: numeroDeParcelas, cupom: retomada ? cupom : undefined },
       retomada?.orderId,
     );
-  }, [draftReady, userId, retomada, step, name, phone, choice, novo, saveNew, method, numeroDeParcelas, cupom]);
+  }, [draftReady, userId, retomada, step, name, phone, choice, novo, saveNew, retirar, method, numeroDeParcelas, cupom]);
 
-  // Mudou o CEP: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
+  // Mudou o CEP ou a forma de receber: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
   useEffect(() => {
     setQuote(null);
-  }, [cepAtivo]);
+  }, [cepAtivo, retirar]);
 
   // Recalcula preço, frete, desconto e total no servidor a cada mudança relevante.
   useEffect(() => {
@@ -325,7 +335,7 @@ export function CheckoutFlow({
     const id = ++requestId.current;
     setCalculando(true);
     const timer = window.setTimeout(() => {
-      quoteCartAction({ lines, cep: cepAtivo, couponCode: cupom || undefined, method, pedidoId: retomada?.orderId })
+      quoteCartAction({ lines, cep: cepAtivo, couponCode: cupom || undefined, method, pedidoId: retomada?.orderId, retirada: retirar })
         .then((r) => {
           if (id !== requestId.current) return;
           setQuote(r);
@@ -338,7 +348,7 @@ export function CheckoutFlow({
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, draftReady, lines, cepAtivo, cupom, method, quoteTick, retomada?.orderId]);
+  }, [ready, draftReady, lines, cepAtivo, retirar, cupom, method, quoteTick, retomada?.orderId]);
 
   // Ao trocar de etapa, a tela volta ao alto e o foco vai para o título da etapa: quem usa teclado ou leitor de tela
   // sabe onde está, e a marca e as etapas ficam à vista.
@@ -380,25 +390,25 @@ export function CheckoutFlow({
 
   function continueFromEntrega(e: FormEvent) {
     e.preventDefault();
-    const erros = saved ? {} : validateEndereco(normalizeAddressInput(novo));
+    const erros = saved || retirar ? {} : validateEndereco(normalizeAddressInput(novo));
     if (!semErros(erros)) {
       setErrors(erros);
       focarPrimeiroErro(erros);
       return;
     }
     if (quote && !quote.ok) {
-      setErrors({ entrega: 'Não foi possível calcular o frete. Tente de novo para continuar.' });
+      setErrors({ entrega: `Não foi possível ${retirar ? 'conferir a retirada' : 'calcular o frete'}. Tente de novo para continuar.` });
       return;
     }
     if (!ok || calculando) {
-      setErrors({ entrega: 'Aguarde o cálculo do frete para continuar.' });
+      setErrors({ entrega: retirar ? 'Aguarde um instante e tente de novo.' : 'Aguarde o cálculo do frete para continuar.' });
       return;
     }
     if (ok.shipping.status !== 'ok') {
       // A situação do frete já está escrita no bloco "Envio": aqui fica só o que fazer para seguir.
       setErrors({
         entrega:
-          ok.shipping.status === 'indisponivel'
+          ok.shipping.status === 'indisponivel' && !retirar
             ? 'Use outro CEP ou endereço para continuar.'
             : ok.shipping.message,
       });
@@ -426,9 +436,10 @@ export function CheckoutFlow({
         pedidoId: retomada?.orderId,
         name: name.trim(),
         phone,
-        addressId: saved ? saved.id : undefined,
-        address: saved ? undefined : normalizeAddressInput(novo),
-        saveAddress: saved ? false : saveNew,
+        retirada: retirar,
+        addressId: saved && !retirar ? saved.id : undefined,
+        address: saved || retirar ? undefined : normalizeAddressInput(novo),
+        saveAddress: saved || retirar ? false : saveNew,
         method,
         installments: parcela?.n,
         couponCode: cupom.trim() || undefined,
@@ -480,6 +491,11 @@ export function CheckoutFlow({
   function escolherEndereco(id: string) {
     setChoice(id);
     limparErros('entrega', 'addressId');
+  }
+
+  function escolherRetirada(valor: boolean) {
+    setRetirar(valor);
+    setErrors({});
   }
 
   const aguardandoSacola = !ready;
@@ -536,9 +552,12 @@ export function CheckoutFlow({
   }
 
   let frete = 'A calcular';
-  if (cepCompleto && (calculando || (!quote && lines.length > 0))) frete = 'Calculando…';
+  if (retirar) frete = 'Sem frete';
+  else if (cepCompleto && (calculando || (!quote && lines.length > 0))) frete = 'Calculando…';
   else if (ok?.shipping.status === 'ok') frete = ok.shipping.priceCents === 0 ? 'Grátis' : formatBRL(ok.shipping.priceCents);
   else if (cepCompleto && ok?.shipping.status === 'indisponivel') frete = 'Indisponível';
+
+  const retiradaComProblema = !!erroDeCalculo || !!errors.entrega || (!!ok && !calculando && ok.shipping.status !== 'ok');
 
   const pendencia = itensComProblema
     ? 'itens'
@@ -728,7 +747,43 @@ export function CheckoutFlow({
 
         {step === 2 ? (
           <form onSubmit={continueFromEntrega} noValidate aria-labelledby="etapa-titulo">
-            {addresses.length > 0 ? (
+            {retirada !== null ? (
+              <fieldset className={s.grupo}>
+                <legend className={s.rotulo}>Como receber</legend>
+                <div className={s.opcoes}>
+                  <label className={`${s.opcao} ${!retirar ? s.opcaoAtiva : ''}`}>
+                    <input
+                      type="radio"
+                      className={s.radio}
+                      name="receber"
+                      value="entrega"
+                      checked={!retirar}
+                      onChange={() => escolherRetirada(false)}
+                    />
+                    <span className={s.opcaoTexto}>
+                      <span className={s.opcaoNome}>Entrega no endereço</span>
+                      <span className={s.opcaoDetalhe}>O valor aparece depois do CEP.</span>
+                    </span>
+                  </label>
+                  <label className={`${s.opcao} ${retirar ? s.opcaoAtiva : ''}`}>
+                    <input
+                      type="radio"
+                      className={s.radio}
+                      name="receber"
+                      value="retirada"
+                      checked={retirar}
+                      onChange={() => escolherRetirada(true)}
+                    />
+                    <span className={s.opcaoTexto}>
+                      <span className={s.opcaoNome}>{ROTULO_RETIRADA}</span>
+                      <span className={`${s.opcaoDetalhe} ${s.instrucoes}`}>{retirada}</span>
+                      <span className={s.opcaoDetalhe}>Sem frete. {PRAZO_RETIRADA}.</span>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+            ) : null}
+            {!retirar && addresses.length > 0 ? (
               <fieldset className={s.grupo}>
                 <legend className={s.rotulo}>Endereço</legend>
                 <div className={s.opcoes}>
@@ -775,7 +830,7 @@ export function CheckoutFlow({
               </fieldset>
             ) : null}
 
-            {choice === 'novo' ? (
+            {!retirar && choice === 'novo' ? (
               <fieldset className={s.grupo}>
                 <legend className={addresses.length > 0 ? 'sr-only' : s.rotulo}>
                   {addresses.length > 0 ? 'Novo endereço' : 'Endereço'}
@@ -874,12 +929,13 @@ export function CheckoutFlow({
               </fieldset>
             ) : null}
 
-            <section className={s.bloco} aria-labelledby="envio-titulo">
+            {/* Na retirada, valor e prazo já estão na opção escolhida: este bloco só aparece se algo impedir de seguir. */}
+            <section className={s.bloco} aria-labelledby="envio-titulo" hidden={retirar && !retiradaComProblema}>
               <h3 id="envio-titulo" className={s.rotulo}>
-                Envio
+                {retirar ? 'Retirada' : 'Envio'}
               </h3>
               <div aria-live="polite">
-                {!cepCompleto ? (
+                {!retirar && !cepCompleto ? (
                   <p className={s.estadoEnvio}>Informe o CEP completo para ver a entrega disponível, o prazo e o valor.</p>
                 ) : erroDeCalculo ? (
                   <p className={s.estadoEnvio} data-tipo="erro" role="alert">
@@ -889,8 +945,8 @@ export function CheckoutFlow({
                     </button>
                   </p>
                 ) : !ok || calculando ? (
-                  <p className={s.estadoEnvio}>Calculando frete…</p>
-                ) : ok.shipping.status === 'ok' ? (
+                  <p className={s.estadoEnvio}>{retirar ? 'Conferindo a retirada…' : 'Calculando frete…'}</p>
+                ) : retirar && ok.shipping.status === 'ok' ? null : ok.shipping.status === 'ok' ? (
                   <div className={s.modalidade}>
                     <span className={s.modalidadeNome}>{ok.shipping.label}</span>
                     <span className={s.modalidadeValor}>

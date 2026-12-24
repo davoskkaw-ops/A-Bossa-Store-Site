@@ -4,6 +4,7 @@ import type { Order, OrderAmounts, PaymentAttempt, PaymentStatus, StoreState } f
 import { arquivarTentativa } from '@/lib/domain/tentativas';
 import { canTransitionPayment, isLateApproval } from '@/lib/domain/orders';
 import { anotarRestante } from '@/lib/domain/reembolso';
+import { pecaSaiu } from '@/lib/domain/retirada';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 
@@ -62,8 +63,10 @@ function aplicarNaTentativaAnterior(
   // A tentativa paga volta a ser o pagamento do pedido, com os valores cobrados nela.
   arquivarTentativa(order, at);
   order.previousPayments = order.previousPayments!.filter((t) => t !== tentativa);
-  const { method, status, providerRef, idempotencyKey, expiresAt, installments, endedAt: _fim, ...valores } = tentativa;
+  const { method, status, providerRef, idempotencyKey, expiresAt, installments, delivery, endedAt: _fim, ...valores } = tentativa;
   Object.assign(order, valores satisfies OrderAmounts);
+  // Entrega trocada por retirada, ou o contrário: vale a que foi cobrada na tentativa paga.
+  if (delivery && !!delivery.pickup !== !!order.pickup) Object.assign(order, delivery);
   order.payment = { method, status, providerRef, idempotencyKey, expiresAt, installments };
   pushEvent(order, 'pagamento', 'Pagamento aprovado em uma tentativa anterior. Enviado para conciliação antes da expedição.', at);
   return feito('Tentativa anterior paga: enviado para conciliação.');
@@ -71,7 +74,7 @@ function aplicarNaTentativaAnterior(
 
 /** Pagamento estornado por inteiro: devolve o estoque do que não saiu e encerra o pedido. Dentro de uma escrita. */
 export function estornarNoEstado(state: StoreState, order: Order, at: string): void {
-  const naoEntregue = order.fulfillment !== 'enviado' && order.fulfillment !== 'entregue';
+  const naoEntregue = !pecaSaiu(order);
   order.payment.status = 'estornado';
   if (naoEntregue && (order.packages ?? []).some((p) => !!p.shippedAt)) {
     // Parte do pedido já saiu: as unidades enviadas não voltam ao estoque e o pedido não é cancelado sozinho.

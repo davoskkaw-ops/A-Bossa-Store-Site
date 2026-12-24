@@ -13,6 +13,7 @@ import { useAcao } from './useAcao';
 import {
   cancelarPedidoAction,
   iniciarSeparacaoAction,
+  marcarDisponivelAction,
   marcarEntregueAction,
   marcarEnviadoAction,
   registrarReembolsoAction,
@@ -28,6 +29,8 @@ export interface AcoesPedido {
   podeCancelar: boolean;
   motivoCancelar?: string;
   envio: { ok: boolean; reason?: string };
+  /** Preenchido em pedido de retirada, que não tem postagem. */
+  retirada?: { disponivel: boolean; aviso: string };
   podeEntregar: boolean;
   trackingCode?: string;
   naFila: boolean;
@@ -62,8 +65,16 @@ export function OrderActions(a: AcoesPedido) {
       </section>
 
       <section aria-labelledby="acao-envio" className={cls.stack}>
-        <h3 id="acao-envio">Envio</h3>
-        {a.envio.ok ? (
+        <h3 id="acao-envio">{a.retirada ? 'Retirada' : 'Envio'}</h3>
+        {a.retirada ? (
+          a.retirada.disponivel ? (
+            <button type="button" className="btn btn--primary" disabled={acao.pendente} onClick={() => acao.executar(() => marcarDisponivelAction(a.orderId))}>
+              Marcar como disponível
+            </button>
+          ) : (
+            <p style={{ margin: 0 }}>{a.retirada.aviso}</p>
+          )
+        ) : a.envio.ok ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -80,7 +91,7 @@ export function OrderActions(a: AcoesPedido) {
         {a.podeEntregar ? (
           <div>
             <button type="button" className="btn" disabled={acao.pendente} onClick={() => acao.executar(() => marcarEntregueAction(a.orderId))}>
-              Marcar como entregue
+              {a.retirada ? 'Registrar a retirada' : 'Marcar como entregue'}
             </button>
           </div>
         ) : null}

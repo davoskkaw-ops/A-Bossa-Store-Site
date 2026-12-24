@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { comCepDaSacola, ENDERECO_VAZIO, lerDadosDraft, type DadosDraft } from '@/components/store/checkout-draft';
 
 const novo = { cep: '50030-230', street: 'Rua do Bom Jesus', number: '125', complement: 'Sala 3', district: 'Recife', city: 'Recife', uf: 'PE' };
-const base: DadosDraft = { step: 3, name: 'Ana Souza', phone: '(81) 98888-7777', choice: 'novo', novo, saveNew: true, method: 'cartao', parcelas: 1 };
-const ler = (d: object, dono = 'u1', enderecos: { id: string }[] = []) => lerDadosDraft(JSON.stringify({ ...d, dono: 'u1' }), dono, enderecos);
+const base: DadosDraft = { step: 3, name: 'Ana Souza', phone: '(81) 98888-7777', choice: 'novo', novo, saveNew: true, retirada: false, method: 'cartao', parcelas: 1 };
+const ler = (d: object, dono = 'u1', enderecos: { id: string }[] = []) => lerDadosDraft(JSON.stringify({ ...d, dono: 'u1' }), dono, enderecos, false);
 
 describe('rascunho do checkout', () => {
   it('devolve tudo o que foi preenchido, com a etapa', () => {
@@ -12,9 +12,9 @@ describe('rascunho do checkout', () => {
 
   it('ignora o rascunho de outra conta e conteúdo inválido', () => {
     expect(ler(base, 'u2')).toBeNull();
-    expect(lerDadosDraft('{quebrado', 'u1', [])).toBeNull();
-    expect(lerDadosDraft('null', 'u1', [])).toBeNull();
-    expect(lerDadosDraft(null, 'u1', [])).toBeNull();
+    expect(lerDadosDraft('{quebrado', 'u1', [], false)).toBeNull();
+    expect(lerDadosDraft('null', 'u1', [], false)).toBeNull();
+    expect(lerDadosDraft(null, 'u1', [], false)).toBeNull();
   });
 
   it('volta à primeira etapa que ainda tem algo a preencher', () => {

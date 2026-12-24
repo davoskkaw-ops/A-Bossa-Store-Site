@@ -47,6 +47,8 @@ export default async function Configuracoes() {
       taxasPercent: String(s.settings.feesPercent ?? 0).replace('.', ','),
       parcelasMax: String(s.settings.installments?.max ?? 1),
       parcelaMinima: s.settings.installments?.minCents ? (s.settings.installments.minCents / 100).toFixed(2).replace('.', ',') : '',
+      retirada: s.settings.pickup?.enabled ?? false,
+      retiradaInstrucoes: s.settings.pickup?.instructions ?? '',
       margens: Object.fromEntries(
         ART_KINDS.map((k) => [k, s.settings.marginByCategory?.[k] === undefined ? '' : String(s.settings.marginByCategory[k]).replace('.', ',')]),
       ),

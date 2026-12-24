@@ -3,6 +3,7 @@
 import type { StoreState } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
+import { pecaSaiu } from '@/lib/domain/retirada';
 import { falha, log as registrarNoPedido, motivoValido, ok, type Resultado } from './fulfillment';
 import { estornarNoEstado } from './payments';
 
@@ -33,13 +34,13 @@ export function registrarReembolso(state: StoreState, orderId: string, input: Re
   o.refunds = [...(o.refunds ?? []), { id: chave, amountCents: input.valorCents, reason: motivo, actor, at: now.toISOString() }];
   const completo = input.valorCents === restante;
   const soma = completo ? 'Valor total devolvido.' : `Devolvido até agora: ${formatBRL(totalDevolvido(o))} de ${formatBRL(o.totalCents)}.`;
-  const saiu = o.fulfillment === 'enviado' || o.fulfillment === 'entregue';
+  const saiu = pecaSaiu(o);
   if (completo) estornarNoEstado(state, o, now.toISOString());
   registrarNoPedido(
     state,
     o,
     actor,
-    `devolução de ${formatBRL(input.valorCents)} registrada: ${motivo}. ${soma}${completo && saiu ? ' Pedido já enviado: a devolução física é tratada fora do painel.' : ''}`,
+    `devolução de ${formatBRL(input.valorCents)} registrada: ${motivo}. ${soma}${completo && saiu ? ' Pedido já entregue ou enviado: a devolução física é tratada fora do painel.' : ''}`,
     now,
   );
   return ok(completo ? 'Devolução registrada. O valor total do pedido foi devolvido.' : 'Devolução registrada.');
