@@ -8,6 +8,8 @@ import { estaNaFilaExpedicao } from '@/lib/services/fulfillment';
 import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
+import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
+import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { PAYMENT_LABEL } from '@/lib/domain/orders';
@@ -26,6 +28,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
   const podeGestao = usuario.roles.includes('gestao');
 
   const comunicacao = await read((s) => ({
+    itens: s.orders.find((o) => o.id === id)?.items ?? [],
     mensagens: s.messages.filter((m) => m.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     trocas: s.exchanges.filter((t) => t.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     emails: (podeGestao ? s.orderEmails ?? [] : [])
@@ -174,7 +177,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
           <section className={styles.secao} aria-labelledby="comunicacao-titulo">
             <h2 id="comunicacao-titulo">Comunicação e trocas</h2>
             {comunicacao.mensagens.length === 0 && comunicacao.trocas.length === 0 ? (
-              <p style={{ margin: 0 }}>Nenhuma mensagem nem troca neste pedido.</p>
+              <p style={{ margin: 0 }}>Nenhuma mensagem, troca ou devolução neste pedido.</p>
             ) : null}
             {comunicacao.mensagens.length > 0 ? (
               <ul className={styles.history} aria-label="Mensagens do cliente">
@@ -182,17 +185,17 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                   <li key={m.id}>
                     <time dateTime={m.createdAt}>{dataHora(m.createdAt)}, {m.customerName}</time>
                     {TEMAS_ATENDIMENTO[m.tema]}: {m.body}
+                    {m.attachment ? <span className={styles.sub}>Anexo: {podeGestao ? <LinkDoAnexo anexo={m.attachment} className={styles.linkAcao} /> : m.attachment.name}</span> : null}
                     <span className={styles.sub}>{m.reply ? `Resposta de ${m.reply.by} em ${dataHora(m.reply.at)}: ${m.reply.text}` : 'Sem resposta'}</span>
                   </li>
                 ))}
               </ul>
             ) : null}
             {comunicacao.trocas.length > 0 ? (
-              <ul className={styles.history} aria-label="Trocas do pedido">
+              <ul className={styles.lista} aria-label="Trocas e devoluções do pedido">
                 {comunicacao.trocas.map((t) => (
-                  <li key={t.id}>
-                    <time dateTime={t.createdAt}>{dataHora(t.createdAt)}</time>
-                    Troca {t.protocolo}: {t.qty} × {t.sku}. Situação: {t.status}. Motivo: {t.motivo}
+                  <li key={t.id} className={styles.mensagem}>
+                    <ProtocoloTroca protocolo={t} item={comunicacao.itens.find((i) => i.sku === t.sku)} podeGestao={podeGestao} />
                   </li>
                 ))}
               </ul>

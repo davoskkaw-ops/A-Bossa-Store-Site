@@ -541,15 +541,39 @@ export interface SupportMessage {
   tema: 'pedido' | 'entrega' | 'troca' | 'pagamento' | 'outro';
   orderId?: string;
   body: string;
-  /** Só o nome e o tamanho do anexo ficam guardados. O arquivo não é armazenado nesta prévia. */
-  attachment?: { name: string; sizeBytes: number };
+  attachment?: AttachmentRef;
   status: 'aberta' | 'respondida';
   reply?: { by: string; text: string; at: string };
   createdAt: string;
   updatedAt: string;
 }
 
-/** Troca de parte de um pedido, com protocolo de acompanhamento (C-02, P-11). */
+/** Referência ao arquivo que o cliente anexou. Sem fileId, só o nome e o tamanho foram guardados (registros antigos). */
+export interface AttachmentRef {
+  name: string;
+  sizeBytes: number;
+  fileId?: string;
+}
+
+/** Arquivo anexado pelo cliente. Fica fora das listas e só sai por /api/anexos, para o dono e a gestão. */
+export interface CustomerFile {
+  id: string;
+  userId: string;
+  name: string;
+  /** Tipo lido no conteúdo do arquivo, e não na extensão. */
+  type: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+  base64: string;
+  createdAt: string;
+}
+
+export interface ExchangeUpdate {
+  at: string;
+  by: string;
+  status: Exchange['status'];
+  text?: string;
+}
+
+/** Troca ou devolução de parte de um pedido, com protocolo de acompanhamento (C-02, P-11). */
 export interface Exchange {
   id: string;
   protocolo: string;
@@ -558,7 +582,13 @@ export interface Exchange {
   sku: string;
   qty: number;
   motivo: string;
-  attachment?: { name: string; sizeBytes: number };
+  /** Ausente nos protocolos antigos, que eram todos de troca. */
+  kind?: 'troca' | 'devolucao';
+  /** Valor a devolver, calculado pelo servidor quando a devolução foi pedida. */
+  refundCents?: number;
+  attachment?: AttachmentRef;
+  /** Mudanças de situação e respostas da equipe, em ordem. O cliente vê a situação e o texto, nunca o nome de quem respondeu. */
+  updates?: ExchangeUpdate[];
   status: 'solicitada' | 'em_analise' | 'aprovada' | 'recusada' | 'concluida';
   createdAt: string;
   updatedAt: string;
@@ -604,6 +634,8 @@ export interface StoreState {
   orders: Order[];
   /** Caixa de saída dos e-mails de pedido. Ausente = nenhum preparado. */
   orderEmails?: OrderEmail[];
+  /** Arquivos anexados por clientes. Ausente = nenhum. */
+  customerFiles?: CustomerFile[];
   nextOrderNumber: number;
   coupons: Coupon[];
   contentJobs: ContentJob[];

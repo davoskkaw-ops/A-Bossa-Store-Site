@@ -173,6 +173,10 @@ export async function responderMensagemAction(id: string, texto: string): Promis
   return executar(SO_GESTAO, '/admin/atendimento', (s, a, n) => Atendimento.responderMensagem(s, id, texto, a, n));
 }
 
+export async function atualizarProtocoloAction(id: string, status: string, texto: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Atendimento.atualizarProtocolo(s, id, { status, texto }, a, n));
+}
+
 export async function registrarLancamentoAction(input: Financeiro.LancamentoInput): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/financeiro', (s, a, n) => Financeiro.registrarLancamento(s, input, a, n));
 }

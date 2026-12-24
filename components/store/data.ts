@@ -194,6 +194,7 @@ export interface MensagemView {
   protocolo?: string;
   tema: SupportMessage['tema'];
   body: string;
+  attachment?: SupportMessage['attachment'];
   status: SupportMessage['status'];
   createdAt: string;
   reply?: { text: string; at: string };
@@ -210,6 +211,7 @@ export async function loadOwnMessages(userId: string): Promise<MensagemView[]> {
         protocolo: m.protocolo,
         tema: m.tema,
         body: m.body,
+        attachment: m.attachment,
         status: m.status,
         createdAt: m.createdAt,
         reply: m.reply ? { text: m.reply.text, at: m.reply.at } : undefined,

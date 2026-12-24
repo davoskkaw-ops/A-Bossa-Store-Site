@@ -80,8 +80,8 @@ describe('trocas parciais com protocolo (C-02, C-12, P-11)', () => {
     const pedido = pedidoEntregue(state);
     const sku = pedido.items[0].sku;
     expect(quantidadeTrocavel(pedido, sku, [])).toBe(2);
-    expect(solicitarTroca(state, CLIENTE, pedido.id, { sku, qty: 3, motivo: 'Tamanho errado' }, AGORA).ok).toBe(false);
-    const r = solicitarTroca(state, CLIENTE, pedido.id, { sku, qty: 1, motivo: 'Tamanho errado' }, AGORA);
+    expect(solicitarTroca(state, CLIENTE, pedido.id, { kind: 'troca', sku, qty: 3, motivo: 'Tamanho errado' }, AGORA).ok).toBe(false);
+    const r = solicitarTroca(state, CLIENTE, pedido.id, { kind: 'troca', sku, qty: 1, motivo: 'Tamanho errado' }, AGORA);
     expect(r.ok).toBe(true);
     expect(state.exchanges).toHaveLength(1);
     expect(state.exchanges[0].protocolo).toMatch(/^TRC-\d{6}-/);
@@ -92,7 +92,7 @@ describe('trocas parciais com protocolo (C-02, C-12, P-11)', () => {
     const state = estado();
     const base = state.orders[0];
     const emAndamento = { ...base, id: 'ped-andamento', customerId: CLIENTE, fulfillment: 'a_separar' as const, items: [{ ...base.items[0], qty: 1 }] };
-    expect(validarTroca(emAndamento, { sku: base.items[0].sku, qty: 1, motivo: 'Motivo' }, []).ok).toBe(false);
+    expect(validarTroca(emAndamento, { kind: 'troca', sku: base.items[0].sku, qty: 1, motivo: 'Motivo' }, []).ok).toBe(false);
   });
 });
 

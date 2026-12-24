@@ -95,15 +95,6 @@ function lerSituacao(o: PedidoLido, agora: Date): Omit<SituacaoDoPedido, 'nomes'
   };
 }
 
-/** Situação de um pedido de troca, em palavras. */
-export const SITUACAO_TROCA: Record<string, string> = {
-  solicitada: 'Solicitada',
-  em_analise: 'Em análise',
-  aprovada: 'Aprovada',
-  recusada: 'Recusada',
-  concluida: 'Concluída',
-};
-
 /** Recorte da mesma peça e da mesma cor, para as fotos que não funcionam soltas sobre a superfície do pedido. */
 const RECORTE: Record<string, string> = {
   '/fotos/camisa-de-linho/repouso': '/fotos/camisa-de-linho/recorte',

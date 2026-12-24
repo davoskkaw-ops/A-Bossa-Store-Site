@@ -2,12 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { SITUACOES_TROCA } from '@/lib/domain/atendimento';
+import { quantidadeTrocavel, SITUACAO_PROTOCOLO, SITUACOES_TROCA, TIPO_PROTOCOLO } from '@/lib/domain/atendimento';
 import { focoDaMiniatura, PROPORCAO_MINIATURA } from '@/components/cart/miniatura';
+import { DetalhesDoProtocolo } from '@/components/store/DetalhesDoProtocolo';
 import { toOrderView } from '@/components/store/data';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import styles from '@/components/store/conta.module.css';
-import { formatarDia, situacaoDoPedido, SITUACAO_TROCA } from '../situacao';
+import { formatarDia, situacaoDoPedido } from '../situacao';
 
 export const metadata: Metadata = { title: 'Trocas e devoluções', robots: { index: false, follow: false } };
 
@@ -28,9 +29,10 @@ export default async function TrocasPage() {
           return { ...t, numero: pedido?.number, nome: item?.name ?? t.sku, src: item?.src };
         }),
       pedidos: meus.map((o) => toOrderView(o, s.products)),
+      comPecaLivre: meus.filter((o) => o.items.some((i) => quantidadeTrocavel(o, i.sku, s.exchanges.filter((t) => t.orderId === o.id)) > 0)).map((o) => o.id),
     };
   });
-  const aptos = dados.pedidos.filter((p) => SITUACOES_TROCA.includes(p.fulfillment));
+  const aptos = dados.pedidos.filter((p) => SITUACOES_TROCA.includes(p.fulfillment) && dados.comPecaLivre.includes(p.id));
   const aCaminho = dados.pedidos.filter(
     (p) => !SITUACOES_TROCA.includes(p.fulfillment) && situacaoDoPedido(p, agora).etapas !== undefined,
   );
@@ -39,7 +41,7 @@ export default async function TrocasPage() {
     <>
       <h1 className={`h1 ${styles.titulo}`}>Trocas e devoluções</h1>
       <p className={styles.apoio}>
-        A troca parte da peça comprada, com motivo e protocolo. Veja as{' '}
+        A troca ou a devolução parte da peça comprada, com motivo e protocolo. Veja as{' '}
         <Link href="/politicas/trocas">regras de troca e devolução</Link>.
       </p>
 
@@ -48,15 +50,17 @@ export default async function TrocasPage() {
           Seus protocolos
         </h2>
         {dados.trocas.length === 0 ? (
-          <p className={styles.texto}>Você ainda não pediu trocas.</p>
+          <p className={styles.texto}>Você ainda não pediu troca nem devolução.</p>
         ) : (
-          <ul className={styles.lista} aria-label="Protocolos de troca">
+          <ul className={styles.lista} aria-label="Protocolos de troca e devolução">
             {dados.trocas.map((t) => (
               <li key={t.id} className={styles.linhaDupla}>
                 <div className={styles.troca}>
                   <FotoPeca src={t.src} foco={focoDaMiniatura(t.src)} alt="" proporcao={PROPORCAO_MINIATURA} sizes="76px" className={styles.mini} />
                   <div>
-                    <span className={styles.protocolo}>Protocolo {t.protocolo}</span>
+                    <span className={styles.protocolo}>
+                      {TIPO_PROTOCOLO[t.kind ?? 'troca']}, protocolo {t.protocolo}
+                    </span>
                     <p>
                       {t.nome}, {t.qty === 1 ? '1 unidade' : `${t.qty} unidades`}
                     </p>
@@ -68,9 +72,10 @@ export default async function TrocasPage() {
                       ) : null}
                       Motivo: {t.motivo}
                     </p>
+                    <DetalhesDoProtocolo protocolo={t} />
                   </div>
                 </div>
-                <span className="badge">{SITUACAO_TROCA[t.status] ?? t.status}</span>
+                <span className="badge">{SITUACAO_PROTOCOLO[t.status]}</span>
               </li>
             ))}
           </ul>
@@ -79,10 +84,10 @@ export default async function TrocasPage() {
 
       <section aria-labelledby="pedidos-troca" className={styles.bloco}>
         <h2 id="pedidos-troca" className="h3">
-          Pedir troca
+          Pedir troca ou devolução
         </h2>
         {aptos.length > 0 ? (
-          <ul className={styles.lista} aria-label="Pedidos para troca">
+          <ul className={styles.lista} aria-label="Pedidos para troca ou devolução">
             {aptos.map((p) => (
               <li key={p.id} className={styles.linhaDupla}>
                 <div className={styles.troca}>
@@ -100,13 +105,13 @@ export default async function TrocasPage() {
                   </div>
                 </div>
                 <Link href={`/conta/pedidos/${p.id}#troca`} className="btn">
-                  Pedir troca<span className="sr-only"> no pedido #{p.number}</span>
+                  Trocar ou devolver<span className="sr-only"> no pedido #{p.number}</span>
                 </Link>
               </li>
             ))}
           </ul>
         ) : (
-          <p className={styles.texto}>Nenhum pedido entregue para trocar agora.</p>
+          <p className={styles.texto}>Nenhum pedido entregue para trocar ou devolver agora.</p>
         )}
         {aCaminho.length > 0 ? (
           <p className={styles.nota} style={{ marginTop: 14 }}>
@@ -117,7 +122,7 @@ export default async function TrocasPage() {
                 <Link href={`/conta/pedidos/${p.id}`}>#{p.number}</Link>
               </span>
             ))}
-            {aCaminho.length === 1 ? ' poderá ser trocado' : ' poderão ser trocados'} depois da entrega.
+            {aCaminho.length === 1 ? ' poderá ter troca ou devolução' : ' poderão ter troca ou devolução'} depois da entrega.
           </p>
         ) : null}
       </section>

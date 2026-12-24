@@ -1,15 +1,16 @@
 'use client';
 
-// Formulário de atendimento (C-14). Registra mensagem, pedido opcional e anexo. Só o nome e o tamanho do anexo ficam guardados.
+// Formulário de atendimento (C-14). Registra mensagem, pedido opcional e anexo, que só a própria pessoa e a gestão abrem.
 // Não usa `action` no form: o React limparia a mensagem digitada quando o servidor recusasse o envio.
-import { startTransition, useActionState, useEffect, useRef, type FormEvent } from 'react';
-import { enviarAtendimentoAction, type AccountState } from '@/app/actions/conta';
+import { useEffect, useRef } from 'react';
+import { enviarAtendimentoAction } from '@/app/actions/conta';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
+import { useEnvioComAnexo } from './conta-envio';
 import { SelectField, TextField } from './Field';
 import styles from './institucional.module.css';
 
 export function SupportForm({ orders }: { orders: { id: string; number: number }[] }) {
-  const [state, dispatch, pending] = useActionState<AccountState, FormData>(enviarAtendimentoAction, {});
+  const { state, pending, aoEnviar, aoEscolherAnexo, erroDoAnexo } = useEnvioComAnexo(enviarAtendimentoAction);
   const formRef = useRef<HTMLFormElement>(null);
 
   // Enviada: o formulário recomeça vazio. Recusada: o foco vai para o primeiro campo com erro.
@@ -18,14 +19,8 @@ export function SupportForm({ orders }: { orders: { id: string; number: number }
     else if (state.errors) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [state]);
 
-  function onSubmit(ev: FormEvent<HTMLFormElement>) {
-    ev.preventDefault();
-    const fd = new FormData(ev.currentTarget);
-    startTransition(() => dispatch(fd));
-  }
-
   return (
-    <form ref={formRef} onSubmit={onSubmit} className={styles.formulario} aria-label="Enviar mensagem" noValidate>
+    <form ref={formRef} onSubmit={aoEnviar} className={styles.formulario} aria-label="Enviar mensagem" noValidate>
       <SelectField id="at-tema" name="tema" label="Assunto" defaultValue="pedido" error={state.errors?.tema}>
         {Object.entries(TEMAS_ATENDIMENTO).map(([valor, rotulo]) => (
           <option key={valor} value={valor}>
@@ -67,8 +62,9 @@ export function SupportForm({ orders }: { orders: { id: string; number: number }
         type="file"
         accept=".pdf,.jpg,.jpeg,.png,.webp"
         label="Anexo (opcional)"
-        hint="PDF ou imagem de até 5 MB. Por enquanto, a loja recebe só o nome e o tamanho do arquivo."
-        error={state.errors?.attachment}
+        hint="PDF ou imagem de até 5 MB."
+        onChange={(e) => aoEscolherAnexo(e.target.files?.[0])}
+        error={erroDoAnexo}
       />
       <button type="submit" className="btn btn--primary btn--block" disabled={pending} aria-busy={pending || undefined}>
         {pending ? 'Enviando…' : 'Enviar mensagem'}

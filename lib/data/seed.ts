@@ -702,6 +702,7 @@ export function createSeedState(): StoreState {
     users: accounts,
     orders,
     orderEmails: [],
+    customerFiles: [],
     nextOrderNumber: 1043,
     coupons: [],
     contentJobs,

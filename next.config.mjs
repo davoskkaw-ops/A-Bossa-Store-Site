@@ -2,8 +2,9 @@
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  // As fotos das peças seguem dentro do formulário do painel: o limite padrão de 1 MB cortava o envio.
-  experimental: { serverActions: { bodySizeLimit: '4mb' } },
+  // O anexo do atendimento vai até 5 MB e segue dentro do formulário, com os outros campos: por isso a folga.
+  // Acima disto o servidor corta o envio, e quem avisa é o navegador, antes de enviar.
+  experimental: { serverActions: { bodySizeLimit: '6mb' } },
   async headers() {
     return [
       {

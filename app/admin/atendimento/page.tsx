@@ -2,25 +2,34 @@ import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
 import { Badge, PageHead, Vazio, Voltar } from '@/components/admin/ui';
 import { ReplyForm } from '@/components/admin/ReplyForm';
+import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
+import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { dataHora } from '@/components/admin/format';
 import { lerPeriodo } from '@/components/admin/periodo';
 import { read } from '@/lib/data/repository';
-import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
+import { protocoloAberto, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import styles from '../admin.module.css';
 
 export const metadata = { title: 'Atendimento' };
 
-// Fila de mensagens de clientes. Sem resposta primeiro. Cada resposta vai para o histórico do cliente e do pedido.
+// Fila de mensagens de clientes e, abaixo, dos protocolos de troca e devolução. Sem resposta primeiro. Cada resposta vai para o histórico do cliente e do pedido.
 export default async function AtendimentoPage({ searchParams }: { searchParams: Promise<{ status?: string; periodo?: string }> }) {
   await exigirGestao();
   const sp = await searchParams;
   const periodo = lerPeriodo(sp.periodo);
   const soAbertas = sp.status !== 'todas';
-  const { mensagens, abertas, agora } = await read((s) => ({
+  const { mensagens, abertas, protocolos, agora } = await read((s) => ({
     mensagens: s.messages
       .filter((m) => (soAbertas ? m.status === 'aberta' : true))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     abertas: s.messages.filter((m) => m.status === 'aberta').length,
+    protocolos: s.exchanges
+      .filter((t) => !soAbertas || protocoloAberto(t))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((t) => {
+        const pedido = s.orders.find((o) => o.id === t.orderId);
+        return { t, cliente: pedido?.customerName, numero: pedido?.number, item: pedido?.items.find((i) => i.sku === t.sku) };
+      }),
     agora: new Date().toISOString(),
   }));
   const numeroPedido = await read((s) => Object.fromEntries(s.orders.map((o) => [o.id, o.number])));
@@ -51,7 +60,7 @@ export default async function AtendimentoPage({ searchParams }: { searchParams: 
               </span>
               <p className={styles.mensagemCorpo}>{m.body}</p>
               {m.attachment ? (
-                <p className={styles.nota}>Anexo citado pelo cliente: {m.attachment.name} ({Math.round(m.attachment.sizeBytes / 1024)} KB). O arquivo não fica guardado.</p>
+                <p style={{ margin: '0 0 14px' }}>Anexo: <LinkDoAnexo anexo={m.attachment} className={styles.linkAcao} /></p>
               ) : null}
               {m.reply ? (
                 <p style={{ margin: 0 }}>
@@ -65,6 +74,20 @@ export default async function AtendimentoPage({ searchParams }: { searchParams: 
           ))}
         </ul>
       )}
+      {protocolos.length > 0 ? (
+        <section className={styles.secao} aria-labelledby="protocolos">
+          <h2 id="protocolos">Trocas e devoluções</h2>
+          <ul className={styles.lista} aria-label="Protocolos de troca e devolução">
+            {protocolos.map(({ t, cliente, numero, item }) => (
+              <li key={t.id} className={styles.mensagem}>
+                <ProtocoloTroca protocolo={t} item={item} podeGestao>
+                  {', '}{cliente}. <Link href={`/admin/pedidos/${t.orderId}`} className={styles.link}>Pedido #{numero}</Link>
+                </ProtocoloTroca>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <p className={styles.nota}>A resposta fica no histórico do cliente e do pedido. Atualizado em {dataHora(agora)}, horário de Recife.</p>
     </>
   );
