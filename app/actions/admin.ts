@@ -7,6 +7,7 @@ import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import type { Role, StoreState } from '@/lib/data/types';
 import { applyPaymentEvent } from '@/lib/services/payments';
+import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 import * as Catalogo from '@/lib/services/admin-catalog';
 import * as Expedicao from '@/lib/services/fulfillment';
 import * as Financeiro from '@/lib/services/financeiro';
@@ -170,8 +171,8 @@ export async function salvarCupomAction(input: Catalogo.CupomInput): Promise<Res
   return executar(SO_GESTAO, '/admin/promocoes', (s, a, n) => Catalogo.salvarCupom(s, input, a, n));
 }
 
-export async function salvarConfigAction(input: Catalogo.ConfigInput): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/configuracoes', (s, a, n) => Catalogo.salvarConfig(s, input, a, n));
+export async function salvarConfigAction(input: ConfigLojaInput): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/configuracoes', (s, a, n) => salvarConfiguracoes(s, input, a, n));
 }
 
 // ---------------------------------------------------------------- Atendimento, financeiro

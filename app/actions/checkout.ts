@@ -53,6 +53,8 @@ export interface CheckoutSubmitInput {
   address?: AddressInput;
   saveAddress?: boolean;
   method: 'pix' | 'cartao';
+  /** Parcelas no cartão, conferidas de novo no servidor. */
+  installments?: number;
   couponCode?: string;
   idempotencyKey: string;
   /** Total que o cliente viu na revisão. Se o servidor calcular outro, o pedido não é criado. */
@@ -119,6 +121,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     pedidoId: idDePedido(input.pedidoId),
     address,
     method: input.method,
+    installments: typeof input.installments === 'number' ? input.installments : undefined,
     couponCode: coupon || undefined,
     idempotencyKey: input.idempotencyKey,
     expectedTotalCents,

@@ -26,6 +26,7 @@ export default async function Promocoes() {
     acumula: s.settings.discountsAccumulate,
     entregaCents: s.settings.localDeliveryCents,
     taxasPercent: s.settings.feesPercent ?? 0,
+    parcelas: s.settings.installments,
   }));
 
   return (
@@ -37,6 +38,7 @@ export default async function Promocoes() {
           acumula={dados.acumula}
           entregaCents={dados.entregaCents}
           taxasPercent={dados.taxasPercent}
+          parcelas={dados.parcelas}
           agoraIso={agora.toISOString()}
           categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))}
         />

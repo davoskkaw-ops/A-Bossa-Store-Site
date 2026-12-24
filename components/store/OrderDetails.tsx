@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { focoDaMiniatura, PROPORCAO_MINIATURA, PROPORCAO_RESUMO, type Miniatura } from '@/components/cart/miniatura';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { formatBRL } from '@/lib/domain/money';
+import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 import type { OrderView } from './data';
 import s from './checkout.module.css';
 
@@ -85,6 +86,9 @@ export function TotaisDoPedido({ order }: { order: OrderView }) {
         <dt>Total</dt>
         <dd>{formatBRL(order.totalCents)}</dd>
       </dl>
+      {order.parcelas && order.parcelas > 1 ? (
+        <p className={s.pedidoNota}>No cartão, em {textoDaParcela(dividirEmParcelas(order.totalCents, order.parcelas))}.</p>
+      ) : null}
     </>
   );
 }

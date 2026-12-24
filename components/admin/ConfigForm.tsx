@@ -7,13 +7,13 @@ import { Marcar } from './campos';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarConfigAction } from '@/app/actions/admin';
-import type { ConfigInput } from '@/lib/services/admin-catalog';
+import type { ConfigLojaInput } from '@/lib/services/configuracoes';
 
-export function ConfigForm({ inicial, categorias }: { inicial: ConfigInput; categorias: { chave: string; rotulo: string }[] }) {
+export function ConfigForm({ inicial, categorias }: { inicial: ConfigLojaInput; categorias: { chave: string; rotulo: string }[] }) {
   const acao = useAcao();
   const [erros, setErros] = useState<Record<string, string>>({});
-  const [v, setV] = useState<ConfigInput>(inicial);
-  const set = <K extends keyof ConfigInput>(k: K, x: ConfigInput[K]) => setV((a) => ({ ...a, [k]: x }));
+  const [v, setV] = useState<ConfigLojaInput>(inicial);
+  const set = <K extends keyof ConfigLojaInput>(k: K, x: ConfigLojaInput[K]) => setV((a) => ({ ...a, [k]: x }));
   return (
     <form
       noValidate
@@ -30,6 +30,15 @@ export function ConfigForm({ inicial, categorias }: { inicial: ConfigInput; cate
           <TextField id="pix" error={erros.pixDescontoPercent} label="Desconto no Pix, %" inputMode="numeric" value={v.pixDescontoPercent} onChange={(e) => set('pixDescontoPercent', e.target.value)} hint="0 desliga o desconto." />
         </div>
         <Marcar checked={v.acumula} onChange={(e) => set('acumula', e.target.checked)}>Somar Pix e cupom. Desmarcado, vale o maior desconto.</Marcar>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>Parcelas no cartão</legend>
+        <div className={styles.formGrid}>
+          <TextField id="parcelas" error={erros.parcelasMax} label="Parcelar em até" inputMode="numeric" value={v.parcelasMax} onChange={(e) => set('parcelasMax', e.target.value)} maxLength={2} hint="De 1 a 12 parcelas. Com 1, a loja vende só à vista." />
+          <TextField id="parcela-minima" error={erros.parcelaMinima} label="Valor mínimo da parcela" inputMode="decimal" value={v.parcelaMinima} onChange={(e) => set('parcelaMinima', e.target.value)} hint="Em reais. Vazio não define mínimo." />
+        </div>
+        <p className="hint" style={{ margin: 0 }}>O total da compra não muda com as parcelas: a loja não acrescenta juros.</p>
       </fieldset>
 
       <fieldset className={styles.fieldset}>

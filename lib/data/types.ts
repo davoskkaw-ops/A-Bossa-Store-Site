@@ -305,6 +305,7 @@ export interface PaymentAttempt extends OrderAmounts {
   providerRef: string;
   idempotencyKey: string;
   expiresAt?: string;
+  installments?: number;
   endedAt: string;
 }
 
@@ -335,6 +336,8 @@ export interface Order {
     /** QR Code do Pix como data URL (PNG). Gerado a partir do copia e cola, ou vindo do provedor. */
     qrCodeImage?: string;
     expiresAt?: string;
+    /** Parcelas escolhidas no cartão (1 = à vista). Ausente no Pix. */
+    installments?: number;
   };
   /** Tentativas anteriores desta compra, da mais antiga para a mais nova. Ausente = só houve uma. */
   previousPayments?: PaymentAttempt[];
@@ -483,6 +486,8 @@ export interface SiteSettings {
   localDeliveryCents: number;
   localDeliveryCep: { from: string; to: string };
   freeShippingFromCents: number | null;
+  /** Parcelas no cartão: número máximo (1 = só à vista) e valor mínimo de cada uma. Ausente = só à vista. */
+  installments?: { readonly max: number; readonly minCents: number };
   /** Taxas sobre a venda (marketplace, pagamento etc.), em percentual. Usadas no preço sugerido e no lucro. */
   feesPercent?: number;
   /** Margem-alvo por categoria, em percentual. Categoria sem valor = margem incompleta. */

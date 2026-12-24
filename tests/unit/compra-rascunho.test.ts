@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { comCepDaSacola, ENDERECO_VAZIO, lerDadosDraft, type DadosDraft } from '@/components/store/checkout-draft';
 
 const novo = { cep: '50030-230', street: 'Rua do Bom Jesus', number: '125', complement: 'Sala 3', district: 'Recife', city: 'Recife', uf: 'PE' };
-const base: DadosDraft = { step: 3, name: 'Ana Souza', phone: '(81) 98888-7777', choice: 'novo', novo, saveNew: true, method: 'cartao' };
+const base: DadosDraft = { step: 3, name: 'Ana Souza', phone: '(81) 98888-7777', choice: 'novo', novo, saveNew: true, method: 'cartao', parcelas: 1 };
 const ler = (d: object, dono = 'u1', enderecos: { id: string }[] = []) => lerDadosDraft(JSON.stringify({ ...d, dono: 'u1' }), dono, enderecos);
 
 describe('rascunho do checkout', () => {

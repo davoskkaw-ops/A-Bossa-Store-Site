@@ -10,6 +10,7 @@ import { OrderActions } from '@/components/admin/OrderActions';
 import styles from '@/app/admin/admin.module.css';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { PAYMENT_LABEL } from '@/lib/domain/orders';
+import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
 export const metadata = { title: 'Pedido' };
 
@@ -42,6 +43,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       totalCents: o.totalCents,
       couponCode: o.couponCode,
       method: o.payment.method,
+      parcelas: o.payment.installments,
       payment: o.payment.status,
       conciliacao: o.reconciliationNeeded,
       address: o.address,
@@ -112,7 +114,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             <section className={styles.secao} aria-labelledby="pagamento-titulo">
               <h2 id="pagamento-titulo">Pagamento</h2>
               <dl className={styles.kv}>
-                <dt>Forma</dt><dd>{METODO[v.method]}</dd>
+                <dt>Forma</dt><dd>{METODO[v.method]}{v.parcelas && v.parcelas > 1 ? `, ${textoDaParcela(dividirEmParcelas(v.totalCents, v.parcelas))}` : ''}</dd>
                 <dt>Situação</dt><dd>{PAYMENT_LABEL[v.payment]}</dd>
                 <dt>Subtotal</dt><dd>{reais(v.subtotalCents)}</dd>
                 <dt>Descontos{v.couponCode ? ` (cupom ${v.couponCode})` : ''}</dt><dd>{v.discountCents ? `- ${reais(v.discountCents)}` : reais(0)}</dd>

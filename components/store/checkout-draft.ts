@@ -1,5 +1,5 @@
 // Rascunhos do checkout, só na sessão desta aba do navegador. Nenhum dado de pagamento é guardado: de pagamento,
-// fica apenas a escolha entre Pix e cartão.
+// ficam apenas a escolha entre Pix e cartão e o número de parcelas.
 import type { Address } from '@/lib/data/types';
 import { normalizeAddressInput, validateDados, validateEndereco } from './checkout-rules';
 
@@ -58,6 +58,7 @@ export interface DadosDraft {
   novo: NovoEndereco;
   saveNew: boolean;
   method: 'pix' | 'cartao';
+  parcelas: number;
   /** Cupom da nova tentativa. Na compra comum ele fica no rascunho partilhado com a sacola. */
   cupom?: string;
 }
@@ -102,6 +103,7 @@ export function lerDadosDraft(raw: string | null, dono: string, addresses: reado
     novo,
     saveNew: d.saveNew === true,
     method: d.method === 'cartao' ? 'cartao' : 'pix',
+    parcelas: typeof d.parcelas === 'number' && Number.isInteger(d.parcelas) ? d.parcelas : 1,
     cupom: typeof d.cupom === 'string' ? d.cupom.slice(0, 40) : undefined,
   };
 }

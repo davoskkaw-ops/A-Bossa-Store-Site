@@ -1,6 +1,7 @@
 // Cálculo da sacola no servidor: preço, estoque, frete e cupom. Função pura sobre o estado.
 import type { StoreState } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
+import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente } from '@/lib/domain/pricing';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { availableOf } from '@/lib/domain/stock';
@@ -110,6 +111,8 @@ export function buildCartQuote(
           }
         : null,
     couponError: totals.couponError,
+    parcelas:
+      shipping.status === 'ok' && method === 'cartao' ? opcoesDeParcelas(totals.totalCents, state.settings.installments) : undefined,
     canCheckout,
     pixAberto: aviso
       ? {

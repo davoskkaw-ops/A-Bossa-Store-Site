@@ -61,9 +61,9 @@ function aplicarNaTentativaAnterior(
   // A tentativa paga volta a ser o pagamento do pedido, com os valores cobrados nela.
   arquivarTentativa(order, at);
   order.previousPayments = order.previousPayments!.filter((t) => t !== tentativa);
-  const { method, status, providerRef, idempotencyKey, expiresAt, endedAt: _fim, ...valores } = tentativa;
+  const { method, status, providerRef, idempotencyKey, expiresAt, installments, endedAt: _fim, ...valores } = tentativa;
   Object.assign(order, valores satisfies OrderAmounts);
-  order.payment = { method, status, providerRef, idempotencyKey, expiresAt };
+  order.payment = { method, status, providerRef, idempotencyKey, expiresAt, installments };
   pushEvent(order, 'pagamento', 'Pagamento aprovado em uma tentativa anterior. Enviado para conciliação antes da expedição.', at);
   return feito('Tentativa anterior paga: enviado para conciliação.');
 }

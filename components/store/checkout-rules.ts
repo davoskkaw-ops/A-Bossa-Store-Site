@@ -1,6 +1,7 @@
 // Regras de formulário e tipos da compra. Usadas no navegador (feedback imediato) e no servidor
 // (validação final nas server actions). Funções puras.
 import type { CartLine } from '@/lib/domain/cart';
+import type { Parcela } from '@/lib/domain/parcelas';
 import type { DiscountSource } from '@/lib/domain/pricing';
 import { checkPasswordPolicy, isValidCep, isValidEmail, normalizeCep, requireText } from '@/lib/domain/validation';
 
@@ -146,6 +147,8 @@ export interface CartQuote {
   /** Só existe quando há frete cotado. Cotação indisponível nunca vira total com frete zero. */
   totals: CartTotalsView | null;
   couponError?: string;
+  /** Parcelas vigentes para o total, só quando a cotação é para cartão. */
+  parcelas?: Parcela[];
   canCheckout: boolean;
   /** Pix ainda no prazo de um pedido desta pessoa. A sacola e o checkout avisam antes de outra confirmação. */
   pixAberto?: PixAbertoView;

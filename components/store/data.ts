@@ -77,6 +77,8 @@ export interface OrderView {
   paymentMethod: 'pix' | 'cartao';
   paymentStatus: Order['payment']['status'];
   paymentLabel: string;
+  /** Parcelas escolhidas no cartão. Ausente no Pix. */
+  parcelas?: number;
   pixCopyPaste?: string;
   pixQrCodeImage?: string;
   pixExpiresAt?: string;
@@ -116,6 +118,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     paymentMethod: o.payment.method,
     paymentStatus: o.payment.status,
     paymentLabel: PAYMENT_LABEL[o.payment.status],
+    parcelas: o.payment.installments,
     pixCopyPaste: o.payment.method === 'pix' ? o.payment.pixCopyPaste : undefined,
     pixQrCodeImage: o.payment.method === 'pix' ? o.payment.qrCodeImage : undefined,
     pixExpiresAt: o.payment.method === 'pix' ? o.payment.expiresAt : undefined,

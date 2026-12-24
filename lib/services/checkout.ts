@@ -6,6 +6,7 @@ import { write } from '@/lib/data/repository';
 import type { Address, Order, OrderItem, Product, StoreState, Variant } from '@/lib/data/types';
 import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
 import { isFailedAttempt } from '@/lib/domain/orders';
+import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente, type Totals } from '@/lib/domain/pricing';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { reserveStock, releaseReservation, type StockItem } from '@/lib/domain/stock';
@@ -30,6 +31,8 @@ export interface CheckoutInput {
   pedidoId?: string;
   address: Address;
   method: 'pix' | 'cartao';
+  /** Parcelas no cartão. Ausente = à vista. */
+  installments?: number;
   couponCode?: string;
   idempotencyKey: string;
   needsProtection?: boolean;
@@ -240,6 +243,11 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       };
     }
 
+    const parcelas = input.method === 'cartao' ? input.installments ?? 1 : undefined;
+    if (parcelas !== undefined && !opcoesDeParcelas(totals.totalCents, state.settings.installments).some((p) => p.n === parcelas)) {
+      return { kind: 'erro', errors: ['Este número de parcelas não vale mais para o total da compra. Escolha as parcelas de novo.'] };
+    }
+
     const cupomInformado = coupon?.code;
     if (
       aberto &&
@@ -300,6 +308,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         providerRef: '',
         idempotencyKey: input.idempotencyKey,
         expiresAt: input.method === 'pix' ? pixExpiry.toISOString() : undefined,
+        installments: parcelas,
       },
       fulfillment: 'a_separar',
       reservationExpiresAt,

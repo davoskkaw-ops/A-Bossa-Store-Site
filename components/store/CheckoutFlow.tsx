@@ -14,6 +14,7 @@ import { miniaturaDoResumo, PROPORCAO_RESUMO } from '@/components/cart/miniatura
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import type { CartLine } from '@/lib/domain/cart';
 import { lineKey } from '@/lib/domain/cart';
+import { textoDaParcela } from '@/lib/domain/parcelas';
 import { formatBRL } from '@/lib/domain/money';
 import { useBuscaPorCep } from './busca-cep';
 import { AvisoPixAberto } from './AvisoPixAberto';
@@ -61,6 +62,7 @@ export interface RetomadaView {
   phone: string;
   address: Omit<SavedAddressView, 'id' | 'label'>;
   method: 'pix' | 'cartao';
+  parcelas: number;
   /** Cupom guardado no pedido: vale em qualquer aba ou sessão. */
   cupom: string;
   /** Subtotal da última tentativa, para avisar quando o preço dos itens mudou. */
@@ -233,6 +235,7 @@ export function CheckoutFlow({
   const [novo, setNovo] = useState<NovoEndereco>(inicio.novo);
   const [saveNew, setSaveNew] = useState(false);
   const [method, setMethod] = useState<'pix' | 'cartao'>(inicio.method);
+  const [numeroDeParcelas, setNumeroDeParcelas] = useState(retomada?.parcelas ?? 1);
   // Cupom: o campo e o código aplicado ao cálculo são separados (só vale depois de "Aplicar").
   const [cupomCampo, setCupomCampo] = useState('');
   const [cupom, setCupom] = useState('');
@@ -284,6 +287,7 @@ export function CheckoutFlow({
       setChoice(d.choice);
       setNovo(d.novo);
       setSaveNew(d.saveNew);
+      setNumeroDeParcelas(d.parcelas);
       if (d.method === 'pix' || paymentMode === 'simulado') setMethod(d.method);
     } else if (!retomada) {
       const match = addresses.find((a) => a.cep === digitos(draft.cep));
@@ -305,10 +309,10 @@ export function CheckoutFlow({
     if (!draftReady) return;
     saveDadosDraft(
       userId,
-      { step, name, phone, choice, novo, saveNew, method, cupom: retomada ? cupom : undefined },
+      { step, name, phone, choice, novo, saveNew, method, parcelas: numeroDeParcelas, cupom: retomada ? cupom : undefined },
       retomada?.orderId,
     );
-  }, [draftReady, userId, retomada, step, name, phone, choice, novo, saveNew, method, cupom]);
+  }, [draftReady, userId, retomada, step, name, phone, choice, novo, saveNew, method, numeroDeParcelas, cupom]);
 
   // Mudou o CEP: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
   useEffect(() => {
@@ -403,6 +407,10 @@ export function CheckoutFlow({
     goTo(3);
   }
 
+  // Se o total mudou e a escolha não vale mais, volta para à vista: a tela mostra sempre o que será enviado.
+  const parcelas = method === 'cartao' && ok?.parcelas && !calculando ? ok.parcelas : [];
+  const parcela = parcelas.find((p) => p.n === numeroDeParcelas) ?? parcelas[0];
+
   function confirm(e: FormEvent) {
     e.preventDefault();
     if (pending) return;
@@ -422,6 +430,7 @@ export function CheckoutFlow({
         address: saved ? undefined : normalizeAddressInput(novo),
         saveAddress: saved ? false : saveNew,
         method,
+        installments: parcela?.n,
         couponCode: cupom.trim() || undefined,
         idempotencyKey: attemptKey,
         expectedTotalCents,
@@ -438,9 +447,10 @@ export function CheckoutFlow({
       // O total mudou: recalcula no servidor e mostra o novo valor antes de nova confirmação.
       if (result.totalChanged) {
         setQuote(null);
-        setQuoteTick((t) => t + 1);
         setStep(3);
       }
+      // Estoque, cupom ou parcelas também podem ter mudado: a tela volta a mostrar o que vale agora.
+      setQuoteTick((t) => t + 1);
       setSubmitErrors([...result.errors, ...(result.shortages ?? [])]);
       if (result.fieldErrors) {
         setErrors(result.fieldErrors);
@@ -626,6 +636,7 @@ export function CheckoutFlow({
             <dt>Total</dt>
             <dd>{totais ? formatBRL(totais.totalCents) : 'A calcular'}</dd>
           </dl>
+          {parcela && parcela.n > 1 ? <p className={s.pedidoNota}>No cartão, em {textoDaParcela(parcela)}.</p> : null}
         </div>
       </aside>
 
@@ -970,6 +981,21 @@ export function CheckoutFlow({
                       ) : null}
                     </span>
                   </label>
+                  {parcela && parcelas.length > 1 ? (
+                    <SelectField
+                      id="parcelas"
+                      label="Parcelas"
+                      value={parcela.n}
+                      onChange={(e) => setNumeroDeParcelas(Number(e.target.value))}
+                      hint="O total da compra é o mesmo em qualquer opção."
+                    >
+                      {parcelas.map((p) => (
+                        <option key={p.n} value={p.n}>
+                          {textoDaParcela(p)}
+                        </option>
+                      ))}
+                    </SelectField>
+                  ) : null}
                 </div>
               </fieldset>
             </form>
