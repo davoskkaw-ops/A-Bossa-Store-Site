@@ -411,25 +411,26 @@
   width: clamp(24px, 2.2cqw + 16px, 30px);
   height: clamp(24px, 2.2cqw + 16px, 30px);
   border-radius: 50%;
-  border: 1px solid rgba(248, 244, 235, 0.92);
-  background: rgba(57, 39, 31, 0.5);
-  color: var(--marfim);
+  /* Disco marfim com traço café: legível sobre tecido claro e escuro. O café cheio fica só para a peça ativa. */
+  border: 1px solid var(--cafe);
+  background: var(--marfim);
+  color: var(--cafe);
   font-family: var(--sans);
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
   transition:
     background 200ms var(--ease),
-    transform 200ms var(--ease);
+    color 200ms var(--ease);
 }
 
 .marca:hover .marcaPonto {
-  background: rgba(57, 39, 31, 0.72);
+  background: var(--linho);
 }
 
 .marca[aria-pressed='true'] .marcaPonto {
   background: var(--cafe);
-  border-color: var(--cafe);
+  color: var(--marfim);
   box-shadow: 0 0 0 1px var(--marfim);
 }
 
