@@ -1022,7 +1022,9 @@ button.linhaNome {
     max-height: none;
     height: var(--look-h);
     min-width: 0;
+    /* clip corta a sobra durante a abertura sem criar área de rolagem: o título gruda na janela, e não no painel. */
     overflow: hidden;
+    overflow: clip;
     border-top: 0;
     transform: none;
     transition: visibility 0s linear 260ms;
@@ -1034,12 +1036,12 @@ button.linhaNome {
   }
 
   .lookPainelDentro {
-    display: block;
+    --lado: clamp(28px, 3.3cqw, 56px);
+    --respiro: clamp(28px, 3.2cqw, 52px);
     width: 44cqw;
     height: 100%;
-    overflow-y: auto;
     border-left: 1px solid var(--linha);
-    padding: clamp(28px, 3.2cqw, 52px) clamp(28px, 3.3cqw, 56px) 32px clamp(28px, 3.3cqw, 56px);
+    padding: 0 var(--lado);
     opacity: 0;
     transition: opacity 200ms var(--ease);
   }
@@ -1053,19 +1055,25 @@ button.linhaNome {
     display: none;
   }
 
+  /* Se a página rola com o painel aberto, o título e o botão de fechar param logo abaixo do cabeçalho. */
   .painelTopo {
-    padding: 0;
-    margin-bottom: clamp(16px, 2cqw, 32px);
+    position: sticky;
+    top: calc(var(--header-h) - var(--respiro) + 8px);
+    z-index: 2;
+    padding: var(--respiro) 0 clamp(16px, 2cqw, 32px);
+    background: var(--marfim);
   }
 
   .painelTitulo {
     font-size: clamp(34px, 3.3cqw, 52px);
   }
 
+  /* A lista rola sob o título. As margens negativas dão lugar ao contorno de foco sem mudar a posição das linhas. */
   .painelCorpo {
-    overflow: visible;
-    padding: 0;
-    max-width: 620px;
+    overscroll-behavior: auto;
+    max-width: calc(620px + 2 * var(--lado));
+    margin: -8px calc(var(--lado) * -1) 0;
+    padding: 8px var(--lado) 32px;
   }
 
   .linha {
@@ -1117,16 +1125,17 @@ button.linhaNome {
 /* Celular deitado: título, peça, tamanhos e botão cabem na altura da janela; a ação fica presa à base do painel. */
 @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
   .lookPainelDentro {
-    padding: 0 clamp(18px, 3.3cqw, 28px);
+    --lado: clamp(18px, 3.3cqw, 28px);
   }
 
   .painelTopo {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    margin-bottom: 0;
-    padding-top: 6px;
-    background: var(--marfim);
+    top: var(--header-h);
+    padding-block: 6px 0;
+  }
+
+  .painelCorpo {
+    margin-top: 0;
+    padding-block: 0;
   }
 
   .painelTitulo {
