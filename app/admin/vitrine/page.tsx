@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
 import { Badge, Historico, Miniatura, PageHead } from '@/components/admin/ui';
 import { HeroEditor } from '@/components/admin/HeroEditor';
-import { avisosLook, historicoDe, temVersaoAnterior, ultimaReposicao } from '@/lib/services/admin-catalog';
+import { avisosLook, historicoDe, publicacaoRecusada, temVersaoAnterior, ultimaReposicao, versaoDaAbertura } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
 import { recorteDaPeca } from '@/lib/domain/abertura';
 import { FotoPeca } from '@/components/ui/FotoPeca';
@@ -22,6 +22,8 @@ export default async function Vitrine() {
     temRascunho: !!s.heroDraft,
     temVersao: temVersaoAnterior(s, 'Vitrine:'),
     reposicao: ultimaReposicao(s, 'Vitrine:'),
+    versao: versaoDaAbertura(s),
+    recusa: publicacaoRecusada(s, 'Vitrine:'),
     historico: historicoDe(s, 'Vitrine:'),
     produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status, recorte: recorteDaPeca(s, p) })),
     looks: s.looks.map((l) => ({
@@ -49,6 +51,8 @@ export default async function Vitrine() {
           temRascunho={dados.temRascunho}
           temVersao={dados.temVersao}
           reposicao={dados.reposicao}
+          versao={dados.versao}
+          recusa={dados.recusa}
         />
         <h3 style={{ marginTop: 32 }}>Histórico da abertura</h3>
         <Historico itens={dados.historico} />

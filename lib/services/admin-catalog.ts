@@ -670,6 +670,47 @@ export interface MomentoInput {
 
 const ABERTURA = 'Vitrine:';
 
+/** Publicação recusada porque a loja mudou depois de a tela ser aberta. Vem no histórico com o rascunho que ela guardou. */
+const RECUSADA = 'publicação recusada';
+
+const DATA_E_HORA = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Recife',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** Sucesso que muda a versão gravada: a tela que agiu recebe a marca nova e pode publicar de novo. */
+const gravada = (mensagem: string, versao: string): Resultado => ({ ok: true, mensagem, id: versao });
+
+/** Última mudança no conteúdo gravado: só essas entradas do histórico levam a versão anterior. */
+function ultimaMudanca(state: StoreState, prefixo: string): AuditEntry | undefined {
+  return state.audit.filter((e) => e.text.startsWith(prefixo) && e.text.includes(VERSAO)).at(-1);
+}
+
+/** Quem mudou a versão gravada e quando, se a última ação foi uma publicação recusada. A tela avisa antes de publicar. */
+export function publicacaoRecusada(state: StoreState, prefixo: string): Pick<AuditEntry, 'at' | 'actor'> | null {
+  const ultima = state.audit.filter((e) => e.text.startsWith(prefixo)).at(-1);
+  const mudanca = ultima?.text.startsWith(`${prefixo} ${RECUSADA}`) ? ultimaMudanca(state, prefixo) : undefined;
+  return mudanca ? { at: mudanca.at, actor: mudanca.actor } : null;
+}
+
+/** Recusa da publicação feita em uma tela antiga: diz quem mudou a versão, quando, e onde ficou o que foi preenchido. */
+function recusaPorOutraVersao(state: StoreState, prefixo: string, oque: string, guardado: boolean): Resultado {
+  const m = ultimaMudanca(state, prefixo);
+  const fez = m && /: (editado|retirado)|, fora da loja/.test(textoAuditoria(m.text)) ? 'salvou' : 'publicou';
+  const causa = m
+    ? `${m.actor} ${fez} outra versão em ${DATA_E_HORA.format(new Date(m.at))}, depois que você abriu esta tela.`
+    : 'a versão gravada mudou depois que você abriu esta tela.';
+  const destino = guardado
+    ? 'O que você preencheu ficou guardado como rascunho.'
+    : 'Já existe outro rascunho salvo, e ele não foi trocado: o que você preencheu continua nesta tela.';
+  const erro = `${oque} não foi ${oque.startsWith('A ') ? 'publicada' : 'publicado'}: ${causa} ${destino} Recarregue a página para ver a versão atual e publicar de novo.`;
+  return { ok: false, erro, erros: { versao: 'A versão mudou.' } };
+}
+
 /** Peças do catálogo com o recorte que têm nesses momentos. */
 function pecasDaAbertura(state: StoreState, momentos: HeroMoment[]): PecaDaAbertura[] {
   const base = { ...state, hero: momentos };
@@ -715,6 +756,9 @@ function conteudoDaAbertura(momentos: HeroMoment[]): string {
   return JSON.stringify(momentos.map((h) => [h.id, h.productId, h.alt, h.published, h.src, h.escala ?? 1, !!h.fundeBase, posicaoFotoDe(h.objectPosition)]));
 }
 
+/** Marca da abertura publicada. A tela devolve a que recebeu, e a publicação confere se a loja ainda é a mesma. */
+export const versaoDaAbertura = (state: Pick<StoreState, 'hero'>): string => conteudoDaAbertura(state.hero);
+
 /** Troca a abertura da loja. O recorte das peças que saem fica guardado para quando voltarem a ser escolhidas. */
 function porNaLoja(state: StoreState, momentos: HeroMoment[]) {
   const recortes = { ...state.heroCutouts };
@@ -733,21 +777,33 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
   return ok('Rascunho salvo. A loja continua com a abertura publicada.');
 }
 
-/** Leva à loja a abertura que está na tela. Exige os quatro destaques publicados e com foto recortada. */
-export function publicarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date): Resultado {
+/**
+ * Leva à loja a abertura que está na tela. Exige os quatro destaques publicados e com foto recortada.
+ * versaoVista é a marca da abertura publicada que a tela mostrava: se a loja já tem outra, nada é publicado.
+ */
+export function publicarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date, versaoVista?: string): Resultado {
   const lida = lerAbertura(state, itens);
   if ('erro' in lida) return falha(lida.erro);
+  const conteudo = conteudoDaAbertura(lida.momentos);
+  if (versaoVista !== undefined && versaoVista !== versaoDaAbertura(state) && conteudo !== versaoDaAbertura(state)) {
+    const guardar = !state.heroDraft || conteudoDaAbertura(state.heroDraft) === conteudo;
+    if (guardar) {
+      state.heroDraft = lida.momentos;
+      auditar(state, 'vitrine', actor, `${ABERTURA} ${RECUSADA}, e o rascunho foi guardado (${nomesDosDestaques(state, lida.momentos)}).`, now);
+    }
+    return recusaPorOutraVersao(state, ABERTURA, 'A abertura', guardar);
+  }
   const faltas = pendenciasDaAbertura(lida.momentos, pecasDaAbertura(state, lida.momentos));
   if (faltas.length > 0) return falha(`A abertura não foi publicada. ${faltas.join(' ')}`);
-  if (conteudoDaAbertura(lida.momentos) === conteudoDaAbertura(state.hero)) {
+  if (conteudo === versaoDaAbertura(state)) {
     // Uma versão igual à atual tomaria o lugar da anterior na restauração.
     delete state.heroDraft;
-    return ok('A loja já está com esta abertura. Nada mudou.');
+    return gravada('A loja já está com esta abertura. Nada mudou.', conteudo);
   }
   const anterior = structuredClone(state.hero);
   porNaLoja(state, lida.momentos);
   auditar(state, 'vitrine', actor, `${ABERTURA} abertura publicada (${nomesDosDestaques(state, state.hero)}).`, now, anterior);
-  return ok('Abertura publicada na loja.');
+  return gravada('Abertura publicada na loja.', conteudo);
 }
 
 export function descartarRascunhoVitrine(state: StoreState, actor: string, now: Date): Resultado {
@@ -794,6 +850,8 @@ export interface LookInput {
   hotspots: MarcadorInput[];
   /** Confirmação de que a versão de 390 px foi conferida. Obrigatória para publicar. */
   versaoMovelConferida?: boolean;
+  /** Marca da versão gravada que a tela mostrava (versaoGravadaDoLook). Se já houver outra, a publicação é recusada. */
+  versaoVista?: string;
   /** Enquadramento da foto no computador: escala de 1 a 3 e deslocamento de -0,5 a 0,5. */
   enquadramento?: Enquadramento;
   /** Enquadramento no celular. null = remove e usa o do computador; ausente = mantém. */
@@ -896,6 +954,9 @@ function conteudoDoLook({ title, alt, hotspots, frame, frameMobile }: LookVersao
   return JSON.stringify([title, alt, numeros, quadro(frame ?? ENQUADRAMENTO_PADRAO), quadro(frameMobile)]);
 }
 
+/** Marca da versão gravada do look, sem o rascunho. */
+export const versaoGravadaDoLook = (look: LookVersao): string => conteudoDoLook(look);
+
 /** Salva a edição. Look publicado guarda um rascunho, e a loja não muda; look fora da loja é alterado direto. */
 export function salvarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
   const atual = state.looks.find((l) => l.id === input.id);
@@ -911,7 +972,7 @@ export function salvarLook(state: StoreState, input: LookInput, actor: string, n
   aplicarVersao(atual, lido.versao);
   atual.mobileChecked = false;
   auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${atual.title}).`, now, anterior);
-  return ok('Rascunho salvo. O look continua fora da loja.');
+  return gravada('Rascunho salvo. O look continua fora da loja.', versaoGravadaDoLook(atual));
 }
 
 /** Leva à loja o look como está na tela. Exige vínculos ativos, números separados e a conferência no celular. */
@@ -920,20 +981,29 @@ export function publicarLook(state: StoreState, input: LookInput, actor: string,
   if (!atual) return falha('Look não encontrado.');
   const lido = lerLook(state, atual, input);
   if (!('versao' in lido)) return lido;
+  const conteudo = conteudoDoLook(lido.versao);
+  if (input.versaoVista !== undefined && input.versaoVista !== versaoGravadaDoLook(atual) && conteudo !== versaoGravadaDoLook(atual)) {
+    const guardar = !atual.draft || conteudoDoLook(atual.draft) === conteudo;
+    if (guardar) {
+      atual.draft = lido.versao;
+      auditar(state, 'vitrine', actor, `Look ${atual.id}: ${RECUSADA}, e o rascunho foi guardado (${lido.versao.title}).`, now);
+    }
+    return recusaPorOutraVersao(state, `Look ${atual.id}:`, 'O look', guardar);
+  }
   const avisos = avisosLook(lido.versao.hotspots, state.products);
   if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
   if (!input.versaoMovelConferida) return falha('Confira a versão do celular e marque a confirmação antes de publicar.');
-  if (atual.published && conteudoDoLook(lido.versao) === conteudoDoLook(atual)) {
+  if (atual.published && conteudo === versaoGravadaDoLook(atual)) {
     // Uma versão igual à atual tomaria o lugar da anterior na restauração.
     delete atual.draft;
-    return ok('A loja já está com esta versão do look. Nada mudou.');
+    return gravada('A loja já está com esta versão do look. Nada mudou.', conteudo);
   }
   const anterior = versaoDoLook(atual);
   aplicarVersao(atual, lido.versao);
   atual.published = true;
   atual.mobileChecked = true;
   auditar(state, 'vitrine', actor, `Look ${atual.id}: publicado (${atual.title}).`, now, anterior);
-  return ok('Look publicado na loja.');
+  return gravada('Look publicado na loja.', versaoGravadaDoLook(atual));
 }
 
 /** Tira o look da loja. O rascunho pendente, se houver, passa a ser o conteúdo dele. */
@@ -942,10 +1012,13 @@ export function tirarLookDaLoja(state: StoreState, id: string, actor: string, no
   if (!atual) return falha('Look não encontrado.');
   if (!atual.published) return falha('Este look já está fora da loja.');
   const anterior = versaoDoLook(atual);
-  if (atual.draft) aplicarVersao(atual, atual.draft);
+  const rascunho = atual.draft;
+  if (rascunho) aplicarVersao(atual, rascunho);
   atual.published = false;
   auditar(state, 'vitrine', actor, `Look ${id}: retirado da loja (${atual.title}).`, now, anterior);
-  return ok('O look saiu da loja e continua aqui como rascunho.');
+  // Só com rascunho a versão gravada muda. Sem ele, uma tela antiga continua antiga.
+  const saiu = 'O look saiu da loja e continua aqui como rascunho.';
+  return rascunho ? gravada(saiu, versaoGravadaDoLook(atual)) : ok(saiu);
 }
 
 export function descartarRascunhoLook(state: StoreState, id: string, actor: string, now: Date): Resultado {
