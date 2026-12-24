@@ -261,6 +261,14 @@
   }
 }
 
+/* Celular baixo em pé: ao abrir o painel, a página para já sem o respiro acima da cabeça da modelo,
+   para a camisa e o número 1 ficarem à vista entre o cabeçalho e o painel. */
+@media (max-width: 899px) and (max-height: 700px) and (orientation: portrait) {
+  .look {
+    scroll-margin-top: calc(var(--header-h) - var(--look-h) * 0.09);
+  }
+}
+
 /* Celular deitado e janelas baixas: o look cabe na janela e o painel abre ao lado, como no computador
    (a mesma condição está em LookExplorer.tsx, em PAINEL_AO_LADO). */
 @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
@@ -499,7 +507,8 @@
 }
 
 .look[data-aberto='true'] .lookPainel[data-expandido='true'] {
-  max-height: 88svh;
+  /* Expandido, ainda deixa parte da roupa à vista. Nunca fica menor que o compacto. */
+  max-height: max(70svh, min(372px, 88svh));
 }
 
 .lookPainelDentro {
