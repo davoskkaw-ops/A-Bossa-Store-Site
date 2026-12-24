@@ -56,7 +56,7 @@ describe('produtos: validação e preço em reais', () => {
     const semFoto = [{ alt: 'Cinto de couro café', art: 'cinto' as const, kind: 'frente' as const, placeholder: true }];
     const publicado = salvarProduto(estadoLimpo(), entrada({ images: semFoto }), ATOR, AGORA);
     expect(publicado.ok).toBe(false);
-    if (!publicado.ok) expect(publicado.erros.images).toBe('Produto publicado precisa de pelo menos uma fotografia.');
+    if (!publicado.ok) expect(publicado.erros?.images).toBe('Produto publicado precisa de pelo menos uma fotografia.');
     const rascunho = salvarProduto(estadoLimpo(), entrada({ images: semFoto, status: 'rascunho' }), ATOR, AGORA);
     expect(rascunho.ok).toBe(true);
   });
