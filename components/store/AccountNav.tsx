@@ -15,7 +15,7 @@ const LINKS = [
   { href: '/conta/dados', label: 'Dados e segurança' },
   { href: '/conta/cupons', label: 'Cupons' },
   { href: '/conta/trocas', label: 'Trocas e devoluções' },
-  { href: '/ajuda', label: 'Atendimento' },
+  { href: '/ajuda#contato', label: 'Atendimento' },
 ];
 
 export function AccountNav({ nome }: { nome: string }) {

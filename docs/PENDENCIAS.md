@@ -1,23 +1,23 @@
 # Pendências
 
-Este documento lista o que **não** está pronto para produção, o que depende de uma decisão ou autorização da Davi, e o que foi testado. Atualize-o quando uma pendência for resolvida.
+Este documento lista o que **não** está pronto para produção, o que depende de uma decisão ou autorização de Davi, e o que foi testado. Atualize-o quando uma pendência for resolvida.
 
 Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluído, nenhum serviço é contratado e nenhuma despesa é gerada sem autorização expressa.
 
-## 1. Depende de autorização ou decisão da Davi
+## 1. Depende de autorização ou decisão de Davi
 
 | # | Item | O que é preciso |
 |---|------|-----------------|
-| 1 | Publicação em abossastore.com.br | Há um cartão aberto na thread com três opções: publicar um link de teste, apontar o domínio ou esperar a sua revisão. A Davi autorizou DNS e publicação depois que a prévia estiver verificada. Antes de qualquer link público, as contas de demonstração (senha conhecida) precisam sair do ar. |
-| 2 | Plano da Vercel | O plano Hobby não cobre uso comercial. Um plano pago é despesa e exige autorização expressa. |
+| 1 | Publicação em abossastore.com.br | O domínio está ligado ao Worker `bossa-site`, na Cloudflare, e ainda mostra a versão anterior (commit `ad07b3e`), rejeitada por Davi. A versão refeita está só no branch. Publicar exige nova autorização expressa. |
+| 2 | Hospedagem na Cloudflare | Plano gratuito. O script do Worker tem limite de 3 MiB e as fotos somam cerca de 8 MB: para publicar, as fotos vão para um espaço de arquivos gratuito (Workers KV), que ainda não existe. Criar esse espaço também exige autorização. A Vercel não é usada. |
 | 3 | Banco de dados real (Supabase) | Hoje os dados ficam em memória, na prévia. As migrações 0001 e 0002 se aplicam em ordem num Postgres local, mas **não foram aplicadas a nenhum projeto**. Criar o projeto pode gerar custo. |
 | 4 | Armazenamento de fotos da expedição | Em produção, a liberação de volume com foto fica bloqueada até existir um serviço de armazenamento de imagens. Contratar esse serviço exige autorização. |
 | 5 | Mercado Pago (Pix e cartão) | Sem credenciais. A integração real não foi testada. Ver seção 3. |
-| 6 | Envio de e-mail | O cadastro por código, a recuperação de senha e os e-mails transacionais funcionam em modo de prévia: o código aparece na tela e nada é enviado. Ligar um provedor exige escolha e pode gerar custo. |
+| 6 | Envio de e-mail | Nada é enviado. Só o código do cadastro funciona na prévia local, e aparece na tela (`BOSSA_PREVIEW_MOSTRAR_CODIGO=1`). "Recuperar acesso" abre o aplicativo de e-mail da pessoa com um pedido ao atendimento. O modelo do e-mail "Confirme seu e-mail" existe (`lib/services/verificacao-email.ts`), sem provedor ligado. Ligar um provedor exige escolha e pode gerar custo. |
 | 7 | Google Ads e Meta Ads | Sem conexão. Ativar anúncio gera gasto: só com autorização expressa e verba definida. Os fluxos estão atrás de `ADS_ENABLED=false`. |
 | 8 | Instagram, TikTok e Melhor Envio | Sem conexão. Publicação em redes exige `PUBLISH_ENABLED=true` e autorização. |
-| 9 | Fotos editoriais | As imagens de produto ainda são silhuetas SVG provisórias. A busca de fotos livres no Unsplash ficou pendente: o acesso não foi concedido. Falta sua autorização para buscar e baixar as imagens, ou que você envie as fotos pelo painel. Não há foto baixada no repositório. |
-| 10 | Dados da marca | Perfis de redes sociais, número de WhatsApp, CNPJ e textos legais estão como "a confirmar". |
+| 9 | Fotos das peças | As fotos da prévia são de demonstração: saem das imagens do próprio guia, ampliadas e recortadas (`public/fotos`). Faltam as fotos reais; a lista do que falta está na seção 5. Gerar fotos por IA tem custo e só acontece com autorização expressa. |
+| 10 | Dados da marca | Endereços do Instagram e do TikTok, número do WhatsApp, CNPJ e a caixa atendimento@abossastore.com.br, que precisa existir. As políticas estão sem aviso de rascunho, mas precisam de revisão jurídica antes de ir ao ar. |
 | 11 | Fonte | O guia pede Didot. A prévia usa Bodoni Moda, por ser uma fonte aberta. Confirmar se há licença para a Didot. |
 | 12 | Frete | Entrega local no Recife a R$ 12,00 (provisório). Entrega para fora de Recife aparece como indisponível. Definir a tabela real e se haverá frete grátis a partir de um valor. |
 | 13 | Desconto no Pix | Está em 0%. Definir o percentual, se houver. |
@@ -28,7 +28,7 @@ Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluí
 - **Autenticação de admin.** O limite de tentativas por e-mail (5 por hora) está feito. Faltam o limite por IP e o 2FA para os painéis de gestão e de estúdio.
 - **Cadastro.** O telefone não é guardado. O CPF não é coletado. O botão "Continuar com Google" é uma prévia sem conexão.
 - **Código de cadastro.** O fluxo está completo na prévia: código de 6 dígitos, validade de 10 minutos, reenvio a cada 60 segundos e 5 tentativas por código. O envio real depende da seção 1, item 6.
-- **Upload de fotos.** A expedição envia fotos: compressão no navegador, até 300 KB, e validação no servidor pela assinatura do arquivo. O painel de produtos ainda não tem envio de arquivos.
+- **Upload de fotos.** A expedição envia fotos: compressão no navegador, até 300 KB, e validação no servidor pela assinatura do arquivo. O painel de produtos envia as fotos dentro do próprio formulário (limite de 4 MB por envio, em `next.config.mjs`). Na prévia, a foto enviada fica guardada com os dados em memória.
 - **Pix.** O código copia e cola e o QR Code aparecem na prévia. A geração real depende do Mercado Pago.
 - **Login com Google.** O botão está desabilitado. Apple não foi incluído.
 - **Orçamento de campanha.** Autorizar verba exige o papel de gestão. O papel de estúdio sozinho não basta.
@@ -80,10 +80,18 @@ A revisão encontrou 13 achados, todos corrigidos. Estes cinco continuam abertos
 
 ## 5. Pendências visuais conhecidas
 
-- As imagens de produto ainda são silhuetas simples. Algumas peças se parecem (o blazer lembra camisa). A troca por fotos reais depende da seção 1, item 9.
-- O enquadramento da foto do herói (`HeroMoment.objectPosition`) está no editor, mas ainda não tem efeito visível: as imagens atuais são ilustrações SVG.
-- O mascote Bento sobre o texto no celular não foi reverificado depois da fusão.
-- A revisão visual final da rolagem do herói deve ser feita com as fotos reais.
+Todas dependem de material que só Davi pode fornecer.
+
+- **Fonte.** Títulos em Bodoni Moda enquanto a licença da Didot não é confirmada.
+- **Relógio.** A foto disponível corta a pulseira e traz a marca com letras deformadas no mostrador. Faltam um recorte inteiro e uma foto com a marca correta.
+- **Calça de alfaiataria.** Só existe a foto no corpo; falta a peça em repouso.
+- **Blusa, polo e bolsa.** Faltam as fotos no corpo (a segunda vista do catálogo).
+- **Masculino.** Camisa e blazer só têm modelo feminina; falta o retrato para o item Masculino do menu.
+- **Terceiro look.** Falta uma foto de corpo inteiro.
+- **Bolsa.** As fotos mostram dois modelos diferentes para a mesma peça.
+- **Sete peças em rascunho.** Sem fotografia, não aparecem na loja.
+- **Nitidez.** As fotos vêm das imagens do guia, ampliadas. Em telas grandes perdem nitidez.
+- **Página não encontrada dentro da loja.** Endereço de peça ou de política que não existe mostra a tela "Página não encontrada" com resposta HTTP 200, porque a página já começou a ser enviada quando a falta é descoberta; o Next marca a página como `noindex`. Endereços fora de qualquer rota respondem 404.
 
 ## 6. Como rodar a prévia
 
@@ -106,7 +114,7 @@ Fechados nesta rodada: CAD-11 a CAD-16 (cadastro com código, na prévia), P-57 
 | ID | Situação | Requisito | Motivo ou o que falta |
 |----|----------|-----------|-----------------------|
 | HOM-13 | parcial | Enquadramento por tela de cada foto do herói | `HeroMoment.objectPosition` está no editor. Sem efeito visível até as fotos reais substituírem as ilustrações SVG. |
-| HOM-27 | parcial | Celular: painel inferior expansível mantendo a referência da foto | No celular, o palco do look fica fixo (sticky) enquanto o painel rola abaixo. O painel não virou folha inferior expansível. |
+| HOM-27 | feito | Celular: painel inferior expansível mantendo a referência da foto | No celular, "Neste look" é uma folha inferior que se expande e mantém a foto do look visível acima. |
 | SAC-11 | parcial | Sacola local se une à conta ao entrar, sem linhas duplicadas | Feito: `mergeLines` em `lib/domain/cart.ts`, com testes. Falta gravar a sacola na conta do usuário e enviá-la no login. |
 | SAC-15 | parcial | Item com preço alterado: destacar a diferença antes de seguir | Feito: a diferença aparece em `role=alert` por item, e Finalizar vira "Aceitar novos preços". Falta o status de preço alterado no pedido. |
 | 22.4 | parcial | Sessões revogáveis | Feito: sessões no servidor, encerrar uma ou todas. Falta revisar o restante do requisito. |
@@ -133,7 +141,7 @@ Fechados nesta rodada: CAD-11 a CAD-16 (cadastro com código, na prévia), P-57 
 | EST-03 | parcial | Criação automática com origem produto, coleção ou campanha | Origens produto e campanha implementadas. A origem coleção fica indisponível com aviso: o catálogo não tem modelo de coleção. |
 | EST-14 | parcial | Editor e assistente: canal, formato, cortes, duração, capa, imagens e ordem das cenas | Texto, capa, duração e ordem das cenas são gravados em nova versão, e as anteriores são preservadas. Falta revisar o restante do requisito. |
 | BEN-14 | parcial | Atalho discreto, que não cobre a compra | Atalho oculto em `/checkout` e `/pedido/*`, com recuo no celular. Não há barra fixa de compra na loja. |
-| 24.11 | não feito | Evidências: capturas e gravação curta | Há capturas em `/mnt/project-files/bossa/evidencias/` (computador, celular, produto, painel e look). Faltam a gravação curta e as capturas em todas as larguras pedidas. |
+| 24.11 | feito | Evidências: capturas e gravação curta | Comparações por seção, capturas em sete tamanhos de tela e gravações da abertura, do look e da compra de teste em `/mnt/project-files/bossa/refazer/`. |
 
 Os itens que a auditoria marcou como dependentes de autorização ou serviço externo continuam em aberto por design: envio real de e-mail (CAD-10 a CAD-19, a parte de envio), Melhor Envio, Mercado Pago com cartão, anúncios e redes, e a retenção de dados.
 

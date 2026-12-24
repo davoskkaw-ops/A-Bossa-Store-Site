@@ -9,6 +9,7 @@
 ## Áreas e grupos de rotas
 - `app/layout.tsx`: html, fontes, metadados base. Sem cabeçalho.
 - `app/(loja)/`: vitrine e conta do cliente. Layout com cabeçalho, sacola, rodapé e Bento. Grupo de rotas: não aparece na URL.
+- `app/(foco)/`: telas de uma tarefa só (entrar, criar conta, recuperar acesso e finalizar compra). Cabeçalho simples, sem menu nem sacola, e rodapé curto.
 - `app/admin/`: painel de gestão (ADMIN 01). Papéis: `gestao` (tudo) e `expedicao` (só expedição e pedidos). Layout próprio, sem vitrine.
 - `app/estudio/`: estúdio de conteúdo (ADMIN 02). Papel: `estudio`. Layout próprio. Não vê endereços nem fotos de expedição.
 - `app/api/`: webhooks e endpoints técnicos.
@@ -65,7 +66,7 @@ Mesma nota do comentário de bloco em `app/globals.css`. Regras para escrever CS
 
 ## Convenções de UI
 - Textos em português do Brasil, com acentos.
-- Classes compartilhadas em `app/globals.css`: `.btn`, `.btn--primary`, `.field`, `.input`, `.label`, `.hint`, `.field-error`, `.notice`, `.badge`, `.chip`, `.swatch`, `.grid-products`, `.product-card`, `.table`, `.table-wrap`, `.panel`, `.kpis`, `.kpi`, `.row`, `.h1`, `.h2`, `.h3`, `.lead`, `.eyebrow`, `.muted`, `.price`, `.container`, `.section`.
+- Classes compartilhadas em `app/globals.css`: `.btn`, `.btn--primary`, `.field`, `.input`, `.label`, `.hint`, `.field-error`, `.notice`, `.badge`, `.chip`, `.swatch`, `.table`, `.table-wrap`, `.panel`, `.kpis`, `.kpi`, `.row`, `.h1`, `.h2`, `.h3`, `.lead`, `.eyebrow`, `.muted`, `.price`, `.container`, `.section`.
 - Estilo específico de área: CSS Module na própria pasta (`app/admin/admin.module.css`, `app/estudio/estudio.module.css`). Não editar `globals.css` nas áreas.
-- Ilustração provisória: `components/ui/ProductArt.tsx` (SVG). Substituir por foto real pelo painel.
+- Fotografia: arquivos em `public/fotos` (WebP em três larguras; PNG transparente para os recortes), dimensões em `lib/fotos.gen.ts` e componentes `components/ui/Foto.tsx` e `components/ui/FotoPeca.tsx`. As fotos atuais são de demonstração, tiradas das imagens do guia; as reais entram pelo painel, em Produtos. Não existe mais desenho no lugar de foto: peça sem fotografia fica em rascunho.
 - Movimento respeita `prefers-reduced-motion`. Alvos de toque de 44 px. Foco visível.

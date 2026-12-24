@@ -211,7 +211,7 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
           id: nextId.current++,
           from: 'bento',
           text: 'Não consegui responder agora. Tente de novo ou fale com a equipe.',
-          actions: [{ label: 'Fale conosco', href: '/ajuda' }],
+          actions: [{ label: 'Fale conosco', href: '/ajuda#contato' }],
         },
       ]);
     } finally {

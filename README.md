@@ -33,6 +33,6 @@ npm run typecheck
 ```
 
 ## Estrutura
-- `app/(loja)` vitrine e conta · `app/admin` gestão · `app/estudio` estúdio · `app/actions` server actions · `app/api` webhooks
+- `app/(loja)` vitrine e conta · `app/(foco)` entrar, criar conta, recuperar acesso e finalizar compra, com cabeçalho simples · `app/admin` gestão · `app/estudio` estúdio · `app/actions` server actions · `app/api` webhooks
 - `lib/domain` regras puras · `lib/services` fluxos com escrita · `lib/data` dados e seed · `lib/payments` Pix e assinatura · `lib/integrations` conectores pendentes · `lib/auth` sessão e senha
 - `supabase/migrations/0001_init.sql` esquema proposto com políticas de acesso (não aplicado)

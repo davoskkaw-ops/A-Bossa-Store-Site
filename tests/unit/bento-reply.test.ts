@@ -78,10 +78,10 @@ describe('Bento: pedido pessoal exige login', () => {
     expect(r.actions[0].href).toBe('/conta/pedidos');
   });
 
-  it('atendimento humano encaminha para /ajuda', () => {
+  it('atendimento humano encaminha para o formulário em /ajuda', () => {
     const r = replyFor('quero falar com um atendente', { isLoggedIn: false });
     expect(r.intent).toBe('humano');
-    expect(r.actions[0].href).toBe('/ajuda');
+    expect(r.actions[0].href).toBe('/ajuda#contato');
   });
 });
 

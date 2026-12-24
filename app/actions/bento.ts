@@ -46,7 +46,7 @@ export async function bentoReply(message: string): Promise<BentoReply> {
       return {
         ...base,
         text: 'Não consegui confirmar isso agora. Fale com a equipe para conferir preço e estoque.',
-        actions: [{ label: 'Fale conosco', href: '/ajuda' }],
+        actions: [{ label: 'Fale conosco', href: '/ajuda#contato' }],
         needsStoreData: false,
       };
     }

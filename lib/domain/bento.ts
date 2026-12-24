@@ -100,7 +100,7 @@ export function replyFor(message: string, ctx: BentoContext): BentoReply {
         intent,
         text: 'Posso encaminhar você para a equipe. Escolha o canal que preferir.',
         expression: 'neutro',
-        actions: [{ label: 'Fale conosco', href: '/ajuda' }],
+        actions: [{ label: 'Fale conosco', href: '/ajuda#contato' }],
         needsStoreData: false,
       };
     case 'pedido':
@@ -164,7 +164,7 @@ export function replyFor(message: string, ctx: BentoContext): BentoReply {
         intent: 'desconhecido',
         text: 'Ainda não entendi. Você pode perguntar sobre produtos, entrega, pedidos ou trocas. Se preferir, falo com a equipe.',
         expression: 'neutro',
-        actions: [{ label: 'Fale conosco', href: '/ajuda' }],
+        actions: [{ label: 'Fale conosco', href: '/ajuda#contato' }],
         needsStoreData: false,
       };
   }
