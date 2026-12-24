@@ -4,7 +4,7 @@ import { Badge, Historico, Miniatura, PageHead } from '@/components/admin/ui';
 import { HeroEditor } from '@/components/admin/HeroEditor';
 import { avisosLook, historicoDe, publicacaoRecusada, temVersaoAnterior, ultimaReposicao, versaoDaAbertura } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
-import { avisosDaAbertura, recorteDaPeca } from '@/lib/domain/abertura';
+import { avisosDaAbertura, recorteDaPeca, textoDaPeca } from '@/lib/domain/abertura';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { posicaoFotoDe } from '@/lib/domain/framing';
 import type { HeroMoment } from '@/lib/data/types';
@@ -26,7 +26,7 @@ export default async function Vitrine() {
     recusa: publicacaoRecusada(s, 'Vitrine:'),
     avisos: avisosDaAbertura(s),
     historico: historicoDe(s, 'Vitrine:'),
-    produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status, recorte: recorteDaPeca(s, p) })),
+    produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status, recorte: recorteDaPeca(s, p), texto: textoDaPeca(s, p) })),
     looks: s.looks.map((l) => ({
       id: l.id,
       title: l.title,

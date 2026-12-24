@@ -883,6 +883,8 @@ export interface StoreState {
   heroDraft?: HeroMoment[];
   /** Recorte preparado de cada peça que já esteve na abertura, pelo código da peça. Continua disponível depois da troca. */
   heroCutouts?: Record<string, RecorteDaAbertura>;
+  /** Último texto alternativo gravado de cada peça que já esteve na abertura, pelo código da peça. Ausente = nenhum. */
+  heroAlts?: Record<string, string>;
   users: UserAccount[];
   orders: Order[];
   /** Caixa de saída dos e-mails de pedido. Ausente = nenhum preparado. */

@@ -55,11 +55,19 @@ export function recorteDoMomento(state: Aberturas, h: HeroMoment, p: Product): R
   return recorteEnviado(p) ?? (src ? { src, escala, fundeBase } : recortePreparado(state, p));
 }
 
+/** Texto alternativo da peça na abertura: o último gravado para ela ou, na primeira vez, o nome e a cor. */
+export function textoDaPeca(state: Pick<StoreState, 'heroAlts'>, p: Product): string {
+  const cor = (fotoParaAbertura(p) ?? fotoRecorte(p.images))?.color ?? p.variants.find((v) => v.color)?.color;
+  return state.heroAlts?.[p.id] ?? [p.name, cor?.toLowerCase()].filter(Boolean).join(', ');
+}
+
 export interface PecaDaAbertura {
   id: string;
   name: string;
   status: ProductStatus;
   recorte?: RecorteDaAbertura;
+  /** Texto alternativo sugerido quando a peça é escolhida. */
+  texto?: string;
 }
 
 /** O que impede a publicação da abertura, em frases para a tela. Vazio = pode publicar. */

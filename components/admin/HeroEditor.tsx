@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
@@ -56,12 +56,13 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
   // A marca é a da abertura que esta tela mostrou: só muda quando a própria tela publica ou repõe os campos.
   const [vista, setVista] = useState(versao);
   const [antiga, setAntiga] = useState(false);
-  /** Destaques com texto alternativo escrito nesta edição. */
-  const altEscrito = useRef(new Set<string>());
+  /** Texto alternativo escrito nesta edição para cada peça: volta com ela se o destaque trocar de peça e desistir. */
+  const [escritos, setEscritos] = useState<Record<string, string>>({});
   const [reposto, setReposto] = useState(reposicao);
   if (reposto !== reposicao) {
     setReposto(reposicao);
     setItens(inicial);
+    setEscritos({});
     setComparando(false);
     setVista(versao);
     setAntiga(false);
@@ -88,13 +89,13 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
     });
   const alterar = (i: number, patch: Partial<MomentoEditavel>) =>
     setItens((atual) => atual.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
-  /** O recorte por tela e o texto alternativo são da peça que saiu: voltam ao padrão da nova, salvo texto escrito nesta edição. */
+  /** O recorte por tela e o texto alternativo são de cada peça: a que entra traz os dela, e a que volta encontra os seus. */
   const trocarPeca = (i: number, productId: string) => {
     const antes = [...inicial, ...naLoja].find((x) => x.productId === productId);
     alterar(i, {
       productId,
       enquadramento: antes?.enquadramento ?? POSICAO_FOTO_PADRAO,
-      ...(altEscrito.current.has(itens[i].id) ? {} : { alt: antes?.alt ?? nomeDe(productId) }),
+      alt: (escritos[productId] || antes?.alt) ?? pecaDe(productId)?.texto ?? nomeDe(productId),
     });
   };
   const alterarFoco = (i: number, tela: 'desktop' | 'mobile', eixo: 'x' | 'y', valor: string) => {
@@ -162,7 +163,7 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
                     label="Texto alternativo *"
                     value={m.alt}
                     onChange={(e) => {
-                      altEscrito.current.add(m.id);
+                      setEscritos((x) => ({ ...x, [m.productId]: e.target.value }));
                       alterar(i, { alt: e.target.value });
                     }}
                     maxLength={160}

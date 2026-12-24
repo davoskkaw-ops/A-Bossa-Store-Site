@@ -844,11 +844,17 @@ function conteudoDaAbertura(momentos: HeroMoment[]): string {
 /** Marca da abertura publicada. A tela devolve a que recebeu, e a publicação confere se a loja ainda é a mesma. */
 export const versaoDaAbertura = (state: Pick<StoreState, 'hero'>): string => conteudoDaAbertura(state.hero);
 
+/** Guarda o texto alternativo de cada peça, para ele voltar junto quando a peça for escolhida de novo. */
+function lembrarTextos(state: StoreState, momentos: HeroMoment[]) {
+  state.heroAlts = { ...state.heroAlts, ...Object.fromEntries(momentos.map((h) => [h.productId, h.alt])) };
+}
+
 /** Troca a abertura da loja. O recorte das peças que saem fica guardado para quando voltarem a ser escolhidas. */
 function porNaLoja(state: StoreState, momentos: HeroMoment[]) {
   const recortes = { ...state.heroCutouts };
   for (const { productId, src, escala, fundeBase } of state.hero) if (src) recortes[productId] = { src, escala, fundeBase };
   state.heroCutouts = recortes;
+  lembrarTextos(state, [...state.hero, ...momentos]);
   state.hero = momentos;
   delete state.heroDraft;
 }
@@ -858,6 +864,7 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
   const lida = lerAbertura(state, itens);
   if ('erro' in lida) return falha(lida.erro);
   state.heroDraft = lida.momentos;
+  lembrarTextos(state, lida.momentos);
   auditar(state, 'vitrine', actor, `${ABERTURA} rascunho da abertura salvo (${nomesDosDestaques(state, lida.momentos)}).`, now);
   return ok('Rascunho salvo. A loja continua com a abertura publicada.');
 }
@@ -874,6 +881,7 @@ export function publicarVitrine(state: StoreState, itens: MomentoInput[], actor:
     const guardar = !state.heroDraft || conteudoDaAbertura(state.heroDraft) === conteudo;
     if (guardar) {
       state.heroDraft = lida.momentos;
+      lembrarTextos(state, lida.momentos);
       auditar(state, 'vitrine', actor, `${ABERTURA} ${RECUSADA}, e o rascunho foi guardado (${nomesDosDestaques(state, lida.momentos)}).`, now);
     }
     return recusaPorOutraVersao(state, ABERTURA, 'A abertura', guardar);
@@ -894,6 +902,7 @@ export function publicarVitrine(state: StoreState, itens: MomentoInput[], actor:
 export function descartarRascunhoVitrine(state: StoreState, actor: string, now: Date): Resultado {
   if (!state.heroDraft) return falha('Não há rascunho da abertura.');
   delete state.heroDraft;
+  lembrarTextos(state, state.hero);
   auditar(state, 'vitrine', actor, `${ABERTURA} rascunho descartado.`, now);
   return ok('Rascunho descartado. A tela mostra a abertura que está na loja.');
 }
