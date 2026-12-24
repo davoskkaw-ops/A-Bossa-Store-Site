@@ -3,10 +3,12 @@ import { listJobs } from '@/lib/services/content';
 import { fotosDasTarefas } from '../dados';
 import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 const EM_REVISAO = ['pronto_para_revisao', 'rejeitado', 'falhou'] as const;
 
 export default async function AprovacoesPage() {
+  await requireRole(['estudio'], '/estudio');
   const [todas, fotos] = await Promise.all([listJobs(), fotosDasTarefas()]);
   const jobs = todas.filter((j) => (EM_REVISAO as readonly string[]).includes(j.status));
 

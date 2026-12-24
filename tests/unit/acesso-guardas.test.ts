@@ -167,9 +167,9 @@ describe('cliente', () => {
   });
 });
 
-describe('páginas do painel', () => {
+describe('páginas do painel e do estúdio', () => {
   // A guarda do layout não basta: numa navegação interna o servidor monta só a página, sem passar pelo layout.
-  const paginas = ['app/admin', 'app/(loja)/admin'].flatMap((raiz) =>
+  const paginas = ['app/admin', 'app/(loja)/admin', 'app/estudio'].flatMap((raiz) =>
     (readdirSync(raiz, { recursive: true }) as string[]).filter((f) => /(^|\/)page\.tsx$/.test(f)).map((f) => `${raiz}/${f}`),
   );
 

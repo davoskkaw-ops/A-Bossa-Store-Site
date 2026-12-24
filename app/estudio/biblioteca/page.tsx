@@ -3,8 +3,10 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import { formatDateTime, libraryRows } from '@/lib/services/content';
 import { fotosDasVersoes } from '../dados';
 import styles from '../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 export default async function BibliotecaPage() {
+  await requireRole(['estudio'], '/estudio');
   const [rows, fotos] = await Promise.all([libraryRows(), fotosDasVersoes()]);
 
   return (

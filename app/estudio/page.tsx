@@ -5,12 +5,14 @@ import { progressoDaTarefa } from '@/lib/domain/content';
 import { fotosDasTarefas, fotosDosProdutos } from './dados';
 import { Tarefa } from './Tarefa';
 import styles from './estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 function versoes(n: number): string {
   return n === 1 ? '1 versão' : `${n} versões`;
 }
 
 export default async function VisaoGeralPage() {
+  await requireRole(['estudio'], '/estudio');
   const [o, jobs, fotos, { publicados, arquivadosNomes }, fotosPecas] = await Promise.all([
     studioOverview(),
     listJobs(),

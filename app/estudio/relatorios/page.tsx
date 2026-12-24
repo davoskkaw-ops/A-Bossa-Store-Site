@@ -3,9 +3,11 @@ import { campaignReport, listCampaigns } from '@/lib/services/campaigns';
 import { dadosDaCriacao, fotoDeConteudo } from '../dados';
 import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 // Relatórios: mostra só o que tem medição. Sem dados do canal, a tela diz isso.
 export default async function RelatoriosPage() {
+  await requireRole(['estudio'], '/estudio');
   const [rows, { pecas, campanhas }] = await Promise.all([listCampaigns(), dadosDaCriacao()]);
   const env = process.env;
   const foto = (id: string) => fotoDeConteudo(pecas.find((p) => p.id === campanhas.find((c) => c.id === id)?.productId))?.src;

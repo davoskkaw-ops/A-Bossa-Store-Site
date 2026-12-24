@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Icone } from '@/components/studio/Icones';
 import { CampanhaForm } from '@/components/studio/StudioForms';
-import { getSessionUser } from '@/lib/auth/session';
+import { getSessionUser, requireRole } from '@/lib/auth/session';
 import { formatBRL } from '@/lib/domain/money';
 import { canAuthorizeBudget, listCampaigns } from '@/lib/services/campaigns';
 import { dadosDaCriacao, fotoDeConteudo } from '../dados';
@@ -9,6 +9,7 @@ import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
 
 export default async function CampanhasPage({ searchParams }: { searchParams: Promise<{ peca?: string }> }) {
+  await requireRole(['estudio'], '/estudio');
   const [{ peca }, rows, { pecas, campanhas }, user] = await Promise.all([searchParams, listCampaigns(), dadosDaCriacao(), getSessionUser()]);
   const podeAutorizar = canAuthorizeBudget(user?.roles ?? []);
   const inicial = pecas.find((p) => p.id === peca);

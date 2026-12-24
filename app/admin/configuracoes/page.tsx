@@ -19,6 +19,8 @@ const AREA: Record<string, string> = {
   campanhas: 'Campanhas',
   conta: 'Conta',
   config: 'Configurações',
+  integracoes: 'Integrações',
+  acesso: 'Acesso',
 };
 
 /** Status das integrações lido só pela presença de variáveis. Valores e segredos nunca são exibidos. */

@@ -3,6 +3,7 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import { CHANNEL_LABEL } from '@/lib/domain/content';
 import { CONTENT_CHANNELS, FORMAT_LABEL, type ContentFormat } from '@/lib/services/content';
 import styles from '../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 const MODELOS: { formato: ContentFormat; proporcao: string; uso: string; foto: string; foco?: string }[] = [
   {
@@ -20,7 +21,8 @@ const MODELOS: { formato: ContentFormat; proporcao: string; uso: string; foto: s
   },
 ];
 
-export default function ModelosPage() {
+export default async function ModelosPage() {
+  await requireRole(['estudio'], '/estudio');
   return (
     <>
       <header className={styles.topo}>

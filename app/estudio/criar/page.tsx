@@ -11,6 +11,7 @@ import { periodoDaCampanha } from '@/lib/services/campaigns';
 import { isContentFormat, JOB_STATUS_LABEL, listCampaignOrigins, mediaWarnings } from '@/lib/services/content';
 import { baseDoEditor, dadosDaCriacao, DURACAO_SUGERIDA, fotoDaVersao, fotoDeConteudo, fotoDeDetalhe, imagensDoEditor } from '../dados';
 import styles from '../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 interface Grupo {
   id: string;
@@ -121,6 +122,7 @@ function Cartao({ grupo, job, peca }: { grupo: Grupo; job?: ContentJob; peca: Pr
 }
 
 export default async function CriarConteudoPage({ searchParams }: { searchParams: Promise<{ peca?: string; formato?: string }> }) {
+  await requireRole(['estudio'], '/estudio');
   const [{ peca: pedida, formato }, { pecas, jobs, campanhas }, origens] = await Promise.all([searchParams, dadosDaCriacao(), listCampaignOrigins()]);
   const peca = pecas.find((p) => p.id === pedida) ?? pecas.find((p) => p.id === jobs[0]?.productId) ?? pecas[0];
 

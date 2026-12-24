@@ -5,6 +5,7 @@ import { canEditVersion } from '@/lib/domain/content';
 import { findJob, JOB_STATUS_LABEL, toJobRow } from '@/lib/services/content';
 import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor } from '../../../dados';
 import styles from '../../../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 // Editor da peça (EST-13/EST-14). Só edita peças prontas para revisão; cada salvamento cria nova versão.
 export default async function EditarPecaPage({
@@ -14,6 +15,7 @@ export default async function EditarPecaPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ versao?: string }>;
 }) {
+  await requireRole(['estudio'], '/estudio');
   const [{ id }, { versao }] = await Promise.all([params, searchParams]);
   const found = await findJob(id);
   if (!found) notFound();

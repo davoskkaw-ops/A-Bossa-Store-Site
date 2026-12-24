@@ -1,6 +1,7 @@
 import { integrationStatuses } from '@/lib/integrations/status';
 import { semSigla } from '../dados';
 import styles from '../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 const TOM: Record<string, string> = {
   conectado: 'badge--ok',
@@ -9,7 +10,8 @@ const TOM: Record<string, string> = {
   desligado: '',
 };
 
-export default function ConfiguracoesPage() {
+export default async function ConfiguracoesPage() {
+  await requireRole(['estudio'], '/estudio');
   const itens = integrationStatuses(process.env);
 
   return (

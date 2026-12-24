@@ -8,8 +8,10 @@ import { channelSituations, listJobs, toSaoPauloInput } from '@/lib/services/con
 import { fotosDasTarefas } from '../dados';
 import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 export default async function CalendarioPage() {
+  await requireRole(['estudio'], '/estudio');
   const [jobs, fotos] = await Promise.all([listJobs(), fotosDasTarefas()]);
   const env = process.env;
   const porHorario = (a: { scheduledAt?: string }, b: { scheduledAt?: string }) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? '');

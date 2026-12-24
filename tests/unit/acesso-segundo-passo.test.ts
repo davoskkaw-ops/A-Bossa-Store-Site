@@ -103,4 +103,15 @@ describe('endereço de volta', () => {
     expect(safeNext('/admin/pedidos?pagamento=pendente')).toBe('/admin/pedidos?pagamento=pendente');
     for (const fora of ['//evil.com', '/\\evil.com', '/\t/evil.com', '/\n/evil.com', 'https://evil.com', '']) expect(safeNext(fora)).toBe('/conta');
   });
+
+  it('recusa o caminho que o navegador resolve para outro site', () => {
+    // "/..//fora" e "/./\\fora" passam pelo começo com uma barra só e viram "//fora" depois de resolvidos.
+    for (const fora of ['/..//evil.com', '/.//evil.com', '/./\\evil.com', '/a/..//evil.com', '/a/../\\evil.com', '/\r/evil.com']) expect(safeNext(fora)).toBe('/conta');
+  });
+
+  it('devolve o caminho já resolvido, com busca e âncora', () => {
+    expect(safeNext('/conta/../admin/pedidos?x=1#topo')).toBe('/admin/pedidos?x=1#topo');
+    expect(safeNext('/busca?q=camisa azul')).toBe('/busca?q=camisa%20azul');
+    expect(safeNext('/produto/%2F/evil.com')).toBe('/produto/%2F/evil.com');
+  });
 });

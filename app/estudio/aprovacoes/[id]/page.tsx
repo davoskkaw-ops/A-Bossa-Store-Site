@@ -10,6 +10,7 @@ import { formatBRL } from '@/lib/domain/money';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
 import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao } from '../../dados';
 import styles from '../../estudio.module.css';
+import { requireRole } from '@/lib/auth/session';
 
 const NOTA_PREVIA = 'Prévia montada com as fotos da loja. O arquivo final ainda não é gerado aqui.';
 
@@ -20,6 +21,7 @@ export default async function RevisaoPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ versao?: string }>;
 }) {
+  await requireRole(['estudio'], '/estudio');
   const [{ id }, { versao }] = await Promise.all([params, searchParams]);
   const found = await findJob(id);
   if (!found) notFound();

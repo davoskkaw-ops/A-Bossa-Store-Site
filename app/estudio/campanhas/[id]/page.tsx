@@ -4,7 +4,7 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AlterarVerbaForm, AutorizarVerbaForm, CampanhaForm } from '@/components/studio/StudioForms';
 import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha } from '@/app/actions/estudio';
-import { getSessionUser } from '@/lib/auth/session';
+import { getSessionUser, requireRole } from '@/lib/auth/session';
 import { canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { adsGate } from '@/lib/integrations/status';
@@ -14,6 +14,7 @@ import { dadosDaCriacao, fotoDeConteudo } from '../../dados';
 import styles from '../../estudio.module.css';
 
 export default async function CampanhaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ editar?: string }> }) {
+  await requireRole(['estudio'], '/estudio');
   const [{ id }, { editar }] = await Promise.all([params, searchParams]);
   const [found, { pecas }, user] = await Promise.all([findCampaign(id), dadosDaCriacao(), getSessionUser()]);
   if (!found) notFound();
