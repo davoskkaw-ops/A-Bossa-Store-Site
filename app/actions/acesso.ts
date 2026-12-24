@@ -1,10 +1,11 @@
 'use server';
 
-// Verificação em duas etapas da própria conta (só contas internas). Senha e código nunca voltam para a tela.
+// Verificação em duas etapas da própria conta (só contas internas) e o acesso da equipe, pela gestão. Senha e código
+// nunca voltam para a tela.
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { ipDoPedido } from '@/lib/auth/limite';
-import { getSessionUser } from '@/lib/auth/session';
+import { getSessionUser, requireRole } from '@/lib/auth/session';
 import { write } from '@/lib/data/repository';
 import { lerSegundoFator } from '@/lib/domain/segundo-fator';
 import {
@@ -12,9 +13,12 @@ import {
   cancelarTroca,
   confirmarAplicativo,
   desligarVerificacao,
+  encerrarSessoesDaConta,
   gerarNovosCodigos,
+  redefinirVerificacao,
   type FalhaDeAcesso,
 } from '@/lib/services/acesso';
+import type { Resultado } from '@/lib/services/fulfillment';
 import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 
 export interface VerificacaoState {
@@ -55,4 +59,19 @@ type Resposta = { ok: true; codigos?: string[] } | FalhaDeAcesso;
 
 function resumir(r: Resposta): VerificacaoState {
   return r.ok ? { codigos: r.codigos } : { error: r.error, campo: r.campo };
+}
+
+async function pelaGestao(mudar: typeof encerrarSessoesDaConta, userId: string): Promise<Resultado> {
+  const gestor = await requireRole(['gestao'], '/admin/configuracoes/equipe');
+  const r = await write((s) => mudar(s, gestor, String(userId), new Date()));
+  if (r.ok) revalidatePath('/admin', 'layout');
+  return r;
+}
+
+export async function encerrarSessoesDaContaAction(userId: string): Promise<Resultado> {
+  return pelaGestao(encerrarSessoesDaConta, userId);
+}
+
+export async function redefinirVerificacaoAction(userId: string): Promise<Resultado> {
+  return pelaGestao(redefinirVerificacao, userId);
 }

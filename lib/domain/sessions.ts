@@ -61,3 +61,9 @@ export function listActiveSessions(sessions: SessionRecord[], userId: string): S
     .filter((s) => s.userId === userId && !s.revokedAt)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
+
+/** Sessões da conta que ainda valem: nem encerradas, nem vencidas pelo prazo do papel. */
+export function sessoesVigentes(sessions: SessionRecord[], user: Pick<UserAccount, 'id' | 'roles'>, agora: Date): SessionRecord[] {
+  const desde = agora.getTime() - sessionTtlSeconds(user.roles) * 1000;
+  return listActiveSessions(sessions, user.id).filter((s) => Date.parse(s.createdAt) > desde);
+}

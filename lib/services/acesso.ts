@@ -7,10 +7,11 @@ import { verifyPassword } from '@/lib/auth/password';
 import { conferirTotp, gerarSegredo } from '@/lib/auth/totp';
 import { DEV_ACCOUNTS } from '@/lib/data/seed';
 import { contasDemoHabilitadas } from '@/lib/data/store';
-import type { AuditEntry, SessionRecord, StoreState, TwoFactor, UserAccount } from '@/lib/data/types';
+import type { AuditEntry, Role, SessionRecord, StoreState, TwoFactor, UserAccount } from '@/lib/data/types';
 import type { SegundoFator } from '@/lib/domain/segundo-fator';
+import { isAccountActive, isInternalAccount, revokeAllSessions, sessoesVigentes } from '@/lib/domain/sessions';
+import { falha, ok, type Resultado } from './fulfillment';
 import { alertarAcesso } from './limite-de-acesso';
-import { isAccountActive, isInternalAccount, revokeAllSessions } from '@/lib/domain/sessions';
 
 /** Tempo para ler a chave no aplicativo e confirmar. Depois disso, a tela mostra outra. */
 const CADASTRO_VALIDADE_MS = 30 * 60 * 1000;
@@ -277,4 +278,70 @@ export function concluirSegundoPasso(s: StoreState, id: string, fator: SegundoFa
     return { ...conferido, encerrada: 'tentativas' };
   }
   return { ...conferido, error: `${conferido.error} ${restam === 1 ? 'Resta 1 tentativa.' : `Restam ${restam} tentativas.`}` };
+}
+
+export interface ContaDaEquipe {
+  id: string;
+  nome: string;
+  email: string;
+  papeis: Role[];
+  ativa: boolean;
+  verificacao: boolean;
+  /** Conta de demonstração sem a verificação: entra só com a senha. */
+  soSenha: boolean;
+  sessoesAbertas: number;
+  ultimoAcesso?: string;
+}
+
+/** Contas internas para a gestão, sem nada do que prova quem a pessoa é. */
+export function equipe(s: StoreState, agora: Date): ContaDaEquipe[] {
+  return s.users
+    .filter((u) => isInternalAccount(u.roles))
+    .map((u) => ({
+      id: u.id,
+      nome: u.name,
+      email: u.email,
+      papeis: u.roles.filter((r) => r !== 'cliente'),
+      ativa: isAccountActive(u),
+      verificacao: !!u.twoFactor,
+      soSenha: !u.twoFactor && contaDeDemonstracao(u, ambiente()),
+      sessoesAbertas: sessoesVigentes(s.sessions, u, agora).length,
+      ultimoAcesso: s.sessions.filter((x) => x.userId === u.id).map((x) => x.createdAt).sort().at(-1),
+    }))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+type Gestor = { id: string; name: string };
+const NAO_E_DA_EQUIPE = 'Esta conta não é da equipe. Atualize a página.';
+
+/** Derruba a conta de todos os navegadores, inclusive a entrada que ainda espera o código. */
+function derrubar(s: StoreState, userId: string, agora: Date): void {
+  revokeAllSessions(s.sessions, userId, agora.toISOString());
+  s.pendingEntries = (s.pendingEntries ?? []).filter((e) => e.userId !== userId);
+}
+
+export function encerrarSessoesDaConta(s: StoreState, gestor: Gestor, userId: string, agora: Date): Resultado {
+  const user = s.users.find((u) => u.id === userId);
+  if (!user || !isInternalAccount(user.roles)) return falha(NAO_E_DA_EQUIPE);
+  const abertas = sessoesVigentes(s.sessions, user, agora).length;
+  if (abertas === 0) return falha(`${user.name} não tem sessões abertas.`);
+  derrubar(s, userId, agora);
+  alertarAcesso(s, gestor.name, `Sessões de ${user.name} (${user.email}) encerradas pela gestão.`, agora);
+  return ok(abertas === 1 ? `1 sessão de ${user.name} encerrada.` : `${abertas} sessões de ${user.name} encerradas.`);
+}
+
+/** Para quem perdeu o aparelho e os códigos: apaga a verificação e as sessões. A pessoa cadastra o aplicativo de novo. */
+export function redefinirVerificacao(s: StoreState, gestor: Gestor, userId: string, agora: Date): Resultado {
+  const user = s.users.find((u) => u.id === userId);
+  if (!user || !isInternalAccount(user.roles)) return falha(NAO_E_DA_EQUIPE);
+  if (user.id === gestor.id) return falha('Para a sua própria conta, use Trocar o aplicativo autenticador.');
+  if (!user.twoFactor) return falha(`${user.name} não tem a verificação em duas etapas ligada.`);
+  delete user.twoFactor;
+  derrubar(s, userId, agora);
+  alertarAcesso(s, gestor.name, `Verificação em duas etapas de ${user.name} (${user.email}) redefinida pela gestão.`, agora);
+  return ok(
+    contaDeDemonstracao(user, ambiente())
+      ? `Verificação de ${user.name} redefinida. Esta conta de demonstração volta a entrar só com a senha.`
+      : `Verificação de ${user.name} redefinida. Na próxima entrada, a pessoa cadastra o aplicativo de novo.`,
+  );
 }
