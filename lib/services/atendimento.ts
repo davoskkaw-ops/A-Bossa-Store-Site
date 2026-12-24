@@ -8,6 +8,7 @@ import {
   PROXIMAS_SITUACOES,
   SITUACAO_PROTOCOLO,
   tipoDoArquivo,
+  TEMAS_ATENDIMENTO,
   TIPO_PROTOCOLO,
   validarMensagem,
   validarTroca,
@@ -95,7 +96,7 @@ export function responderMensagem(state: StoreState, id: string, texto: string, 
   msg.status = 'respondida';
   msg.reply = { by: actor, text: t, at };
   msg.updatedAt = at;
-  state.audit.push({ at, actor, area: 'conta', text: `Resposta ao atendimento ${id}.` });
+  state.audit.push({ at, actor, area: 'conta', text: `Resposta ao atendimento ${msg.protocolo ?? `sobre ${TEMAS_ATENDIMENTO[msg.tema].toLowerCase()}`}.` });
   if (msg.orderId) {
     const o = state.orders.find((x) => x.id === msg.orderId);
     if (o) {

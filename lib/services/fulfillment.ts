@@ -433,7 +433,7 @@ export function registrarFoto(
 
   alvo.registro.photos = [...manter, nova];
   alvo.registro.lastSavedAt = at;
-  log(state, o, actor, `${alvo.rotulo}foto registrada: ${nova.label}${nova.sku ? ` (${nova.sku})` : ''}.`, now);
+  log(state, o, actor, `${alvo.rotulo}foto registrada: ${nova.label}.`, now);
   return ok('Foto registrada.');
 }
 

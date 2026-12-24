@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
-import { dataHora, reais } from '@/components/admin/format';
+import { dataHora, quemRegistrou, reais } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
 import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
@@ -232,7 +232,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             <h2 id="historico-titulo">Histórico</h2>
             <ol className={styles.history}>
               {v.events.map((e, idx) => (
-                <li key={`${e.at}-${idx}`}><time dateTime={e.at}>{dataHora(e.at)}, {e.actor}</time>{e.text}</li>
+                <li key={`${e.at}-${idx}`}><time dateTime={e.at}>{dataHora(e.at)}, {quemRegistrou(e.actor)}</time>{e.text}</li>
               ))}
             </ol>
           </section>
