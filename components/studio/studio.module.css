@@ -713,6 +713,9 @@ form.campo {
 .retornoAjuste:not(:empty) {
   margin-top: 8px;
 }
+.ajusteAviso {
+  display: block;
+}
 .extras {
   display: grid;
   gap: 18px;

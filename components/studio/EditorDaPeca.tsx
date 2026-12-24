@@ -149,8 +149,9 @@ export function EditorDaPeca({
     if (res.mudancas.length) {
       setR(res.rascunho);
       setPedido('');
-      setAjuste({ mudancas: res.mudancas, antes: r });
-    } else setAjuste({ mudancas: [], aviso: res.aviso });
+    }
+    // O que não entrou aparece sempre, mesmo quando o resto do pedido foi aplicado.
+    setAjuste({ mudancas: res.mudancas, aviso: res.aviso, antes: r });
   }
 
   function enviar(e: FormEvent<HTMLFormElement>, acao: (fd: FormData) => void) {
@@ -382,7 +383,7 @@ export function EditorDaPeca({
                   </button>
                 </>
               )}
-              {ajuste.aviso}
+              {ajuste.aviso && <span className={styles.ajusteAviso}>{ajuste.aviso}</span>}
             </p>
           </form>
         )}
