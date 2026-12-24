@@ -381,6 +381,23 @@ export interface Order {
   updatedAt: string;
 }
 
+/**
+ * E-mail pronto sobre um pedido. A loja ainda não tem serviço de envio: a mensagem fica guardada, com a situação real,
+ * e não sai daqui.
+ */
+export interface OrderEmail {
+  /** Evento que a gerou: o mesmo evento repetido não prepara outra. */
+  id: string;
+  kind: 'pedido_recebido' | 'pagamento_confirmado' | 'envio' | 'entrega' | 'devolucao';
+  orderId: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  status: 'nao_enviada';
+  createdAt: string;
+}
+
 export interface Coupon {
   code: string;
   percent?: number;
@@ -582,6 +599,8 @@ export interface StoreState {
   hero: HeroMoment[];
   users: UserAccount[];
   orders: Order[];
+  /** Caixa de saída dos e-mails de pedido. Ausente = nenhum preparado. */
+  orderEmails?: OrderEmail[];
   nextOrderNumber: number;
   coupons: Coupon[];
   contentJobs: ContentJob[];

@@ -4,6 +4,7 @@ import type { StoreState } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
+import { prepararEmailsDeDevolucao } from './emails-pedido';
 import { falha, log as registrarNoPedido, motivoValido, ok, type Resultado } from './fulfillment';
 import { estornarNoEstado } from './payments';
 
@@ -43,5 +44,6 @@ export function registrarReembolso(state: StoreState, orderId: string, input: Re
     `devolução de ${formatBRL(input.valorCents)} registrada: ${motivo}. ${soma}${completo && saiu ? ' Pedido já entregue ou enviado: a devolução física é tratada fora do painel.' : ''}`,
     now,
   );
+  prepararEmailsDeDevolucao(state, o, now);
   return ok(completo ? 'Devolução registrada. O valor total do pedido foi devolvido.' : 'Devolução registrada.');
 }

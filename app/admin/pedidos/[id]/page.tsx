@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
@@ -11,6 +12,7 @@ import styles from '@/app/admin/admin.module.css';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { PAYMENT_LABEL } from '@/lib/domain/orders';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
+import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
 export const metadata = { title: 'Pedido' };
@@ -26,6 +28,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
   const comunicacao = await read((s) => ({
     mensagens: s.messages.filter((m) => m.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     trocas: s.exchanges.filter((t) => t.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    emails: (podeGestao ? s.orderEmails ?? [] : [])
+      .filter((m) => m.orderId === id)
+      .map((m) => ({ id: m.id, assunto: m.subject, situacao: SITUACAO_DO_EMAIL[m.status], em: m.createdAt })),
   }));
   const v = await read((s) => {
     const o = s.orders.find((x) => x.id === id);
@@ -188,6 +193,17 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                   <li key={t.id}>
                     <time dateTime={t.createdAt}>{dataHora(t.createdAt)}</time>
                     Troca {t.protocolo}: {t.qty} × {t.sku}. Situação: {t.status}. Motivo: {t.motivo}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {comunicacao.emails.length > 0 ? (
+              <ul className={styles.history} aria-label="E-mails preparados para o cliente">
+                {comunicacao.emails.map((m) => (
+                  <li key={m.id}>
+                    <time dateTime={m.em}>{dataHora(m.em)}, e-mail para o cliente</time>
+                    <Link href={`/admin/configuracoes/emails?mensagem=${encodeURIComponent(m.id)}#previa`} className={styles.link}>{m.assunto}</Link>
+                    <span className={styles.sub}>{m.situacao}</span>
                   </li>
                 ))}
               </ul>

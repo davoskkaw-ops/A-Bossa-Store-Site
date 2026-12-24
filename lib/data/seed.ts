@@ -701,6 +701,7 @@ export function createSeedState(): StoreState {
     hero: SEED_HERO,
     users: accounts,
     orders,
+    orderEmails: [],
     nextOrderNumber: 1043,
     coupons: [],
     contentJobs,

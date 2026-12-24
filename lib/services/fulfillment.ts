@@ -19,6 +19,7 @@ import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
+import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';
 import type {
   FulfillmentStatus,
   Order,
@@ -506,6 +507,7 @@ export function marcarEnviado(
     o.trackingCode = code;
     o.fulfillment = 'enviado';
     log(state, o, actor, `marcado como enviado. Rastreio ${code}.`, now);
+    prepararEmail(state, o, 'envio', now);
     return ok('Pedido marcado como enviado.');
   }
 
@@ -519,6 +521,7 @@ export function marcarEnviado(
     o.trackingCode = codigosDosVolumes(o);
   }
   log(state, o, actor, `${alvo.rotulo}marcado como enviado. Rastreio ${code}.`, now);
+  prepararEmail(state, o, 'envio', now, { volume: alvo.pacote });
   return ok(todos ? 'Pedido marcado como enviado. Todos os volumes foram postados.' : `Volume ${alvo.numero} marcado como enviado.`);
 }
 
@@ -531,6 +534,7 @@ export function marcarDisponivelParaRetirada(state: StoreState, orderId: string,
   if (o.fulfillment !== 'embalado' || !o.packing.released) return falha('Libere a expedição antes de marcar como disponível.');
   o.fulfillment = 'enviado';
   log(state, o, actor, 'marcado como disponível para retirada.', now);
+  prepararEmail(state, o, 'envio', now);
   return ok('Pedido marcado como disponível para retirada.');
 }
 
@@ -541,6 +545,7 @@ export function marcarEntregue(state: StoreState, orderId: string, actor: string
     return falha(o.pickup ? 'Marque como disponível antes de registrar a retirada.' : 'Só é possível marcar como entregue um pedido enviado.');
   }
   o.fulfillment = 'entregue';
+  prepararEmail(state, o, 'entrega', now);
   if (o.pickup) {
     log(state, o, actor, 'marcado como retirado.', now);
     return ok('Retirada registrada.');
@@ -611,6 +616,7 @@ export function resolverConciliacao(
   o.payment.status = 'estornado';
   o.fulfillment = 'cancelado';
   o.reconciliationNeeded = false;
+  prepararEmailsDeDevolucao(state, o, now);
   log(state, o, actor, `conciliação resolvida com estorno. Motivo: ${motivo.trim()}. O reembolso é feito no painel do provedor.`, now);
   return ok('Conciliação resolvida com estorno registrado.');
 }

@@ -6,6 +6,7 @@ import { canTransitionPayment, isLateApproval } from '@/lib/domain/orders';
 import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
+import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 
 export { expireOverduePixInState, releaseOverdueReservationsInState };
@@ -69,6 +70,7 @@ function aplicarNaTentativaAnterior(
   if (delivery && !!delivery.pickup !== !!order.pickup) Object.assign(order, delivery);
   order.payment = { method, status, providerRef, idempotencyKey, expiresAt, installments };
   pushEvent(order, 'pagamento', 'Pagamento aprovado em uma tentativa anterior. Enviado para conciliação antes da expedição.', at);
+  prepararEmail(state, order, 'pagamento_confirmado', now);
   return feito('Tentativa anterior paga: enviado para conciliação.');
 }
 
@@ -158,6 +160,7 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
       order.reservationExpiresAt = undefined;
       order.payment.status = 'aprovado';
       pushEvent(order, 'pagamento', 'Pagamento aprovado.', at);
+      prepararEmail(state, order, 'pagamento_confirmado', now);
     } else if (event.status === 'recusado' || event.status === 'expirado') {
       if (order.reservationExpiresAt) {
         state.products = releaseReservation(state.products, items);
@@ -169,6 +172,7 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
     } else if (event.status === 'estornado') {
       anotarRestante(order, { id: event.eventId, reason: 'Estorno avisado pelo provedor de pagamento', actor: 'pagamento', at });
       estornarNoEstado(state, order, at);
+      prepararEmailsDeDevolucao(state, order, now);
     }
     return { ok: true, duplicate: false, orderId: order.id, note: `Pagamento: ${order.payment.status}.` };
   });

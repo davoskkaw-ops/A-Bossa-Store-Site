@@ -20,6 +20,7 @@ import {
   podeTentarDeNovo,
 } from '@/lib/domain/tentativas';
 import { cancelPixCharge, createPixCharge, paymentsMode } from '@/lib/payments/provider';
+import { prepararEmail } from './emails-pedido';
 import { expireOverduePixInState, recordIntegrationAlert, releaseOverdueReservationsInState } from './payments';
 
 export const RESERVATION_MINUTES = 15;
@@ -330,6 +331,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         actor: 'cliente',
         text: `Nova tentativa de pagamento por ${input.method === 'pix' ? 'Pix' : 'cartão'}. Aguardando pagamento.`,
       });
+      if (input.method === 'cartao') prepararEmail(state, anterior, 'pedido_recebido', now);
       return {
         kind: 'novo',
         orderId: anterior.id,
@@ -356,6 +358,8 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       createdAt: at,
     };
     state.orders.push(order);
+    // No Pix, o aviso só existe depois que o código foi gerado: se a geração falha, não há pedido a pagar.
+    if (input.method === 'cartao') prepararEmail(state, order, 'pedido_recebido', now);
     return { kind: 'novo', orderId: id, orderNumber: number, pixExpiry, totals };
   });
 
@@ -394,6 +398,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         o.payment.qrCodeImage = charge.qrCodeImage;
         o.payment.expiresAt = charge.expiresAt;
         o.events.push({ at: new Date().toISOString(), actor: 'pagamento', text: charge.simulated ? 'Pix gerado em modo de simulação.' : 'Pix gerado.' });
+        prepararEmail(s, o, 'pedido_recebido', input.now);
         return true;
       });
       if (!atual) await encerrarPixTrocado(charge.providerRef, orderNumber, env);
