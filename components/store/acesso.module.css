@@ -1,0 +1,354 @@
+/* Telas de acesso: entrar, criar conta, confirmar o e-mail e recuperar acesso.
+   Composição do modelo A (guia, página 12; prompt, seção 12): uma coluna estreita e centralizada, título em serifa,
+   "Continuar com Google", separador "ou", campos com o rótulo dentro, um botão principal e o link para a outra tela.
+   A assinatura Bossa com EST. 2026 vem da casca de foco (app/(foco)/layout.tsx): não se repete aqui. */
+
+.tela {
+  display: flex;
+  justify-content: center;
+  padding: clamp(12px, 2.8vh, 32px) var(--gutter) clamp(40px, 8vh, 88px);
+}
+
+.coluna {
+  width: 100%;
+  max-width: 440px;
+}
+
+/* Etapa fora de uso: fica no documento (os campos preenchidos não se perdem), mas não aparece. */
+.etapa[hidden] {
+  display: none;
+}
+
+.titulo {
+  font-size: clamp(36px, 9.4vw, 50px);
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* Frase de apoio logo abaixo do título (só quando informa algo que a pessoa precisa saber naquela etapa). */
+.apoio {
+  max-width: 36ch;
+  margin: 12px auto 0;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--cacau);
+}
+
+.apoio strong {
+  font-weight: 500;
+  color: var(--cafe);
+  overflow-wrap: anywhere;
+}
+
+.corpo {
+  margin-top: clamp(24px, 3.4vh, 32px);
+}
+
+/* ------------------------------ Continuar com Google ------------------------------ */
+
+.google {
+  display: grid;
+  gap: 8px;
+}
+
+.googleBotao {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 10px 16px;
+  border: 1px solid rgba(57, 39, 31, 0.46);
+  border-radius: var(--raio);
+  /* Base um pouco mais clara que o marfim, como na referência do provedor. */
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--cafe);
+  font-family: var(--sans);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.googleBotao svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+/* Indisponível: o estado aparece na própria ação e é explicado na linha logo abaixo. */
+.googleBotao:disabled {
+  cursor: not-allowed;
+}
+
+.googleBotao:disabled span {
+  opacity: 0.56;
+}
+
+.googleBotao:disabled svg {
+  opacity: 0.62;
+}
+
+.googleAviso {
+  margin: 0;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cacau);
+}
+
+/* Separador discreto "ou": duas linhas finas que não encostam na palavra. */
+.ou {
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 8%, 34px);
+  margin: 16px 0;
+  font-size: 15px;
+  line-height: 20px;
+  color: var(--cafe);
+}
+
+.ou::before,
+.ou::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(57, 39, 31, 0.32);
+}
+
+/* ------------------------------ Senha com mostrar/ocultar ------------------------------ */
+
+.senha {
+  position: relative;
+}
+
+/* O texto digitado não passa por baixo do olho. (Seletor mais específico que o do campo global.) */
+div.senha .senhaEntrada {
+  padding-right: 54px;
+}
+
+.olho {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--raio);
+  background: none;
+  color: var(--cacau);
+  cursor: pointer;
+}
+
+.olho:hover {
+  color: var(--cafe);
+}
+
+.olho:focus-visible {
+  outline-offset: -5px;
+}
+
+.olho svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ------------------------------ Ações ------------------------------ */
+
+.enviar {
+  margin-top: 10px;
+}
+
+.erroGeral {
+  margin: 0 0 16px;
+}
+
+/* "Já tem conta? Entrar": pergunta em texto corrido e o destino em destaque, sublinhado. */
+.troca {
+  margin: 20px 0 0;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--cafe);
+}
+
+.troca a {
+  display: inline-block;
+  margin: -10px -4px;
+  padding: 10px 4px;
+  font-weight: 600;
+  color: var(--cafe);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.secundario {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.secundario a {
+  display: inline-block;
+  padding: 10px 6px;
+  color: var(--cafe);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.troca a:hover,
+.secundario a:hover,
+.textoBotao:hover:not(:disabled) {
+  color: var(--cacau);
+}
+
+/* ------------------------------ Código de seis dígitos ------------------------------ */
+
+.previa {
+  margin: 20px 0 0;
+  text-align: center;
+}
+
+.previa strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: var(--cafe);
+  white-space: nowrap;
+}
+
+.codigo {
+  position: relative;
+  margin-top: 24px;
+}
+
+/* Seis casas em dois grupos de três, como o código aparece no e-mail. */
+.caixas {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) 4px repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.caixa {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  border: 1px solid rgba(57, 39, 31, 0.46);
+  border-radius: var(--raio);
+  font-family: var(--sans);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: var(--cafe);
+}
+
+.caixa:nth-child(4) {
+  grid-column: 5;
+}
+
+.caixa[data-ativa='true'] {
+  outline: 2px solid var(--cacau);
+  outline-offset: 1px;
+  border-color: transparent;
+}
+
+.codigo[data-erro='true'] .caixa {
+  border-color: var(--erro);
+}
+
+/* O campo de verdade cobre as casas: recebe o toque, a colagem e o preenchimento automático do aparelho.
+   Fica transparente porque as casas mostram o que foi digitado e onde está o foco. */
+.codigoEntrada {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  font-size: 16px;
+  cursor: text;
+}
+
+.codigo :global(.field-error) {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 14px;
+}
+
+.nota {
+  margin: 14px 0 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cacau);
+}
+
+.aviso {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--sucesso);
+}
+
+.enviarCodigo {
+  margin-top: 20px;
+}
+
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 24px;
+  margin-top: 8px;
+}
+
+.textoBotao {
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--cafe);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* Contagem do reenvio: texto legível, sem cara de ação até liberar. */
+.textoBotao:disabled {
+  color: var(--cacau);
+  text-decoration: none;
+  cursor: default;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------ Recuperar acesso ------------------------------ */
+
+.contato {
+  display: block;
+  margin-top: 4px;
+  font-weight: 500;
+  color: var(--cafe);
+  overflow-wrap: anywhere;
+}

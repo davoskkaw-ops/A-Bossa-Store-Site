@@ -17,9 +17,7 @@ export default async function FemininoPage({
   return (
     <CatalogPage
       base="/feminino"
-      eyebrow="Catálogo"
       title="Feminino"
-      intro="Roupas femininas e peças unissex, com estoque por variante."
       department="feminino"
       products={products}
       params={params}

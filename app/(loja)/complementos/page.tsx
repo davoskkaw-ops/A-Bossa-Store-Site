@@ -17,9 +17,7 @@ export default async function ComplementosPage({
   return (
     <CatalogPage
       base="/complementos"
-      eyebrow="Catálogo"
       title="Complementos"
-      intro="Relógios, perfumes e acessórios. Unissex aparece nos filtros aplicáveis, com um único estoque."
       department="complementos"
       products={products}
       params={params}

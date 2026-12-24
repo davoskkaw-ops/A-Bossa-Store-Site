@@ -1,0 +1,1048 @@
+/* Página da peça (prompt, seção 11; guia, página 10; análise, página 9).
+   Primeira tela: a peça inteira sobre o marfim, as outras cores menores e desfocadas dos lados
+   e, à direita, nome, preço, cor, tamanho e o botão de compra. Abaixo, "Detalhes da peça" e as sugestões. */
+
+/* ============================== Primeira tela ============================== */
+
+.pdp {
+  /* Altura útil da janela, já descontado o cabeçalho. */
+  --util: calc(100vh - var(--header-h));
+  /* Distância entre o cabeçalho e o alto da peça. */
+  --topo: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  /* A primeira tela é só da peça e da compra: a continuação começa depois da dobra. */
+  min-height: var(--util);
+  padding-inline: var(--gutter);
+  background: var(--marfim);
+}
+
+@supports (height: 100svh) {
+  .pdp {
+    --util: calc(100svh - var(--header-h));
+  }
+}
+
+/* Celular: a foto ocupa a altura que sobra depois de nome, preço, opções e botão (medidas em ProductBuy).
+   - Tudo cabe: a foto fica com a sobra, até o tamanho máximo da peça.
+   - Quase cabe: a foto fica no mínimo e o botão continua acima do atalho do Bento.
+   - Não cabe: foto primeiro; a dobra corta depois das amostras, e nenhum botão fica sob o Bento. */
+@media (max-width: 599px) {
+  .galeria {
+    /* Largura máxima da peça central: com vizinhas, sobra lugar para uma de cada lado. */
+    --larg-max: 92vw;
+    --cap: min(100vw, calc(var(--larg-max) / var(--a-palco, 0.7)));
+    --palco-max: calc(var(--topo) + var(--cap) * var(--k-palco, 1.13));
+    --palco-min: min(248px, var(--palco-max));
+    --encaixe: calc(var(--util) - 254px - var(--blocos, 179px));
+    --foto-antes: min(
+      calc(var(--util) - var(--corte, 204px)),
+      max(0px, calc((var(--palco-min) - 38px - var(--encaixe)) * 9999))
+    );
+    --palco-h: max(min(var(--palco-max), max(var(--palco-min), var(--encaixe))), var(--foto-antes));
+    /* Altura reservada para a peça; a sobra guarda a sombra de contato. */
+    --peca-h: calc((var(--palco-h) - var(--topo)) / var(--k-palco, 1.13));
+  }
+  .galeria[data-vistas='varias'] {
+    --larg-max: 60vw;
+  }
+}
+
+/* Telas médias em retrato: foto primeiro, compra em coluna centralizada logo abaixo. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .pdp {
+    --palco-h: clamp(300px, 66vw, max(300px, calc(var(--util) * 0.62)));
+    --peca-h: min(calc((var(--palco-h) - var(--topo)) / 1.13), 82vw);
+  }
+}
+
+/* Telas amplas: cerca de dois terços para a galeria e um terço para a compra. */
+@media (min-width: 900px) {
+  .pdp,
+  .continua {
+    --coluna: clamp(288px, 28.5vw, 560px);
+    --vao: clamp(24px, 3.3vw, 64px);
+  }
+  .pdp {
+    /* O recorte já traz um respiro próprio acima da gola: a peça encosta no cabeçalho. */
+    --topo: 0px;
+    /* A camisa da composição aprovada tem 44,9% da largura da tela; em janelas baixas, vale a altura útil. */
+    --peca-h: max(280px, min(calc(var(--util) * 0.885 - var(--topo)), 44.9vw));
+    --palco-h: max(var(--util), calc(var(--topo) + var(--peca-h) * 1.13));
+    grid-template-columns: minmax(0, 1fr) var(--coluna);
+    column-gap: var(--vao);
+    align-items: start;
+  }
+}
+
+/* ------------------------------ Galeria ------------------------------ */
+
+.galeria {
+  position: relative;
+  min-width: 0;
+  /* De uma borda à outra da janela: as vizinhas usam toda a largura. */
+  margin-inline: calc(var(--gutter) * -1);
+}
+
+.palco {
+  position: relative;
+  height: var(--palco-h);
+  overflow: hidden;
+  container-type: inline-size;
+  /* O gesto horizontal troca a cor; a rolagem vertical continua nativa. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  outline-offset: -4px;
+}
+
+.galeria[data-vistas='varias'] .palco {
+  cursor: grab;
+}
+
+.trilho {
+  /* Largura máxima da peça central: sobra lugar para uma vizinha inteira de cada lado. */
+  --fig-w-max: 60cqw;
+  --w-foco: min(calc(var(--peca-h) * var(--a-foco, 0.7)), var(--fig-w-max));
+  /* Distância entre o eixo da peça central e o das vizinhas. */
+  --passo: calc(var(--w-foco) * 0.64);
+  position: absolute;
+  inset: 0;
+  transform: translate3d(var(--arrasto, 0px), 0, 0);
+  transition: transform 300ms var(--ease);
+}
+
+.galeria[data-vistas='uma'] .trilho {
+  --fig-w-max: 92cqw;
+}
+
+.trilhoSolto {
+  transition: none;
+}
+
+@media (min-width: 900px) {
+  /* O palco avança sobre a margem esquerda e o vão: nada é cortado no meio da tela durante o arrasto. */
+  .galeria {
+    margin-inline: calc(var(--gutter) * -1) calc(var(--vao) * -1);
+  }
+  .palco {
+    padding-inline: var(--gutter) var(--vao);
+  }
+  .trilho {
+    inset: 0 var(--vao) 0 var(--gutter);
+  }
+}
+
+/* Cada vista ocupa a caixa da sua foto. A central fica nítida; as vizinhas, menores e desfocadas. */
+.figura {
+  --fig-h: min(var(--peca-h), calc(var(--fig-w-max) / var(--a)));
+  --dx: 0px;
+  --s: 1;
+  position: absolute;
+  left: 50%;
+  top: calc(var(--topo) + var(--peca-h) / 2);
+  height: var(--fig-h);
+  aspect-ratio: var(--a);
+  transform: translate(calc(-50% + var(--dx)), -50%) scale(var(--s));
+  transition:
+    transform 300ms var(--ease),
+    opacity 300ms var(--ease);
+  z-index: 3;
+}
+
+.figura[data-pos='esq'] {
+  --dx: calc(var(--passo) * -1);
+}
+.figura[data-pos='dir'] {
+  --dx: var(--passo);
+}
+.figura[data-pos='esq'],
+.figura[data-pos='dir'] {
+  --s: 0.38;
+  z-index: 2;
+}
+
+/* Fora de cena: a vista encolhe e some no lugar, sem atravessar a tela. */
+.figura[data-pos='fora-esq'] {
+  --dx: calc(var(--passo) * -1.1);
+}
+.figura[data-pos='fora-dir'] {
+  --dx: calc(var(--passo) * 1.1);
+}
+.figura[data-pos='fora-esq'],
+.figura[data-pos='fora-dir'] {
+  --s: 0.24;
+  opacity: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.figuraFoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+@media (min-width: 900px) {
+  /* Foto retangular: guarda um respiro do cabeçalho (o recorte já traz o seu). */
+  .figura[data-recorte='nao'] {
+    --fig-h: min(calc(var(--peca-h) - 28px), calc(var(--fig-w-max) / var(--a)));
+  }
+}
+
+/* Foto de estúdio com fundo claro: o fundo se iguala ao marfim e as bordas se desfazem, sem caixa em volta. */
+.figuraFoto[data-fundo='funde'] {
+  background: var(--marfim);
+}
+
+.figuraFoto[data-fundo='funde'] img {
+  mix-blend-mode: darken;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent 0, #000 5%, #000 95%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 4%, #000 96%, transparent 100%);
+  mask-image:
+    linear-gradient(to right, transparent 0, #000 5%, #000 95%, transparent 100%),
+    linear-gradient(to bottom, transparent 0, #000 4%, #000 96%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.figuraFoto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
+.figura[data-pos='centro'] .figuraFoto {
+  cursor: zoom-in;
+}
+
+.figura:not([data-pos='centro']) .figuraFoto {
+  filter: blur(max(3px, calc(var(--peca-h) * 0.008)));
+}
+
+/* Sombra de contato sob a barra da peça recortada: elipse quente e difusa, um pouco mais larga que a peça. */
+.sombra {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 110%;
+  height: calc(var(--fig-h) * 0.1);
+  transform: translate(-50%, calc(var(--fig-h) * var(--sombra-dy, -0.012))) scaleX(var(--sombra-sx, 1));
+  background: radial-gradient(
+    closest-side,
+    rgba(120, 88, 46, 0.5) 0%,
+    rgba(120, 88, 46, 0.45) 20%,
+    rgba(120, 88, 46, 0.32) 40%,
+    rgba(120, 88, 46, 0.19) 60%,
+    rgba(120, 88, 46, 0.08) 80%,
+    rgba(120, 88, 46, 0) 100%
+  );
+  pointer-events: none;
+  transition:
+    transform 300ms var(--ease),
+    opacity 300ms var(--ease);
+}
+
+/* Nas vizinhas, a sombra fica mais leve, mais estreita e um pouco mais abaixo. */
+.figura:not([data-pos='centro']) .sombra {
+  --sombra-dy: 0.03;
+  --sombra-sx: 0.764;
+  opacity: 0.42;
+}
+
+/* A vizinha inteira é o botão que traz aquela cor para o centro. */
+.vizinha {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vizinha:focus-visible {
+  /* A figura está reduzida a 38%: o contorno compensa a escala. */
+  outline: 5px solid var(--cafe);
+  outline-offset: 12px;
+}
+
+/* Ampliar e foto no corpo: controles discretos, fora do caminho da peça. */
+.ferramentas {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  left: calc(var(--gutter) - 10px);
+  right: calc(var(--gutter) - 10px);
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.ferramentas > * {
+  pointer-events: auto;
+}
+
+.verCorpo {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  color: var(--cafe);
+  font-family: var(--sans);
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.verCorpo:hover {
+  color: var(--cacau);
+}
+
+@media (min-width: 900px) {
+  .ferramentas {
+    top: auto;
+    right: auto;
+    bottom: 14px;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 2px;
+  }
+}
+
+.avisoGaleria {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  z-index: 5;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--gutter));
+  margin: 0;
+  transform: translateX(-50%);
+  font-size: 13px;
+  text-align: center;
+  color: var(--cacau);
+}
+
+/* Peça sem fotografia (não deveria chegar à vitrine): quadro neutro, sem desenho. */
+.semFoto {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--topo) + var(--peca-h) / 2);
+  width: calc(var(--peca-h) * 0.6667);
+  max-width: 80%;
+  transform: translate(-50%, -50%);
+}
+
+/* Com o foco do teclado voltando de baixo, o controle para logo abaixo do cabeçalho fixo, nunca sob ele. */
+.palco,
+.vizinha,
+.ferramentas > *,
+.grupo,
+.cor,
+.tamanho,
+.adicionar {
+  scroll-margin-top: calc(var(--header-h) + 16px);
+}
+
+/* ------------------------------ Coluna de compra ------------------------------ */
+
+.compra {
+  min-width: 0;
+  padding: 12px 0 20px;
+}
+
+@media (min-width: 600px) and (max-width: 899px) {
+  .compra {
+    width: min(100%, 560px);
+    margin-inline: auto;
+    padding-bottom: 32px;
+  }
+}
+
+@media (min-width: 900px) {
+  .compra {
+    /* O título fica perto do terço superior da composição, como na tela aprovada. */
+    padding: calc(var(--topo) + var(--peca-h) * 0.132) 0 32px;
+  }
+}
+
+.titulo {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  font-size: clamp(32px, 3.34vw, 48px);
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  color: var(--cafe);
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+
+.preco {
+  margin: clamp(4px, 0.9vw, 16px) 0 0;
+  font-family: var(--sans);
+  font-size: clamp(19px, 2.01vw, 29px);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--cafe);
+}
+
+.grupo {
+  min-width: 0;
+  margin: clamp(18px, 1.64vw, 30px) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.grupo + .grupo {
+  margin-top: clamp(14px, 1.64vw, 30px);
+}
+
+.grupo:focus {
+  outline: none;
+}
+
+.grupo:focus-visible {
+  outline: 2px solid var(--cacau);
+  outline-offset: 8px;
+}
+
+.rotulo {
+  display: block;
+  margin: 0 0 clamp(8px, 0.87vw, 16px);
+  padding: 0;
+  font-family: var(--sans);
+  font-size: clamp(16px, 1.7vw, 24.5px);
+  line-height: 1.35;
+  color: var(--cafe);
+}
+
+/* Opção com um único valor: só a informação, sem seletor. */
+.unica {
+  margin: clamp(18px, 1.64vw, 30px) 0 0;
+  font-size: clamp(16px, 1.7vw, 24.5px);
+  line-height: 1.35;
+  color: var(--cafe);
+}
+
+.unica + .unica {
+  margin-top: 6px;
+}
+
+/* Amostras circulares, sem caixa em volta. A cor atual ganha um anel. */
+.cores {
+  /* Diâmetro da amostra: o mesmo da altura dos tamanhos, como na tela aprovada. */
+  --amostra: clamp(40px, 3.47vw, 58px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 calc(var(--amostra) * 0.3 - 8px);
+  /* A área de toque avança 4 px além do círculo, que continua alinhado com o texto. */
+  margin: -4px;
+}
+
+.cor {
+  display: grid;
+  place-items: center;
+  width: calc(var(--amostra) + 8px);
+  height: calc(var(--amostra) + 8px);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.corPonto {
+  position: relative;
+  width: var(--amostra);
+  height: var(--amostra);
+  border-radius: 50%;
+  border: 1px solid rgba(57, 39, 31, 0.22);
+  transition:
+    box-shadow 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+
+/* Véu leve: dá corpo às amostras muito claras (marfim sobre marfim) sem mudar as demais. */
+.corPonto::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: rgba(57, 39, 31, 0.05);
+}
+
+.cor:hover .corPonto {
+  border-color: rgba(57, 39, 31, 0.6);
+}
+
+/* Anel café por fora, um respiro marfim e a cor no centro. */
+.cor[aria-pressed='true'] .corPonto {
+  border-color: var(--cafe);
+  box-shadow:
+    0 0 0 2px var(--cafe),
+    inset 0 0 0 calc(var(--amostra) * 0.08) var(--marfim);
+}
+
+.cor[aria-pressed='true'] .corPonto::after {
+  inset: calc(var(--amostra) * 0.08);
+}
+
+.cor:focus-visible {
+  outline: 2px solid var(--cacau);
+  outline-offset: 2px;
+}
+
+/* Tamanhos e volumes: retângulos iguais em linho, em linha. O escolhido fica café. */
+.tamanhos {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(8px, 1.3vw, 24px);
+  margin-top: clamp(0px, 0.25vw, 5px);
+}
+
+.tamanhos[data-largos='sim'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.tamanho {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: clamp(46px, 3.42vw, 58px);
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--raio);
+  background: var(--linho);
+  color: var(--cafe);
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 18;
+  font-size: clamp(16px, 1.46vw, 24px);
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background 160ms var(--ease),
+    color 160ms var(--ease),
+    border-color 160ms var(--ease);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tamanho:hover {
+  border-color: var(--cafe);
+}
+
+.tamanho[aria-pressed='true'] {
+  background: var(--cafe);
+  border-color: var(--cafe);
+  color: var(--marfim);
+}
+
+/* Indisponível: tracejado e riscado. Continua no caminho do teclado para ser anunciado. */
+.tamanho[aria-disabled='true'] {
+  background: transparent;
+  border: 1px dashed rgba(57, 39, 31, 0.36);
+  color: rgba(86, 64, 54, 0.72);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  cursor: not-allowed;
+}
+
+.msgCampo {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cacau);
+}
+
+.msgCampo[data-tom='erro'] {
+  color: var(--erro);
+}
+
+.compra .adicionar {
+  margin-top: clamp(22px, 2.3vw, 44px);
+  min-height: clamp(54px, 4.17vw, 70px);
+  gap: clamp(8px, 1vw, 18px);
+  font-size: clamp(18px, 1.55vw, 26px);
+}
+
+/* A sacola acompanha o tamanho do texto, como na tela aprovada; o traço continua com 1,4 px. */
+.adicionar svg {
+  flex: none;
+  width: clamp(28px, 2.6vw, 40px);
+  height: clamp(28px, 2.6vw, 40px);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.adicionar svg path {
+  vector-effect: non-scaling-stroke;
+}
+
+/* Disponibilidade da combinação escolhida e resultado da ação. A linha fica reservada para a tela não saltar. */
+.estado {
+  min-height: 22px;
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--cacau);
+}
+
+.msgAcao {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cafe);
+}
+
+.msgAcao[data-tom='erro'] {
+  color: var(--erro);
+}
+
+/* Favoritar: ação secundária logo abaixo da compra (o botão vem de FavoriteButton). */
+.favorito {
+  margin-top: 4px;
+}
+
+/* ============================== Fotos ampliadas ============================== */
+
+.visor {
+  --barra: 60px;
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  background: var(--marfim);
+  animation: visorEntra 200ms var(--ease);
+}
+
+/* O painel recebe o foco quando o toque cai fora dos botões; o contorno fica nos controles. */
+.visor:focus {
+  outline: none;
+}
+
+@keyframes visorEntra {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.visorBarra {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: var(--barra);
+  padding: 0 calc(var(--gutter) - 10px);
+}
+
+.visorContador {
+  margin: 0;
+  padding-left: 10px;
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+  color: var(--cafe);
+}
+
+.visorAcoes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.visorPalco {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.visorPalco[data-zoom='sim'] {
+  touch-action: none;
+}
+
+.visorTrilho {
+  position: absolute;
+  inset: 0;
+  transform: translate3d(var(--arrasto, 0px), 0, 0);
+  transition: transform 300ms var(--ease);
+}
+
+.visorFigura {
+  --w-max: calc(100cqw - 24px);
+  --fig-h: min(calc(100cqh - 28px), calc(var(--w-max) / var(--a)));
+  --dx: 0px;
+  --s: 1;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: var(--fig-h);
+  aspect-ratio: var(--a);
+  transform: translate(calc(-50% + var(--dx) + var(--px, 0px)), calc(-50% + var(--py, 0px))) scale(var(--s));
+  transition:
+    transform 300ms var(--ease),
+    opacity 300ms var(--ease);
+}
+
+.visorFigura img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+
+.visorFoto {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Telas estreitas: as outras fotos esperam fora da tela e entram com o gesto. */
+.visorFigura[data-pos='esq'] {
+  --dx: -100cqw;
+}
+.visorFigura[data-pos='dir'] {
+  --dx: 100cqw;
+}
+.visorFigura[data-pos='fora-esq'] {
+  --dx: -200cqw;
+}
+.visorFigura[data-pos='fora-dir'] {
+  --dx: 200cqw;
+}
+.visorFigura[data-pos='fora-esq'],
+.visorFigura[data-pos='fora-dir'] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.visorFigura[data-pos='centro'] .visorFoto {
+  cursor: zoom-in;
+}
+
+.visorPalco[data-zoom='sim'] .visorFigura[data-pos='centro'] {
+  --s: 2;
+  z-index: 2;
+}
+.visorPalco[data-zoom='sim'] .visorFigura[data-pos='centro'] .visorFoto {
+  cursor: grab;
+}
+.visorPalco[data-zoom='sim'] .visorFigura:not([data-pos='centro']) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.visorPalco[data-arrastando='sim'] .visorTrilho,
+.visorPalco[data-arrastando='sim'] .visorFigura {
+  transition: none;
+}
+.visorPalco[data-arrastando='sim'] .visorFigura[data-pos='centro'] .visorFoto {
+  cursor: grabbing;
+}
+
+.visorVizinha {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+@media (max-width: 899px) {
+  /* No toque, a troca é pelo gesto: os botões das fotos vizinhas (fora da tela) saem do caminho do teclado. */
+  .visorVizinha {
+    display: none;
+  }
+}
+
+@media (min-width: 900px) {
+  /* Telas amplas: as fotos vizinhas aparecem pequenas e desfocadas dos lados, como na galeria. */
+  .visorFigura {
+    --w-max: 62cqw;
+  }
+  .visorFigura[data-pos='esq'] {
+    --dx: -39cqw;
+  }
+  .visorFigura[data-pos='dir'] {
+    --dx: 39cqw;
+  }
+  .visorFigura[data-pos='esq'],
+  .visorFigura[data-pos='dir'] {
+    --s: 0.24;
+  }
+  .visorFigura[data-pos='esq'] .visorFoto,
+  .visorFigura[data-pos='dir'] .visorFoto {
+    filter: blur(8px);
+  }
+  .visorFigura[data-pos='fora-esq'] {
+    --dx: -44cqw;
+  }
+  .visorFigura[data-pos='fora-dir'] {
+    --dx: 44cqw;
+  }
+  .visorFigura[data-pos='fora-esq'],
+  .visorFigura[data-pos='fora-dir'] {
+    --s: 0.14;
+  }
+  .visorVizinha:focus-visible {
+    outline: 8px solid var(--cafe);
+    outline-offset: 16px;
+  }
+}
+
+/* ============================== Continuação ============================== */
+
+.continua {
+  padding: 0 var(--gutter) clamp(48px, 7vw, 104px);
+}
+
+.detalhes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(28px, 4vw, 48px);
+  padding-top: clamp(36px, 6vw, 88px);
+  scroll-margin-top: var(--header-h);
+}
+
+.detalhesTexto {
+  min-width: 0;
+}
+
+.descricao {
+  max-width: 46ch;
+  margin: clamp(12px, 1.4vw, 20px) 0 clamp(20px, 2.2vw, 32px);
+  font-size: clamp(16px, 1.25vw, 18px);
+  line-height: 1.55;
+  color: var(--cacau);
+}
+
+/* Ficha da peça: composição, caimento, cuidados ou os dados da categoria. */
+.ficha {
+  margin: 0;
+  border-top: 1px solid var(--linha);
+}
+
+.fichaLinha {
+  display: grid;
+  grid-template-columns: minmax(0, 0.38fr) minmax(0, 1fr);
+  gap: 4px 20px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--linha);
+}
+
+.fichaLinha dt {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--cacau);
+}
+
+.fichaLinha dd {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--cafe);
+}
+
+.fichaLista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Ligação para a política completa, com área de toque de 44 px. */
+.fichaLink {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin: 0 0 -12px;
+  font-size: 14px;
+  color: var(--cafe);
+  text-underline-offset: 4px;
+}
+
+/* A foto vestida e as demais fotos da peça, na proporção original, lado a lado e na mesma altura. */
+.detalhesFotos {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(10px, 1.6vw, 24px);
+  min-width: 0;
+}
+
+.detalhesFoto {
+  flex: var(--a) 1 0;
+  min-width: 0;
+  max-width: calc(min(82vh, 860px) * var(--a));
+}
+
+@media (min-width: 900px) {
+  /* O texto alinha com a coluna de compra; as fotos ocupam a área da galeria. */
+  .detalhes[data-fotos='sim'] {
+    grid-template-columns: minmax(0, 1fr) var(--coluna);
+    column-gap: var(--vao);
+    align-items: start;
+  }
+  .detalhes[data-fotos='sim'] .detalhesTexto {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .detalhes[data-fotos='sim'] .detalhesFotos {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  /* Sem outras fotos: título e descrição à esquerda, ficha à direita, sem lacuna. */
+  .detalhes[data-fotos='nao'] .detalhesTexto {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: var(--vao);
+    align-items: start;
+  }
+  .detalhes[data-fotos='nao'] .descricao {
+    margin-bottom: 0;
+  }
+}
+
+.secao {
+  display: grid;
+  gap: clamp(16px, 1.6vw, 24px);
+  margin-top: clamp(48px, 6vw, 88px);
+}
+
+/* Combinações: o look que usa a peça, com a fotografia do look. Mesmas colunas da grade de peças. */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(18px, 2.2vw + 10px, 44px) clamp(6px, 2vw, 10px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 700px) {
+  .looks {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: clamp(12px, 1.1vw, 20px);
+  }
+}
+
+@media (min-width: 1200px) {
+  .looks {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.lookCartao {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.lookQuadro {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: var(--estudio);
+}
+
+.lookQuadro img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 9% 10% 0;
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+
+.lookNome {
+  margin: 12px 0 2px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 18;
+  font-size: clamp(17px, 1.45vw, 21px);
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  color: var(--cafe);
+}
+
+.lookMeta {
+  margin: 0;
+  font-size: 14px;
+  color: var(--cacau);
+}
+
+.lookCartao:hover .lookNome {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 1px;
+}
+
+/* Caminho de volta: discreto, no fim da página, para não empurrar a foto. */
+.caminho {
+  margin-top: clamp(44px, 7vw, 96px);
+  border-top: 1px solid var(--linha);
+  font-size: 13px;
+  color: var(--cacau);
+}
+
+.caminho ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.caminho li {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+
+.caminho li + li::before {
+  content: '/';
+  color: rgba(86, 64, 54, 0.6);
+}
+
+.caminho a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-underline-offset: 3px;
+}

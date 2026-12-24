@@ -1,126 +1,222 @@
 'use client';
 
+// Sacola lateral (prompt, seção 12; guia, página 11): desliza pela direita sobre a página, que escurece de leve.
+// Mostra a mesma seleção da revisão ampliada (/sacola), para onde leva o botão principal: o painel não tem
+// atalho direto para o checkout. Fechar, Esc, tocar fora ou "Continuar comprando" devolvem a pessoa, e o foco,
+// ao ponto em que ela estava.
 import Link from 'next/link';
-import { useEffect, useRef } from 'react';
-import { useCart } from './CartProvider';
-import { ProductArt } from '@/components/ui/ProductArt';
-import { formatBRL } from '@/lib/domain/money';
+import { usePathname } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import { CloseIcon } from '@/components/site/Icons';
 import { lineKey } from '@/lib/domain/cart';
+import { formatBRL } from '@/lib/domain/money';
+import { useCart } from './CartProvider';
+import { LinhaSacola } from './LinhaSacola';
+import s from './sacola.module.css';
 
-// Sacola lateral: revisão rápida. A versão ampliada fica em /sacola (guia, página 11).
+/** Tempo da saída (ms), igual ao da animação em sacola.module.css: o painel sai da tela antes de sair do documento. */
+const SAIDA_MS = 200;
+
+const FOCAVEIS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+
+type Fase = 'fechada' | 'aberta' | 'saindo';
+
 export function CartDrawer() {
-  const { lines, catalog, drawerOpen, closeDrawer, setQty, remove, count } = useCart();
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const { lines, catalog, drawerOpen, closeDrawer, setQty, remove, count, announcement } = useCart();
+  const caminho = usePathname();
+  const [fase, setFase] = useState<Fase>('fechada');
+  const painel = useRef<HTMLDivElement>(null);
+  const botaoFechar = useRef<HTMLButtonElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  /** Elemento que tinha o foco quando o painel abriu: recebe o foco de volta ao fechar. */
+  const origem = useRef<HTMLElement | null>(null);
+  /** Último controle tocado fora do painel (há navegadores que não dão foco ao botão clicado). */
+  const ultimoToque = useRef<HTMLElement | null>(null);
+  const caminhoAnterior = useRef(caminho);
 
   useEffect(() => {
-    if (!drawerOpen) return;
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeDrawer();
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [drawerOpen, closeDrawer]);
+    const aoApontar = (e: PointerEvent) => {
+      const alvo = e.target instanceof Element ? e.target.closest<HTMLElement>('button, a[href], [tabindex]') : null;
+      if (alvo && !painel.current?.contains(alvo)) ultimoToque.current = alvo;
+    };
+    document.addEventListener('pointerdown', aoApontar, true);
+    return () => document.removeEventListener('pointerdown', aoApontar, true);
+  }, []);
 
-  if (!drawerOpen) return null;
+  // Abrir guarda o ponto de origem; fechar devolve o foco a ele e deixa o painel sair da tela.
+  useEffect(() => {
+    if (drawerOpen) {
+      const ativo = document.activeElement;
+      origem.current = ativo instanceof HTMLElement && ativo !== document.body ? ativo : ultimoToque.current;
+      setFase('aberta');
+      return;
+    }
+    const alvo = origem.current;
+    origem.current = null;
+    if (alvo && alvo.isConnected) alvo.focus({ preventScroll: true });
+    setFase((f) => (f === 'aberta' ? 'saindo' : f));
+  }, [drawerOpen]);
 
-  const priced = lines.map((l) => {
-    const p = catalog.find((x) => x.id === l.productId);
-    const v = p?.variants.find((x) => x.sku === l.variantId);
-    return { line: l, product: p, variant: v };
+  useEffect(() => {
+    if (fase === 'aberta') botaoFechar.current?.focus({ preventScroll: true });
+    if (fase !== 'saindo') return;
+    const t = window.setTimeout(() => setFase('fechada'), SAIDA_MS);
+    return () => window.clearTimeout(t);
+  }, [fase]);
+
+  // Mudou de página com o painel aberto (voltar do navegador, link de uma peça): o painel fecha.
+  useEffect(() => {
+    if (caminhoAnterior.current === caminho) return;
+    caminhoAnterior.current = caminho;
+    closeDrawer();
+  }, [caminho, closeDrawer]);
+
+  // Com o painel aberto: Esc fecha, Tab circula só dentro dele e a página de trás não rola.
+  useEffect(() => {
+    if (fase !== 'aberta') return;
+    const aoTeclar = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        // O painel é a camada de cima: o Esc fecha só ele, não o que estiver aberto por baixo.
+        e.stopPropagation();
+        closeDrawer();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      const caixa = painel.current;
+      if (!caixa) return;
+      const itens = Array.from(caixa.querySelectorAll<HTMLElement>(FOCAVEIS)).filter((el) => el.tabIndex >= 0);
+      if (itens.length === 0) return;
+      const primeiro = itens[0];
+      const ultimo = itens[itens.length - 1];
+      const ativo = document.activeElement;
+      if (!caixa.contains(ativo)) {
+        e.preventDefault();
+        primeiro.focus();
+      } else if (e.shiftKey && (ativo === primeiro || ativo === titulo.current)) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && ativo === ultimo) {
+        e.preventDefault();
+        primeiro.focus();
+      }
+    };
+    document.addEventListener('keydown', aoTeclar, true);
+
+    const { body, documentElement } = document;
+    const antes = { overflow: body.style.overflow, paddingRight: body.style.paddingRight };
+    const barra = window.innerWidth - documentElement.clientWidth;
+    body.style.overflow = 'hidden';
+    if (barra > 0) body.style.paddingRight = `${barra}px`;
+
+    return () => {
+      document.removeEventListener('keydown', aoTeclar, true);
+      body.style.overflow = antes.overflow;
+      body.style.paddingRight = antes.paddingRight;
+    };
+  }, [fase, closeDrawer]);
+
+  // Mensagens da sacola ("adicionado", "removido", "esgotado") para leitores de tela, com o painel aberto ou não.
+  const aviso = (
+    <p className="sr-only" role="status" aria-live="polite">
+      {announcement}
+    </p>
+  );
+
+  if (fase === 'fechada') return aviso;
+
+  const itens = lines.map((line) => {
+    const product = catalog.find((p) => p.id === line.productId);
+    const variant = product?.variants.find((v) => v.sku === line.variantId);
+    return { line, product, variant };
   });
-  const subtotal = priced.reduce((acc, x) => acc + (x.product ? x.product.priceCents * x.line.qty : 0), 0);
+  const subtotal = itens.reduce((soma, i) => soma + (i.product && i.variant ? i.product.priceCents * i.line.qty : 0), 0);
+  const saindo = fase === 'saindo';
+
+  // Ao tirar um item, o botão que tinha o foco some: o foco vai para o título, que traz a nova quantidade.
+  const focarTitulo = () => window.requestAnimationFrame(() => titulo.current?.focus({ preventScroll: true }));
 
   return (
     <>
-      <div className="drawer-backdrop" onClick={closeDrawer} aria-hidden="true" />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-label="Sacola">
-        <div className="drawer__head row row--between">
-          <h2 className="h3" style={{ fontSize: 28 }}>
-            Sacola <span className="muted" style={{ fontSize: 16 }}>({count})</span>
+      {aviso}
+      <div className={s.fundo} data-saindo={saindo} onClick={closeDrawer} aria-hidden="true" />
+      <div
+        ref={painel}
+        className={s.gaveta}
+        data-saindo={saindo}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sacola-lateral-titulo"
+      >
+        <div className={s.topo}>
+          <h2 ref={titulo} id="sacola-lateral-titulo" className={s.titulo} tabIndex={-1}>
+            <em>Sacola</em>
+            {count > 0 ? ` (${count})` : null}
           </h2>
-          <button ref={closeRef} type="button" className="btn btn--ghost" onClick={closeDrawer}>
-            Continuar comprando
+          <button ref={botaoFechar} type="button" className={s.fechar} onClick={closeDrawer} aria-label="Fechar sacola">
+            <CloseIcon />
           </button>
         </div>
-        <div className="drawer__body">
-          {lines.length === 0 ? (
-            <p className="muted">Sua sacola está vazia.</p>
-          ) : (
-            priced.map(({ line, product, variant }) => {
-              if (!product || !variant) {
-                return (
-                  <div key={lineKey(line)} className="notice notice--alerta" style={{ margin: '16px 0' }}>
-                    Um item não está mais disponível. Remova para seguir.
-                    <div style={{ marginTop: 8 }}>
-                      <button type="button" className="btn btn--small" onClick={() => remove(line.productId, line.variantId)}>
-                        Remover
-                      </button>
-                    </div>
-                  </div>
-                );
-              }
-              const over = line.qty > variant.available;
-              return (
-                <div key={lineKey(line)} className="cart-line">
-                  <div className="cart-line__thumb">
-                    <ProductArt art={product.art} alt={product.name} />
-                  </div>
-                  <div>
-                    <div className="row row--between" style={{ alignItems: 'flex-start' }}>
-                      <strong style={{ fontFamily: 'var(--serif)', fontWeight: 400, fontSize: 20 }}>{product.name}</strong>
-                      <button
-                        type="button"
-                        className="btn btn--ghost btn--small"
-                        onClick={() => remove(line.productId, line.variantId)}
-                        aria-label={`Remover ${product.name}`}
-                      >
-                        Remover
-                      </button>
-                    </div>
-                    <p className="muted" style={{ margin: '4px 0 10px', fontSize: 14 }}>
-                      {variant.label}
-                    </p>
-                    <div className="row row--between">
-                      <div className="qty" role="group" aria-label={`Quantidade de ${product.name}`}>
-                        <button type="button" onClick={() => setQty(line.productId, line.variantId, line.qty - 1)} aria-label="Diminuir">
-                          −
-                        </button>
-                        <span aria-live="polite">{line.qty}</span>
-                        <button
-                          type="button"
-                          onClick={() => setQty(line.productId, line.variantId, line.qty + 1)}
-                          disabled={line.qty >= variant.available}
-                          aria-label="Aumentar"
-                        >
-                          +
-                        </button>
-                      </div>
-                      <span className="price">{formatBRL(product.priceCents * line.qty)}</span>
-                    </div>
-                    {over ? (
-                      <p className="field-error" role="status" style={{ marginTop: 8 }}>
-                        Restam {variant.available} unidade(s) desta variante.
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-        {lines.length > 0 ? (
-          // Só a revisão leva à finalização: o painel não tem atalho direto para o checkout.
-          <div className="drawer__foot">
-            <div className="row row--between">
-              <span>Subtotal</span>
-              <strong className="price">{formatBRL(subtotal)}</strong>
-            </div>
-            <p className="hint" style={{ margin: 0 }}>Frete e descontos são calculados na revisão.</p>
-            <Link href="/sacola" className="btn btn--primary btn--block" onClick={closeDrawer}>
-              Revisar sacola
-            </Link>
+
+        {lines.length === 0 ? (
+          <div className={s.vazia}>
+            <p className={s.vaziaTexto}>Sua sacola está vazia.</p>
+            <button type="button" className="btn btn--primary btn--block" onClick={closeDrawer}>
+              Continuar comprando
+            </button>
           </div>
-        ) : null}
-      </aside>
+        ) : (
+          <>
+            <div className={s.corpo}>
+              <ul className={s.lista} aria-label="Itens da sacola">
+                {itens.map(({ line, product, variant }) => {
+                  const falta = variant && line.qty > variant.available;
+                  return (
+                    <LinhaSacola
+                      key={lineKey(line)}
+                      product={product}
+                      variant={variant}
+                      qty={line.qty}
+                      sizes="(max-width: 599px) 96px, 124px"
+                      avisos={
+                        falta && variant
+                          ? [
+                              variant.available > 0
+                                ? `Restam ${variant.available} ${variant.available === 1 ? 'unidade' : 'unidades'} desta variação.`
+                                : 'Esta variação esgotou. Remova para seguir com a compra.',
+                            ]
+                          : []
+                      }
+                      onQty={(qty) => {
+                        setQty(line.productId, line.variantId, qty);
+                        if (qty <= 0) focarTitulo();
+                      }}
+                      onRemove={() => {
+                        remove(line.productId, line.variantId);
+                        focarTitulo();
+                      }}
+                      onAbrirPeca={closeDrawer}
+                    />
+                  );
+                })}
+              </ul>
+            </div>
+
+            {/* Só a revisão leva à finalização: o painel não tem atalho direto para o checkout. */}
+            <div className={s.base}>
+              <p className={s.subtotal}>
+                <span>Subtotal</span>
+                <span>{formatBRL(subtotal)}</span>
+              </p>
+              <Link href="/sacola" className="btn btn--primary btn--block" onClick={closeDrawer}>
+                Revisar sacola
+              </Link>
+              <button type="button" className={s.continuar} onClick={closeDrawer}>
+                Continuar comprando
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </>
   );
 }

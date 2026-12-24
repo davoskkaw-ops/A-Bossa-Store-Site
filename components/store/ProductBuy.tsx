@@ -1,204 +1,250 @@
 'use client';
 
-import { useEffect, useRef, useState, type RefObject } from 'react';
-import { useCart } from '@/components/cart/CartProvider';
+// Coluna de compra da peça (prompt, seção 11): nome, preço, "Cor" com o nome e amostras circulares, "Tamanho"
+// em linha e o botão café "Adicionar à sacola". A escolha e os avisos vivem em ProductPdp, que também conduz a galeria.
+import { useEffect, useRef } from 'react';
 import { BagIcon } from '@/components/site/Icons';
 import { formatBRL } from '@/lib/domain/money';
 import { FavoriteButton } from './FavoriteButton';
-import {
-  colorsOf,
-  defaultSelection,
-  findVariant,
-  missingChoice,
-  selectionAfterColorChange,
-  sizesOf,
-  volumesOf,
-  type ProductView,
-  type Selection,
-} from './product-options';
+import { colorsOf, findVariant, sizesOf, volumesOf, type ProductView, type Selection } from './product-options';
 import { swatchFor } from './labels';
-import styles from './store.module.css';
+import styles from './produto.module.css';
 
-type Choice = 'cor' | 'tamanho' | 'volume';
-const CHOICE_TEXT: Record<Choice, string> = { cor: 'uma cor', tamanho: 'um tamanho', volume: 'um volume' };
+export type CampoDeEscolha = 'cor' | 'tamanho' | 'volume';
 
-interface ProductBuyProps {
+export interface AvisoDeCompra {
+  tom: 'ok' | 'erro' | 'alerta';
+  texto: string;
+  /** Quando o aviso fala de uma escolha, aparece junto dela. Sem campo, aparece abaixo do botão. */
+  campo?: CampoDeEscolha;
+}
+
+/**
+ * Medidas da coluna no celular, em px: `blocos` é a soma das alturas de cor, tamanho e volume; `corte` é
+ * onde a dobra deve cair quando nem tudo cabe (depois das amostras ou dos textos, com o próximo rótulo à vista).
+ * A galeria usa as duas para reservar a altura da foto sem salto de tela. Os números acompanham os
+ * espaçamentos mínimos de produto.module.css: mudou lá, ajuste aqui.
+ */
+export function medidasDaColuna(product: ProductView): { blocos: number; corte: number } {
+  type Bloco = 'amostras' | 'opcoes' | 'texto';
+  const lista: Bloco[] = [];
+  const quantos = [colorsOf(product).length, sizesOf(product).length, volumesOf(product).length];
+  quantos.forEach((n, k) => {
+    if (n > 1) lista.push(k === 0 ? 'amostras' : 'opcoes');
+    else if (n === 1) lista.push('texto');
+  });
+  const altura = (b: Bloco, anterior?: Bloco) =>
+    b === 'amostras' ? 87 : b === 'opcoes' ? (anterior === 'amostras' || anterior === 'opcoes' ? 92 : 96) : anterior === 'texto' ? 27 : 39;
+  const blocos = lista.reduce((soma, b, k) => soma + altura(b, lista[k - 1]), 0);
+  // Até o preço são 76 px. A dobra vem antes do primeiro seletor de opções (rótulo à vista) ou antes do botão.
+  const primeiroSeletor = lista.indexOf('opcoes');
+  const antes = primeiroSeletor < 0 ? lista : lista.slice(0, primeiroSeletor);
+  const corte = 76 + antes.reduce((soma, b, k) => soma + altura(b, antes[k - 1]), 0) + (primeiroSeletor < 0 ? 12 : 41);
+  return { blocos, corte };
+}
+
+export interface ProductBuyProps {
   product: ProductView;
   threshold: number;
   isLoggedIn: boolean;
   favorited: boolean;
-  /** Avisa a galeria quando a cor escolhida muda, para sincronizar a foto. */
-  onColorChange?: (color: string | undefined) => void;
+  sel: Selection;
+  aviso: AvisoDeCompra | null;
+  /** Escolha que faltou ao tentar adicionar: o foco vai até ela. `vez` muda a cada tentativa. */
+  falta: { campo: CampoDeEscolha; vez: number } | null;
+  /** A combinação escolhida já está na sacola. */
+  naSacola: boolean;
+  onCor: (cor: string) => void;
+  onTamanho: (tamanho: string) => void;
+  onVolume: (volume: string) => void;
+  /** Toque em uma opção indisponível: a página explica o motivo. */
+  onIndisponivel: (campo: 'tamanho' | 'volume', valor: string, motivo: 'esgotado' | 'inexistente') => void;
+  onAdicionar: () => void;
 }
 
-export function ProductBuy({ product, threshold, isLoggedIn, favorited, onColorChange }: ProductBuyProps) {
-  const { add, lines } = useCart();
-  const [sel, setSel] = useState<Selection>(() => defaultSelection(product));
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'erro' | 'alerta'; text: string } | null>(null);
+export function ProductBuy({
+  product,
+  threshold,
+  isLoggedIn,
+  favorited,
+  sel,
+  aviso,
+  falta,
+  naSacola,
+  onCor,
+  onTamanho,
+  onVolume,
+  onIndisponivel,
+  onAdicionar,
+}: ProductBuyProps) {
+  const grupoCor = useRef<HTMLFieldSetElement>(null);
+  const grupoTamanho = useRef<HTMLFieldSetElement>(null);
+  const grupoVolume = useRef<HTMLFieldSetElement>(null);
+
+  // Se uma escolha faltar, o foco vai até ela.
   useEffect(() => {
-    // Só a cor interessa à galeria.
-    onColorChange?.(sel.color);
-  }, [sel.color]);
-  const groupRefs: Record<Choice, RefObject<HTMLDivElement | null>> = {
-    cor: useRef<HTMLDivElement>(null),
-    tamanho: useRef<HTMLDivElement>(null),
-    volume: useRef<HTMLDivElement>(null),
-  };
+    if (!falta) return;
+    const alvo = { cor: grupoCor, tamanho: grupoTamanho, volume: grupoVolume }[falta.campo].current;
+    alvo?.focus();
+  }, [falta]);
 
-  const colors = colorsOf(product);
-  const sizes = sizesOf(product, sel.color);
+  const cores = colorsOf(product);
+  // Todos os tamanhos da peça, sempre na mesma ordem: o que não existe na cor escolhida aparece riscado.
+  const tamanhos = sizesOf(product);
+  const tamanhosDaCor = sizesOf(product, sel.color);
   const volumes = volumesOf(product);
-  const variant = findVariant(product, sel);
-  const inCart = !!variant && lines.some((l) => l.productId === product.id && l.variantId === variant.sku);
+  const variante = findVariant(product, sel);
 
-  let stockText = 'Escolha as opções para ver o estoque.';
-  if (variant) {
-    if (variant.available <= 0) stockText = 'Esgotado nesta combinação.';
-    else if (variant.available <= threshold) {
-      stockText = `Restam ${variant.available} ${variant.available === 1 ? 'unidade' : 'unidades'}.`;
-    } else stockText = 'Em estoque.';
+  let estoque = '';
+  if (variante) {
+    if (variante.available <= 0) estoque = 'Esgotado nesta combinação.';
+    else if (variante.available <= threshold) {
+      estoque = `Restam ${variante.available} ${variante.available === 1 ? 'unidade' : 'unidades'}.`;
+    } else estoque = 'Em estoque.';
   }
 
-  function pickColor(color: string) {
-    // A cor escolhida é a única que a galeria segue: tamanho e volume não mudam a foto.
-    const r = selectionAfterColorChange(product, sel, color);
-    setSel(r.selection);
-    setNotice(r.notice ? { tone: 'alerta', text: r.notice } : null);
-  }
+  const avisoDe = (campo: CampoDeEscolha) => (aviso && aviso.campo === campo ? aviso : null);
+  const avisoGeral = aviso && !aviso.campo ? aviso : null;
 
-  function pickSize(size: string) {
-    setSel({ ...sel, size });
-    setNotice(null);
-  }
-
-  function pickVolume(volume: string) {
-    setSel({ ...sel, volume });
-    setNotice(null);
-  }
-
-  function handleAdd() {
-    const missing = missingChoice(product, sel);
-    if (missing) {
-      setNotice({ tone: 'alerta', text: `Escolha ${CHOICE_TEXT[missing]} para continuar.` });
-      groupRefs[missing].current?.focus();
-      return;
-    }
-    if (!variant) {
-      setNotice({ tone: 'erro', text: 'Esta combinação não existe. Escolha outra opção.' });
-      return;
-    }
-    if (variant.available <= 0) {
-      setNotice({ tone: 'erro', text: 'Esta combinação está esgotada. Escolha outra cor ou tamanho.' });
-      return;
-    }
-    if (add(product.id, variant.sku, 1)) {
-      setNotice({ tone: 'ok', text: `${product.name} adicionado à sacola.` });
-    } else {
-      setNotice({ tone: 'erro', text: 'Não há unidades disponíveis agora.' });
-    }
+  function mensagemDoCampo(campo: CampoDeEscolha) {
+    const a = avisoDe(campo);
+    if (!a) return null;
+    return (
+      <p id={`aviso-${campo}`} className={styles.msgCampo} data-tom={a.tom} role={a.tom === 'erro' ? 'alert' : 'status'}>
+        {a.texto}
+      </p>
+    );
   }
 
   return (
-    <div className={styles.buy}>
-      <p className="eyebrow">
-        {product.categoryLabel}
-        {product.unisex ? ' · Unissex' : ''}
-      </p>
-      <h1 className={styles.productTitle}>{product.name}</h1>
-      <p className={styles.productPrice}>{formatBRL(product.priceCents)}</p>
+    <div className={styles.compra}>
+      <h1 className={styles.titulo}>{product.name}</h1>
+      <p className={styles.preco}>{formatBRL(product.priceCents)}</p>
 
-      {colors.length > 0 ? (
-        <fieldset className={styles.optionGroup}>
-          <legend className={styles.legend}>Cor{sel.color ? `: ${sel.color}` : ''}</legend>
-          <div ref={groupRefs.cor} tabIndex={-1} className={styles.swatches}>
-            {colors.map((c) => (
+      {cores.length > 1 ? (
+        <fieldset
+          ref={grupoCor}
+          tabIndex={-1}
+          className={styles.grupo}
+          aria-describedby={avisoDe('cor') ? 'aviso-cor' : undefined}
+        >
+          <legend className={styles.rotulo}>Cor{sel.color ? ` · ${sel.color}` : ''}</legend>
+          <div className={styles.cores}>
+            {cores.map((c) => (
               <button
                 key={c}
                 type="button"
-                className={styles.swatchBtn}
+                className={styles.cor}
                 aria-pressed={sel.color === c}
-                onClick={() => pickColor(c)}
+                aria-label={`Cor ${c}`}
+                title={c}
+                onClick={() => onCor(c)}
               >
-                <span className={styles.swatchDot} style={{ background: swatchFor(c) }} aria-hidden="true" />
-                <span>{c}</span>
+                <span className={styles.corPonto} style={{ background: swatchFor(c) }} aria-hidden="true" />
               </button>
             ))}
           </div>
+          {mensagemDoCampo('cor')}
         </fieldset>
+      ) : cores.length === 1 ? (
+        <p className={styles.unica}>Cor · {cores[0]}</p>
       ) : null}
 
-      {sizes.length > 0 ? (
-        <fieldset className={styles.optionGroup}>
-          <legend className={styles.legend}>Tamanho{sel.size ? `: ${sel.size}` : ''}</legend>
-          <div ref={groupRefs.tamanho} tabIndex={-1} className={styles.sizeRow}>
-            {sizes.map((s) => {
-              const v = findVariant(product, { ...sel, size: s });
-              const out = !v || v.available <= 0;
+      {tamanhosDaCor.length > 1 || (tamanhosDaCor.length === 1 && tamanhos.length > 1) ? (
+        <fieldset
+          ref={grupoTamanho}
+          tabIndex={-1}
+          className={styles.grupo}
+          aria-describedby={avisoDe('tamanho') ? 'aviso-tamanho' : undefined}
+        >
+          <legend className={styles.rotulo}>Tamanho</legend>
+          <div className={styles.tamanhos} data-largos={tamanhos.some((t) => t.length > 3) ? 'sim' : 'nao'}>
+            {tamanhos.map((t) => {
+              const v = findVariant(product, { ...sel, size: t });
+              const motivo = !v ? 'inexistente' : v.available <= 0 ? 'esgotado' : null;
+              const rotulo =
+                motivo === 'inexistente'
+                  ? `Tamanho ${t}, indisponível${sel.color ? ` na cor ${sel.color}` : ''}`
+                  : motivo === 'esgotado'
+                    ? `Tamanho ${t}, esgotado`
+                    : `Tamanho ${t}`;
               return (
                 <button
-                  key={s}
+                  key={t}
                   type="button"
-                  className={styles.sizeBtn}
-                  aria-pressed={sel.size === s}
-                  disabled={out}
-                  aria-label={out ? `Tamanho ${s}, esgotado` : `Tamanho ${s}`}
-                  onClick={() => pickSize(s)}
+                  className={styles.tamanho}
+                  aria-pressed={sel.size === t}
+                  aria-disabled={motivo ? true : undefined}
+                  aria-label={rotulo}
+                  onClick={() => (motivo ? onIndisponivel('tamanho', t, motivo) : onTamanho(t))}
                 >
-                  {s}
+                  {t}
                 </button>
               );
             })}
           </div>
+          {mensagemDoCampo('tamanho')}
         </fieldset>
+      ) : tamanhosDaCor.length === 1 ? (
+        <p className={styles.unica}>Tamanho · {tamanhosDaCor[0]}</p>
       ) : null}
 
-      {volumes.length > 0 ? (
-        <fieldset className={styles.optionGroup}>
-          <legend className={styles.legend}>Volume{sel.volume ? `: ${sel.volume}` : ''}</legend>
-          <div ref={groupRefs.volume} tabIndex={-1} className={styles.sizeRow}>
+      {volumes.length > 1 ? (
+        <fieldset
+          ref={grupoVolume}
+          tabIndex={-1}
+          className={styles.grupo}
+          aria-describedby={avisoDe('volume') ? 'aviso-volume' : undefined}
+        >
+          <legend className={styles.rotulo}>Volume</legend>
+          <div className={styles.tamanhos} data-largos={volumes.some((v) => v.length > 3) ? 'sim' : 'nao'}>
             {volumes.map((vol) => {
               const v = findVariant(product, { ...sel, volume: vol });
-              const out = !v || v.available <= 0;
+              const motivo = !v ? 'inexistente' : v.available <= 0 ? 'esgotado' : null;
               return (
                 <button
                   key={vol}
                   type="button"
-                  className={styles.sizeBtn}
+                  className={styles.tamanho}
                   aria-pressed={sel.volume === vol}
-                  disabled={out}
-                  aria-label={out ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
-                  onClick={() => pickVolume(vol)}
+                  aria-disabled={motivo ? true : undefined}
+                  aria-label={motivo === 'esgotado' ? `Volume ${vol}, esgotado` : motivo ? `Volume ${vol}, indisponível` : `Volume ${vol}`}
+                  onClick={() => (motivo ? onIndisponivel('volume', vol, motivo) : onVolume(vol))}
                 >
                   {vol}
                 </button>
               );
             })}
           </div>
+          {mensagemDoCampo('volume')}
         </fieldset>
+      ) : volumes.length === 1 ? (
+        <p className={styles.unica}>Volume · {volumes[0]}</p>
       ) : null}
 
-      <p className={styles.stock} role="status" aria-live="polite">
-        {stockText}
-      </p>
-
-      <button type="button" className={styles.addBtn} onClick={handleAdd}>
+      <button type="button" className={`btn btn--primary btn--block ${styles.adicionar}`} onClick={onAdicionar}>
         <BagIcon />
         Adicionar à sacola
       </button>
 
-      {inCart ? <p className="hint">Esta combinação já está na sacola.</p> : null}
-      {notice ? (
-        <p className={notice.tone === 'erro' ? 'field-error' : 'hint'} role={notice.tone === 'erro' ? 'alert' : 'status'}>
-          {notice.text}
+      <p className={styles.estado} role="status" aria-live="polite">
+        {[estoque, naSacola ? 'Esta combinação já está na sacola.' : ''].filter(Boolean).join(' ')}
+      </p>
+
+      {avisoGeral ? (
+        <p className={styles.msgAcao} data-tom={avisoGeral.tom} role={avisoGeral.tom === 'erro' ? 'alert' : 'status'}>
+          {avisoGeral.texto}
         </p>
       ) : null}
 
-      <FavoriteButton
-        productId={product.id}
-        initial={favorited}
-        isLoggedIn={isLoggedIn}
-        nextPath={`/produto/${product.slug}`}
-      />
+      <div className={styles.favorito}>
+        <FavoriteButton
+          productId={product.id}
+          initial={favorited}
+          isLoggedIn={isLoggedIn}
+          nextPath={`/produto/${product.slug}`}
+        />
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { CartReview } from '@/components/store/CartReview';
+import { loadStoreSettings } from '@/components/store/data';
 
 export const metadata: Metadata = {
   title: 'Sacola',
@@ -7,15 +8,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function SacolaPage() {
+// Revisão ampliada da sacola. O título ("Sacola" com a quantidade) fica dentro de CartReview,
+// porque a quantidade só existe no navegador.
+export default async function SacolaPage() {
+  const { pixDiscountPercent } = await loadStoreSettings();
   return (
-    <section className="section container" aria-labelledby="sacola-titulo">
-      <h1 id="sacola-titulo" className="h1">
-        Sacola
-      </h1>
-      <div style={{ marginTop: 24 }}>
-        <CartReview />
-      </div>
+    <section className="container" aria-labelledby="sacola-titulo">
+      <CartReview pixDiscountPercent={pixDiscountPercent} />
     </section>
   );
 }

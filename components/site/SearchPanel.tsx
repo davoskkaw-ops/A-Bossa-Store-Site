@@ -1,28 +1,79 @@
 'use client';
 
+// Busca em tela cheia, aberta pela lupa (prompt, seção 04; guia, página 5).
+// O campo recebe o foco ao abrir. Enquanto a pessoa digita aparecem, em grupos discretos, produtos (com uma
+// miniatura fotográfica), marcas, categorias e termos próximos. Enter leva à página de resultados.
+// Sem resultado: limpar a busca ou voltar ao catálogo. Falha ao carregar as peças é um aviso diferente.
+// Fechar por Esc, travar a rolagem, deixar o fundo inerte e devolver o foco à lupa são cuidados do cabeçalho.
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
 import { categoryLabel } from '@/components/store/labels';
-import { normalizeText, searchScore, suggestionsFor } from '@/lib/domain/catalog';
-import { CloseButton } from './CloseButton';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import { normalizeText, searchScore } from '@/lib/domain/catalog';
+import { formatBRL } from '@/lib/domain/money';
+import type { SnapshotProduct } from '@/lib/domain/snapshot';
+import { BarraPainel } from './BarraPainel';
+import { CloseIcon, SearchIcon } from './Icons';
+import { atalhoDaCategoria, atalhoDaMarca, atalhosProximos, type Atalho } from './busca-atalhos';
+import s from './busca.module.css';
 
-// Busca rápida: produtos, marcas, categorias e termos próximos. Enter leva à página de resultados.
+/** Quadro da miniatura (largura / altura): quase quadrado, como o das miniaturas da sacola. */
+const PROPORCAO = '8 / 9';
+
+/**
+ * Ajustes da miniatura por fotografia. Cena deitada sobre a pedra: vale o recorte da própria peça, inteiro.
+ * Foto em pé de peça comprida: o quadro mostra o alto da peça.
+ */
+const MINIATURA: Record<string, { src?: string; foco?: string }> = {
+  '/fotos/relogio-aco/pedra': { src: '/fotos/relogio-aco/recorte' },
+  '/fotos/perfume-marfim-floral/pedra': { src: '/fotos/perfume-marfim-floral/recorte' },
+  '/fotos/vestido-midi/repouso': { foco: '50% 0%' },
+  '/fotos/calca-de-alfaiataria/corpo': { foco: '50% 10%' },
+};
+
+function miniatura(p: SnapshotProduct): { src?: string; foco?: string } {
+  const ajuste = p.src ? MINIATURA[p.src] : undefined;
+  return { src: ajuste?.src ?? p.src, foco: ajuste?.foco };
+}
+
+function Atalhos({ itens, emLinha, onClose }: { itens: Atalho[]; emLinha?: boolean; onClose: () => void }) {
+  return (
+    <ul className={s.links} data-fluxo={emLinha ? 'linha' : undefined}>
+      {itens.map((a) => (
+        <li key={a.chave}>
+          <Link href={a.href} className={s.link} onClick={onClose}>
+            {a.rotulo}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function SearchPanel({ onClose }: { onClose: () => void }) {
-  const { catalog, ready } = useCart();
+  const router = useRouter();
+  const { catalog } = useCart();
   const [query, setQuery] = useState('');
-  const [tentativa, setTentativa] = useState(0);
+  const [semRede, setSemRede] = useState(false);
+  const campo = useRef<HTMLInputElement>(null);
+  const sugestoes = useRef<HTMLDivElement>(null);
+
+  const termo = query.trim().slice(0, 80);
   const hasQuery = normalizeText(query).length > 0;
 
-  const results = useMemo(() => {
+  // Produtos por relevância (nome, categoria, etiquetas, marca). A lista rápida mostra os oito primeiros.
+  const pontuados = useMemo(() => {
     if (!hasQuery) return [];
     return catalog
       .map((p) => ({ p, s: searchScore(p, query) }))
       .filter((x) => x.s > 0)
       .sort((a, b) => b.s - a.s)
-      .slice(0, 8)
       .map((x) => x.p);
   }, [catalog, query, hasQuery]);
+  const results = pontuados.slice(0, 8);
+  const total = pontuados.length;
 
   const brands = useMemo(() => {
     const q = normalizeText(query);
@@ -30,150 +81,232 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
     return all.filter((b) => q && normalizeText(b).includes(q)).slice(0, 4);
   }, [catalog, query]);
 
+  // Sem texto, as primeiras categorias servem de sugestão. Com texto, as que combinam com ele.
   const categories = useMemo(() => {
-    if (!hasQuery) return Array.from(new Set(catalog.map((p) => p.category))).slice(0, 6);
+    const all = Array.from(new Set(catalog.map((p) => p.category)));
+    if (!hasQuery) return all.slice(0, 6);
     const q = normalizeText(query);
-    return Array.from(new Set(catalog.map((p) => p.category)))
-      .filter((c) => normalizeText(categoryLabel(c)).includes(q))
-      .slice(0, 4);
+    return all.filter((c) => normalizeText(categoryLabel(c)).includes(q)).slice(0, 4);
   }, [catalog, query, hasQuery]);
 
-  const related = useMemo(() => (hasQuery ? suggestionsFor(catalog, query) : []), [catalog, query, hasQuery]);
+  // Termos próximos, sem repetir o que já aparece nos grupos de marcas e de categorias.
+  const proximos = useMemo(
+    () => (hasQuery ? atalhosProximos(catalog, query, [...categories, ...brands]) : []),
+    [catalog, query, hasQuery, categories, brands],
+  );
 
-  const noResults = hasQuery && results.length === 0;
-  // Falha de busca: o catálogo da sacola ainda não está pronto. Nova tentativa recalcula a lista.
-  const falhou = hasQuery && !ready;
+  // O catálogo chega junto com a página. Se não chegou, a busca não tem onde procurar: isso é falha de
+  // carregamento, não "nenhum resultado".
+  const falhou = catalog.length === 0;
+  const noResults = hasQuery && !falhou && total === 0;
+
+  useEffect(() => {
+    const conferir = () => setSemRede(!navigator.onLine);
+    conferir();
+    window.addEventListener('online', conferir);
+    window.addEventListener('offline', conferir);
+    return () => {
+      window.removeEventListener('online', conferir);
+      window.removeEventListener('offline', conferir);
+    };
+  }, []);
+
+  function enviar(e: FormEvent) {
+    e.preventDefault();
+    onClose();
+    router.push(termo ? `/busca?q=${encodeURIComponent(termo)}` : '/busca');
+  }
+
+  function limpar() {
+    setQuery('');
+    campo.current?.focus();
+  }
+
+  // Setas: do campo para a primeira sugestão, entre sugestões e de volta ao campo. Tab continua valendo.
+  function aoTeclar(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const itens = Array.from(sugestoes.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []);
+    if (itens.length === 0) return;
+    const foco = document.activeElement;
+    const atual = itens.findIndex((el) => el === foco);
+    if (e.key === 'ArrowDown') {
+      if (foco === campo.current) itens[0].focus();
+      else if (atual >= 0) itens[Math.min(atual + 1, itens.length - 1)].focus();
+      else return;
+    } else if (atual === 0) campo.current?.focus();
+    else if (atual > 0) itens[atual - 1].focus();
+    else return;
+    e.preventDefault();
+  }
+
+  let situacao = '';
+  if (noResults) situacao = `Nenhum resultado para “${termo}”.`;
+  else if (hasQuery && total > 0) situacao = `${total} ${total === 1 ? 'peça' : 'peças'} para “${termo}”`;
+
+  const temLateral = brands.length > 0 || categories.length > 0 || (proximos.length > 0 && !noResults);
 
   return (
-    <div className="search-panel" role="dialog" aria-modal="true" aria-label="Busca">
-      <div className="search-panel__inner">
-        <div className="row row--between" style={{ marginBottom: 16 }}>
-          <span className="eyebrow">Buscar</span>
-          <CloseButton onClick={onClose} label="Fechar busca" />
-        </div>
-        <form
-          action="/busca"
-          method="get"
-          className="search-panel__row"
-          role="search"
-          onSubmit={onClose}
-        >
-          <label htmlFor="busca-input" className="sr-only">
-            Buscar produtos
+    <div className={s.painel} role="dialog" aria-modal="true" aria-label="Busca">
+      <BarraPainel onClose={onClose} rotuloFechar="Fechar busca" />
+
+      <div className={s.conteudo} onKeyDown={aoTeclar}>
+        <form action="/busca" method="get" role="search" onSubmit={enviar}>
+          <label htmlFor="busca-input" className={s.rotulo}>
+            O que você procura?
           </label>
-          <input
-            id="busca-input"
-            name="q"
-            className="search-panel__input"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Camisa, perfume, relógio…"
-            autoFocus
-            autoComplete="off"
-          />
-          <button type="submit" className="btn btn--small">
-            Buscar
-          </button>
-        </form>
-        {hasQuery ? (
-          <div className="row" style={{ marginTop: 8 }}>
-            <button type="button" className="btn btn--small btn--ghost" onClick={() => setQuery('')}>
-              Limpar filtros
+          <div className={s.campo}>
+            <input
+              ref={campo}
+              id="busca-input"
+              name="q"
+              type="text"
+              className={s.entrada}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Camisa, perfume, relógio…"
+              maxLength={80}
+              autoFocus
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="search"
+              aria-describedby="busca-ajuda"
+            />
+            {query.length > 0 ? (
+              <button type="button" className={s.limpar} aria-label="Limpar busca" onClick={limpar}>
+                <CloseIcon />
+              </button>
+            ) : null}
+            <button type="submit" className={s.enviar}>
+              <SearchIcon />
+              <span>Buscar</span>
             </button>
           </div>
-        ) : null}
+          <p id="busca-ajuda" className="sr-only">
+            As sugestões aparecem abaixo enquanto você digita. Use as setas para cima e para baixo para percorrer; Enter
+            abre a página de resultados.
+          </p>
+        </form>
+
+        <p className={s.situacao} data-vazio={noResults ? 'true' : undefined} role="status" aria-live="polite">
+          {situacao}
+        </p>
 
         {falhou ? (
-          <div className="notice" style={{ marginTop: 16 }} role="alert" key={tentativa}>
-            <p style={{ margin: '0 0 12px' }}>Não foi possível buscar agora. Verifique a conexão e tente de novo.</p>
-            <button type="button" className="btn btn--small" onClick={() => setTentativa((t) => t + 1)}>
+          <div className={s.aviso} role="alert">
+            <p>
+              {semRede
+                ? 'Você está sem conexão com a internet. Reconecte para buscar as peças.'
+                : 'Não foi possível carregar as peças agora. Verifique a conexão e tente de novo.'}
+            </p>
+            <button type="button" className="btn" onClick={() => router.refresh()}>
               Tentar de novo
             </button>
           </div>
+        ) : semRede ? (
+          <p className={s.semRede} role="status">
+            Sem conexão com a internet. As sugestões continuam; abrir uma peça depende da rede.
+          </p>
         ) : null}
 
-        {hasQuery && results.length > 0 ? (
-          <ul className="search-panel__results" aria-label="Resultados rápidos">
-            {results.map((p) => (
-              <li key={p.id}>
-                <Link href={`/produto/${p.slug}`} onClick={onClose}>
-                  <span>{p.name}</span>
-                  <span className="muted">
-                    {p.brand} · {categoryLabel(p.category)}
-                  </span>
+        {falhou ? null : (
+          <div
+            ref={sugestoes}
+            className={s.grupos}
+            data-duas={results.length > 0 || (noResults && temLateral) ? 'true' : undefined}
+          >
+            {results.length > 0 ? (
+              <section aria-labelledby="busca-produtos">
+                <h2 id="busca-produtos" className={s.grupoTitulo}>
+                  Produtos
+                </h2>
+                <ul className={s.produtos}>
+                  {results.map((p) => {
+                    const foto = miniatura(p);
+                    return (
+                      <li key={p.id}>
+                        <Link href={`/produto/${p.slug}`} className={s.produto} onClick={onClose}>
+                          <FotoPeca
+                            src={foto.src}
+                            alt=""
+                            proporcao={PROPORCAO}
+                            sizes="64px"
+                            foco={foto.foco}
+                            className={s.miniatura}
+                          />
+                          <span className={s.produtoTexto}>
+                            <span className={s.produtoNome}>{p.name}</span>
+                            <span className={s.produtoMeta}>
+                              {p.brand} · {categoryLabel(p.category)}
+                            </span>
+                          </span>
+                          <span className={s.produtoPreco}>{formatBRL(p.priceCents)}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <Link href={`/busca?q=${encodeURIComponent(termo)}`} className={s.verTodos} onClick={onClose}>
+                  {total > results.length ? `Ver as ${total} peças` : 'Ver todos os resultados'}
                 </Link>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-
-        {hasQuery && brands.length > 0 ? (
-          <div style={{ marginTop: 20 }}>
-            <p className="eyebrow">Marcas</p>
-            <div className="chips" style={{ marginTop: 10 }}>
-              {brands.map((b) => (
-                <Link key={b} href={`/busca?marca=${encodeURIComponent(b)}`} className="chip" onClick={onClose}>
-                  {b}
-                </Link>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {hasQuery && categories.length > 0 ? (
-          <div style={{ marginTop: 20 }}>
-            <p className="eyebrow">Categorias</p>
-            <div className="chips" style={{ marginTop: 10 }}>
-              {categories.map((c) => (
-                <Link key={c} href={`/busca?q=${encodeURIComponent(categoryLabel(c))}`} className="chip" onClick={onClose}>
-                  {categoryLabel(c)}
-                </Link>
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {noResults ? (
-          <div className="notice" style={{ marginTop: 24 }} role="status">
-            <p style={{ margin: '0 0 12px' }}>Nenhum resultado para “{query}”.</p>
-            {related.length > 0 ? (
-              <>
-                <p className="hint" style={{ margin: '0 0 8px' }}>Você quis dizer:</p>
-                <div className="chips" style={{ marginBottom: 12 }}>
-                  {related.map((s) => (
-                    <Link key={s} href={`/busca?q=${encodeURIComponent(s)}`} className="chip" onClick={onClose}>
-                      {s}
-                    </Link>
-                  ))}
-                </div>
-              </>
+              </section>
             ) : null}
-            <div className="chips">
-              <button type="button" className="btn btn--small" onClick={() => setQuery('')}>
-                Limpar busca
-              </button>
-              <Link href="/busca" className="btn btn--small" onClick={onClose}>
-                Ver todas as peças
-              </Link>
-              <Link href="/feminino" className="btn btn--ghost" onClick={onClose}>
-                Voltar ao catálogo
-              </Link>
-            </div>
-          </div>
-        ) : null}
 
-        {!hasQuery ? (
-          <div style={{ marginTop: 28 }}>
-            <p className="eyebrow">Sugestões</p>
-            <div className="chips" style={{ marginTop: 10 }}>
-              {categories.map((s) => (
-                <Link key={s} href={`/busca?q=${encodeURIComponent(categoryLabel(s))}`} className="chip" onClick={onClose}>
-                  {categoryLabel(s)}
-                </Link>
-              ))}
-            </div>
+            {noResults ? (
+              <div className={s.vazio}>
+                <p className={s.vazioTexto}>Confira a grafia ou tente outro termo.</p>
+                {proximos.length > 0 ? (
+                  <section aria-labelledby="busca-quis-dizer">
+                    <h2 id="busca-quis-dizer" className={s.grupoTitulo}>
+                      Você quis dizer
+                    </h2>
+                    <Atalhos itens={proximos} emLinha onClose={onClose} />
+                  </section>
+                ) : null}
+                <div className={s.acoes}>
+                  <button type="button" className="btn" onClick={limpar}>
+                    Limpar busca
+                  </button>
+                  <Link href="/feminino" className={s.discreto} onClick={onClose}>
+                    Voltar ao catálogo
+                  </Link>
+                </div>
+              </div>
+            ) : null}
+
+            {temLateral ? (
+              <div className={s.lateral}>
+                {brands.length > 0 ? (
+                  <section aria-labelledby="busca-marcas">
+                    <h2 id="busca-marcas" className={s.grupoTitulo}>
+                      Marcas
+                    </h2>
+                    <Atalhos itens={brands.map(atalhoDaMarca)} onClose={onClose} />
+                  </section>
+                ) : null}
+
+                {categories.length > 0 ? (
+                  <section aria-labelledby="busca-categorias">
+                    <h2 id="busca-categorias" className={s.grupoTitulo}>
+                      {hasQuery ? 'Categorias' : 'Sugestões'}
+                    </h2>
+                    <Atalhos itens={categories.map(atalhoDaCategoria)} emLinha={!hasQuery} onClose={onClose} />
+                  </section>
+                ) : null}
+
+                {proximos.length > 0 && !noResults ? (
+                  <section aria-labelledby="busca-proximos">
+                    <h2 id="busca-proximos" className={s.grupoTitulo}>
+                      Termos próximos
+                    </h2>
+                    <Atalhos itens={proximos} onClose={onClose} />
+                  </section>
+                ) : null}
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        )}
       </div>
     </div>
   );

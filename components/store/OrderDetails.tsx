@@ -1,7 +1,12 @@
-// Resumo de um pedido do próprio cliente: itens, totais, entrega, andamento e histórico. Somente leitura.
+// Resumo de um pedido do próprio cliente: itens com miniatura, totais, entrega e histórico. Somente leitura.
+// OrderDetails é o conjunto completo (usado em Minha conta, sobre o marfim). A página do pedido monta as mesmas
+// partes em duas colunas, com os itens e os totais na superfície "Seu pedido".
+import Link from 'next/link';
+import { focoDaMiniatura, PROPORCAO_MINIATURA, PROPORCAO_RESUMO, type Miniatura } from '@/components/cart/miniatura';
+import { FotoPeca } from '@/components/ui/FotoPeca';
 import { formatBRL } from '@/lib/domain/money';
 import type { OrderView } from './data';
-import styles from './store.module.css';
+import s from './checkout.module.css';
 
 const TZ = 'America/Recife';
 
@@ -16,79 +21,137 @@ export function formatDateTime(iso: string): string {
   });
 }
 
-export function OrderDetails({ order }: { order: OrderView }) {
+function formatarCep(cep: string): string {
+  const d = cep.replace(/\D/g, '');
+  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : cep;
+}
+
+/**
+ * Lista dos itens com a foto da peça na cor comprada. Com `miniaturas` (uma por item, na mesma ordem), usa o quadro
+ * deitado do resumo do checkout; sem elas, o quadro da sacola com a foto que veio no pedido.
+ */
+export function ItensDoPedido({ order, miniaturas }: { order: OrderView; miniaturas?: Miniatura[] }) {
+  return (
+    <ul className={s.itens} aria-label="Itens do pedido">
+      {order.items.map((i, idx) => {
+        const mini = miniaturas?.[idx];
+        const src = mini?.src ?? i.src;
+        return (
+          <li key={`${i.name}-${idx}`} className={s.item}>
+            <FotoPeca
+              src={src}
+              foco={mini?.src ? mini.foco : focoDaMiniatura(i.src)}
+              alt=""
+              proporcao={miniaturas ? PROPORCAO_RESUMO : PROPORCAO_MINIATURA}
+              sizes="(min-width: 1447px) 136px, (min-width: 1022px) 9.4vw, 132px"
+              className={s.itemFoto}
+            />
+            <div className={s.itemDados}>
+              <p className={s.itemNome}>{i.slug ? <Link href={`/produto/${i.slug}`}>{i.name}</Link> : i.name}</p>
+              {i.optionsLabel || i.qty > 1 ? (
+                <p className={s.itemOpcoes}>
+                  {[i.optionsLabel, i.qty > 1 ? `${i.qty} unidades` : ''].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
+              <p className={s.itemPreco}>{formatBRL(i.unitPriceCents * i.qty)}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function TotaisDoPedido({ order }: { order: OrderView }) {
+  return (
+    <>
+      <dl className={s.linhasTotais}>
+        <div>
+          <dt>Subtotal</dt>
+          <dd>{formatBRL(order.subtotalCents)}</dd>
+        </div>
+        {order.discountCents > 0 ? (
+          <div>
+            <dt>Desconto</dt>
+            <dd>−{formatBRL(order.discountCents)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>Frete</dt>
+          <dd>{order.shippingCents === 0 ? 'Grátis' : formatBRL(order.shippingCents)}</dd>
+        </div>
+      </dl>
+      <dl className={s.total}>
+        <dt>Total</dt>
+        <dd>{formatBRL(order.totalCents)}</dd>
+      </dl>
+    </>
+  );
+}
+
+export function EntregaDoPedido({ order }: { order: OrderView }) {
   const a = order.address;
   return (
-    <div className={styles.orderDetails}>
-      <section aria-labelledby="itens-pedido">
+    <section className={s.secao} aria-labelledby="entrega-pedido">
+      <h2 id="entrega-pedido" className="h3">
+        Entrega
+      </h2>
+      <p>
+        {a.street}, {a.number}
+        {a.complement ? `, ${a.complement}` : ''} · {a.district}
+        <br />
+        {a.city}/{a.uf} · CEP {formatarCep(a.cep)}
+      </p>
+      {order.fulfillment === 'cancelado' ? (
+        <p className={s.suave}>{order.shippingLabel}. Pedido encerrado: nada será enviado.</p>
+      ) : (
+        <>
+          <p className={s.suave}>{order.shippingLabel}. Prazo confirmado após a aprovação do pagamento.</p>
+          {order.trackingCode ? (
+            <p>
+              Código de rastreio: <strong>{order.trackingCode}</strong>
+            </p>
+          ) : (
+            <p className={s.suave}>Código de rastreio: ainda não disponível.</p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function HistoricoDoPedido({ order }: { order: OrderView }) {
+  return (
+    <section className={s.secao} aria-labelledby="historico-pedido">
+      <h2 id="historico-pedido" className="h3">
+        Histórico
+      </h2>
+      <ol className={s.historico}>
+        {order.events.map((e, idx) => (
+          <li key={`${e.at}-${idx}`}>
+            <time dateTime={e.at}>{formatDateTime(e.at)}</time>
+            <span>{e.text}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+export function OrderDetails({ order }: { order: OrderView }) {
+  return (
+    <div className={s.detalhes}>
+      <section className={s.secao} aria-labelledby="itens-pedido">
         <h2 id="itens-pedido" className="h3">
           Itens
         </h2>
-        <ul className={styles.miniList}>
-          {order.items.map((i, idx) => (
-            <li key={`${i.name}-${idx}`}>
-              <span>
-                {i.qty}× {i.name}
-                {i.optionsLabel ? ` (${i.optionsLabel})` : ''}
-              </span>
-              <span>{formatBRL(i.unitPriceCents * i.qty)}</span>
-            </li>
-          ))}
-        </ul>
-        <dl className={styles.totals}>
-          <div>
-            <dt>Subtotal</dt>
-            <dd>{formatBRL(order.subtotalCents)}</dd>
-          </div>
-          {order.discountCents > 0 ? (
-            <div>
-              <dt>Desconto</dt>
-              <dd>−{formatBRL(order.discountCents)}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>Entrega</dt>
-            <dd>{formatBRL(order.shippingCents)}</dd>
-          </div>
-          <div className={styles.grandTotal}>
-            <dt>Total</dt>
-            <dd>{formatBRL(order.totalCents)}</dd>
-          </div>
-        </dl>
+        <ItensDoPedido order={order} />
+        <div className={s.detalhesTotais}>
+          <TotaisDoPedido order={order} />
+        </div>
       </section>
-
-      <section aria-labelledby="entrega-pedido">
-        <h2 id="entrega-pedido" className="h3">
-          Entrega
-        </h2>
-        <p>
-          {a.street}, {a.number}
-          {a.complement ? `, ${a.complement}` : ''} · {a.district}
-          <br />
-          {a.city}/{a.uf} · CEP {a.cep.slice(0, 5)}-{a.cep.slice(5)}
-        </p>
-        <p className="hint">{order.shippingLabel}. Prazo confirmado após a aprovação do pagamento.</p>
-        {order.trackingCode ? (
-          <p>
-            Código de rastreio: <strong>{order.trackingCode}</strong>
-          </p>
-        ) : (
-          <p className="hint">Código de rastreio: ainda não disponível.</p>
-        )}
-      </section>
-
-      <section aria-labelledby="historico-pedido">
-        <h2 id="historico-pedido" className="h3">
-          Histórico
-        </h2>
-        <ol className={styles.timeline}>
-          {order.events.map((e, idx) => (
-            <li key={`${e.at}-${idx}`}>
-              <time dateTime={e.at}>{formatDateTime(e.at)}</time> · {e.text}
-            </li>
-          ))}
-        </ol>
-      </section>
+      <EntregaDoPedido order={order} />
+      <HistoricoDoPedido order={order} />
     </div>
   );
 }

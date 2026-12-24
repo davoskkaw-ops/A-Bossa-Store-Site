@@ -1,0 +1,743 @@
+/* Sacola em dois tamanhos (guia, página 11; prompt, seção 12): o painel lateral e a revisão ampliada em /sacola.
+   As duas mostram a mesma seleção com a mesma linha de item; a revisão aumenta a miniatura e os espaços.
+   Fundo marfim contínuo nas duas: a coluna do resumo não é pintada. */
+
+/* ------------------------------ Linha de item (painel e página) ------------------------------ */
+
+.lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linha {
+  --foto: 124px;
+  --vao: 24px;
+  display: grid;
+  grid-template-columns: var(--foto) minmax(0, 1fr) auto;
+  column-gap: var(--vao);
+  align-items: start;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--linha);
+}
+
+.linha:first-child {
+  padding-top: 0;
+}
+
+.foto {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+.dados {
+  display: grid;
+  justify-items: start;
+  min-width: 0;
+}
+
+.nome {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 18;
+  font-size: 21px;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--cafe);
+  overflow-wrap: anywhere;
+}
+
+.nome a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.nome a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.opcoes {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cacau);
+}
+
+.preco {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--cafe);
+  font-variant-numeric: tabular-nums;
+}
+
+.precoCada {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--cacau);
+  white-space: nowrap;
+}
+
+.aviso {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--erro);
+}
+
+/* Quantidade: uma caixa de traço fino com menos, número e mais. Cada botão tem 44 px de toque. */
+.qtd {
+  display: inline-grid;
+  grid-template-columns: 44px minmax(32px, auto) 44px;
+  align-items: center;
+  height: 44px;
+  margin-top: 12px;
+  border: 1px solid rgba(57, 39, 31, 0.4);
+  border-radius: var(--raio);
+}
+
+.qtd button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cafe);
+  cursor: pointer;
+}
+
+.qtd button:focus-visible {
+  outline-offset: -4px;
+}
+
+.qtd button:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
+}
+
+.qtd svg,
+.remover svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.qtd svg {
+  width: 14px;
+  height: 14px;
+}
+
+.qtdValor {
+  text-align: center;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--cafe);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Remover: um "x" discreto no alto da linha, alinhado ao nome. A área de toque passa da borda do desenho. */
+.remover {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin: -10px -14px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cafe);
+  cursor: pointer;
+}
+
+.remover svg {
+  width: 16px;
+  height: 16px;
+}
+
+.remover:hover svg {
+  stroke-width: 1.9;
+}
+
+/* Item que saiu do catálogo: não há foto nem preço para mostrar, só o aviso e a saída. */
+.ausente {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--linha);
+  font-size: 15px;
+  color: var(--cafe);
+}
+
+.ausente:first-child {
+  padding-top: 0;
+}
+
+.ausente p {
+  margin: 0;
+}
+
+.linkDiscreto {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--sans);
+  font-size: 14px;
+  color: var(--cafe);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.linkDiscreto:hover {
+  color: var(--cacau);
+}
+
+/* Ação secundária centralizada sob o botão principal ("Continuar comprando"), como na referência. */
+.continuar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 8px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.3;
+  color: var(--cafe);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.continuar:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+/* ------------------------------ Painel lateral ------------------------------ */
+
+.fundo {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  background: rgba(57, 39, 31, 0.38);
+  animation: fundoEntra 240ms var(--ease) both;
+}
+
+.fundo[data-saindo='true'] {
+  animation: fundoSai 200ms var(--ease) both;
+}
+
+.gaveta {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 71;
+  display: flex;
+  flex-direction: column;
+  width: min(100vw, 520px);
+  background: var(--marfim);
+  animation: gavetaEntra 280ms var(--ease) both;
+}
+
+.gaveta[data-saindo='true'] {
+  animation: gavetaSai 200ms var(--ease) both;
+}
+
+@keyframes fundoEntra {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes fundoSai {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes gavetaEntra {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes gavetaSai {
+  from {
+    transform: none;
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.topo {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 30px 32px 0;
+}
+
+.titulo {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  font-size: clamp(32px, 3.2vw, 44px);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--cafe);
+}
+
+/* "Sacola" em itálico e a quantidade em romano, como no título das duas telas da referência. */
+.titulo em,
+.paginaTitulo em {
+  font-style: italic;
+}
+
+.titulo:focus,
+.paginaTitulo:focus {
+  outline: none;
+}
+
+.fechar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cafe);
+  cursor: pointer;
+}
+
+.fechar svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+/* A lista rola sozinha; subtotal e ações ficam sempre ao alcance, logo abaixo dela. */
+.corpo {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 32px 0;
+}
+
+.corpo .linha:last-child,
+.corpo .ausente:last-child {
+  border-bottom: 0;
+}
+
+.base {
+  flex: none;
+  margin: 0 32px;
+  padding: 24px 0 calc(22px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--linha);
+}
+
+.subtotal {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 22px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 18;
+  font-size: clamp(21px, 1.7vw, 24px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--cafe);
+}
+
+.vazia {
+  padding: 4px 32px calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
+.vaziaTexto {
+  margin: 0 0 24px;
+  font-size: 16px;
+  color: var(--cacau);
+}
+
+@media (max-width: 599px) {
+  .gaveta {
+    width: 100vw;
+  }
+
+  .topo {
+    padding: 20px var(--gutter) 0;
+  }
+
+  .corpo {
+    padding: 22px var(--gutter) 0;
+  }
+
+  .base {
+    margin: 0 var(--gutter);
+    padding: 18px 0 calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .subtotal {
+    margin-bottom: 16px;
+  }
+
+  .vazia {
+    padding-inline: var(--gutter);
+  }
+
+  .gaveta .linha {
+    --foto: 96px;
+    --vao: 16px;
+    padding: 22px 0;
+  }
+
+  .gaveta .linha:first-child {
+    padding-top: 0;
+  }
+
+  .gaveta .nome {
+    font-size: 19px;
+  }
+}
+
+@media (max-width: 359px) {
+  .gaveta .linha {
+    --foto: 84px;
+    --vao: 14px;
+  }
+}
+
+/* Janela baixa (celular deitado): o painel inteiro rola, para a lista não ficar espremida entre título e ações. */
+@media (max-height: 460px) {
+  .gaveta {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .corpo {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+/* ------------------------------ Revisão ampliada (/sacola) ------------------------------ */
+
+.pagina {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-block: clamp(12px, 3vw, 44px) clamp(64px, 9vw, 128px);
+}
+
+.paginaTitulo {
+  margin-bottom: clamp(24px, 3.4vw, 48px);
+}
+
+.paginaItens .linha {
+  --foto: clamp(104px, 11vw, 160px);
+  --vao: clamp(16px, 2.4vw, 36px);
+  padding: clamp(24px, 2.6vw, 36px) 0;
+}
+
+.paginaItens .linha:first-child {
+  padding-top: 0;
+}
+
+.paginaItens .linha:last-child,
+.paginaItens .ausente:last-child {
+  border-bottom: 0;
+}
+
+.paginaItens .nome {
+  font-size: clamp(20px, 1.7vw, 24px);
+}
+
+.paginaItens .opcoes {
+  margin-top: 4px;
+  font-size: clamp(14px, 1.1vw, 16px);
+}
+
+.paginaItens .preco {
+  margin-top: 6px;
+  font-size: clamp(16px, 1.25vw, 18px);
+}
+
+.paginaItens .qtd {
+  margin-top: clamp(12px, 1.4vw, 20px);
+}
+
+.resumoTitulo {
+  margin: clamp(40px, 8vw, 56px) 0 clamp(20px, 2.6vw, 36px);
+}
+
+.resumo {
+  min-width: 0;
+}
+
+.bloco {
+  padding-bottom: 22px;
+}
+
+.bloco + .bloco,
+.bloco + .totais {
+  border-top: 1px solid var(--linha);
+}
+
+.rotulo {
+  margin: 0 0 12px;
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--cafe);
+}
+
+/* CEP e "OK" na mesma linha; dica e erro ficam sob o campo. */
+.par {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px;
+  align-items: start;
+}
+
+.par :global(.field) {
+  margin-bottom: 0;
+}
+
+.ok {
+  min-width: 84px;
+  min-height: 52px;
+  padding: 0 22px;
+  border: 1px solid var(--cafe);
+  border-radius: var(--raio);
+  background: var(--cafe);
+  color: var(--marfim);
+  font-family: var(--sans);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: background 0.25s var(--ease);
+}
+
+.ok:hover {
+  background: var(--cacau);
+}
+
+.entrega {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--cacau);
+}
+
+.entrega strong {
+  font-weight: 500;
+  color: var(--cafe);
+}
+
+.blocoAviso {
+  margin: 14px 0 0;
+}
+
+/* Cupom: uma linha que abre o campo. O sinal troca de "+" para "−" sem depender de cor. */
+.blocoCupom {
+  padding-bottom: 0;
+}
+
+.cupomAlternar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 60px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--sans);
+  font-size: 17px;
+  line-height: 1.3;
+  color: var(--cafe);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cupomAlternar svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+.cupomCorpo {
+  padding-bottom: 22px;
+}
+
+.cupomCorpo[hidden] {
+  display: none;
+}
+
+.cupomAplicado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0;
+  font-size: 15px;
+  color: var(--cafe);
+}
+
+.cupomAplicado strong {
+  font-weight: 500;
+}
+
+.totais {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 22px 0 0;
+}
+
+.totais > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.totais dt,
+.totais dd {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--cafe);
+}
+
+.totais dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.totais .total {
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--linha);
+}
+
+.totais .total dt,
+.totais .total dd {
+  font-family: var(--serif);
+  font-weight: 700;
+  font-variation-settings: 'opsz' 18;
+  font-size: clamp(21px, 1.7vw, 24px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.nota {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--cacau);
+}
+
+.erroCalculo {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  margin: 14px 0 0;
+}
+
+.erroCalculo p {
+  margin: 0;
+}
+
+.acoes {
+  margin-top: 28px;
+}
+
+/* Sacola vazia: os totais somem e fica só o caminho de volta às peças. */
+.semItens {
+  max-width: 560px;
+  padding-block: clamp(12px, 3vw, 44px) clamp(72px, 12vw, 160px);
+}
+
+.semItensTexto {
+  margin: clamp(16px, 2vw, 24px) 0 28px;
+  font-size: clamp(16px, 1.3vw, 18px);
+  color: var(--cacau);
+}
+
+.carregando {
+  padding-block: clamp(12px, 3vw, 44px) clamp(72px, 12vw, 160px);
+}
+
+@media (min-width: 900px) {
+  .pagina {
+    grid-template-columns: minmax(0, 1.46fr) minmax(0, 1fr);
+    grid-template-areas:
+      'titulo resumoTitulo'
+      'itens resumo';
+    column-gap: clamp(48px, 8vw, 128px);
+    align-items: start;
+  }
+
+  /* Os dois títulos partilham a linha de base, como na referência. */
+  .paginaTitulo {
+    grid-area: titulo;
+    align-self: baseline;
+  }
+
+  .resumoTitulo {
+    grid-area: resumoTitulo;
+    align-self: baseline;
+    margin: 0 0 clamp(24px, 3.4vw, 48px);
+  }
+
+  .paginaItens {
+    grid-area: itens;
+  }
+
+  .resumo {
+    grid-area: resumo;
+  }
+}

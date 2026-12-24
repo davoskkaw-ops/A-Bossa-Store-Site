@@ -1,0 +1,682 @@
+/* Catálogo e cartão de peça (prompt, seção 10; guia, página 9).
+   Vale para Feminino, Masculino, Novidades, Complementos, busca, favoritos, sugestões e vistos recentemente.
+   Usa os tokens de app/globals.css. Base para 390 px; ajustes em 700 px (três colunas) e 1200 px (quatro). */
+
+/* ---------- Página ---------- */
+.catalogo {
+  /* Título do departamento na escala da referência: 28 px no celular, 44 px em 1440 px, 48 px no máximo. */
+  --titulo: clamp(28px, 1.52vw + 22.1px, 48px);
+  --linha-titulo: calc(var(--titulo) * 1.05);
+  /* "Filtrar", contagem e ordenação ficam na faixa das minúsculas do título, como na referência. */
+  --sobe: calc(var(--titulo) * -0.09);
+  /* Folga que leva o alvo de toque de "Filtrar" a 44 px sem aumentar a linha do título. */
+  --folga-toque: max(0px, calc((44px - var(--linha-titulo)) / 2));
+  padding: clamp(7px, 1.1vw, 16px) var(--gutter) clamp(56px, 8vw, 120px);
+}
+
+/* ---------- Topo: título, contagem, ordenação e Filtrar numa linha só ---------- */
+.topo {
+  position: relative;
+}
+.linhaTitulo {
+  display: flex;
+  align-items: baseline;
+  column-gap: clamp(12px, 2.2vw, 36px);
+}
+.titulo {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  font-size: var(--titulo);
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  color: var(--cafe);
+  overflow-wrap: break-word;
+}
+
+/* Contagem: ao lado de "Filtrar", sempre lida pelo leitor de tela. No celular, com filtros aplicados, ela
+   aparece na linha dos filtros (junto do que foi escolhido); com título longo, só cabe a partir de 360 px. */
+.contagem {
+  position: relative;
+  top: var(--sobe);
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.05;
+  color: var(--cacau);
+  white-space: nowrap;
+}
+@media (max-width: 699.98px) {
+  .contagemFiltrada {
+    position: absolute;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+@media (max-width: 359.98px) {
+  .contagemTituloLongo {
+    position: absolute;
+    top: auto;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+}
+
+.ordenar {
+  display: none;
+}
+
+/* Molde invisível de "Filtrar": reserva na linha a largura exata do controle, que fica fora do fluxo. */
+.filtrarMolde {
+  flex: none;
+  visibility: hidden;
+  font-size: 14px;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.filtrar {
+  position: absolute;
+  top: calc(-1 * var(--folga-toque));
+  right: 0;
+  display: block;
+  padding-block: var(--folga-toque);
+  list-style: none;
+  font-size: 14px;
+  line-height: 1.05;
+  white-space: nowrap;
+  color: var(--cafe);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.filtrar::-webkit-details-marker {
+  display: none;
+}
+/* Escora com a métrica do título: põe "Filtrar" na mesma linha de base da primeira linha do título. */
+.filtrar::before {
+  content: '\200b';
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  font-size: var(--titulo);
+  line-height: 1.05;
+}
+.filtrarDentro {
+  position: relative;
+  top: var(--sobe);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.filtrarDentro svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  /* O desenho ocupa 18 das 24 unidades: desconta a folga para o traço terminar na margem da página. */
+  margin-right: -3px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.filtrar:hover .filtrarTexto {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.filtro[open] .filtrarTexto {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+/* ---------- Painel de filtros (aberto por "Filtrar") ---------- */
+.painel {
+  margin-top: 14px;
+  padding: 6px 0 24px;
+  border-top: 1px solid var(--linha);
+  border-bottom: 1px solid var(--linha);
+}
+.ordenarNoPainel {
+  padding: 16px 0 4px;
+  border-bottom: 1px solid var(--linha);
+}
+.grupo {
+  min-width: 0;
+  margin: 0;
+  padding: 14px 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--linha);
+}
+.legenda {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cafe);
+}
+.opcoes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+  padding-top: 2px;
+}
+.opcoesLargas {
+  grid-template-columns: 1fr;
+}
+.opcao {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 15px;
+  line-height: 1.3;
+  color: var(--cacau);
+  cursor: pointer;
+}
+.opcao input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--cafe);
+}
+.amostra {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid rgba(57, 39, 31, 0.3);
+  border-radius: 50%;
+}
+.tamanhos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 0 6px;
+}
+.tamanho {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid rgba(57, 39, 31, 0.3);
+  border-radius: var(--raio);
+  font-size: 14px;
+  color: var(--cafe);
+  cursor: pointer;
+}
+.tamanho input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.tamanho:hover {
+  border-color: var(--cafe);
+}
+.tamanho:has(input:checked) {
+  background: var(--cafe);
+  border-color: var(--cafe);
+  color: var(--marfim);
+}
+.tamanho:has(input:focus-visible) {
+  outline: 2px solid var(--cacau);
+  outline-offset: 3px;
+}
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding-top: 22px;
+}
+.acoes > :global(.btn--primary) {
+  flex: 1 1 220px;
+}
+
+/* ---------- Filtros aplicados (só aparecem quando existem) ---------- */
+.aplicados {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.contagemAplicada {
+  margin-right: 4px;
+  font-size: 13px;
+  color: var(--cacau);
+  white-space: nowrap;
+}
+.aplicado {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+  color: var(--cafe);
+  text-decoration: none;
+}
+.etiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 9px 0 12px;
+  border-radius: var(--raio);
+  background: var(--linho);
+  transition: background 160ms var(--ease);
+}
+.etiqueta svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+.aplicado:hover .etiqueta {
+  background: var(--bento);
+}
+.limpar {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 2px;
+  font-size: 14px;
+  color: var(--cafe);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.limpar:hover {
+  color: var(--cacau);
+}
+
+/* ---------- Resultado ---------- */
+.resultado {
+  margin-top: clamp(10.5px, 0.9vw + 7px, 24px);
+}
+
+/* Sem resultado, carregando e falha: texto no lugar da grade, sem caixa. */
+.estado {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: 52ch;
+  padding: clamp(20px, 3vw, 40px) 0 8px;
+}
+.estadoTitulo {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  font-size: clamp(22px, 2.2vw, 28px);
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--cafe);
+}
+.estadoTexto {
+  margin: 0;
+  color: var(--cacau);
+}
+/* Aviso de carregamento: uma linha de texto onde a grade vai aparecer. A altura reservada segura o rodapé
+   fora da primeira tela até as peças chegarem. */
+.estadoAviso {
+  min-height: 56vh;
+  margin: 0;
+  padding: clamp(20px, 3vw, 40px) 0 8px;
+  color: var(--cacau);
+}
+.estadoAcoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  padding-top: 8px;
+}
+.linkDiscreto {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--cafe);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.linkDiscreto:hover {
+  color: var(--cacau);
+}
+
+/* ---------- Grade de peças ---------- */
+.grade {
+  --vao: clamp(6px, 2vw, 10px);
+  --entre-fileiras: clamp(18px, 2.2vw + 11.4px, 44px);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--vao);
+  row-gap: 0;
+  margin: 0 0 calc(-1 * var(--entre-fileiras));
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 700px) {
+  .grade {
+    --vao: clamp(12px, 1.1vw, 20px);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1200px) {
+  .grade {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Cartão de peça: foto, nome e preço. Sem borda, sombra ou moldura. ---------- */
+.cartao {
+  min-width: 0;
+}
+.grade > .cartao {
+  padding-bottom: var(--entre-fileiras);
+}
+.cartaoLink {
+  display: block;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+/* Na grade, foto, nome e preço de uma mesma fileira dividem as linhas: o preço fica sempre na mesma altura,
+   mesmo quando um nome ocupa duas linhas (guia, página 9: posições consistentes). */
+@supports (grid-template-rows: subgrid) {
+  .grade > .cartao {
+    display: grid;
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .grade > .cartao > .cartaoLink {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.quadro {
+  position: relative;
+  display: block;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  background: var(--estudio);
+}
+.quadro .vista {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.nome {
+  margin: clamp(3px, 0.45vw + 1.2px, 8px) 0 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 18;
+  font-size: clamp(15px, 0.48vw + 13.1px, 20px);
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--cafe);
+  /* Palavra maior que a coluna quebra em vez de empurrar a grade. */
+  overflow-wrap: anywhere;
+}
+.preco {
+  margin: 1px 0 0;
+  font-size: 13px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  color: var(--cafe);
+}
+.esgotado {
+  margin-left: 7px;
+  font-size: 13px;
+  color: var(--cacau);
+  white-space: nowrap;
+}
+@media (min-width: 700px) {
+  .preco {
+    margin-top: 2px;
+    font-size: 14px;
+  }
+}
+@media (min-width: 1200px) {
+  .preco {
+    font-size: 15px;
+  }
+}
+
+/* Duas imagens no mesmo espaço. Com cursor ou teclado: a segunda vista aparece por cima, sem mudar o quadro. */
+.quadro .segunda {
+  opacity: 0;
+  transition: opacity 240ms var(--ease);
+}
+@media (hover: hover) {
+  .cartaoLink:hover .segunda,
+  .cartaoLink:focus-visible .segunda {
+    opacity: 1;
+  }
+}
+/* No toque: as duas fotos ficam lado a lado e o dedo desliza entre elas; o toque simples abre a peça. */
+@media (hover: none) {
+  .quadroDuplo {
+    display: flex;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+  }
+  .quadroDuplo::-webkit-scrollbar {
+    display: none;
+  }
+  .quadroDuplo .vista {
+    position: relative;
+    inset: auto;
+    flex: 0 0 100%;
+    /* Largura em pixels inteiros: a rolagem para na borda exata da segunda foto, sem fio da primeira ao lado. */
+    flex-basis: round(up, 100%, 1px);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    opacity: 1;
+  }
+}
+
+/* Foto de estúdio fora da proporção do quadro: aparece inteira, centrada, e some no fundo de estúdio.
+   O escurecimento iguala o fundo claro da foto ao do quadro; a máscara desfaz a borda onde a sombra da peça
+   é cortada pelo limite da fotografia. */
+.quadro .inteira > img {
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  object-fit: contain;
+  mix-blend-mode: darken;
+}
+.quadro .inteiraLarga > img {
+  width: 100%;
+  height: auto;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 5%, #000 91%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 5%, #000 91%, transparent 100%);
+}
+.quadro .inteiraAlta > img {
+  width: auto;
+  height: 100%;
+  -webkit-mask-image: linear-gradient(to right, transparent 0, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0, #000 4%, #000 96%, transparent 100%);
+}
+/* Recorte que continua além da foto (pulseira do relógio): encosta na base do quadro. */
+.quadro .naBase > img,
+.quadro .naBase > picture > img {
+  padding: 9% 9% 0;
+  object-position: 50% 100%;
+}
+
+/* ---------- Seção com título e grade (vistos recentemente) ---------- */
+.secao {
+  display: grid;
+  gap: clamp(16px, 1.6vw, 24px);
+  margin-top: clamp(48px, 6vw, 88px);
+}
+
+/* ---------- Favoritar (página da peça) ---------- */
+.favorito {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.favoritoBotao {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  color: var(--cafe);
+  text-decoration: none;
+  cursor: pointer;
+}
+.favoritoBotao span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.favoritoBotao:hover {
+  color: var(--cacau);
+}
+/* Enquanto o pedido está a caminho, o botão segue focável e avisa que está ocupado. */
+.favoritoBotao[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: progress;
+}
+.favoritoBotao svg {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.favoritoBotao[aria-pressed='true'] svg {
+  fill: currentColor;
+}
+.favoritoAviso {
+  margin: 0;
+  font-size: 13px;
+  color: var(--cacau);
+}
+
+/* ---------- Telas a partir de 700 px ---------- */
+@media (min-width: 700px) {
+  .filtrar,
+  .filtrarMolde {
+    font-size: 15px;
+  }
+  .contagem {
+    font-size: 15px;
+  }
+  .contagemAplicada {
+    display: none;
+  }
+  .ordenar {
+    position: relative;
+    top: var(--sobe);
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: 8px;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.05;
+  }
+  .ordenarRotulo {
+    color: var(--cacau);
+  }
+  .ordenarCampo {
+    position: relative;
+    display: inline-flex;
+    align-items: baseline;
+  }
+  .ordenarSelect {
+    margin: -13px 0;
+    padding: 13px 22px 13px 0;
+    border: 0;
+    border-radius: var(--raio);
+    background: transparent;
+    font-size: 15px;
+    line-height: 1.2;
+    color: var(--cafe);
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    /* O campo fica do tamanho da opção escolhida, com a seta logo ao lado (onde o navegador permitir). */
+    field-sizing: content;
+  }
+  .ordenarCampo svg {
+    position: absolute;
+    top: 50%;
+    right: 2px;
+    width: 14px;
+    height: 14px;
+    margin-top: -7px;
+    fill: none;
+    stroke: var(--cafe);
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    pointer-events: none;
+  }
+  /* A ordenação já está na linha do título: some do painel, mas o valor segue com o formulário. */
+  .ordenarNoPainel {
+    display: none;
+  }
+  .painel {
+    margin-top: 18px;
+    padding: 20px 0 28px;
+  }
+  .grupos {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 20px clamp(24px, 3vw, 56px);
+    align-items: start;
+  }
+  .grupo {
+    padding: 0;
+    border-bottom: 0;
+  }
+  .opcoes {
+    grid-template-columns: 1fr;
+  }
+  .acoes {
+    padding-top: 24px;
+  }
+  .acoes > :global(.btn--primary) {
+    flex: 0 0 auto;
+    min-width: 240px;
+  }
+}

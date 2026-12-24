@@ -1,29 +1,30 @@
-// Cartão de produto. Nome e preço sempre visíveis; no foco ou no cursor, revela a foto no corpo (quando houver).
-import Link from 'next/link';
-import { ProductArt } from '@/components/ui/ProductArt';
+// Cartão de produto: a peça em repouso no quadro 2 por 3, nome e preço sempre visíveis logo abaixo.
+// No cursor ou no foco, revela a foto no corpo (quando houver). O desenho do cartão fica em CartaoPeca.
 import type { Product } from '@/lib/data/types';
 import { availableCount } from '@/lib/domain/catalog';
-import { formatBRL } from '@/lib/domain/money';
-import { categoryLabel } from './labels';
+import { CartaoPeca } from './CartaoPeca';
+import { fotosDoCartao } from './fotos-cartao';
 
-export function ProductCard({ product: p }: { product: Product }) {
-  const front = p.images.find((i) => i.kind === 'frente') ?? p.images[0];
-  const body = p.images.find((i) => i.kind === 'corpo');
-  const soldOut = availableCount(p) === 0;
+export interface ProductCardProps {
+  product: Product;
+  /** Cor filtrada no catálogo: o cartão mostra a foto dessa cor, quando a peça tiver. */
+  cor?: string;
+  /** Primeira fileira da tela: as fotos carregam com prioridade. */
+  prioridade?: boolean;
+  /** Nível do título do nome (padrão 3; 2 quando a grade vem logo abaixo do título da página). */
+  nivel?: 2 | 3;
+}
 
+export function ProductCard({ product: p, cor, prioridade, nivel }: ProductCardProps) {
   return (
-    <li>
-      <Link href={`/produto/${p.slug}`} className="product-card">
-        <div className={`product-card__media${body ? ' product-card__media--strip' : ''}`}>
-          <ProductArt art={front?.art ?? 'acessorio'} />
-          {body ? <ProductArt art={body.art} className="product-card__alt" /> : null}
-          {p.isNew ? <span className="badge badge--ok product-card__flag">Novidade</span> : null}
-          {soldOut ? <span className="badge badge--erro product-card__out">Esgotado</span> : null}
-        </div>
-        <h3 className="product-card__name">{p.name}</h3>
-        <p className="product-card__price price">{formatBRL(p.priceCents)}</p>
-        <p className="product-card__cat muted">{categoryLabel(p.category)}</p>
-      </Link>
-    </li>
+    <CartaoPeca
+      href={`/produto/${p.slug}`}
+      nome={p.name}
+      precoCents={p.priceCents}
+      fotos={fotosDoCartao(p.images, p.name, cor)}
+      esgotado={availableCount(p) === 0}
+      prioridade={prioridade}
+      nivel={nivel}
+    />
   );
 }

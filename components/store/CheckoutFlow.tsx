@@ -1,12 +1,18 @@
 'use client';
 
-// Checkout em três etapas: 1 Dados, 2 Entrega, 3 Pagamento. O total vem do servidor e muda ao trocar o CEP.
+// Checkout em três etapas (guia, página 13; prompt, seção 13): 1 Dados, 2 Entrega, 3 Pagamento.
+// Uma decisão por tela na coluna maior e o resumo "Seu pedido" numa superfície linho à direita; no celular o
+// resumo vira uma faixa que recolhe e expande. O total vem do servidor e muda ao trocar CEP, cupom ou pagamento.
 // A chave de idempotência é criada uma vez por tentativa. Em erro, a sacola e os campos são mantidos.
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import { createCheckoutAction, quoteCartAction } from '@/app/actions/checkout';
 import { useCart } from '@/components/cart/CartProvider';
+import { miniaturaDoResumo, PROPORCAO_RESUMO } from '@/components/cart/miniatura';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import type { CartLine } from '@/lib/domain/cart';
+import { lineKey } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
 import { SelectField, TextField } from './Field';
 import { loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
@@ -19,7 +25,7 @@ import {
   type CartQuoteResult,
   type FieldErrors,
 } from './checkout-rules';
-import styles from './store.module.css';
+import s from './checkout.module.css';
 
 export interface SavedAddressView {
   id: string;
@@ -33,66 +39,222 @@ export interface SavedAddressView {
   uf: string;
 }
 
+/** Nova tentativa de um pedido recusado ou expirado: os dados de entrega voltam preenchidos. */
+export interface RetomadaView {
+  orderNumber: number;
+  name: string;
+  phone: string;
+  address: Omit<SavedAddressView, 'id' | 'label'>;
+  method: 'pix' | 'cartao';
+  /** Itens do pedido com estoque e preço de agora, para repor a sacola caso ela esteja vazia. */
+  lines: CartLine[];
+}
+
 interface CheckoutFlowProps {
   userName: string;
+  userEmail: string;
   addresses: SavedAddressView[];
   paymentMode: 'simulado' | 'mercado_pago';
   pixDiscountPercent: number;
+  /** Foto no corpo de cada variação (por SKU, sempre da mesma cor), para as miniaturas do resumo. */
+  fotosNoCorpo?: Record<string, string>;
+  retomada?: RetomadaView | null;
 }
 
 type Step = 1 | 2 | 3;
-const STEP_LABEL: Record<Step, string> = { 1: 'Dados', 2: 'Entrega', 3: 'Pagamento' };
+const ETAPAS: { n: Step; nome: string }[] = [
+  { n: 1, nome: 'Dados' },
+  { n: 2, nome: 'Entrega' },
+  { n: 3, nome: 'Pagamento' },
+];
+
+/** Destino de "Continuar comprando" quando a sacola está vazia. */
+const VOLTAR_AS_PECAS = '/feminino';
+
+const EMPTY_NEW = { cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' };
+type NovoEndereco = typeof EMPTY_NEW;
 
 function newAttemptKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
-function formatCep(cep: string): string {
-  const d = cep.replace(/\D/g, '');
-  return d.length === 8 ? `${d.slice(0, 5)}-${d.slice(5)}` : cep;
+function digitos(valor: string): string {
+  return valor.replace(/\D/g, '');
 }
 
-const EMPTY_NEW = { cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' };
+/** CEP com hífen enquanto a pessoa digita (00000-000). */
+function formatarCep(valor: string): string {
+  const d = digitos(valor).slice(0, 8);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}
 
-export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPercent }: CheckoutFlowProps) {
+function formatarTelefone(valor: string): string {
+  const d = digitos(valor);
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return valor;
+}
+
+function semErros(erros: FieldErrors): boolean {
+  return Object.keys(erros).length === 0;
+}
+
+/** Campo de cada erro de validação, na ordem em que aparecem na tela. */
+const CAMPO_DO_ERRO: [string, string][] = [
+  ['name', 'nome'],
+  ['phone', 'telefone'],
+  ['cep', 'cep'],
+  ['street', 'logradouro'],
+  ['number', 'numero'],
+  ['complement', 'complemento'],
+  ['district', 'bairro'],
+  ['city', 'cidade'],
+  ['uf', 'uf'],
+];
+
+/** Leva o foco ao primeiro campo com erro, para a correção começar por ele. */
+function focarPrimeiroErro(erros: FieldErrors) {
+  const alvo = CAMPO_DO_ERRO.find(([chave]) => erros[chave]);
+  if (!alvo) return;
+  // Depois da troca de etapa (quando o erro veio do servidor), para o campo já existir na tela.
+  window.setTimeout(() => document.getElementById(alvo[1])?.focus(), 60);
+}
+
+function estadoInicial(
+  userName: string,
+  addresses: SavedAddressView[],
+  retomada: RetomadaView | null,
+  paymentMode: CheckoutFlowProps['paymentMode'],
+): { step: Step; name: string; phone: string; choice: string; novo: NovoEndereco; method: 'pix' | 'cartao' } {
+  if (!retomada) {
+    return { step: 1, name: userName, phone: '', choice: addresses[0]?.id ?? 'novo', novo: EMPTY_NEW, method: 'pix' };
+  }
+  const a = retomada.address;
+  const igual = addresses.find(
+    (x) => x.cep === a.cep && x.street === a.street && x.number === a.number && (x.complement ?? '') === (a.complement ?? ''),
+  );
+  const novo: NovoEndereco = igual
+    ? EMPTY_NEW
+    : {
+        cep: formatarCep(a.cep),
+        street: a.street,
+        number: a.number,
+        complement: a.complement ?? '',
+        district: a.district,
+        city: a.city,
+        uf: a.uf,
+      };
+  const name = retomada.name || userName;
+  const phone = formatarTelefone(retomada.phone);
+  const dadosOk = semErros(validateDados({ name: name.trim(), phone }));
+  const enderecoOk = igual ? true : semErros(validateEndereco(normalizeAddressInput(novo)));
+  return {
+    step: !dadosOk ? 1 : !enderecoOk ? 2 : 3,
+    name,
+    phone,
+    choice: igual ? igual.id : 'novo',
+    novo,
+    method: retomada.method === 'cartao' && paymentMode === 'simulado' ? 'cartao' : 'pix',
+  };
+}
+
+function Visto() {
+  return (
+    <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+      <path d="M3 9.6l3.7 3.7L15 5" />
+    </svg>
+  );
+}
+
+function Seta() {
+  return (
+    <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
+      <path d="M2 4.5l5 5 5-5" />
+    </svg>
+  );
+}
+
+function IconeCartao() {
+  return (
+    <svg viewBox="0 0 48 36" aria-hidden="true" focusable="false">
+      <rect x="2.5" y="4.5" width="43" height="27" rx="2.5" />
+      <rect x="2.5" y="10" width="43" height="5.5" style={{ fill: 'var(--cafe)', stroke: 'none' }} />
+      <path d="M9 22.5h8M9 26.2h5" />
+    </svg>
+  );
+}
+
+export function CheckoutFlow({
+  userName,
+  userEmail,
+  addresses,
+  paymentMode,
+  pixDiscountPercent,
+  fotosNoCorpo,
+  retomada = null,
+}: CheckoutFlowProps) {
   const router = useRouter();
-  const { lines, ready } = useCart();
+  const { lines, catalog, ready, replaceLines } = useCart();
   const [attemptKey, setAttemptKey] = useState(newAttemptKey);
-  const [step, setStep] = useState<Step>(1);
-  const [name, setName] = useState(userName);
-  const [phone, setPhone] = useState('');
-  const [choice, setChoice] = useState<string>(addresses[0]?.id ?? 'novo');
-  const [novo, setNovo] = useState(EMPTY_NEW);
+  const [inicio] = useState(() => estadoInicial(userName, addresses, retomada, paymentMode));
+  const [step, setStep] = useState<Step>(inicio.step);
+  const [name, setName] = useState(inicio.name);
+  const [phone, setPhone] = useState(inicio.phone);
+  const [choice, setChoice] = useState<string>(inicio.choice);
+  const [novo, setNovo] = useState<NovoEndereco>(inicio.novo);
   const [saveNew, setSaveNew] = useState(false);
-  const [method, setMethod] = useState<'pix' | 'cartao'>('pix');
+  const [method, setMethod] = useState<'pix' | 'cartao'>(inicio.method);
+  // Cupom: o campo e o código aplicado ao cálculo são separados (só vale depois de "Aplicar").
+  const [cupomCampo, setCupomCampo] = useState('');
   const [cupom, setCupom] = useState('');
+  const [cupomAberto, setCupomAberto] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
+  const [sacolaReposta, setSacolaReposta] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitErrors, setSubmitErrors] = useState<string[]>([]);
   const [quote, setQuote] = useState<CartQuoteResult | null>(null);
+  const [calculando, setCalculando] = useState(false);
   const [quoteTick, setQuoteTick] = useState(0);
+  const [resumoAberto, setResumoAberto] = useState(false);
   const [pending, startTransition] = useTransition();
   const requestId = useRef(0);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const etapaAnterior = useRef<Step>(inicio.step);
+  const campoCupom = useRef<HTMLFormElement>(null);
 
   const saved = choice === 'novo' ? null : addresses.find((a) => a.id === choice) ?? null;
   const cepAtivo = saved ? saved.cep : novo.cep;
+  const cepCompleto = digitos(cepAtivo).length === 8;
   const ok: CartQuote | null = quote && quote.ok ? quote : null;
 
-  // Rascunho da sacola: CEP e cupom já digitados lá aparecem aqui.
+  // Rascunho da sacola: CEP e cupom já usados lá aparecem aqui. Numa nova tentativa, vale o endereço do pedido.
   useEffect(() => {
     const draft = loadCheckoutDraft();
     setCupom(draft.cupom);
-    const match = addresses.find((a) => a.cep === draft.cep.replace(/\D/g, ''));
-    if (match) setChoice(match.id);
-    else if (draft.cep || addresses.length === 0) setChoice('novo');
-    setNovo((n) => ({ ...n, cep: draft.cep }));
+    setCupomCampo(draft.cupom);
+    setCupomAberto(draft.cupom !== '');
+    if (!retomada) {
+      const match = addresses.find((a) => a.cep === digitos(draft.cep));
+      if (match) setChoice(match.id);
+      else if (draft.cep || addresses.length === 0) setChoice('novo');
+      setNovo((n) => ({ ...n, cep: formatarCep(draft.cep) }));
+    }
     setDraftReady(true);
+    // Só na montagem: o rascunho é lido uma vez.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    if (draftReady) saveCheckoutDraft({ cep: cepAtivo, cupom });
-  }, [draftReady, cepAtivo, cupom]);
+    if (draftReady) saveCheckoutDraft({ cep: cepCompleto ? cepAtivo : '', cupom });
+  }, [draftReady, cepAtivo, cepCompleto, cupom]);
+
+  // Nova tentativa com a sacola vazia: os itens do pedido voltam com o estoque e o preço de agora.
+  useEffect(() => {
+    if (!ready || sacolaReposta) return;
+    if (retomada && lines.length === 0 && retomada.lines.length > 0) replaceLines(retomada.lines);
+    setSacolaReposta(true);
+  }, [ready, sacolaReposta, retomada, lines.length, replaceLines]);
 
   // Mudou o CEP: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
   useEffect(() => {
@@ -101,19 +263,31 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
 
   // Recalcula preço, frete, desconto e total no servidor a cada mudança relevante.
   useEffect(() => {
-    if (!ready || lines.length === 0) return;
+    if (!ready || !draftReady || lines.length === 0) return;
     const id = ++requestId.current;
+    setCalculando(true);
     const timer = window.setTimeout(() => {
       quoteCartAction({ lines, cep: cepAtivo, couponCode: cupom || undefined, method })
         .then((r) => {
-          if (id === requestId.current) setQuote(r);
+          if (id !== requestId.current) return;
+          setQuote(r);
+          setCalculando(false);
         })
         .catch(() => {
-          if (id === requestId.current) setQuote({ ok: false, error: 'Não foi possível calcular agora. Tente de novo.' });
+          if (id !== requestId.current) return;
+          setQuote({ ok: false, error: 'Não foi possível calcular agora. Tente de novo.' });
+          setCalculando(false);
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, lines, cepAtivo, cupom, method, quoteTick]);
+  }, [ready, draftReady, lines, cepAtivo, cupom, method, quoteTick]);
+
+  // Ao trocar de etapa, o foco vai para o título da etapa: quem usa teclado ou leitor de tela sabe onde está.
+  useEffect(() => {
+    if (etapaAnterior.current === step) return;
+    etapaAnterior.current = step;
+    titulo.current?.focus();
+  }, [step]);
 
   function goTo(next: Step) {
     setErrors({});
@@ -121,31 +295,62 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
     setStep(next);
   }
 
-  function continueFromDados() {
-    const e = validateDados({ name: name.trim(), phone });
-    setErrors(e);
-    if (Object.keys(e).length === 0) goTo(2);
+  /** Ao corrigir um campo, o erro dele some; o aviso geral da entrega também, porque o cálculo muda. */
+  function limparErros(...chaves: string[]) {
+    setErrors((atuais) => {
+      if (!chaves.some((c) => atuais[c])) return atuais;
+      const resto = { ...atuais };
+      for (const c of chaves) delete resto[c];
+      return resto;
+    });
   }
 
-  function continueFromEntrega() {
-    const e = saved ? {} : validateEndereco(normalizeAddressInput(novo));
-    if (Object.keys(e).length > 0) {
-      setErrors(e);
+  function recalcular() {
+    setQuote(null);
+    setQuoteTick((t) => t + 1);
+  }
+
+  function continueFromDados(e: FormEvent) {
+    e.preventDefault();
+    const erros = validateDados({ name: name.trim(), phone });
+    setErrors(erros);
+    if (semErros(erros)) goTo(2);
+    else focarPrimeiroErro(erros);
+  }
+
+  function continueFromEntrega(e: FormEvent) {
+    e.preventDefault();
+    const erros = saved ? {} : validateEndereco(normalizeAddressInput(novo));
+    if (!semErros(erros)) {
+      setErrors(erros);
+      focarPrimeiroErro(erros);
       return;
     }
-    if (!ok) {
+    if (quote && !quote.ok) {
+      setErrors({ entrega: 'Não foi possível calcular o frete. Tente de novo para continuar.' });
+      return;
+    }
+    if (!ok || calculando) {
       setErrors({ entrega: 'Aguarde o cálculo do frete para continuar.' });
       return;
     }
     if (ok.shipping.status !== 'ok') {
-      setErrors({ entrega: ok.shipping.message });
+      // A situação do frete já está escrita no bloco "Envio": aqui fica só o que fazer para seguir.
+      setErrors({
+        entrega:
+          ok.shipping.status === 'indisponivel'
+            ? 'Use outro CEP ou endereço para continuar.'
+            : ok.shipping.message,
+      });
       return;
     }
     goTo(3);
   }
 
-  function confirm() {
-    if (!ok || !ok.canCheckout || !ok.totals) {
+  function confirm(e: FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    if (!ok || calculando || !ok.canCheckout || !ok.totals) {
       setSubmitErrors(['Revise a sacola, o frete e o cupom antes de confirmar.']);
       return;
     }
@@ -182,57 +387,235 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
         setErrors(result.fieldErrors);
         if (result.fieldErrors.name || result.fieldErrors.phone) setStep(1);
         else if (Object.keys(result.fieldErrors).length) setStep(2);
+        focarPrimeiroErro(result.fieldErrors);
       }
     });
   }
 
-  if (ready && lines.length === 0) {
+  function aplicarCupom(e: FormEvent) {
+    e.preventDefault();
+    setCupom(cupomCampo.trim());
+  }
+
+  function removerCupom() {
+    setCupom('');
+    setCupomCampo('');
+    window.requestAnimationFrame(() => campoCupom.current?.querySelector('input')?.focus());
+  }
+
+  function mudarNovo(campo: keyof NovoEndereco, valor: string) {
+    setNovo((n) => ({ ...n, [campo]: valor }));
+    limparErros(campo, 'entrega');
+  }
+
+  function escolherEndereco(id: string) {
+    setChoice(id);
+    limparErros('entrega', 'addressId');
+  }
+
+  const aguardandoSacola = !ready || (!!retomada && retomada.lines.length > 0 && !sacolaReposta);
+
+  if (!aguardandoSacola && lines.length === 0) {
     return (
-      <div className={styles.emptyBag}>
-        <p className="lead">Sua sacola está vazia.</p>
-        <p className="muted">Escolha as peças antes de finalizar a compra.</p>
-        <Link href="/feminino" className="btn btn--primary">
-          Continuar comprando
-        </Link>
+      <div className={s.pagina}>
+        <div className={s.vazio}>
+          <h1 className="h1">Finalizar compra</h1>
+          <p>Sua sacola está vazia. Escolha as peças antes de finalizar a compra.</p>
+          <Link href={VOLTAR_AS_PECAS} className="btn btn--primary">
+            Continuar comprando
+          </Link>
+        </div>
       </div>
     );
   }
 
-  const discountLabel = ok?.totals?.discountSource === 'pix' ? 'Desconto Pix' : 'Cupom';
-  const calculando = quote === null && lines.length > 0;
+  // Itens do resumo: nomes e fotos do catálogo da sacola; valores do cálculo do servidor quando já chegou.
+  const itens = lines.map((line) => {
+    const product = catalog.find((p) => p.id === line.productId);
+    const variant = product?.variants.find((v) => v.sku === line.variantId);
+    const item = ok?.items.find((i) => i.productId === line.productId && i.variantId === line.variantId);
+    const disponivel = item ? item.status !== 'indisponivel' : !!product && !!variant;
+    const opcoes = item?.optionsLabel || (variant && variant.label !== 'Único' ? variant.label : '');
+    return {
+      chave: lineKey(line),
+      qty: line.qty,
+      nome: item && disponivel ? item.name : product?.name ?? 'Item indisponível',
+      opcoes,
+      totalCents: item && disponivel ? item.lineTotalCents : product && variant ? product.priceCents * line.qty : null,
+      problema: item ? item.status !== 'ok' : !product || !variant,
+      foto: miniaturaDoResumo(product, variant?.label, fotosNoCorpo?.[line.variantId]),
+    };
+  });
+
+  const subtotalLocal = itens.reduce((soma, i) => soma + (i.totalCents ?? 0), 0);
+  const subtotal = ok ? ok.subtotalCents : subtotalLocal;
+  const totais = ok?.totals && !calculando ? ok.totals : null;
+  const erroDeCalculo = quote && !quote.ok ? quote.error : null;
+  const erroDoCupom = !calculando && cupom ? ok?.couponError : undefined;
+  const cupomValendo = cupom !== '' && !calculando && !!ok && !ok.couponError;
+  const itensComProblema = itens.some((i) => i.problema);
+
+  const descontos: { rotulo: string; valor: number }[] = [];
+  if (totais && totais.discountCents > 0) {
+    const somam = totais.pixDiscountCents + totais.couponDiscountCents === totais.discountCents;
+    if (totais.pixDiscountCents > 0 && totais.couponDiscountCents > 0 && somam) {
+      descontos.push({ rotulo: 'Desconto Pix', valor: totais.pixDiscountCents });
+      descontos.push({ rotulo: 'Cupom', valor: totais.couponDiscountCents });
+    } else {
+      descontos.push({ rotulo: totais.discountSource === 'pix' ? 'Desconto Pix' : 'Cupom', valor: totais.discountCents });
+    }
+  }
+
+  let frete = 'A calcular';
+  if (cepCompleto && (calculando || (!quote && lines.length > 0))) frete = 'Calculando…';
+  else if (ok?.shipping.status === 'ok') frete = ok.shipping.priceCents === 0 ? 'Grátis' : formatBRL(ok.shipping.priceCents);
+  else if (cepCompleto && ok?.shipping.status === 'indisponivel') frete = 'Indisponível';
+
+  const pendencia = itensComProblema
+    ? 'itens'
+    : erroDoCupom
+      ? 'cupom'
+      : ok && !calculando && ok.shipping.status !== 'ok'
+        ? 'entrega'
+        : null;
+
+  const nomeDaEtapa = ETAPAS[step - 1].nome;
 
   return (
-    <div className={styles.checkoutLayout}>
-      <div>
-        <ol className={styles.steps} aria-label="Etapas da compra">
-          {([1, 2, 3] as Step[]).map((n) => (
-            <li key={n}>
-              <button
-                type="button"
-                className={styles.stepBtn}
-                aria-current={step === n ? 'step' : undefined}
-                disabled={n > step}
-                onClick={() => goTo(n)}
-              >
-                {n}. {STEP_LABEL[n]}
-              </button>
-            </li>
-          ))}
-        </ol>
+    <div className={s.pagina}>
+      <h1 className="sr-only">Finalizar compra</h1>
+
+      <aside className={s.pedido} aria-labelledby="seu-pedido-titulo">
+        <h2 id="seu-pedido-titulo" className={`h2 ${s.pedidoTitulo}`}>
+          Seu pedido
+        </h2>
+        <button
+          type="button"
+          className={s.pedidoAlternar}
+          aria-expanded={resumoAberto}
+          aria-controls="seu-pedido-conteudo"
+          onClick={() => setResumoAberto((a) => !a)}
+        >
+          <span className={s.pedidoAlternarRotulo}>
+            Seu pedido
+            <Seta />
+          </span>
+          <span className={s.pedidoAlternarTotal}>
+            {totais ? formatBRL(totais.totalCents) : `${formatBRL(subtotal)} + frete`}
+          </span>
+        </button>
+
+        <div id="seu-pedido-conteudo" className={s.pedidoConteudo} data-aberto={resumoAberto}>
+          {aguardandoSacola ? (
+            <p className={s.pedidoNota} role="status">
+              Carregando sacola…
+            </p>
+          ) : (
+            <ul className={s.itens} aria-label="Itens do pedido">
+              {itens.map((i) => (
+                <li key={i.chave} className={s.item}>
+                  <FotoPeca
+                    src={i.foto.src}
+                    foco={i.foto.foco}
+                    alt=""
+                    proporcao={PROPORCAO_RESUMO}
+                    sizes="(min-width: 1447px) 136px, (min-width: 1022px) 9.4vw, 96px"
+                    className={s.itemFoto}
+                  />
+                  <div className={s.itemDados}>
+                    <p className={s.itemNome}>{i.nome}</p>
+                    {i.opcoes || i.qty > 1 ? (
+                      <p className={s.itemOpcoes}>{[i.opcoes, i.qty > 1 ? `${i.qty} unidades` : ''].filter(Boolean).join(' · ')}</p>
+                    ) : null}
+                    {i.totalCents !== null ? <p className={s.itemPreco}>{formatBRL(i.totalCents)}</p> : null}
+                    {i.problema ? (
+                      <p className={s.itemAviso}>
+                        Precisa de ajuste. <Link href="/sacola">Rever na sacola</Link>
+                      </p>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <dl className={s.linhasTotais}>
+            <div>
+              <dt>Subtotal</dt>
+              <dd>{formatBRL(subtotal)}</dd>
+            </div>
+            {descontos.map((d) => (
+              <div key={d.rotulo}>
+                <dt>{d.rotulo}</dt>
+                <dd>−{formatBRL(d.valor)}</dd>
+              </div>
+            ))}
+            <div>
+              <dt>Frete</dt>
+              <dd>{frete}</dd>
+            </div>
+          </dl>
+          <dl className={s.total} data-pendente={!totais}>
+            <dt>Total</dt>
+            <dd>{totais ? formatBRL(totais.totalCents) : 'A calcular'}</dd>
+          </dl>
+        </div>
+      </aside>
+
+      <div className={s.principal}>
+        {retomada ? (
+          <p className={`notice ${s.aviso}`} role="status">
+            Nova tentativa do pedido #{retomada.orderNumber}. Seus dados de entrega foram mantidos: confira e confirme
+            o pagamento.
+          </p>
+        ) : null}
+
+        <nav aria-label="Etapas da compra">
+          <ol className={s.etapas}>
+            {ETAPAS.map(({ n, nome }) => {
+              const concluida = n < step;
+              return (
+                <li key={n}>
+                  <button
+                    type="button"
+                    className={s.etapaBotao}
+                    aria-current={step === n ? 'step' : undefined}
+                    disabled={n > step}
+                    onClick={concluida ? () => goTo(n) : undefined}
+                  >
+                    <span className={s.etapaMarca} aria-hidden="true">
+                      {concluida ? <Visto /> : n}
+                    </span>
+                    <span className={s.etapaNome}>{nome}</span>
+                    {concluida ? <span className="sr-only">, etapa concluída. Voltar a ela</span> : null}
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+
+        <h2 ref={titulo} id="etapa-titulo" className={`h1 ${s.etapaTitulo}`} tabIndex={-1}>
+          <span className="sr-only">Etapa {step} de 3: </span>
+          {nomeDaEtapa}
+        </h2>
 
         {step === 1 ? (
-          <section className={styles.stepPanel} aria-labelledby="etapa-dados">
-            <h2 id="etapa-dados" className="h2">
-              Dados
-            </h2>
-            <p className="muted">Conta confirmada: {userName}.</p>
+          <form onSubmit={continueFromDados} noValidate aria-labelledby="etapa-titulo">
+            <p className={s.conta}>
+              Conta confirmada: <strong>{userName}</strong>
+              {userEmail ? ` · ${userEmail}` : ''}
+            </p>
             <TextField
               id="nome"
               label="Nome completo"
               autoComplete="name"
               maxLength={120}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                limparErros('name');
+              }}
               error={errors.name}
             />
             <TextField
@@ -241,283 +624,385 @@ export function CheckoutFlow({ userName, addresses, paymentMode, pixDiscountPerc
               type="tel"
               autoComplete="tel"
               inputMode="tel"
+              maxLength={20}
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => {
+                setPhone(e.target.value);
+                limparErros('phone');
+              }}
               hint="Usamos este número para avisar sobre a entrega."
               error={errors.phone}
             />
-            <div className={styles.stepActions}>
-              <Link href="/sacola" className="btn">
-                Voltar à sacola
-              </Link>
-              <button type="button" className="btn btn--primary" onClick={continueFromDados}>
+            <div className={s.acoes}>
+              <button type="submit" className="btn btn--primary btn--block">
                 Continuar para entrega
               </button>
             </div>
-          </section>
+          </form>
         ) : null}
 
         {step === 2 ? (
-          <section className={styles.stepPanel} aria-labelledby="etapa-entrega">
-            <h2 id="etapa-entrega" className="h2">
-              Entrega
-            </h2>
-
+          <form onSubmit={continueFromEntrega} noValidate aria-labelledby="etapa-titulo">
             {addresses.length > 0 ? (
-              <fieldset className={styles.optionGroup}>
-                <legend className={styles.legend}>Endereço</legend>
-                {addresses.map((a) => (
-                  <label key={a.id} className={styles.radioCard}>
-                    <input type="radio" name="endereco" value={a.id} checked={choice === a.id} onChange={() => setChoice(a.id)} />
-                    <span>
-                      <strong>{a.label}</strong>
-                      <br />
-                      {a.street}, {a.number}
-                      {a.complement ? `, ${a.complement}` : ''} · {a.district}
-                      <br />
-                      {a.city}/{a.uf} · CEP {formatCep(a.cep)}
+              <fieldset className={s.grupo}>
+                <legend className={s.rotulo}>Endereço</legend>
+                <div className={s.opcoes}>
+                  {addresses.map((a) => (
+                    <label key={a.id} className={`${s.opcao} ${choice === a.id ? s.opcaoAtiva : ''}`}>
+                      <input
+                        type="radio"
+                        className={s.radio}
+                        name="endereco"
+                        value={a.id}
+                        checked={choice === a.id}
+                        onChange={() => escolherEndereco(a.id)}
+                      />
+                      <span className={s.opcaoTexto}>
+                        <span className={s.opcaoNome}>{a.label}</span>
+                        <span className={s.opcaoDetalhe}>
+                          {a.street}, {a.number}
+                          {a.complement ? `, ${a.complement}` : ''} · {a.district}
+                          <br />
+                          {a.city}/{a.uf} · CEP {formatarCep(a.cep)}
+                        </span>
+                      </span>
+                    </label>
+                  ))}
+                  <label className={`${s.opcao} ${choice === 'novo' ? s.opcaoAtiva : ''}`}>
+                    <input
+                      type="radio"
+                      className={s.radio}
+                      name="endereco"
+                      value="novo"
+                      checked={choice === 'novo'}
+                      onChange={() => escolherEndereco('novo')}
+                    />
+                    <span className={s.opcaoTexto}>
+                      <span className={s.opcaoNome}>Usar outro endereço</span>
                     </span>
                   </label>
-                ))}
-                <label className={styles.radioCard}>
-                  <input type="radio" name="endereco" value="novo" checked={choice === 'novo'} onChange={() => setChoice('novo')} />
-                  <span>Usar outro endereço</span>
-                </label>
+                </div>
+                {errors.addressId ? (
+                  <p className="field-error" role="alert">
+                    {errors.addressId}
+                  </p>
+                ) : null}
               </fieldset>
             ) : null}
 
             {choice === 'novo' ? (
-              <div className={styles.addressGrid}>
-                <TextField
-                  id="cep"
-                  label="CEP"
-                  inputMode="numeric"
-                  autoComplete="postal-code"
-                  maxLength={9}
-                  value={novo.cep}
-                  onChange={(e) => setNovo({ ...novo, cep: e.target.value })}
-                  hint="Digite o CEP. Você pode editar todos os campos."
-                  error={errors.cep}
-                />
-                <TextField
-                  id="logradouro"
-                  label="Rua, avenida ou logradouro"
-                  autoComplete="address-line1"
-                  value={novo.street}
-                  onChange={(e) => setNovo({ ...novo, street: e.target.value })}
-                  error={errors.street}
-                />
-                <TextField
-                  id="numero"
-                  label="Número"
-                  value={novo.number}
-                  onChange={(e) => setNovo({ ...novo, number: e.target.value })}
-                  error={errors.number}
-                />
-                <TextField
-                  id="complemento"
-                  label="Complemento (opcional)"
-                  value={novo.complement}
-                  onChange={(e) => setNovo({ ...novo, complement: e.target.value })}
-                  error={errors.complement}
-                />
-                <TextField
-                  id="bairro"
-                  label="Bairro"
-                  value={novo.district}
-                  onChange={(e) => setNovo({ ...novo, district: e.target.value })}
-                  error={errors.district}
-                />
-                <TextField
-                  id="cidade"
-                  label="Cidade"
-                  autoComplete="address-level2"
-                  value={novo.city}
-                  onChange={(e) => setNovo({ ...novo, city: e.target.value })}
-                  error={errors.city}
-                />
-                <SelectField
-                  id="uf"
-                  label="UF"
-                  autoComplete="address-level1"
-                  value={novo.uf}
-                  onChange={(e) => setNovo({ ...novo, uf: e.target.value })}
-                  error={errors.uf}
-                >
-                  <option value="">Escolha a UF</option>
-                  {UF_LIST.map((u) => (
-                    <option key={u} value={u}>
-                      {u}
-                    </option>
-                  ))}
-                </SelectField>
-                <label className="checkbox">
-                  <input type="checkbox" checked={saveNew} onChange={(e) => setSaveNew(e.target.checked)} />
-                  Salvar este endereço na minha conta
-                </label>
+              <fieldset className={s.grupo}>
+                <legend className={addresses.length > 0 ? 'sr-only' : s.rotulo}>
+                  {addresses.length > 0 ? 'Novo endereço' : 'Endereço'}
+                </legend>
+                <div className={s.endereco} style={addresses.length > 0 ? undefined : { marginTop: 0 }}>
+                  <div className={s.c2}>
+                    <TextField
+                      id="cep"
+                      label="CEP"
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      maxLength={9}
+                      value={novo.cep}
+                      onChange={(e) => mudarNovo('cep', formatarCep(e.target.value))}
+                      error={errors.cep}
+                    />
+                  </div>
+                  <div>
+                    <TextField
+                      id="logradouro"
+                      label="Rua, avenida ou logradouro"
+                      autoComplete="address-line1"
+                      maxLength={160}
+                      value={novo.street}
+                      onChange={(e) => mudarNovo('street', e.target.value)}
+                      error={errors.street}
+                    />
+                  </div>
+                  <div className={`${s.c2} ${s.estreito}`}>
+                    <TextField
+                      id="numero"
+                      label="Número"
+                      maxLength={20}
+                      value={novo.number}
+                      onChange={(e) => mudarNovo('number', e.target.value)}
+                      error={errors.number}
+                    />
+                  </div>
+                  <div className={`${s.c4} ${s.largo}`}>
+                    <TextField
+                      id="complemento"
+                      label="Complemento (opcional)"
+                      autoComplete="address-line2"
+                      maxLength={60}
+                      value={novo.complement}
+                      onChange={(e) => mudarNovo('complement', e.target.value)}
+                      error={errors.complement}
+                    />
+                  </div>
+                  <div>
+                    <TextField
+                      id="bairro"
+                      label="Bairro"
+                      maxLength={80}
+                      value={novo.district}
+                      onChange={(e) => mudarNovo('district', e.target.value)}
+                      error={errors.district}
+                    />
+                  </div>
+                  <div className={s.c4}>
+                    <TextField
+                      id="cidade"
+                      label="Cidade"
+                      autoComplete="address-level2"
+                      maxLength={80}
+                      value={novo.city}
+                      onChange={(e) => mudarNovo('city', e.target.value)}
+                      error={errors.city}
+                    />
+                  </div>
+                  <div className={s.c2}>
+                    <SelectField
+                      id="uf"
+                      label="UF"
+                      autoComplete="address-level1"
+                      value={novo.uf}
+                      onChange={(e) => mudarNovo('uf', e.target.value)}
+                      error={errors.uf}
+                    >
+                      <option value="">Escolha</option>
+                      {UF_LIST.map((u) => (
+                        <option key={u} value={u}>
+                          {u}
+                        </option>
+                      ))}
+                    </SelectField>
+                  </div>
+                  <label className={s.salvar}>
+                    <input type="checkbox" checked={saveNew} onChange={(e) => setSaveNew(e.target.checked)} />
+                    Salvar este endereço na minha conta
+                  </label>
+                </div>
+              </fieldset>
+            ) : null}
+
+            <section className={s.bloco} aria-labelledby="envio-titulo">
+              <h3 id="envio-titulo" className={s.rotulo}>
+                Envio
+              </h3>
+              <div aria-live="polite">
+                {!cepCompleto ? (
+                  <p className={s.estadoEnvio}>Informe o CEP completo para ver a entrega disponível, o prazo e o valor.</p>
+                ) : erroDeCalculo ? (
+                  <p className={s.estadoEnvio} data-tipo="erro" role="alert">
+                    {erroDeCalculo}
+                    <button type="button" onClick={recalcular}>
+                      Tentar de novo
+                    </button>
+                  </p>
+                ) : !ok || calculando ? (
+                  <p className={s.estadoEnvio}>Calculando frete…</p>
+                ) : ok.shipping.status === 'ok' ? (
+                  <div className={s.modalidade}>
+                    <span className={s.modalidadeNome}>{ok.shipping.label}</span>
+                    <span className={s.modalidadeValor}>
+                      {ok.shipping.priceCents === 0 ? 'Grátis' : formatBRL(ok.shipping.priceCents)}
+                    </span>
+                    <span className={s.modalidadePrazo}>{ok.shipping.days}</span>
+                  </div>
+                ) : ok.shipping.status === 'indisponivel' ? (
+                  <p className="notice notice--alerta" role="status" style={{ margin: 0 }}>
+                    {ok.shipping.message}
+                  </p>
+                ) : (
+                  <p className={s.estadoEnvio} data-tipo="erro" role="alert">
+                    {ok.shipping.message}
+                  </p>
+                )}
               </div>
-            ) : null}
+              {errors.entrega ? (
+                <p className="field-error" role="alert" style={{ margin: '10px 0 0' }}>
+                  {errors.entrega}
+                </p>
+              ) : null}
+            </section>
 
-            <div className={styles.shipBox} aria-live="polite">
-              {quote && !quote.ok ? (
-                <p className="field-error" role="alert">
-                  {quote.error}
-                </p>
-              ) : !ok ? (
-                <p className="muted">Calculando frete…</p>
-              ) : ok.shipping.status === 'ok' ? (
-                <p>
-                  <strong>{ok.shipping.label}</strong>: {formatBRL(ok.shipping.priceCents)}. {ok.shipping.days}.
-                </p>
-              ) : (
-                <p className="notice notice--alerta" role="status">
-                  {ok.shipping.message}
-                </p>
-              )}
-            </div>
-            {errors.entrega ? (
-              <p className="field-error" role="alert">
-                {errors.entrega}
-              </p>
-            ) : null}
-
-            <div className={styles.stepActions}>
-              <button type="button" className="btn" onClick={() => goTo(1)}>
-                Voltar
-              </button>
-              <button type="button" className="btn btn--primary" onClick={continueFromEntrega}>
+            <div className={s.acoes}>
+              <button type="submit" className="btn btn--primary btn--block">
                 Continuar para pagamento
               </button>
+              <button type="button" className={s.voltar} onClick={() => goTo(1)}>
+                Voltar para dados
+              </button>
             </div>
-          </section>
+          </form>
         ) : null}
 
         {step === 3 ? (
-          <section className={styles.stepPanel} aria-labelledby="etapa-pagamento">
-            <h2 id="etapa-pagamento" className="h2">
-              Pagamento
-            </h2>
-
-            <fieldset className={styles.optionGroup}>
-              <legend className={styles.legend}>Forma de pagamento</legend>
-              <label className={styles.radioCard}>
-                <input type="radio" name="pagamento" value="pix" checked={method === 'pix'} onChange={() => setMethod('pix')} />
-                <span>
-                  <strong>Pix</strong>
-                  <br />
-                  <span className="hint">
-                    Pagamento instantâneo. O código Pix Copia e Cola aparece depois da confirmação.
-                    {pixDiscountPercent > 0 ? ` Desconto Pix de ${pixDiscountPercent}% quando aplicável.` : ''}
-                  </span>
-                </span>
-              </label>
-              <label className={styles.radioCard}>
-                <input
-                  type="radio"
-                  name="pagamento"
-                  value="cartao"
-                  checked={method === 'cartao'}
-                  disabled={paymentMode !== 'simulado'}
-                  onChange={() => setMethod('cartao')}
-                />
-                <span>
-                  <strong>Cartão de crédito</strong>
-                  <br />
-                  {paymentMode === 'simulado' ? (
-                    <span className="hint">
-                      Modo de simulação: nenhum cartão é cobrado e nenhum dado de cartão é pedido nesta prévia.
+          <>
+            <form id="pagamento-form" onSubmit={confirm} noValidate aria-labelledby="etapa-titulo">
+              <fieldset className={s.grupo}>
+                <legend className="sr-only">Forma de pagamento</legend>
+                <div className={s.opcoes}>
+                  <label className={`${s.opcao} ${s.opcaoComIcone} ${method === 'pix' ? s.opcaoAtiva : ''}`}>
+                    <input
+                      type="radio"
+                      className={s.radio}
+                      name="pagamento"
+                      value="pix"
+                      checked={method === 'pix'}
+                      onChange={() => setMethod('pix')}
+                    />
+                    <span className={s.opcaoIcone}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src="/bandeiras/pix.svg" alt="" width={48} height={48} />
                     </span>
-                  ) : (
-                    <span className="hint">
-                      Pagamento indisponível no momento. Tente de novo em instantes.
+                    <span className={s.opcaoTexto}>
+                      <span className={s.opcaoNome}>Pix</span>
+                      <span className={s.opcaoDetalhe}>
+                        O código Pix será gerado ao confirmar.
+                        {pixDiscountPercent > 0 ? ` Desconto de ${pixDiscountPercent}% no Pix.` : ''}
+                      </span>
                     </span>
-                  )}
-                </span>
-              </label>
-            </fieldset>
+                  </label>
+                  <label
+                    className={`${s.opcao} ${s.opcaoComIcone} ${method === 'cartao' ? s.opcaoAtiva : ''} ${
+                      paymentMode !== 'simulado' ? s.opcaoIndisponivel : ''
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      className={s.radio}
+                      name="pagamento"
+                      value="cartao"
+                      checked={method === 'cartao'}
+                      disabled={paymentMode !== 'simulado'}
+                      onChange={() => setMethod('cartao')}
+                    />
+                    <span className={s.opcaoIcone}>
+                      <IconeCartao />
+                    </span>
+                    <span className={s.opcaoTexto}>
+                      <span className={s.opcaoNome}>Cartão de crédito</span>
+                      {paymentMode !== 'simulado' ? (
+                        <span className={s.opcaoDetalhe}>Indisponível no momento. Tente de novo em instantes.</span>
+                      ) : method === 'cartao' ? (
+                        <span className={s.opcaoDetalhe}>
+                          Nesta prévia, nenhum cartão é cobrado e nenhum dado de cartão é pedido.
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+            </form>
 
-            <TextField
-              id="cupom"
-              label="Cupom de desconto (opcional)"
-              autoComplete="off"
-              value={cupom}
-              onChange={(e) => setCupom(e.target.value)}
-              hint="Confira o total antes de confirmar."
-              error={ok?.couponError}
-            />
-
-            <div className={styles.stepActions}>
-              <button type="button" className="btn" onClick={() => goTo(2)}>
-                Voltar
-              </button>
+            <div className={`${s.bloco} ${s.cupom}`}>
               <button
                 type="button"
-                className="btn btn--primary"
-                onClick={confirm}
-                disabled={pending || !ok?.canCheckout}
+                className={s.cupomAlternar}
+                aria-expanded={cupomAberto}
+                aria-controls="cupom-checkout-area"
+                onClick={() => setCupomAberto((a) => !a)}
+              >
+                <span>
+                  Cupom de desconto
+                  {cupomValendo && !cupomAberto ? `: ${cupom.toUpperCase()}` : ''}
+                </span>
+                <span aria-hidden="true">{cupomAberto ? '−' : '+'}</span>
+              </button>
+              <div id="cupom-checkout-area" className={s.cupomCorpo} hidden={!cupomAberto}>
+                {cupomValendo ? (
+                  <p className={s.cupomAplicado} role="status">
+                    <span>
+                      Cupom <strong>{cupom.toUpperCase()}</strong> aplicado.
+                    </span>
+                    <button type="button" className={s.linkDiscreto} onClick={removerCupom}>
+                      Remover cupom
+                    </button>
+                  </p>
+                ) : (
+                  <form ref={campoCupom} className={s.par} onSubmit={aplicarCupom} noValidate>
+                    <TextField
+                      id="cupom"
+                      label="Código do cupom"
+                      autoComplete="off"
+                      autoCapitalize="characters"
+                      spellCheck={false}
+                      maxLength={40}
+                      value={cupomCampo}
+                      onChange={(e) => setCupomCampo(e.target.value)}
+                      error={erroDoCupom}
+                    />
+                    <button type="submit" className={s.aplicar}>
+                      Aplicar
+                    </button>
+                  </form>
+                )}
+              </div>
+            </div>
+
+            {/* Com o resumo recolhido (celular), o total atualizado aparece aqui, antes de confirmar. */}
+            <dl className={s.totalMovel} data-pendente={!totais}>
+              <dt>Total</dt>
+              <dd>{totais ? formatBRL(totais.totalCents) : calculando ? 'Calculando…' : 'A calcular'}</dd>
+            </dl>
+
+            <div className={s.acoes}>
+              <button
+                type="submit"
+                form="pagamento-form"
+                className="btn btn--primary btn--block"
+                disabled={pending || calculando || !ok?.canCheckout}
                 aria-busy={pending || undefined}
+                aria-describedby="confirmar-nota"
               >
                 {pending ? 'Confirmando…' : 'Confirmar pedido'}
               </button>
+              <button type="button" className={s.voltar} onClick={() => goTo(2)}>
+                Voltar para entrega
+              </button>
             </div>
-            <p className="hint">O estoque fica reservado por 15 minutos enquanto o pagamento não é confirmado.</p>
-            {ok && !ok.canCheckout ? (
-              <p className="hint">Há itens, CEP ou cupom pendentes. Revise a sacola ou o endereço.</p>
+
+            {erroDeCalculo ? (
+              <p className="field-error" role="alert" style={{ margin: '10px 0 0' }}>
+                {erroDeCalculo}{' '}
+                <button type="button" className={s.linkDiscreto} onClick={recalcular}>
+                  Tentar de novo
+                </button>
+              </p>
             ) : null}
+            {pendencia ? (
+              <p className={s.nota} role="status">
+                {pendencia === 'itens' ? (
+                  <>
+                    Há itens que precisam de ajuste. <Link href="/sacola">Rever a sacola</Link>
+                  </>
+                ) : pendencia === 'cupom' ? (
+                  'Corrija ou remova o cupom para confirmar.'
+                ) : (
+                  <>
+                    Falta definir a entrega.{' '}
+                    <button type="button" className={s.linkDiscreto} onClick={() => goTo(2)}>
+                      Voltar para entrega
+                    </button>
+                  </>
+                )}
+              </p>
+            ) : null}
+            <p id="confirmar-nota" className={s.nota}>
+              O estoque fica reservado por 15 minutos enquanto o pagamento não é confirmado.
+            </p>
             {submitErrors.length > 0 ? (
-              <div className="notice notice--erro" role="alert">
-                {submitErrors.map((e) => (
-                  <p key={e} style={{ margin: '0 0 6px' }}>
-                    {e}
-                  </p>
+              <div className={`notice notice--erro ${s.erros}`} role="alert">
+                {submitErrors.map((erro) => (
+                  <p key={erro}>{erro}</p>
                 ))}
               </div>
             ) : null}
-          </section>
+          </>
         ) : null}
       </div>
-
-      <aside className={styles.summary} aria-labelledby="resumo-pedido">
-        <details className={styles.summaryBox} open>
-          <summary id="resumo-pedido" className={styles.summaryToggle}>
-            Resumo do pedido{ok?.totals ? ` · ${formatBRL(ok.totals.totalCents)}` : ''}
-          </summary>
-          {ok ? (
-            <ul className={styles.miniList}>
-              {ok.items.map((i) => (
-                <li key={`${i.productId}:${i.variantId}`}>
-                  <span>
-                    {i.qty}× {i.name}
-                    {i.optionsLabel ? ` (${i.optionsLabel})` : ''}
-                    {i.status !== 'ok' ? <span className="field-error"> · ajuste na sacola</span> : null}
-                  </span>
-                  <span>{formatBRL(i.lineTotalCents)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <dl className={styles.totals}>
-            <div>
-              <dt>Subtotal</dt>
-              <dd>{ok ? formatBRL(ok.subtotalCents) : '—'}</dd>
-            </div>
-            {ok?.totals && ok.totals.discountCents > 0 ? (
-              <div>
-                <dt>{discountLabel}</dt>
-                <dd>−{formatBRL(ok.totals.discountCents)}</dd>
-              </div>
-            ) : null}
-            <div>
-              <dt>Entrega</dt>
-              <dd>{ok?.shipping.status === 'ok' ? formatBRL(ok.shipping.priceCents) : calculando ? 'Calculando' : 'A calcular'}</dd>
-            </div>
-            <div className={styles.grandTotal}>
-              <dt>Total</dt>
-              <dd>{ok?.totals ? formatBRL(ok.totals.totalCents) : calculando ? 'Calculando' : '—'}</dd>
-            </div>
-          </dl>
-        </details>
-      </aside>
     </div>
   );
 }

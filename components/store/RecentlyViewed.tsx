@@ -1,20 +1,30 @@
 'use client';
 
 // Vistos recentemente: guarda só os slugs no navegador (localStorage). Nenhum dado pessoal vai ao servidor.
-import Link from 'next/link';
+// Mostra o mesmo cartão do catálogo, com a fotografia da peça.
 import { useEffect, useState } from 'react';
-import { ProductArt } from '@/components/ui/ProductArt';
+import { useCart } from '@/components/cart/CartProvider';
 import type { ArtKind } from '@/lib/data/types';
-import { formatBRL } from '@/lib/domain/money';
-import styles from './store.module.css';
+import { CartaoPeca } from './CartaoPeca';
+import { GradeDePecas } from './GradeDePecas';
+import { fotosDoCartao, type FotosCartao } from './fotos-cartao';
+import styles from './catalogo.module.css';
 
 export interface RecentItem {
   id: string;
   slug: string;
   name: string;
   priceCents: number;
-  art: ArtKind;
-  categoryLabel: string;
+  /**
+   * Fotos do cartão, calculadas no servidor com `fotosDoCartao(p.images, p.name)` (em `./fotos-cartao`).
+   * Sem elas, o cartão usa a foto principal que a sacola já conhece (sem a segunda vista).
+   */
+  fotos?: FotosCartao;
+  /** Sem estoque em nenhuma variação. Ausente = lido do recorte do catálogo que a sacola já tem. */
+  esgotado?: boolean;
+  /** Campos antigos (desenho e categoria): não são mais exibidos; seguem aceitos para quem ainda os envia. */
+  art?: ArtKind;
+  categoryLabel?: string;
 }
 
 const STORAGE_KEY = 'bossa:vistos';
@@ -32,6 +42,7 @@ function readStored(): string[] {
 }
 
 export function RecentlyViewed({ currentSlug, items }: { currentSlug: string; items: RecentItem[] }) {
+  const { catalog } = useCart();
   const [others, setOthers] = useState<string[]>([]);
 
   useEffect(() => {
@@ -52,24 +63,29 @@ export function RecentlyViewed({ currentSlug, items }: { currentSlug: string; it
   if (shown.length === 0) return null;
 
   return (
-    <section className={styles.related} aria-labelledby="vistos-recentemente">
+    <section className={styles.secao} aria-labelledby="vistos-recentemente">
       <h2 id="vistos-recentemente" className="h3">
         Vistos recentemente
       </h2>
-      <ul className="grid-products" role="list">
-        {shown.map((p) => (
-          <li key={p.id}>
-            <Link href={`/produto/${p.slug}`} className="product-card">
-              <div className="product-card__media">
-                <ProductArt art={p.art} />
-              </div>
-              <h3 className="product-card__name">{p.name}</h3>
-              <p className="product-card__price price">{formatBRL(p.priceCents)}</p>
-              <p className="product-card__cat muted">{p.categoryLabel}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <GradeDePecas>
+        {shown.map((p) => {
+          const vitrine = catalog.find((c) => c.id === p.id);
+          // Sem as fotos vindas do servidor, vale a foto principal do recorte do catálogo. Ela não traz descrição,
+          // e o nome da peça vem logo abaixo no mesmo link: o texto alternativo fica vazio para não repetir.
+          const fotos = p.fotos ?? fotosDoCartao(vitrine?.src ? [{ src: vitrine.src, kind: 'frente' }] : [], '');
+          const esgotado = p.esgotado ?? (vitrine ? vitrine.variants.every((v) => v.available <= 0) : false);
+          return (
+            <CartaoPeca
+              key={p.id}
+              href={`/produto/${p.slug}`}
+              nome={p.name}
+              precoCents={p.priceCents}
+              fotos={fotos}
+              esgotado={esgotado}
+            />
+          );
+        })}
+      </GradeDePecas>
     </section>
   );
 }

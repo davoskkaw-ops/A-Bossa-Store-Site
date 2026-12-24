@@ -1,9 +1,16 @@
-// Página de catálogo compartilhada (feminino, masculino, complementos, novidades e busca).
-// Filtros em GET: funcionam sem JavaScript, e a URL guarda o estado para voltar à mesma linha da grade.
+// Página de catálogo compartilhada (Feminino, Masculino, Novidades, Complementos e resultados da busca).
+// Topo numa linha só: título à esquerda, contagem e ordenação próximas e "Filtrar" à direita; a grade vem
+// logo abaixo (prompt, seção 10; guia, página 9). Filtros aplicados só aparecem quando existem.
+// Filtros num formulário GET comum (o envio não depende de script), e a URL guarda o estado: ao voltar da peça,
+// a pessoa encontra os mesmos filtros e a mesma linha da grade.
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { CloseIcon } from '@/components/site/Icons';
 import type { Department, Product } from '@/lib/data/types';
 import { PUBLICOS, filterCatalog } from '@/lib/domain/catalog';
+import { CatalogoOrdenar } from './CatalogoOrdenar';
+import { SelectField } from './Field';
+import { GradeDePecas } from './GradeDePecas';
 import { ProductCard } from './ProductCard';
 import {
   activeFilterCount,
@@ -16,21 +23,25 @@ import {
   type CatalogQuery,
   type FilterKey,
 } from './catalog-params';
-import { PRICE_BANDS, SORT_OPTIONS, categoryLabel } from './labels';
+import { PRICE_BANDS, SORT_OPTIONS, categoryLabel, swatchFor } from './labels';
 import { PUBLICO_LABEL } from './publico';
-import styles from './store.module.css';
+import styles from './catalogo.module.css';
 
 interface CatalogPageProps {
   base: string;
-  eyebrow: string;
   title: string;
-  intro?: string;
   department?: Department | 'novidades';
   products: Product[];
   params: Record<string, string | string[] | undefined>;
   emptyExtra?: ReactNode;
   /** Para onde "Voltar ao catálogo" leva quando a busca não tem resultado. */
   backHref?: string;
+  /**
+   * Rótulo e descrição acima da grade saíram da tela (a referência abre direto no título e nas peças).
+   * Os dois campos continuam aceitos para não quebrar quem ainda os envia; não são exibidos.
+   */
+  eyebrow?: string;
+  intro?: string;
 }
 
 interface Chip {
@@ -70,26 +81,63 @@ function buildChips(query: CatalogQuery, base: string): Chip[] {
   return chips;
 }
 
-function FilterGroup({ legend, children }: { legend: string; children: ReactNode }) {
+/** Ícone de ajuste (dois controles deslizantes), no traço dos demais ícones do site. */
+function IconeAjuste() {
   return (
-    <fieldset className={styles.filterGroup}>
-      <legend className={styles.legend}>{legend}</legend>
-      <div className={styles.filterOptions}>{children}</div>
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M3 8h10.6M18 8h3M3 16h3M10.4 16H21" />
+      <circle cx="15.8" cy="8" r="2.2" />
+      <circle cx="8.2" cy="16" r="2.2" />
+    </svg>
+  );
+}
+
+function RotuloFiltrar({ ativos }: { ativos: number }) {
+  return (
+    <span className={styles.filtrarDentro}>
+      <span className={styles.filtrarTexto}>
+        Filtrar
+        {ativos > 0 ? <span aria-hidden="true"> ({ativos})</span> : null}
+      </span>
+      {ativos > 0 ? (
+        <span className="sr-only">{ativos === 1 ? ', 1 filtro aplicado' : `, ${ativos} filtros aplicados`}</span>
+      ) : null}
+      <IconeAjuste />
+    </span>
+  );
+}
+
+function Grupo({ legenda, largas, children }: { legenda: string; largas?: boolean; children: ReactNode }) {
+  return (
+    <fieldset className={styles.grupo}>
+      <legend className={styles.legenda}>{legenda}</legend>
+      <div className={largas ? `${styles.opcoes} ${styles.opcoesLargas}` : styles.opcoes}>{children}</div>
     </fieldset>
   );
 }
 
-export function CatalogPage({
-  base,
-  eyebrow,
-  title,
-  intro,
-  department,
-  products,
-  params,
-  emptyExtra,
-  backHref,
-}: CatalogPageProps) {
+function Marcar({
+  name,
+  value,
+  checked,
+  radio,
+  children,
+}: {
+  name: string;
+  value: string;
+  checked: boolean;
+  radio?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <label className={styles.opcao}>
+      <input type={radio ? 'radio' : 'checkbox'} name={name} value={value} defaultChecked={checked} />
+      {children}
+    </label>
+  );
+}
+
+export function CatalogPage({ base, title, department, products, params, emptyExtra, backHref }: CatalogPageProps) {
   const query = readCatalogQuery(params);
   const options = catalogOptions(products, department);
   const results = filterCatalog(products, toCatalogFilters(query, department));
@@ -97,209 +145,258 @@ export function CatalogPage({
   const chips = buildChips(query, base);
   const clearHref = catalogHref(base, clearFilters(query));
   const count = results.length;
+  const contagem = `${count} ${count === 1 ? 'peça' : 'peças'}`;
+  // No celular a contagem divide a linha com o título e "Filtrar": com filtros aplicados ela desce para a linha
+  // dos filtros, e um título comprido ("Complementos") só deixa espaço para ela a partir de 360 px.
+  const classesDaContagem = [
+    styles.contagem,
+    chips.length > 0 ? styles.contagemFiltrada : '',
+    title.length > 10 ? styles.contagemTituloLongo : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  // Endereço atual, sem a ordem: vira os campos ocultos da ordenação rápida e a chave do formulário de filtros.
+  const semOrdem = catalogHref(base, { ...query, ordem: 'relevancia' });
+  const ocultos = Array.from(new URLSearchParams(semOrdem.split('?')[1] ?? '').entries());
+  const ordens = SORT_OPTIONS.map((o) => ({ id: o.id, label: o.label, href: catalogHref(base, { ...query, ordem: o.id }) }));
 
   return (
-    <section className={`section container ${styles.catalogo}`} aria-labelledby="catalogo-titulo">
-      <header className={styles.catalogHead}>
-        <p className="eyebrow">{eyebrow}</p>
-        <h1 id="catalogo-titulo" className="h1">
-          {title}
-        </h1>
-        {intro ? <p className="lead">{intro}</p> : null}
-      </header>
+    <section className={styles.catalogo} aria-labelledby="catalogo-titulo">
+      <div className={styles.topo}>
+        <div className={styles.linhaTitulo}>
+          <h1 id="catalogo-titulo" className={styles.titulo}>
+            {title}
+          </h1>
+          <p className={classesDaContagem} role="status" aria-live="polite">
+            {contagem}
+          </p>
+          <CatalogoOrdenar action={base} ocultos={ocultos} valor={query.ordem} opcoes={ordens} />
+          <span className={styles.filtrarMolde} aria-hidden="true">
+            <RotuloFiltrar ativos={active} />
+          </span>
+        </div>
 
-      <details className={styles.filters} open={active > 0 || undefined}>
-        <summary className={styles.filtersSummary}>
-          Filtros e ordenação{active > 0 ? ` (${active})` : ''}
-        </summary>
-        <form method="get" action={base} className={styles.filterForm} aria-label="Filtrar peças">
-          {query.q ? <input type="hidden" name="q" value={query.q} /> : null}
+        <details className={styles.filtro}>
+          <summary className={styles.filtrar}>
+            <RotuloFiltrar ativos={active} />
+          </summary>
+          <div className={styles.painel}>
+            <form key={catalogHref(base, query)} method="get" action={base} aria-label="Filtrar e ordenar peças">
+              {query.q ? <input type="hidden" name="q" value={query.q} /> : null}
 
-          {options.categories.length > 0 ? (
-            <FilterGroup legend="Tipo">
-              {options.categories.map((c) => (
-                <label key={c} className="checkbox">
-                  <input type="checkbox" name="categoria" value={c} defaultChecked={query.categoria.includes(c)} />
-                  {categoryLabel(c)}
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+              <div className={styles.ordenarNoPainel}>
+                <SelectField id="ordem" name="ordem" label="Ordenar por" defaultValue={query.ordem}>
+                  {SORT_OPTIONS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {o.label}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
 
-          <FilterGroup legend="Público">
-            {PUBLICOS.map((pb) => (
-              <label key={pb} className="checkbox">
-                <input type="checkbox" name="publico" value={pb} defaultChecked={query.publico.includes(pb)} />
-                {PUBLICO_LABEL[pb]}
-              </label>
-            ))}
-          </FilterGroup>
+              <div className={styles.grupos}>
+                {options.categories.length > 0 ? (
+                  <Grupo legenda="Tipo">
+                    {options.categories.map((c) => (
+                      <Marcar key={c} name="categoria" value={c} checked={query.categoria.includes(c)}>
+                        {categoryLabel(c)}
+                      </Marcar>
+                    ))}
+                  </Grupo>
+                ) : null}
 
-          {options.brands.length > 0 ? (
-            <FilterGroup legend="Marca">
-              {options.brands.map((m) => (
-                <label key={m} className="checkbox">
-                  <input type="checkbox" name="marca" value={m} defaultChecked={query.marca.includes(m)} />
-                  {m}
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+                <Grupo legenda="Público">
+                  {PUBLICOS.map((pb) => (
+                    <Marcar key={pb} name="publico" value={pb} checked={query.publico.includes(pb)}>
+                      {PUBLICO_LABEL[pb]}
+                    </Marcar>
+                  ))}
+                </Grupo>
 
-          {options.sizes.length > 0 ? (
-            <FilterGroup legend="Tamanho">
-              {options.sizes.map((s) => (
-                <label key={s} className={styles.sizeOption}>
-                  <input type="checkbox" name="tamanho" value={s} defaultChecked={query.tamanho.includes(s)} />
-                  <span>{s}</span>
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+                {options.brands.length > 0 ? (
+                  <Grupo legenda="Marca">
+                    {options.brands.map((m) => (
+                      <Marcar key={m} name="marca" value={m} checked={query.marca.includes(m)}>
+                        {m}
+                      </Marcar>
+                    ))}
+                  </Grupo>
+                ) : null}
 
-          {options.colors.length > 0 ? (
-            <FilterGroup legend="Cor">
-              {options.colors.map((c) => (
-                <label key={c} className="checkbox">
-                  <input type="checkbox" name="cor" value={c} defaultChecked={query.cor.includes(c)} />
-                  {c}
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+                {options.sizes.length > 0 ? (
+                  <fieldset className={styles.grupo}>
+                    <legend className={styles.legenda}>Tamanho</legend>
+                    <div className={styles.tamanhos}>
+                      {options.sizes.map((s) => (
+                        <label key={s} className={styles.tamanho}>
+                          <input type="checkbox" name="tamanho" value={s} defaultChecked={query.tamanho.includes(s)} />
+                          <span>{s}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                ) : null}
 
-          {options.volumes.length > 0 ? (
-            <FilterGroup legend="Volume">
-              {options.volumes.map((v) => (
-                <label key={v} className="checkbox">
-                  <input type="checkbox" name="volume" value={v} defaultChecked={query.volume.includes(v)} />
-                  {v}
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+                {options.colors.length > 0 ? (
+                  <Grupo legenda="Cor">
+                    {options.colors.map((c) => (
+                      <Marcar key={c} name="cor" value={c} checked={query.cor.includes(c)}>
+                        <span className={styles.amostra} style={{ background: swatchFor(c) }} aria-hidden="true" />
+                        {c}
+                      </Marcar>
+                    ))}
+                  </Grupo>
+                ) : null}
 
-          {options.olfactoryFamilies.length > 0 ? (
-            <FilterGroup legend="Família olfativa">
-              {options.olfactoryFamilies.map((f) => (
-                <label key={f} className="checkbox">
-                  <input type="checkbox" name="familia" value={f} defaultChecked={query.familia.includes(f)} />
-                  {f}
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+                {options.volumes.length > 0 ? (
+                  <Grupo legenda="Volume">
+                    {options.volumes.map((v) => (
+                      <Marcar key={v} name="volume" value={v} checked={query.volume.includes(v)}>
+                        {v}
+                      </Marcar>
+                    ))}
+                  </Grupo>
+                ) : null}
 
-          {options.materials.length > 0 ? (
-            <FilterGroup legend="Material">
-              {options.materials.map((m) => (
-                <label key={m} className="checkbox">
-                  <input type="checkbox" name="material" value={m} defaultChecked={query.material.includes(m)} />
-                  {m}
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+                {options.olfactoryFamilies.length > 0 ? (
+                  <Grupo legenda="Família olfativa">
+                    {options.olfactoryFamilies.map((f) => (
+                      <Marcar key={f} name="familia" value={f} checked={query.familia.includes(f)}>
+                        {f}
+                      </Marcar>
+                    ))}
+                  </Grupo>
+                ) : null}
 
-          {options.diameters.length > 0 ? (
-            <FilterGroup legend="Diâmetro">
-              {options.diameters.map((d) => (
-                <label key={d} className="checkbox">
-                  <input type="checkbox" name="diametro" value={d} defaultChecked={query.diametro.includes(d)} />
-                  {d} mm
-                </label>
-              ))}
-            </FilterGroup>
-          ) : null}
+                {options.materials.length > 0 ? (
+                  <Grupo legenda="Material">
+                    {options.materials.map((m) => (
+                      <Marcar key={m} name="material" value={m} checked={query.material.includes(m)}>
+                        {m}
+                      </Marcar>
+                    ))}
+                  </Grupo>
+                ) : null}
 
-          <FilterGroup legend="Faixa de preço">
-            <label className="checkbox">
-              <input type="radio" name="preco" value="" defaultChecked={query.preco === null} />
-              Qualquer preço
-            </label>
-            {PRICE_BANDS.map((b) => (
-              <label key={b.id} className="checkbox">
-                <input type="radio" name="preco" value={b.id} defaultChecked={query.preco === b.id} />
-                {b.label}
-              </label>
-            ))}
-          </FilterGroup>
+                {options.diameters.length > 0 ? (
+                  <Grupo legenda="Diâmetro">
+                    {options.diameters.map((d) => (
+                      <Marcar key={d} name="diametro" value={d} checked={query.diametro.includes(d)}>
+                        {d} mm
+                      </Marcar>
+                    ))}
+                  </Grupo>
+                ) : null}
 
-          <FilterGroup legend="Disponibilidade">
-            <label className="checkbox">
-              <input type="checkbox" name="disponivel" value="1" defaultChecked={query.disponivel} />
-              Somente disponíveis
-            </label>
-          </FilterGroup>
+                <Grupo legenda="Faixa de preço" largas>
+                  <Marcar name="preco" value="" checked={query.preco === null} radio>
+                    Qualquer preço
+                  </Marcar>
+                  {PRICE_BANDS.map((b) => (
+                    <Marcar key={b.id} name="preco" value={b.id} checked={query.preco === b.id} radio>
+                      {b.label}
+                    </Marcar>
+                  ))}
+                </Grupo>
 
-          <div className={styles.field}>
-            <label htmlFor="ordem" className="label">
-              Ordenar por
-            </label>
-            <select id="ordem" name="ordem" className="select" defaultValue={query.ordem}>
-              {SORT_OPTIONS.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
+                <Grupo legenda="Disponibilidade" largas>
+                  <Marcar name="disponivel" value="1" checked={query.disponivel}>
+                    Somente disponíveis
+                  </Marcar>
+                </Grupo>
+              </div>
+
+              <div className={styles.acoes}>
+                <button type="submit" className="btn btn--primary">
+                  Aplicar filtros
+                </button>
+                {active > 0 ? (
+                  <Link href={clearHref} className={styles.linkDiscreto}>
+                    Limpar filtros
+                  </Link>
+                ) : (
+                  // Nada aplicado ainda: só desfaz o que foi marcado no painel, sem sair da página.
+                  <button type="reset" className={styles.linkDiscreto}>
+                    Limpar filtros
+                  </button>
+                )}
+              </div>
+            </form>
           </div>
+        </details>
+      </div>
 
-          <div className={styles.filterActions}>
-            <button type="submit" className="btn btn--primary">
-              Aplicar filtros
-            </button>
-            <Link href={clearHref} className="btn btn--ghost">
-              Limpar filtros
-            </Link>
-          </div>
-        </form>
-      </details>
-
-      <div className={styles.resultsBar}>
-        <p className="muted" role="status" aria-live="polite">
-          {count} {count === 1 ? 'peça' : 'peças'}
-        </p>
-        {chips.length > 0 ? (
-          <ul className={styles.activeChips} aria-label="Filtros aplicados">
-            {chips.map((c) => (
-              <li key={c.key}>
-                <Link href={c.href} className="chip" aria-label={`Remover filtro: ${c.label}`}>
-                  {c.label} <span aria-hidden="true">×</span>
-                </Link>
-              </li>
-            ))}
+      {chips.length > 0 ? (
+        <ul className={styles.aplicados} aria-label="Filtros aplicados">
+          {/* No celular a contagem acompanha os filtros na mesma linha; o leitor de tela já a ouve no topo. */}
+          <li className={styles.contagemAplicada} aria-hidden="true">
+            {contagem}
+          </li>
+          {chips.map((c) => (
+            <li key={c.key}>
+              <Link href={c.href} className={styles.aplicado} aria-label={`Remover filtro: ${c.label}`}>
+                <span className={styles.etiqueta}>
+                  {c.label}
+                  <CloseIcon />
+                </span>
+              </Link>
+            </li>
+          ))}
+          {active > 0 ? (
             <li>
-              <Link href={clearHref} className="btn btn--ghost btn--small">
+              <Link href={clearHref} className={styles.limpar}>
                 Limpar todos
               </Link>
             </li>
-          </ul>
-        ) : null}
-      </div>
-
-      {count === 0 ? (
-        <div className="notice" role="status">
-          <p>Nenhuma peça encontrada com estes filtros.</p>
-          <div className={styles.filterActions} style={{ marginBottom: 12 }}>
-            {active > 0 || query.q ? (
-              <Link href={clearHref} className="btn btn--small">
-                Limpar filtros
-              </Link>
-            ) : null}
-            <Link href={backHref ?? base} className="btn btn--ghost">
-              Voltar ao catálogo
-            </Link>
-          </div>
-          {emptyExtra}
-        </div>
-      ) : (
-        <ul className="grid-products" role="list">
-          {results.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
+          ) : null}
         </ul>
-      )}
+      ) : null}
+
+      <div className={styles.resultado}>
+        {count === 0 ? (
+          <div className={styles.estado} role="status">
+            <h2 className={styles.estadoTitulo}>Nenhuma peça encontrada</h2>
+            <p className={styles.estadoTexto}>
+              {active > 0
+                ? 'Nenhuma peça combina com os filtros escolhidos. Remova um filtro ou limpe todos.'
+                : query.q
+                  ? `Não encontramos peças para “${query.q}”. Confira a grafia ou tente outro termo.`
+                  : 'Ainda não há peças nesta seção.'}
+            </p>
+            <div className={styles.estadoAcoes}>
+              {active > 0 ? (
+                <Link href={clearHref} className="btn">
+                  Limpar filtros
+                </Link>
+              ) : null}
+              {backHref ? (
+                <Link href={backHref} className={styles.linkDiscreto}>
+                  Voltar ao catálogo
+                </Link>
+              ) : active === 0 ? (
+                // Departamento ainda sem peças: não há filtro a limpar, então o caminho é o início da loja.
+                <Link href="/" className={styles.linkDiscreto}>
+                  Ir para o início
+                </Link>
+              ) : null}
+            </div>
+            {emptyExtra}
+          </div>
+        ) : (
+          <GradeDePecas>
+            {results.map((p, i) => (
+              <ProductCard
+                key={p.id}
+                product={p}
+                nivel={2}
+                prioridade={i < 4}
+                cor={query.cor.find((c) => p.variants.some((v) => v.color === c))}
+              />
+            ))}
+          </GradeDePecas>
+        )}
+      </div>
     </section>
   );
 }

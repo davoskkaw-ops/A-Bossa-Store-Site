@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import s from './checkout.module.css';
 
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [message, setMessage] = useState('');
@@ -15,13 +16,11 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   }
 
   return (
-    <div className="row">
+    <div className={s.copiar}>
       <button type="button" className="btn btn--primary" onClick={copy}>
         {label}
       </button>
-      <p className="hint" role="status">
-        {message}
-      </p>
+      <p role="status">{message}</p>
     </div>
   );
 }

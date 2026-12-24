@@ -1,74 +1,129 @@
 'use client';
 
-// Versão ampliada da sacola (guia, página 11): itens à esquerda, resumo à direita.
-// Preço, estoque, frete e cupom vêm do servidor (quoteCartAction). Nada é cobrado nesta etapa.
+// Revisão ampliada da sacola (guia, página 11; prompt, seção 12): a mesma lista do painel lateral, com miniaturas
+// maiores, e o "Resumo" à direita, tudo sobre o marfim (a coluna do resumo não é pintada). No celular, a lista
+// vem antes do resumo. Preço, estoque, frete e cupom vêm do servidor (quoteCartAction). Nada é cobrado aqui.
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { quoteCartAction } from '@/app/actions/checkout';
 import { useCart } from '@/components/cart/CartProvider';
-import { TextField } from './Field';
-import { ProductArt } from '@/components/ui/ProductArt';
-import { acceptCurrentPrices, priceChanges } from '@/lib/domain/cart';
+import { LinhaSacola } from '@/components/cart/LinhaSacola';
+import s from '@/components/cart/sacola.module.css';
+import { acceptCurrentPrices, lineKey, priceChanges } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
+import { TextField } from './Field';
 import type { CartQuoteResult } from './checkout-rules';
 import { loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
-import styles from './store.module.css';
 
-export function CartReview() {
-  const { lines, catalog, ready, setQty, remove, replaceLines } = useCart();
+/** Destino de "Continuar comprando" quando não há página anterior para voltar. */
+const VOLTAR_AS_PECAS = '/feminino';
+
+function digitos(valor: string): string {
+  return valor.replace(/\D/g, '');
+}
+
+/** CEP com hífen enquanto a pessoa digita (00000-000). */
+function formatarCep(valor: string): string {
+  const d = digitos(valor).slice(0, 8);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}
+
+function Sinal({ aberto }: { aberto: boolean }) {
+  return (
+    <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+      <path d={aberto ? 'M3 9h12' : 'M3 9h12M9 3v12'} />
+    </svg>
+  );
+}
+
+function Titulo({ quantidade, alvo }: { quantidade?: number; alvo?: Ref<HTMLHeadingElement> }) {
+  return (
+    <h1 ref={alvo} id="sacola-titulo" className={`h1 ${s.paginaTitulo}`} tabIndex={-1}>
+      <em>Sacola</em>
+      {quantidade ? ` (${quantidade})` : null}
+    </h1>
+  );
+}
+
+export function CartReview({ pixDiscountPercent = 0 }: { pixDiscountPercent?: number }) {
+  const { lines, catalog, count, ready, setQty, remove, replaceLines } = useCart();
   const currentPriceOf = (productId: string) => catalog.find((p) => p.id === productId)?.priceCents;
   const changes = priceChanges(lines, currentPriceOf);
+
+  // CEP: o que está no campo. Vale para o cálculo quando está completo ou quando a pessoa confirma com "OK".
   const [cep, setCep] = useState('');
+  const [cepConfirmado, setCepConfirmado] = useState(false);
+  // Cupom: o campo e o código aplicado ao cálculo são separados (só vale depois de "Aplicar").
+  const [cupomCampo, setCupomCampo] = useState('');
   const [cupom, setCupom] = useState('');
+  const [cupomAberto, setCupomAberto] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
   const [quote, setQuote] = useState<CartQuoteResult | null>(null);
+  const [calculando, setCalculando] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const requestId = useRef(0);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const campoCupom = useRef<HTMLFormElement>(null);
+
+  const cepParaCotar = cepConfirmado || digitos(cep).length === 8 ? cep : '';
 
   useEffect(() => {
     const draft = loadCheckoutDraft();
-    setCep(draft.cep);
+    setCep(formatarCep(draft.cep));
     setCupom(draft.cupom);
+    setCupomCampo(draft.cupom);
+    setCupomAberto(draft.cupom !== '');
     setDraftReady(true);
   }, []);
 
+  // O checkout recebe só o que foi de fato usado no cálculo: CEP completo e cupom aplicado.
   useEffect(() => {
-    if (draftReady) saveCheckoutDraft({ cep, cupom });
-  }, [cep, cupom, draftReady]);
+    if (draftReady) saveCheckoutDraft({ cep: digitos(cepParaCotar).length === 8 ? cepParaCotar : '', cupom });
+  }, [cepParaCotar, cupom, draftReady]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !draftReady) return;
     if (lines.length === 0) {
       setQuote(null);
+      setCalculando(false);
       return;
     }
     const id = ++requestId.current;
+    setCalculando(true);
     const timer = window.setTimeout(() => {
-      quoteCartAction({ lines, cep, couponCode: cupom || undefined, method: 'cartao' })
+      quoteCartAction({ lines, cep: cepParaCotar, couponCode: cupom || undefined, method: 'cartao' })
         .then((r) => {
-          if (id === requestId.current) setQuote(r);
+          if (id !== requestId.current) return;
+          setQuote(r);
+          setCalculando(false);
         })
         .catch(() => {
-          if (id === requestId.current) setQuote({ ok: false, error: 'Não foi possível calcular agora. Tente de novo.' });
+          if (id !== requestId.current) return;
+          setQuote({ ok: false, error: 'Não foi possível calcular agora. Tente de novo.' });
+          setCalculando(false);
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, lines, cep, cupom, attempt]);
+  }, [ready, draftReady, lines, cepParaCotar, cupom, attempt]);
 
   if (!ready) {
     return (
-      <p className="muted" role="status">
-        Carregando sacola…
-      </p>
+      <div className={s.carregando}>
+        <Titulo />
+        <p className="muted" role="status">
+          Carregando sacola…
+        </p>
+      </div>
     );
   }
 
+  // Sacola vazia: os totais somem e fica o caminho de volta às peças.
   if (lines.length === 0) {
     return (
-      <div className={styles.emptyBag}>
-        <p className="lead">Sua sacola está vazia.</p>
-        <p className="muted">Escolha uma peça no catálogo para começar.</p>
-        <Link href="/feminino" className="btn btn--primary">
+      <div className={s.semItens}>
+        <Titulo alvo={titulo} />
+        <p className={s.semItensTexto}>Sua sacola está vazia. Escolha uma peça para começar.</p>
+        <Link href={VOLTAR_AS_PECAS} className="btn btn--primary">
           Continuar comprando
         </Link>
       </div>
@@ -79,189 +134,259 @@ export function CartReview() {
   const itemFor = (productId: string, variantId: string) =>
     ok?.items.find((i) => i.productId === productId && i.variantId === variantId);
   const shipping = ok?.shipping;
-  const shippingIssue = shipping && shipping.status !== 'ok' ? shipping.message : null;
+
+  const itens = lines.map((line) => {
+    const product = catalog.find((p) => p.id === line.productId);
+    const variant = product?.variants.find((v) => v.sku === line.variantId);
+    const item = itemFor(line.productId, line.variantId);
+    const disponivel = item ? item.available : variant?.available ?? 0;
+    const ausente = !product || !variant;
+    const esgotado = item ? item.status === 'indisponivel' : disponivel <= 0;
+    const falta = !esgotado && (item ? item.status === 'estoque_insuficiente' : disponivel < line.qty);
+    const change = changes.find((c) => c.productId === line.productId && c.variantId === line.variantId);
+    const avisos: string[] = [];
+    if (esgotado) avisos.push('Item indisponível. Remova para seguir com a compra.');
+    if (change) avisos.push(`Preço alterado: era ${formatBRL(change.fromCents)}, agora ${formatBRL(change.toCents)}.`);
+    if (falta) avisos.push(`Restam ${disponivel} ${disponivel === 1 ? 'unidade' : 'unidades'} desta variação.`);
+    return { line, product, variant, item, disponivel, avisos, comProblema: ausente || esgotado || falta };
+  });
+
+  const subtotalLocal = itens.reduce((soma, i) => soma + (i.product && i.variant ? i.product.priceCents * i.line.qty : 0), 0);
+  const subtotal = ok ? ok.subtotalCents : subtotalLocal;
+  const desconto = ok?.totals && !calculando ? ok.totals.discountCents : 0;
+  const erroDeCalculo = quote && !quote.ok ? quote.error : null;
+  const erroDoCupom = !calculando && cupom ? ok?.couponError : undefined;
+  const cupomValendo = cupom !== '' && !calculando && !!ok && !ok.couponError;
+
+  const erroDoCep = calculando
+    ? undefined
+    : shipping?.status === 'cep_invalido'
+      ? shipping.message
+      : cepConfirmado && shipping?.status === 'sem_cep'
+        ? shipping.message
+        : undefined;
+
+  let frete = 'A calcular';
+  if (cepParaCotar && calculando) frete = 'Calculando…';
+  else if (shipping?.status === 'ok') frete = shipping.priceCents === 0 ? 'Grátis' : formatBRL(shipping.priceCents);
+  else if (shipping?.status === 'indisponivel') frete = 'Indisponível';
+
+  const itensComProblema = itens.some((i) => i.comProblema);
+  const podeFinalizar = changes.length === 0 && !itensComProblema && !erroDeCalculo && !erroDoCupom;
+
+  // Ao tirar um item, o botão que tinha o foco some: o foco vai para o título, que traz a nova quantidade.
+  const focarTitulo = () => window.requestAnimationFrame(() => titulo.current?.focus({ preventScroll: true }));
+
+  function aoEnviarCep(e: FormEvent) {
+    e.preventDefault();
+    setCepConfirmado(true);
+  }
+
+  function aoEnviarCupom(e: FormEvent) {
+    e.preventDefault();
+    setCupom(cupomCampo.trim());
+  }
+
+  function removerCupom() {
+    setCupom('');
+    setCupomCampo('');
+    window.requestAnimationFrame(() => campoCupom.current?.querySelector('input')?.focus());
+  }
 
   return (
-    <div className={styles.reviewLayout}>
-      <div>
-        <ul className={styles.lineList} aria-label="Itens da sacola">
-          {lines.map((line) => {
-            const product = catalog.find((p) => p.id === line.productId);
-            const variant = product?.variants.find((v) => v.sku === line.variantId);
-            const item = itemFor(line.productId, line.variantId);
-            const name = item?.name ?? product?.name ?? 'Item';
-            const available = item ? item.available : variant?.available ?? 0;
-            const soldOut = !product || !variant || (item ? item.status === 'indisponivel' : false);
-            const change = changes.find((c) => c.productId === line.productId && c.variantId === line.variantId);
-            const short = item?.status === 'estoque_insuficiente';
-            return (
-              <li key={`${line.productId}:${line.variantId}`} className={styles.lineItem}>
-                <div className={styles.lineThumb}>
-                  <ProductArt art={product?.art ?? 'acessorio'} />
-                </div>
-                <div className={styles.lineBody}>
-                  <div className={styles.lineTop}>
-                    <p className={styles.lineName}>{name}</p>
-                    <button
-                      type="button"
-                      className="btn btn--ghost btn--small"
-                      onClick={() => remove(line.productId, line.variantId)}
-                      aria-label={`Remover ${name}`}
-                    >
-                      Remover
-                    </button>
-                  </div>
-                  <p className="muted">{item?.optionsLabel || variant?.label || ''}</p>
+    <div className={s.pagina}>
+      <Titulo quantidade={count} alvo={titulo} />
 
-                  {soldOut ? (
-                    <p className="field-error" role="alert">
-                      Item indisponível. Remova para seguir com a compra.
-                    </p>
-                  ) : null}
-                  {change ? (
-                    <p className="field-error" role="alert">
-                      Preço alterado: era {formatBRL(change.fromCents)}, agora {formatBRL(change.toCents)}.
-                    </p>
-                  ) : null}
-                  {short ? (
-                    <p className="field-error" role="alert">
-                      Restam {available} {available === 1 ? 'unidade' : 'unidades'} desta variante.
-                    </p>
-                  ) : null}
-
-                  <div className={styles.lineBottom}>
-                    <div className="qty" role="group" aria-label={`Quantidade de ${name}`}>
-                      <button
-                        type="button"
-                        onClick={() => setQty(line.productId, line.variantId, line.qty - 1)}
-                        aria-label="Diminuir quantidade"
-                      >
-                        −
-                      </button>
-                      <span aria-live="polite">{line.qty}</span>
-                      <button
-                        type="button"
-                        onClick={() => setQty(line.productId, line.variantId, line.qty + 1)}
-                        disabled={!variant || line.qty >= variant.available}
-                        aria-label="Aumentar quantidade"
-                      >
-                        +
-                      </button>
-                    </div>
-                    <span className="price">{item ? formatBRL(item.lineTotalCents) : 'Calculando…'}</span>
-                  </div>
-                </div>
-              </li>
-            );
-          })}
+      <div className={s.paginaItens}>
+        <ul className={s.lista} aria-label="Itens da sacola">
+          {itens.map(({ line, product, variant, item, disponivel, avisos }) => (
+            <LinhaSacola
+              key={lineKey(line)}
+              product={product}
+              variant={variant}
+              qty={line.qty}
+              sizes="(min-width: 1456px) 160px, (min-width: 946px) 11vw, 104px"
+              nome={item && item.status !== 'indisponivel' ? item.name : undefined}
+              opcoes={item?.optionsLabel || undefined}
+              totalCents={item && item.status !== 'indisponivel' ? item.lineTotalCents : undefined}
+              disponivel={disponivel}
+              avisos={avisos}
+              onQty={(qty) => {
+                setQty(line.productId, line.variantId, qty);
+                if (qty <= 0) focarTitulo();
+              }}
+              onRemove={() => {
+                remove(line.productId, line.variantId);
+                focarTitulo();
+              }}
+            />
+          ))}
         </ul>
-        <p className="hint">
-          <Link href="/feminino">Continuar comprando</Link>
-        </p>
       </div>
 
-      <aside className={styles.summary} aria-labelledby="resumo-titulo">
-        <details className={styles.summaryBox} open>
-          <summary className={styles.summaryToggle} id="resumo-titulo">
-            Resumo da sacola
-          </summary>
+      <h2 id="resumo-titulo" className={`h2 ${s.resumoTitulo}`}>
+        Resumo
+      </h2>
 
-          <TextField
-            id="cep-sacola"
-            label="CEP para entrega"
-            inputMode="numeric"
-            autoComplete="postal-code"
-            maxLength={9}
-            value={cep}
-            onChange={(e) => setCep(e.target.value)}
-            hint="Digite o CEP para calcular o frete. Você pode editar depois."
-            error={shipping && shipping.status === 'cep_invalido' ? shipping.message : undefined}
-          />
+      <section className={s.resumo} aria-labelledby="resumo-titulo">
+        <form className={s.bloco} onSubmit={aoEnviarCep} noValidate>
+          <p className={s.rotulo}>Calcular frete</p>
+          <div className={s.par}>
+            <TextField
+              id="cep-sacola"
+              label="CEP"
+              inputMode="numeric"
+              autoComplete="postal-code"
+              maxLength={9}
+              value={cep}
+              onChange={(e) => {
+                setCep(formatarCep(e.target.value));
+                setCepConfirmado(false);
+              }}
+              error={erroDoCep}
+            />
+            <button type="submit" className={s.ok} aria-label="OK, calcular frete">
+              OK
+            </button>
+          </div>
+          {!calculando && shipping?.status === 'ok' ? (
+            <p className={s.entrega} role="status">
+              <strong>{shipping.label}</strong>. {shipping.days}.
+            </p>
+          ) : null}
+          {!calculando && shipping?.status === 'indisponivel' ? (
+            <p className={`notice notice--alerta ${s.blocoAviso}`} role="status">
+              {shipping.message}
+            </p>
+          ) : null}
+        </form>
 
-          <TextField
-            id="cupom-sacola"
-            label="Cupom de desconto"
-            autoComplete="off"
-            value={cupom}
-            onChange={(e) => setCupom(e.target.value)}
-            hint="Se houver cupom, ele é conferido no cálculo."
-            error={ok?.couponError}
-          />
+        <div className={`${s.bloco} ${s.blocoCupom}`}>
+          <button
+            type="button"
+            className={s.cupomAlternar}
+            aria-expanded={cupomAberto}
+            aria-controls="cupom-sacola-area"
+            onClick={() => setCupomAberto((a) => !a)}
+          >
+            <span>
+              Cupom de desconto
+              {cupomValendo && !cupomAberto ? `: ${cupom.toUpperCase()}` : ''}
+            </span>
+            <Sinal aberto={cupomAberto} />
+          </button>
+          <div id="cupom-sacola-area" className={s.cupomCorpo} hidden={!cupomAberto}>
+            {cupomValendo ? (
+              <p className={s.cupomAplicado} role="status">
+                <span>
+                  Cupom <strong>{cupom.toUpperCase()}</strong> aplicado.
+                  {ok?.totals ? '' : ' O desconto entra no total depois do cálculo do frete.'}
+                </span>
+                <button type="button" className={s.linkDiscreto} onClick={removerCupom}>
+                  Remover cupom
+                </button>
+              </p>
+            ) : (
+              <form ref={campoCupom} className={s.par} onSubmit={aoEnviarCupom} noValidate>
+                <TextField
+                  id="cupom-sacola"
+                  label="Código do cupom"
+                  autoComplete="off"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  maxLength={40}
+                  value={cupomCampo}
+                  onChange={(e) => setCupomCampo(e.target.value)}
+                  error={erroDoCupom}
+                />
+                <button type="submit" className={s.ok}>
+                  Aplicar
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
 
-          {quote && !quote.ok ? (
-            <div role="alert">
-              <p className="field-error">{quote.error}</p>
-              <button
-                type="button"
-                className="btn btn--small"
-                onClick={() => {
-                  setQuote(null);
-                  setAttempt((a) => a + 1);
-                }}
-              >
-                Tentar de novo
-              </button>
+        <dl className={s.totais}>
+          <div>
+            <dt>Subtotal</dt>
+            <dd>{formatBRL(subtotal)}</dd>
+          </div>
+          {desconto > 0 ? (
+            <div>
+              <dt>Desconto</dt>
+              <dd>−{formatBRL(desconto)}</dd>
             </div>
           ) : null}
-
-          <dl className={styles.totals}>
-            <div>
-              <dt>Subtotal</dt>
-              <dd>{ok ? formatBRL(ok.subtotalCents) : '—'}</dd>
-            </div>
-            {ok?.totals && ok.totals.discountCents > 0 ? (
-              <div>
-                <dt>Desconto</dt>
-                <dd>−{formatBRL(ok.totals.discountCents)}</dd>
-              </div>
-            ) : null}
-            <div>
-              <dt>Frete</dt>
-              <dd>
-                {shipping?.status === 'ok' ? formatBRL(shipping.priceCents) : 'A calcular'}
-              </dd>
-            </div>
-            <div className={styles.grandTotal}>
+          <div>
+            <dt>Frete</dt>
+            <dd>{frete}</dd>
+          </div>
+          {ok?.totals && !calculando ? (
+            <div className={s.total}>
               <dt>Total</dt>
-              <dd>{ok?.totals ? formatBRL(ok.totals.totalCents) : '—'}</dd>
+              <dd>{formatBRL(ok.totals.totalCents)}</dd>
             </div>
-          </dl>
-
-          {shippingIssue && shipping?.status !== 'cep_invalido' ? (
-            <p className="notice notice--alerta" role="status">
-              {shippingIssue}
-            </p>
           ) : null}
-          {shipping?.status === 'ok' ? (
-            <p className="hint">
-              {shipping.label}. {shipping.days}.
-            </p>
-          ) : null}
-          <p className="hint">Desconto Pix é aplicado na etapa de pagamento. Nenhuma cobrança acontece nesta revisão.</p>
+        </dl>
 
-          {changes.length > 0 ? (
+        {pixDiscountPercent > 0 ? (
+          <p className={s.nota}>Pagando com Pix, o desconto de {pixDiscountPercent}% entra na etapa de pagamento.</p>
+        ) : null}
+
+        {erroDeCalculo ? (
+          <div className={s.erroCalculo} role="alert">
+            <p className="field-error">{erroDeCalculo}</p>
             <button
               type="button"
-              className="btn btn--primary btn--block"
-              onClick={() => replaceLines(acceptCurrentPrices(lines, currentPriceOf))}
+              className={s.linkDiscreto}
+              onClick={() => {
+                setQuote(null);
+                setAttempt((a) => a + 1);
+              }}
             >
-              Aceitar novos preços
+              Tentar de novo
             </button>
-          ) : null}
-          {changes.length === 0 && ok?.canCheckout ? (
+          </div>
+        ) : null}
+
+        <div className={s.acoes}>
+          {changes.length > 0 ? (
+            <>
+              <button
+                type="button"
+                className="btn btn--primary btn--block"
+                onClick={() => replaceLines(acceptCurrentPrices(lines, currentPriceOf))}
+              >
+                Aceitar novos preços
+              </button>
+              <p className={s.nota} role="status">
+                O preço de um item mudou desde que entrou na sacola. Confira o valor marcado antes de seguir.
+              </p>
+            </>
+          ) : podeFinalizar ? (
             <Link href="/checkout" className="btn btn--primary btn--block">
               Finalizar compra
             </Link>
-          ) : changes.length === 0 ? (
-            <span className="btn btn--primary btn--block" aria-disabled="true">
-              Finalizar compra
-            </span>
-          ) : null}
-          {!ok?.canCheckout ? (
-            <p className="hint">Revise os itens e informe um CEP com entrega disponível para continuar.</p>
-          ) : null}
-        </details>
-      </aside>
+          ) : (
+            <>
+              <button type="button" className="btn btn--primary btn--block" disabled aria-describedby="sacola-pendencia">
+                Finalizar compra
+              </button>
+              <p id="sacola-pendencia" className={s.nota} role="status">
+                {itensComProblema
+                  ? 'Ajuste ou remova os itens marcados para continuar.'
+                  : erroDoCupom
+                    ? 'Corrija ou remova o cupom para continuar.'
+                    : 'Calcule de novo para continuar.'}
+              </p>
+            </>
+          )}
+          <Link href={VOLTAR_AS_PECAS} className={s.continuar}>
+            Continuar comprando
+          </Link>
+        </div>
+      </section>
     </div>
   );
 }

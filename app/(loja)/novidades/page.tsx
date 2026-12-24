@@ -17,9 +17,7 @@ export default async function NovidadesPage({
   return (
     <CatalogPage
       base="/novidades"
-      eyebrow="Catálogo"
       title="Novidades"
-      intro="As peças que chegaram mais recentemente."
       department="novidades"
       products={products}
       params={params}

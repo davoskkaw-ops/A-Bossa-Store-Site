@@ -17,9 +17,7 @@ export default async function MasculinoPage({
   return (
     <CatalogPage
       base="/masculino"
-      eyebrow="Catálogo"
       title="Masculino"
-      intro="Roupas masculinas e peças unissex, com estoque por variante."
       department="masculino"
       products={products}
       params={params}

@@ -1,0 +1,468 @@
+/*
+ * Menu em tela cheia: opção B do guia (página 5; prompt, seção 04).
+ * Barra com fechar, assinatura, busca, conta e sacola; destinos em serifa à esquerda; retrato contínuo à direita.
+ * Em telas em pé a lista vem primeiro e o retrato se recompõe abaixo, saindo pela base da tela.
+ * A barra (.barra e o que vem dentro) também serve ao painel da busca.
+ */
+
+.painel {
+  /* Altura de letra de "Feminino" e "Masculino". Os outros tamanhos saem dela (0,535 e 0,758). */
+  --grande: clamp(40px, min(16.4vw, 13vh), 104px);
+  position: fixed;
+  inset: 0;
+  /* Acima do cabeçalho (40) e do Bento flutuante (60); abaixo da sacola lateral (70). */
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--marfim);
+  color: var(--cafe);
+  animation: entra 0.22s var(--ease) both;
+}
+@supports (height: 1svh) {
+  .painel {
+    --grande: clamp(40px, min(16.4vw, 13svh), 104px);
+  }
+}
+@keyframes entra {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- Barra (mesma geometria do cabeçalho: nada muda de lugar ao abrir) ---------- */
+.barra {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--marfim);
+}
+/* A assinatura fica onde está no cabeçalho; o link ganha a altura mínima de toque (44 px). */
+.marca {
+  min-height: 44px;
+  align-content: center;
+}
+/* Controle com ícone e palavra ("Fechar", "Buscar"). O ícone ocupa o mesmo quadro de 44 px dos demais. */
+.rotulado {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cafe);
+  font-family: var(--sans);
+  font-size: clamp(15px, 1.25vw, 18px);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rotulado svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin: 9px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* Em tela estreita fica só o ícone; a palavra continua valendo como nome acessível. */
+.rotulo {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.buscaLarga {
+  display: none;
+}
+@media (min-width: 768px) {
+  .rotulo {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    padding: 0 10px 0 1px;
+  }
+  .rotulado:hover .rotulo {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 5px;
+  }
+  .buscaLarga {
+    display: inline-flex;
+  }
+  .buscaEstreita {
+    display: none;
+  }
+}
+
+/* ---------- Corpo ---------- */
+.corpo {
+  position: relative;
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.nav {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  padding: clamp(0px, 2.2vh, 28px) var(--gutter) 0;
+}
+
+/* Lista de destinos: "Novidades" menor, "Feminino" e "Masculino" com a maior presença, "Complementos" médio.
+   As alturas de linha reproduzem as distâncias entre as linhas de base da referência. */
+.lista {
+  display: grid;
+  justify-items: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  animation: troca 0.24s var(--ease) both;
+}
+.destino {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--cafe);
+  font-family: var(--serif);
+  font-size: var(--grande);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  letter-spacing: -0.03em;
+  line-height: 1.227;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity 0.2s var(--ease);
+}
+.destino[data-tam='p'] {
+  font-size: calc(var(--grande) * 0.535);
+  line-height: 2.06;
+}
+.destino[data-tam='m'] {
+  font-size: calc(var(--grande) * 0.758);
+  line-height: 1.384;
+}
+.destino[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: max(1px, 0.018em);
+  text-underline-offset: 0.14em;
+}
+/* O destino sob o ponteiro ou em foco é o do retrato; os outros recuam (ainda com contraste de 4,8:1). */
+@media (hover: hover) {
+  .lista:has(.destino:hover) .destino:not(:hover) {
+    opacity: 0.68;
+  }
+}
+.lista:has(.destino:focus-visible) .destino:not(:focus-visible) {
+  opacity: 0.68;
+}
+
+/* Subcategorias no mesmo espaço da lista, com "Voltar" e "Ver tudo". */
+.sub {
+  display: grid;
+  justify-items: start;
+  animation: troca 0.24s var(--ease) both;
+}
+@keyframes troca {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.voltar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--cafe);
+  font-family: var(--sans);
+  font-size: 15px;
+  cursor: pointer;
+}
+.voltar svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.voltar:hover span {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.subTitulo {
+  margin: clamp(2px, 1vh, 12px) 0 clamp(6px, 1.6vh, 18px);
+  font-family: var(--serif);
+  font-size: calc(var(--grande) * 0.758);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  letter-spacing: -0.03em;
+  line-height: 1.12;
+  color: var(--cafe);
+  white-space: nowrap;
+}
+.subLista {
+  display: grid;
+  justify-items: start;
+  column-gap: clamp(24px, 4vw, 56px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.subLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: max(44px, 1.72em);
+  color: var(--cafe);
+  font-family: var(--sans);
+  font-size: clamp(19px, calc(var(--grande) * 0.26), 34px);
+  line-height: 1.2;
+  text-decoration: none;
+}
+.subLink:hover,
+.subLink[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+}
+.verTudo {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-top: clamp(2px, 1vh, 10px);
+  color: var(--cafe);
+  font-family: var(--sans);
+  font-size: clamp(15px, 1.1vw, 17px);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.verTudo:hover {
+  color: var(--cacau);
+}
+
+/* ---------- Retrato ---------- */
+/* Telas em pé: ocupa o que sobra abaixo da lista. Sem espaço útil, recolhe. */
+.retrato {
+  flex: 1 1 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  min-height: 0;
+  margin-top: clamp(8px, 2vh, 24px);
+  container-type: size;
+  /* Só imagem: nunca recebe o ponteiro no lugar de um comando. */
+  pointer-events: none;
+}
+/* O palco tem a proporção do retrato principal (1600 × 1645), menos um fio na base, onde o arquivo da foto
+   traz uma linha escura. Cada foto se posiciona dentro dele. */
+.palco {
+  /* Largura do palco, para o que precisa ser medido por ela (a máscara do retrato). */
+  --w: min(100cqw, 620px);
+  position: relative;
+  flex: none;
+  width: min(100%, 620px);
+  max-height: 100%;
+  aspect-ratio: 1600 / 1636;
+  /* Corta só na base (e no topo): para os lados a figura pode passar do palco, sem aresta reta na manga. */
+  clip-path: inset(0 -100vw);
+}
+@container (max-height: 139px) {
+  .palco {
+    visibility: hidden;
+  }
+}
+.quadro {
+  position: absolute;
+  inset: 0;
+  /* O grupo é isolado para a foto se fundir sempre ao mesmo marfim, inclusive durante a troca. */
+  isolation: isolate;
+  background: var(--marfim);
+  opacity: 0;
+  transition: opacity 0.28s var(--ease);
+}
+.quadro[data-ativo='true'] {
+  opacity: 1;
+}
+.quadro img {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+/* Retrato: largura relativa ao palco, preso ao topo (a cabeça nunca é cortada); o excedente sai pela base.
+   A foto termina na base do palco (o resto é cortado nela mesma), para não criar rolagem no painel. */
+.quadro[data-tipo='retrato'] img {
+  left: var(--x, 0%);
+  top: var(--y, 0%);
+  width: var(--largura, 100%);
+  height: auto;
+  max-height: calc(100% - var(--y, 0%));
+  object-fit: cover;
+  object-position: 50% 0;
+}
+/* Fotografia com fundo próprio: o fundo claro da foto assume o marfim da página, sem moldura. */
+.quadro[data-fundir='true'] img {
+  mix-blend-mode: darken;
+}
+/* Peça recortada: inteira, com respiro, no centro do palco. */
+.quadro[data-tipo='peca'] img {
+  left: var(--x, 16%);
+  top: var(--y, 7%);
+  width: var(--largura, 68%);
+  height: var(--altura, 86%);
+  object-fit: contain;
+  object-position: 50% 50%;
+}
+/* Recorte que continua além da foto (pulseira do relógio): sobe a partir da base, como o retrato. */
+.quadro[data-tipo='base'] img {
+  left: var(--x, 20%);
+  top: var(--y, 16%);
+  width: var(--largura, 60%);
+  height: var(--altura, 84%);
+  object-fit: contain;
+  object-position: 50% 100%;
+}
+/* O arquivo do retrato do blazer corta o alto do cabelo em linha reta. A máscara troca essa aresta por um
+   arco (tira no máximo 10 px da foto original, só no topo): a cabeça fica inteira, como na referência. */
+.quadro[data-foto='blazer'] img {
+  -webkit-mask:
+    radial-gradient(ellipse 20.6% 12.11% at 46.7% 12.11%, #000 calc(100% - 1.5px), transparent 100%) no-repeat,
+    linear-gradient(#000, #000) 0 100% / 100% 97.56% no-repeat;
+  mask:
+    radial-gradient(ellipse 20.6% 12.11% at 46.7% 12.11%, #000 calc(100% - 1.5px), transparent 100%) no-repeat,
+    linear-gradient(#000, #000) 0 100% / 100% 97.56% no-repeat;
+}
+/* Com o palco mais baixo que a foto (celular), a máscara é medida pela largura: o arco acompanha a escala da
+   foto, não a altura do quadro. */
+@supports (width: 1cqw) {
+  .quadro[data-foto='blazer'] img {
+    -webkit-mask:
+      radial-gradient(ellipse 20.6% calc(var(--w) * 0.1238) at 46.7% calc(var(--w) * 0.1238), #000 calc(100% - 1.5px), transparent 100%)
+        no-repeat,
+      linear-gradient(#000, #000) 0 calc(var(--w) * 0.025) / 100% 100% no-repeat;
+    mask:
+      radial-gradient(ellipse 20.6% calc(var(--w) * 0.1238) at 46.7% calc(var(--w) * 0.1238), #000 calc(100% - 1.5px), transparent 100%)
+        no-repeat,
+      linear-gradient(#000, #000) 0 calc(var(--w) * 0.025) / 100% 100% no-repeat;
+  }
+}
+/* Enquadramentos. O retrato da camisa foi ampliado e deslocado até o rosto ficar na escala e no eixo do
+   retrato do blazer: a imagem troca e o rosto não muda de tamanho nem de lugar. */
+.quadro[data-foto='camisa'] {
+  --largura: 109.3%;
+  --x: -18.3%;
+  --y: -1.8%;
+}
+.quadro[data-foto='perfume'] {
+  --x: 21%;
+  --largura: 58%;
+  --y: 14%;
+  --altura: 72%;
+}
+.quadro[data-foto='bolsa'] {
+  --x: 19%;
+  --largura: 62%;
+  --y: 12%;
+  --altura: 76%;
+}
+
+/* ---------- Telas deitadas: lista à esquerda, retrato à direita ---------- */
+@media (min-width: 640px) and (min-aspect-ratio: 5 / 4) {
+  .painel {
+    --grande: min(7.92vw, calc((100vh - var(--header-h)) * 0.2), 208px);
+  }
+  @supports (height: 1svh) {
+    .painel {
+      --grande: min(7.92vw, calc((100svh - var(--header-h)) * 0.2), 208px);
+    }
+  }
+  /* No menu a barra fica transparente: o topo do retrato pode encostar nela, como na referência.
+     (Na busca, que rola por baixo da barra, ela continua opaca.) */
+  .painel > .barra {
+    background: transparent;
+  }
+  .corpo {
+    flex-direction: row;
+    align-items: center;
+  }
+  .nav {
+    /* O miolo óptico da lista (do topo de "Novidades" à perna do "p") fica no centro da área útil. */
+    padding: 0 0 calc(var(--grande) * 0.16) var(--gutter);
+  }
+  .nav[data-nivel='sub'] {
+    padding-bottom: calc(var(--grande) * 0.1);
+  }
+  /* Na referência o retrato começa em 49% da largura, entra um pouco na faixa da barra e sai pela base. */
+  .retrato {
+    position: absolute;
+    top: -8px;
+    right: clamp(16px, 3vw, 58px);
+    bottom: 0;
+    left: 49%;
+    justify-content: flex-start;
+    margin: 0;
+  }
+  .palco {
+    width: 100%;
+  }
+  @supports (width: 1cqh) {
+    /* Foto inteira: limitada pela largura da metade direita ou pela altura disponível, o que vier antes. */
+    .palco {
+      --w: min(100cqw, calc(100cqh * 1600 / 1636));
+      width: min(100%, calc(100cqh * 1600 / 1636));
+      max-height: none;
+    }
+  }
+  /* Com a lista ao lado há folga acima do palco: o cabelo pode subir e os olhos ficam na mesma linha. */
+  .palco {
+    clip-path: inset(-30% -100vw 0);
+  }
+  .quadro[data-foto='camisa'] {
+    --y: -8.9%;
+  }
+  @container (max-height: 139px) {
+    .palco {
+      visibility: visible;
+    }
+  }
+}
+/* Tela baixa (celular deitado): as subcategorias se dividem em duas colunas para caber sem rolar. */
+@media (min-width: 480px) and (max-height: 520px) {
+  .subLista {
+    grid-template-columns: repeat(2, auto);
+  }
+  .subTitulo {
+    margin-block: 0 4px;
+  }
+}
