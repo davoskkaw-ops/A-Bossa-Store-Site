@@ -122,6 +122,8 @@ export interface OrderView {
   totalCents: number;
   /** Entrou um valor diferente do total e a loja ainda não decidiu. Ausente = nada em conferência. */
   recebidoDiferente?: { recebidoCents: number; totalCents: number };
+  /** Pago, mas a loja ainda confere o pedido antes de separar (pagamento que chegou depois do prazo). */
+  emConciliacao: boolean;
   /** Quanto já voltou ao cliente. 0 = nada foi devolvido. */
   devolvidoCents: number;
   shippingLabel: string;
@@ -171,6 +173,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     shippingCents: o.shippingCents,
     totalCents: o.totalCents,
     recebidoDiferente: recebido && { recebidoCents: recebido.amountCents, totalCents: recebido.orderTotalCents },
+    emConciliacao: o.reconciliationNeeded,
     devolvidoCents: totalDevolvido(o),
     shippingLabel: o.shippingLabel,
     trackingCode: o.trackingCode,

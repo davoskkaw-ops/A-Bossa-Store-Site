@@ -39,9 +39,10 @@ const RETIRADA: typeof ENTREGA = {
 };
 
 /** Onde está o pedido já pago, em uma frase. */
-export function andamentoDoPago({ fulfillment, retirada }: Pick<OrderView, 'fulfillment' | 'retirada'>): string {
+export function andamentoDoPago({ fulfillment, retirada, emConciliacao }: Pick<OrderView, 'fulfillment' | 'retirada' | 'emConciliacao'>): string {
   switch (fulfillment) {
     case 'a_separar':
+      if (emConciliacao) return 'Antes da separação, a loja está conferindo o pedido. O andamento aparece aqui e em Meus pedidos.';
       return 'Agora ele segue para a separação, e o andamento aparece aqui e em Meus pedidos.';
     case 'em_separacao':
       return 'O pedido está em separação, e o andamento aparece aqui e em Meus pedidos.';
