@@ -122,7 +122,7 @@ export async function rejeitarPeca(_prev: StudioState, formData: FormData): Prom
   const result = await rejectContentJob(text(formData, 'job'), text(formData, 'motivo'), user.name);
   if (!result.ok) return { error: result.error, field: result.field ?? 'motivo' };
   refreshStudio();
-  return { message: 'Peça rejeitada. O motivo ficou no histórico.' };
+  return { message: 'Peça rejeitada. O motivo aparece na peça e na lista de aprovações.' };
 }
 
 export async function refazerPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {

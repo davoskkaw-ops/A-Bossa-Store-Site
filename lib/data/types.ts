@@ -396,6 +396,8 @@ export interface ContentVersion {
   /** Versão de origem quando esta foi criada no editor, e quem editou. */
   origemVersaoId?: string;
   editadaPor?: string;
+  /** Quem recusou esta versão, por quê e quando. Fica na versão para a próxima não herdar o motivo. */
+  rejeicao?: { por: string; motivo: string; em: string };
 }
 
 export interface ContentJob {

@@ -229,6 +229,8 @@ export interface JobRow {
   scheduledAt?: string;
   scheduledLabel?: string;
   failureReason?: string;
+  /** Preenchido só enquanto a peça está rejeitada. */
+  rejeicao?: ContentVersion['rejeicao'];
   createdAt: string;
   updatedAt: string;
 }
@@ -256,6 +258,7 @@ export function toJobRow(job: ContentJob, productName: string): JobRow {
     scheduledAt: job.scheduledAt,
     scheduledLabel: job.scheduledAt ? formatSchedule(job.scheduledAt) : undefined,
     failureReason: job.failureReason,
+    rejeicao: job.status === 'rejeitado' ? job.versions[job.versions.length - 1]?.rejeicao : undefined,
     createdAt: job.createdAt,
     updatedAt: job.updatedAt,
   };
@@ -615,6 +618,8 @@ export async function rejectContentJob(jobId: string, reason: string, actor: str
     const at = now.toISOString();
     job.status = 'rejeitado';
     job.updatedAt = at;
+    const versao = job.versions[job.versions.length - 1];
+    if (versao) versao.rejeicao = { por: actor, motivo: text, em: at };
     audit(s, actor, `Peça ${job.id} rejeitada por ${actor}. Motivo: ${text}`, at);
     return { ok: true };
   });
@@ -791,6 +796,7 @@ export async function editContentVersion(
       createdAt: at,
       origemVersaoId: base.id,
       editadaPor: actor,
+      rejeicao: undefined,
     };
     job.versions.push(version);
     job.channels = channels as ContentChannel[];

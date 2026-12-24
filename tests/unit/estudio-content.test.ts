@@ -8,8 +8,10 @@ import {
   channelSituations,
   createContentJob,
   draftText,
+  editContentVersion,
   findJob,
   gerarNovasVersoes,
+  listJobs,
   mediaWarnings,
   publishContentJob,
   regenerateContentJob,
@@ -209,6 +211,36 @@ describe('aprovação e rejeição', () => {
     const ok = await rejectContentJob(id, 'Legenda sem o preço certo', 'Ana', NOW);
     expect(ok.ok).toBe(true);
     expect(getState().audit.some((a) => a.area === 'conteudo' && a.text.includes('Legenda sem o preço certo'))).toBe(true);
+  });
+
+  it('o motivo fica na versão rejeitada e aparece na lista enquanto a peça está rejeitada', async () => {
+    const id = await novaTarefa();
+    const linha = async () => (await listJobs()).find((j) => j.id === id)!;
+    expect((await linha()).rejeicao).toBeUndefined();
+    await rejectContentJob(id, '  Trocar o enquadramento da gola  ', 'Ana Editora', NOW);
+    const rejeicao = { por: 'Ana Editora', motivo: 'Trocar o enquadramento da gola', em: NOW.toISOString() };
+    expect((await linha()).rejeicao).toEqual(rejeicao);
+    // Refeita, a peça volta para a revisão sem o aviso; a versão antiga continua dizendo por que foi recusada.
+    await regenerateContentJob(id, 'Ana Editora', NOW);
+    expect((await linha()).rejeicao).toBeUndefined();
+    const versions = (await findJob(id))!.job.versions;
+    expect(versions.map((v) => v.rejeicao)).toEqual([rejeicao, undefined]);
+  });
+
+  it('versão editada a partir de uma rejeitada não herda a rejeição', async () => {
+    const id = await novaTarefa();
+    await rejectContentJob(id, 'Legenda curta demais', 'Ana', NOW);
+    await regenerateContentJob(id, 'Ana', NOW);
+    const primeira = (await findJob(id))!.job.versions[0];
+    const r = await editContentVersion(
+      id,
+      { baseVersionId: primeira.id, channels: ['instagram'], format: 'post', legenda: 'Legenda nova e completa', texto: '', capa: '', duracao: '', cenas: '' },
+      'Ana',
+      NOW,
+    );
+    expect(r.ok).toBe(true);
+    expect((await findJob(id))!.job.versions[2].rejeicao).toBeUndefined();
+    expect(primeira.rejeicao?.motivo).toBe('Legenda curta demais');
   });
 
   it('não aprova peça ainda não revisada', async () => {

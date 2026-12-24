@@ -357,7 +357,7 @@ export function RejeitarForm({ jobId }: { jobId: string }) {
         id={`${id}-motivo`}
         name="motivo"
         label="Motivo da rejeição"
-        hint="Conte o que precisa mudar. Fica registrado no histórico."
+        hint="Conte o que precisa mudar. O motivo aparece na peça e na lista de aprovações."
         rows={3}
         maxLength={300}
         error={erro('motivo')}

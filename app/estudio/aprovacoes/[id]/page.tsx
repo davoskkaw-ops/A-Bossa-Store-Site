@@ -85,7 +85,11 @@ export default async function RevisaoPage({
               <Link href="/estudio/calendario">Abrir no calendário</Link>
             </p>
           )}
-          {job.status === 'rejeitado' && <p className="notice notice--alerta">Peça rejeitada. O motivo ficou no histórico.</p>}
+          {row.rejeicao && (
+            <p className="notice notice--alerta">
+              Versão {versions.length} rejeitada por {row.rejeicao.por}. Motivo: {row.rejeicao.motivo}
+            </p>
+          )}
         </EditorDaPeca>
       ) : (
         <div className={styles.vazio}>
@@ -112,6 +116,11 @@ export default async function RevisaoPage({
                     <h3>Versão {i + 1}</h3>
                     {v.id === job.approvedVersionId && <p className="badge badge--ok">Versão aprovada</p>}
                     <p>{v.caption}</p>
+                    {v.rejeicao && (
+                      <p>
+                        <strong>Rejeitada</strong> por {v.rejeicao.por} em {formatDateTime(v.rejeicao.em)}. Motivo: {v.rejeicao.motivo}
+                      </p>
+                    )}
                     {v.texto && <p>Texto na peça: {v.texto}</p>}
                     {v.capa && <p>Capa: {v.capa}</p>}
                     {v.duracaoSeg !== undefined && (
