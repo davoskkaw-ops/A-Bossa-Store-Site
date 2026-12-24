@@ -4,7 +4,7 @@
 // liberação validada no servidor. Pedido com mais de um volume registra cada volume separadamente.
 // Cada mudança grava operador e horário em order.events e em state.audit.
 import { normalizeText } from '@/lib/domain/catalog';
-import { canCancel, canStartFulfillment, canTransitionFulfillment, canTransitionPayment, FULFILLMENT_LABEL } from '@/lib/domain/orders';
+import { canTransitionPayment, recusaDaAcao } from '@/lib/domain/orders';
 import {
   canMarkShipped,
   canMarkVolumeShipped,
@@ -213,9 +213,8 @@ function codigosDosVolumes(o: Order): string {
 export function definirVolumes(state: StoreState, orderId: string, grupos: string[][], actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.');
-  if (o.fulfillment !== 'em_separacao') return falha('Inicie a separação antes de dividir o pedido em volumes.');
-  if (o.pickup) return falha('Pedido de retirada não se divide em volumes.');
+  const recusa = recusaDaAcao(o, 'dividir');
+  if (recusa) return falha(recusa);
   if (o.packages?.length) return falha('O pedido já está dividido em volumes.');
   if (o.packing.checkedSkus.length || o.packing.photos.length) {
     return falha('Já há conferência ou fotos neste pedido. Divida o pedido antes de registrar.');
@@ -248,11 +247,8 @@ export function definirVolumes(state: StoreState, orderId: string, grupos: strin
 export function iniciarSeparacao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  const gate = canStartFulfillment(o);
-  if (!gate.ok) return falha(gate.reason ?? 'Pedido não pode ser separado.');
-  if (!canTransitionFulfillment(o.fulfillment, 'em_separacao')) {
-    return falha(`Não é possível iniciar a separação de um pedido ${FULFILLMENT_LABEL[o.fulfillment].toLowerCase()}.`);
-  }
+  const recusa = recusaDaAcao(o, 'iniciar');
+  if (recusa) return falha(recusa);
   o.fulfillment = 'em_separacao';
   log(state, o, actor, 'separação iniciada.', now);
   return ok('Separação iniciada.');
@@ -264,10 +260,8 @@ export function cancelarPedido(state: StoreState, orderId: string, motivo: strin
   if (!o) return falha('Pedido não encontrado.');
   const erroMotivo = motivoValido(motivo);
   if (erroMotivo) return falha(erroMotivo);
-  if (o.payment.status === 'aprovado') {
-    return falha('Pedido pago não se cancela. Registre o estorno pelo fluxo de pagamento.');
-  }
-  if (!canCancel(o)) return falha('Este pedido não pode mais ser cancelado.');
+  const recusa = recusaDaAcao(o, 'cancelar');
+  if (recusa) return falha(recusa);
   if (o.reservationExpiresAt) {
     const itens = o.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
     state.products = releaseReservation(state.products, itens);
@@ -293,6 +287,8 @@ export function reabrirSeparacao(
   if (!o) return falha('Pedido não encontrado.');
   const erroMotivo = motivoValido(motivo);
   if (erroMotivo) return falha(erroMotivo);
+  const recusa = recusaDaAcao(o, 'reabrir');
+  if (recusa) return falha(recusa);
   const res = resolverAlvo(o, volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -306,7 +302,6 @@ export function reabrirSeparacao(
     log(state, o, actor, `${alvo.rotulo}separação reaberta: ${motivo.trim()}.`, now);
     return ok(`Volume ${alvo.numero} reaberto.`);
   }
-  if (o.fulfillment !== 'embalado') return falha('Só é possível reabrir a separação de um pedido embalado.');
   o.fulfillment = 'em_separacao';
   o.packing.released = false;
   o.packing.lastSavedAt = now.toISOString();
@@ -316,17 +311,10 @@ export function reabrirSeparacao(
 
 /** Estado de edição do registro de expedição. Bloqueia qualquer alteração fora da separação. */
 function bloqueioEdicao(o: Order, alvo: Alvo): Extract<Resultado, { ok: false }> | null {
-  if (o.payment.status !== 'aprovado') return falha('O pagamento ainda não foi aprovado.');
-  if (o.reconciliationNeeded) return falha('Pagamento em conciliação. Resolva antes da expedição.');
+  const recusa = recusaDaAcao(o, 'registrar');
+  if (recusa) return falha(recusa);
   if (alvo.pacote?.shippedAt) return falha('Este volume já foi enviado.');
-  if (alvo.registro.released) {
-    return falha(
-      alvo.multiplo
-        ? 'Este volume já foi liberado. Reabra o volume para alterar o registro.'
-        : 'A expedição já foi liberada. Reabra a separação para alterar o registro.',
-    );
-  }
-  if (o.fulfillment !== 'em_separacao') return falha('Inicie a separação antes de registrar a expedição.');
+  if (alvo.registro.released) return falha('Este volume já foi liberado. Reabra o volume para alterar o registro.');
   return null;
 }
 
@@ -449,13 +437,11 @@ export function salvarRastreio(
 ): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (o.pickup) return falha('Pedido de retirada não tem código de rastreio.');
+  const recusa = recusaDaAcao(o, 'rastreio');
+  if (recusa) return falha(recusa, 'caixa_fechada');
   const res = resolverAlvo(o, volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
-  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.', 'caixa_fechada');
-  if (o.fulfillment !== 'em_separacao' && o.fulfillment !== 'embalado') return falha('O pedido não está em separação.', 'caixa_fechada');
-  if (alvo.pacote?.shippedAt) return falha('Este volume já foi enviado.', 'caixa_fechada');
   const bloqueio = bloqueioEdicao(o, alvo);
   if (bloqueio) return { ...bloqueio, etapa: 'caixa_fechada' };
   const code = normalizarRastreio(codigo);
@@ -474,13 +460,15 @@ export function liberarExpedicao(state: StoreState, orderId: string, actor: stri
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
   if (alvo.registro.released) return falha(alvo.multiplo ? 'Este volume já foi liberado.' : 'A expedição já foi liberada.');
+  const recusa = recusaDaAcao(o, 'liberar');
+  if (recusa) return falha(recusa);
   const check = canReleaseVolume(o, alvo.skus, registroDoAlvo(o, alvo), o.needsProtection);
   if (!check.ok) {
     return falha(`Não é possível liberar: ${check.reasons.join(' ')}`, etapaDoAlvo(o, alvo)?.etapa);
   }
   alvo.registro.released = true;
   alvo.registro.lastSavedAt = now.toISOString();
-  if (o.fulfillment === 'em_separacao' && todosLiberados(o)) o.fulfillment = 'embalado';
+  if (todosLiberados(o)) o.fulfillment = 'embalado';
   log(state, o, actor, `${alvo.rotulo}expedição liberada após conferência e fotos.`, now);
   if (alvo.multiplo && !todosLiberados(o)) {
     return ok(`Volume ${alvo.numero} liberado. Os demais volumes ainda precisam ser liberados.`);
@@ -498,7 +486,8 @@ export function marcarEnviado(
 ): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (o.pickup) return falha('Pedido de retirada não é enviado. Marque como disponível para retirada.');
+  const recusa = recusaDaAcao(o, 'enviar');
+  if (recusa) return falha(recusa);
   const res = resolverAlvo(o, input.volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -534,9 +523,8 @@ export function marcarEnviado(
 export function marcarDisponivelParaRetirada(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (!o.pickup) return falha('Este pedido é de entrega, e não de retirada.');
-  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.');
-  if (o.fulfillment !== 'embalado' || !o.packing.released) return falha('Libere a expedição antes de marcar como disponível.');
+  const recusa = recusaDaAcao(o, 'disponivel');
+  if (recusa) return falha(recusa);
   o.fulfillment = 'enviado';
   log(state, o, actor, 'marcado como disponível para retirada.', now);
   prepararEmail(state, o, 'envio', now);
@@ -546,9 +534,8 @@ export function marcarDisponivelParaRetirada(state: StoreState, orderId: string,
 export function marcarEntregue(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (!canTransitionFulfillment(o.fulfillment, 'entregue')) {
-    return falha(o.pickup ? 'Marque como disponível antes de registrar a retirada.' : 'Só é possível marcar como entregue um pedido enviado.');
-  }
+  const recusa = recusaDaAcao(o, 'entregar');
+  if (recusa) return falha(recusa);
   o.fulfillment = 'entregue';
   prepararEmail(state, o, 'entrega', now);
   if (o.pickup) {
@@ -599,6 +586,10 @@ export function resolverConciliacao(
       o.stockConsumed = true;
     }
     o.reconciliationNeeded = false;
+    if (pecaSaiu(o)) {
+      log(state, o, actor, `conciliação concluída com o pedido já enviado. Motivo: ${motivo.trim()}.`, now);
+      return ok('Conciliação concluída.');
+    }
     log(state, o, actor, `conciliação resolvida: liberado para expedição. Motivo: ${motivo.trim()}.`, now);
     return ok('Conciliação resolvida. Pedido liberado para expedição.');
   }

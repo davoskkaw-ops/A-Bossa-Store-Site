@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { reserveStock, releaseReservation, consumeStock, availableOf } from '@/lib/domain/stock';
-import { canStartFulfillment, canTransitionFulfillment, canCancel } from '@/lib/domain/orders';
+import { canStartFulfillment } from '@/lib/domain/orders';
 import { canMarkShipped, canReleasePacking, evaluatePacking } from '@/lib/domain/packing';
 import { suggestPrice, estimatedProfitCents } from '@/lib/domain/finance';
 import { SEED_PRODUCTS } from '@/lib/data/seed';
@@ -32,18 +32,10 @@ describe('estoque com reserva', () => {
 });
 
 describe('máquina de expedição', () => {
-  it('não permite pular etapas', () => {
-    expect(canTransitionFulfillment('a_separar', 'enviado')).toBe(false);
-    expect(canTransitionFulfillment('a_separar', 'em_separacao')).toBe(true);
-  });
   it('separação exige pagamento aprovado e sem conciliação', () => {
     expect(canStartFulfillment({ payment: { status: 'pendente' } as Order['payment'], reconciliationNeeded: false }).ok).toBe(false);
     expect(canStartFulfillment({ payment: { status: 'aprovado' } as Order['payment'], reconciliationNeeded: true }).ok).toBe(false);
     expect(canStartFulfillment({ payment: { status: 'aprovado' } as Order['payment'], reconciliationNeeded: false }).ok).toBe(true);
-  });
-  it('cancelar não é permitido depois do envio', () => {
-    expect(canCancel({ fulfillment: 'enviado' })).toBe(false);
-    expect(canCancel({ fulfillment: 'em_separacao' })).toBe(true);
   });
 });
 

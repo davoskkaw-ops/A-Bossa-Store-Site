@@ -11,8 +11,9 @@ type Falha = Extract<Resultado, { ok: false }>;
 /**
  * Chama uma server action, mostra o resultado e atualiza a página. Em falha, nada some da tela.
  * aoFalha recebe o erro do servidor, ou null quando a conexão caiu sem resposta.
+ * atualizarNaRecusa: a recusa pode vir de outra aba ter mudado o registro antes, então a página busca o estado novo.
  */
-export function useAcao() {
+export function useAcao({ atualizarNaRecusa = false } = {}) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
   const [aviso, setAviso] = useState<Aviso>(null);
@@ -29,6 +30,7 @@ export function useAcao() {
         } else {
           setAviso({ tipo: 'erro', texto: r.erro, etapa: r.etapa });
           aoFalha?.(r);
+          if (atualizarNaRecusa) router.refresh();
         }
       } catch {
         setAviso({ tipo: 'erro', texto: 'Falha de conexão. Nada foi confirmado; tente de novo.' });

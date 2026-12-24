@@ -2,9 +2,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { canCancel, canStartFulfillment, canTransitionFulfillment } from '@/lib/domain/orders';
-import { canMarkShipped } from '@/lib/domain/packing';
-import { estaNaFilaExpedicao } from '@/lib/services/fulfillment';
 import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
@@ -12,8 +9,9 @@ import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
-import { PAYMENT_LABEL } from '@/lib/domain/orders';
+import { PAYMENT_LABEL, recusaDaAcao } from '@/lib/domain/orders';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
+import { pecaSaiu } from '@/lib/domain/retirada';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
@@ -38,8 +36,6 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
   const v = await read((s) => {
     const o = s.orders.find((x) => x.id === id);
     if (!o) return null;
-    const inicio = canStartFulfillment(o);
-    const envio = canMarkShipped({ ...o, trackingCode: o.trackingCode });
     return {
       id: o.id,
       number: o.number,
@@ -63,35 +59,21 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       fulfillment: o.fulfillment,
       trackingCode: o.trackingCode,
       needsProtection: o.needsProtection,
-      naFila: estaNaFilaExpedicao(o),
       events: o.events
         .filter((e) => podeGestao || e.actor !== 'pagamento')
         .map((e) => ({ at: e.at, actor: e.actor, text: e.text }))
         .reverse(),
       acoes: {
-        inicio: { ok: inicio.ok && canTransitionFulfillment(o.fulfillment, 'em_separacao'), reason: inicio.reason },
-        podeCancelar: o.payment.status !== 'aprovado' && canCancel(o),
-        motivoCancelar:
-          o.payment.status === 'aprovado'
-            ? 'Pedido pago não se cancela. Registre o estorno abaixo, pelo fluxo de pagamento.'
-            : 'Este pedido não pode mais ser cancelado.',
-        retirada: o.pickup
-          ? {
-              disponivel: o.fulfillment === 'embalado' && o.packing.released,
-              aviso:
-                o.fulfillment === 'entregue'
-                  ? 'Retirada registrada.'
-                  : o.fulfillment === 'cancelado'
-                    ? 'Pedido encerrado: não há retirada.'
-                    : o.fulfillment === 'enviado'
-                      ? 'O cliente já vê o pedido como disponível.'
-                      : 'Libere a expedição antes de marcar como disponível. Veja o registro de expedição.',
-            }
-          : undefined,
-        envio: envio.ok
-          ? { ok: true as const }
-          : { ok: false as const, reason: `${envio.reason ?? 'Não é possível marcar como enviado.'} Veja o registro de expedição.` },
-        podeEntregar: o.fulfillment === 'enviado',
+        recusa: {
+          iniciar: recusaDaAcao(o, 'iniciar'),
+          enviar: recusaDaAcao(o, 'enviar'),
+          disponivel: recusaDaAcao(o, 'disponivel'),
+          entregar: recusaDaAcao(o, 'entregar'),
+          cancelar: recusaDaAcao(o, 'cancelar'),
+        },
+        emVolumes: !!o.packages?.length,
+        emSeparacao: o.fulfillment === 'em_separacao',
+        podeEstornarConciliacao: !pecaSaiu(o),
       },
     };
   });
@@ -229,14 +211,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             orderId={v.id}
             podeGestao={podeGestao}
             aDevolverCents={v.payment === 'aprovado' ? v.restanteCents : 0}
-            inicio={v.acoes.inicio}
-            podeCancelar={v.acoes.podeCancelar}
-            motivoCancelar={v.acoes.motivoCancelar}
-            envio={v.acoes.envio}
-            retirada={v.acoes.retirada}
-            podeEntregar={v.acoes.podeEntregar}
+            {...v.acoes}
+            retirada={!!v.retirada}
             trackingCode={v.trackingCode}
-            naFila={v.naFila}
             emConciliacao={v.conciliacao}
           />
           <p className={styles.nota}>Cada ação registra quem fez e o horário.</p>

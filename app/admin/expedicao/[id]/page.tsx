@@ -1,9 +1,9 @@
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
+import { recusaDaAcao } from '@/lib/domain/orders';
 import * as Expedicao from '@/lib/services/fulfillment';
 import { etapaPendenteRegistro, evaluateRegistro, pacotesDoPedido } from '@/lib/domain/packing';
-import { skusDoPedido } from '@/lib/services/fulfillment';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { Aviso, BadgeExpedicao, fotoDoItem, PageHead, Voltar } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
@@ -60,10 +60,15 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       fulfillment: o.fulfillment,
       pagamentoOk,
       pacotes,
-      podeDividir:
-        o.fulfillment === 'em_separacao' && pagamentoOk && !o.packages?.length && !o.pickup && !jaRegistrou && skusDoPedido(o).length >= 2,
+      podeDividir: !recusaDaAcao(o, 'dividir') && !o.packages?.length && !jaRegistrou && Expedicao.skusDoPedido(o).length >= 2,
       ultimoSalvamento,
-      podeIniciar: o.fulfillment === 'a_separar' && pagamentoOk,
+      recusa: {
+        iniciar: recusaDaAcao(o, 'iniciar'),
+        registrar: recusaDaAcao(o, 'registrar'),
+        enviar: recusaDaAcao(o, 'enviar'),
+        disponivel: recusaDaAcao(o, 'disponivel'),
+        reabrir: recusaDaAcao(o, 'reabrir'),
+      },
       acessos: s.audit
         .filter((e) => e.text.startsWith(`Pedido #${o.number}:`) && e.text.includes('expedição consultado'))
         .slice(-10)
@@ -94,14 +99,12 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
         itens={v.itens}
         precisaProtecao={v.precisaProtecao}
         retirada={!!v.retirada}
-        fulfillment={v.fulfillment}
-        pagamentoOk={v.pagamentoOk}
+        recusa={v.recusa}
         pacotes={v.pacotes}
         podeDividir={v.podeDividir}
         fotosDisponiveis={fotosOk}
         fotosEmPrevia={fotosOk && emPrevia}
         acessos={v.acessos}
-        podeIniciar={v.podeIniciar}
       />
 
       <section className={styles.secao} aria-labelledby="endereco-titulo">
