@@ -96,6 +96,19 @@ export function searchScore(p: SearchableProduct, query: string): number {
   return score;
 }
 
+/**
+ * A peça tem uma variação que atende, ao mesmo tempo, ao tamanho, à cor, ao volume e à disponibilidade pedidos.
+ * Conferir cada filtro em uma variação diferente traria peça que não existe, ou que acabou, naquela combinação.
+ */
+export function temVariacao(p: Pick<Product, 'variants'>, f: Pick<CatalogFilters, 'sizes' | 'colors' | 'volumes' | 'inStockOnly'>): boolean {
+  const serve = (escolhidos: string[] | undefined, valor: string | undefined) =>
+    !escolhidos?.length || (!!valor && escolhidos.includes(valor));
+  return p.variants.some(
+    (v) =>
+      serve(f.sizes, v.size) && serve(f.colors, v.color) && serve(f.volumes, v.volume) && (!f.inStockOnly || v.stock - v.reserved > 0),
+  );
+}
+
 export function filterCatalog(products: Product[], f: CatalogFilters): Product[] {
   let list = products.filter((p) => p.status === 'publicado');
   list = list.filter((p) => matchesDepartment(p, f.department));
@@ -106,9 +119,7 @@ export function filterCatalog(products: Product[], f: CatalogFilters): Product[]
   if (f.categories?.length) list = list.filter((p) => f.categories!.includes(p.category));
   if (f.publics?.length) list = list.filter((p) => f.publics!.some((pb) => matchesPublico(p, pb)));
   if (f.brands?.length) list = list.filter((p) => f.brands!.includes(p.brand));
-  if (f.sizes?.length) list = list.filter((p) => p.variants.some((v) => v.size && f.sizes!.includes(v.size)));
-  if (f.colors?.length) list = list.filter((p) => p.variants.some((v) => v.color && f.colors!.includes(v.color)));
-  if (f.volumes?.length) list = list.filter((p) => p.variants.some((v) => v.volume && f.volumes!.includes(v.volume)));
+  if (f.sizes?.length || f.colors?.length || f.volumes?.length || f.inStockOnly) list = list.filter((p) => temVariacao(p, f));
   if (f.olfactoryFamilies?.length) {
     list = list.filter((p) => p.olfactoryFamily !== undefined && f.olfactoryFamilies!.includes(p.olfactoryFamily));
   }
@@ -118,7 +129,6 @@ export function filterCatalog(products: Product[], f: CatalogFilters): Product[]
   }
   if (f.minCents !== undefined) list = list.filter((p) => p.priceCents >= f.minCents!);
   if (f.maxCents !== undefined) list = list.filter((p) => p.priceCents <= f.maxCents!);
-  if (f.inStockOnly) list = list.filter((p) => availableCount(p) > 0);
 
   const sort = f.sort ?? 'relevancia';
   const sorted = [...list];

@@ -7,7 +7,7 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { CloseIcon } from '@/components/site/Icons';
 import type { Department, Product } from '@/lib/data/types';
-import { PUBLICOS, filterCatalog } from '@/lib/domain/catalog';
+import { PUBLICOS, filterCatalog, temVariacao } from '@/lib/domain/catalog';
 import { CatalogoOrdenar } from './CatalogoOrdenar';
 import { GradeDePecas } from './GradeDePecas';
 import { OrdemNoPainel } from './OrdemNoPainel';
@@ -142,7 +142,8 @@ function Marcar({
 export function CatalogPage({ base, title, department, products, params, emptyExtra, aviso, backHref }: CatalogPageProps) {
   const query = readCatalogQuery(params);
   const options = catalogOptions(products, department);
-  const results = filterCatalog(products, toCatalogFilters(query, department));
+  const filtros = toCatalogFilters(query, department);
+  const results = filterCatalog(products, filtros);
   const active = activeFilterCount(query);
   const chips = buildChips(query, base);
   const clearHref = catalogHref(base, clearFilters(query));
@@ -389,7 +390,7 @@ export function CatalogPage({ base, title, department, products, params, emptyEx
                 product={p}
                 nivel={2}
                 prioridade={i < 4}
-                cor={query.cor.find((c) => p.variants.some((v) => v.color === c))}
+                cor={query.cor.find((c) => temVariacao(p, { ...filtros, colors: [c] }))}
               />
             ))}
           </GradeDePecas>
