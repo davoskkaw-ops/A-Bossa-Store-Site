@@ -3,6 +3,7 @@
 // Look interativo (prompt, seções 07 e 08). Na chegada a fotografia ocupa a largura toda: figura central nítida,
 // vizinhas menores e desfocadas. Os números abrem "Neste look": a foto cede espaço (56/44) e o painel lista todas
 // as peças. No celular o painel sobe da base da janela. Trocar de look limpa só a seleção temporária.
+import dynamic from 'next/dynamic';
 import {
   useCallback,
   useEffect,
@@ -19,14 +20,15 @@ import { fotoPrincipal } from '@/lib/domain/fotos';
 import { enquadramentoDaTela, pontoNoPalco, transformDoEnquadramento } from '@/lib/domain/framing';
 import type { Enquadramento } from '@/lib/data/types';
 import { swatchFor } from './labels';
+import type { ReposicaoNoLook } from './look-reposicao';
 import {
   SELECAO_VAZIA,
   avisoDaTroca,
   confirmarPecas,
   corInicial,
   diferencaDaVariante,
+  escolherEsgotada,
   escolherNaPeca,
-  esgotado,
   focarPeca,
   incluirPeca,
   linhaParaTrocar,
@@ -38,6 +40,7 @@ import {
 } from './look-selecao';
 import {
   colorsOf,
+  esgotamento,
   findVariant,
   missingChoice,
   selecaoComOpcoesUnicas,
@@ -48,6 +51,9 @@ import {
   type Selection,
 } from './product-options';
 import styles from './home.module.css';
+
+// Só quem abre uma opção esgotada baixa o formulário do aviso.
+const AvisoReposicao = dynamic(() => import('./AvisoReposicao').then((m) => m.AvisoReposicao));
 
 export interface LookHotspotView {
   n: number;
@@ -79,6 +85,7 @@ export interface LookView {
 
 type Aviso = { tom: 'ok' | 'erro' | 'alerta'; texto: string } | null;
 
+const ESCOLHA = { cor: 'uma cor', tamanho: 'um tamanho', volume: 'um volume' } as const;
 const FALTA = { cor: 'a cor', tamanho: 'o tamanho', volume: 'o volume' } as const;
 /** Distância do arrasto horizontal (px) que troca de look. */
 const ARRASTO_TROCA = 56;
@@ -140,7 +147,7 @@ function IconeCerto() {
 }
 
 /** inicial: look que a prévia da gestão abre no centro. */
-export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: string }) {
+export function LookExplorer({ looks, reposicao, inicial }: { looks: LookView[]; reposicao: ReposicaoNoLook; inicial?: string }) {
   const { lines, catalog, add, remove, openDrawer, closeDrawer } = useCart();
   // Com três looks ou mais, a chegada mostra o segundo no centro, com vizinhos dos dois lados (como "02 / 06" no guia).
   const [indice, setIndice] = useState(() => {
@@ -153,6 +160,10 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
   const [selecao, setSelecao] = useState<SelecaoDoLook>(SELECAO_VAZIA);
   const { emEdicao, incluidas, selecoes } = selecao;
   const [aviso, setAviso] = useState<Aviso>(null);
+  const [emailDoAviso, setEmailDoAviso] = useState(reposicao.email);
+  const [pedidos, setPedidos] = useState<Record<string, string>>(() =>
+    Object.fromEntries(reposicao.pedidos.map((sku) => [sku, reposicao.email])),
+  );
   const estreita = useEstreita();
 
   const secao = useRef<HTMLElement>(null);
@@ -257,8 +268,17 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
   }
 
   function escolher(h: LookHotspotView, proxima: Selection, nota?: string) {
-    setSelecao((atual) => escolherNaPeca(atual, h.n, proxima));
+    const semUnidades = esgotamento(h.product, proxima) !== null;
+    setSelecao((atual) => (semUnidades ? escolherEsgotada : escolherNaPeca)(atual, h.n, proxima));
+    // O formulário do aviso precisa de altura: no celular o painel abre inteiro.
+    if (semUnidades) setExpandido(true);
     setAviso(nota ? { tom: 'alerta', texto: nota } : null);
+  }
+
+  /** Pediu o aviso sem dizer o tamanho ou o volume: a mensagem explica e o foco vai para a escolha. */
+  function pedirEscolhaDoAviso(h: LookHotspotView, falta: keyof typeof FALTA) {
+    setAviso({ tom: 'alerta', texto: `Escolha ${FALTA[falta]} de ${h.product.name} para receber o aviso.` });
+    linhas.current[h.n]?.querySelector<HTMLElement>(`.${styles.tamanho}`)?.focus();
   }
 
   function adicionar() {
@@ -437,6 +457,9 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
   const consultando = emEdicao !== null && !incluidas.includes(emEdicao);
   const mostrarTotal = incluidasNoLook.length > 1 || (consultando && incluidasNoLook.length === 1);
   const linhaDaAcao = pecaDaAcao(selecao, look.hotspots.map((h) => h.n));
+  const abertaNoLook = look.hotspots.find((h) => h.n === emEdicao);
+  // Só há uma opção esgotada aberta: no lugar de "Adicionar à sacola" vale o "Avisar quando voltar" da linha.
+  const semCompra = incluidasNoLook.length === 0 && !!abertaNoLook && esgotamento(abertaNoLook.product, selDe(abertaNoLook)) !== null;
   const ordemDaAcao = Math.max(0, look.hotspots.findIndex((h) => h.n === linhaDaAcao)) * 2 + 1;
 
   return (
@@ -578,7 +601,9 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                   const sel = selDe(h);
                   const emLinha = emEdicao === h.n;
                   const incluida = incluidas.includes(h.n);
-                  const semEstoque = esgotado(p);
+                  const esgotada = esgotamento(p, sel);
+                  const falta = esgotada ? missingChoice(p, sel) : null;
+                  const variante = findVariant(p, sel);
                   const cores = colorsOf(p);
                   const tamanhos = sizesOf(p, sel.color);
                   const volumes = volumesOf(p);
@@ -622,7 +647,17 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                         )}
                         <p className={styles.linhaPreco}>{formatBRL(p.priceCents)}</p>
 
-                        {semEstoque ? <p className={styles.linhaAviso}>Esgotado</p> : null}
+                        {esgotada ? (
+                          <p className={styles.linhaAviso}>
+                            {esgotada === 'peca'
+                              ? 'Esgotado'
+                              : esgotada === 'cor'
+                                ? `Esgotado na cor ${sel.color}`
+                                : sel.size
+                                  ? `Tamanho ${sel.size} esgotado`
+                                  : `Volume ${sel.volume} esgotado`}
+                          </p>
+                        ) : null}
 
                         {!emLinha && incluida && resumo ? <p className={styles.linhaResumo}>{resumo}</p> : null}
 
@@ -641,7 +676,7 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                         ) : null}
                       </div>
 
-                      {emLinha && !semEstoque ? (
+                      {emLinha ? (
                         <div className={styles.linhaOpcoes}>
                             {cores.length > 1 ? (
                               <fieldset className={`${styles.opcoes} ${styles.opcoesCor}`}>
@@ -681,7 +716,8 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                                         type="button"
                                         className={styles.tamanho}
                                         aria-pressed={sel.size === t}
-                                        disabled={fora}
+                                        disabled={!v}
+                                        data-esgotado={v && fora ? '' : undefined}
                                         aria-label={fora ? `Tamanho ${t}, esgotado` : `Tamanho ${t}`}
                                         onClick={() => escolher(h, { ...sel, size: t })}
                                       >
@@ -708,7 +744,8 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                                         type="button"
                                         className={styles.tamanho}
                                         aria-pressed={sel.volume === vol}
-                                        disabled={fora}
+                                        disabled={!v}
+                                        data-esgotado={v && fora ? '' : undefined}
                                         aria-label={fora ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
                                         onClick={() => escolher(h, { ...sel, volume: vol })}
                                       >
@@ -721,6 +758,21 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                             ) : volumes.length === 1 ? (
                               <p className={styles.linhaResumo}>Volume · {volumes[0]}</p>
                             ) : null}
+
+                            {esgotada && (variante || falta) ? (
+                              <AvisoReposicao
+                                productId={p.id}
+                                sku={falta ? undefined : variante?.sku}
+                                opcao={[sel.color, sel.size && `tamanho ${sel.size}`, sel.volume].filter(Boolean).join(', ')}
+                                faltaEscolher={falta ? ESCOLHA[falta] : undefined}
+                                email={emailDoAviso}
+                                onEmail={setEmailDoAviso}
+                                pedidoPara={variante ? pedidos[variante.sku] : undefined}
+                                onPedido={(sku, para) => setPedidos((atual) => ({ ...atual, [sku]: para }))}
+                                onFaltaEscolha={() => falta && pedirEscolhaDoAviso(h, falta)}
+                                textos={reposicao.textos}
+                              />
+                            ) : null}
                         </div>
                       ) : null}
 
@@ -729,7 +781,7 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                         className={styles.linhaSinal}
                         aria-pressed={incluida}
                         aria-label={incluida ? `Retirar ${p.name} da seleção` : `Incluir ${p.name}`}
-                        disabled={semEstoque}
+                        disabled={esgotada !== null}
                         onClick={() => alternarInclusao(h.n)}
                       >
                         <span className={styles.sinalCaixa}>{incluida ? <IconeCerto /> : <IconeMais />}</span>
@@ -738,7 +790,11 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                   );
                 })}
 
-                <div className={styles.acao} style={{ ['--ordem' as string]: ordemDaAcao } as CSSProperties}>
+                <div
+                  className={styles.acao}
+                  style={{ ['--ordem' as string]: ordemDaAcao } as CSSProperties}
+                  hidden={semCompra && !aviso}
+                >
                   {mostrarTotal ? (
                     <p className={styles.total}>
                       <span>
@@ -747,7 +803,7 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                       <strong>{formatBRL(total)}</strong>
                     </p>
                   ) : null}
-                  {tudoNaSacola ? (
+                  {semCompra ? null : tudoNaSacola ? (
                     <button type="button" className={`${styles.botao} ${styles.botaoClaro}`} onClick={openDrawer}>
                       Ver sacola
                     </button>

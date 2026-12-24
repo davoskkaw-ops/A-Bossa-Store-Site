@@ -2,11 +2,12 @@
 import Link from 'next/link';
 import { FotoDirigida } from '@/components/ui/Foto';
 import { BRAND } from '@/lib/config/brand';
-import { HeroSequence, type HeroItem } from './HeroSequence';
-import { LookExplorer, type LookView } from './LookExplorer';
+import { HeroSequence } from './HeroSequence';
+import { LookExplorer } from './LookExplorer';
+import type { Vitrine } from './vitrine';
 import styles from './home.module.css';
 
-export function PaginaInicial({ heroes, looks, lookInicial }: { heroes: HeroItem[]; looks: LookView[]; lookInicial?: string }) {
+export function PaginaInicial({ heroes, looks, reposicao, lookInicial }: Vitrine & { lookInicial?: string }) {
   return (
     <>
       <h1 className="sr-only">Bossa</h1>
@@ -32,7 +33,7 @@ export function PaginaInicial({ heroes, looks, lookInicial }: { heroes: HeroItem
         </div>
       </section>
 
-      {looks.length > 0 ? <LookExplorer looks={looks} inicial={lookInicial} /> : null}
+      {looks.length > 0 ? <LookExplorer looks={looks} reposicao={reposicao} inicial={lookInicial} /> : null}
     </>
   );
 }

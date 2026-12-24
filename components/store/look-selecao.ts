@@ -1,7 +1,7 @@
 // Seleção temporária do painel "Neste look" (prompt, seção 08). A peça em edição é separada das peças incluídas:
 // mudar o foco de uma linha não apaga escolhas anteriores nem adiciona o restante do look. Funções puras, sem DOM.
 import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
-import { colorsOf, selecaoComOpcoesUnicas, type ProductView, type Selection, type VariantView } from './product-options';
+import { colorsOf, esgotamento, selecaoComOpcoesUnicas, type ProductView, type Selection, type VariantView } from './product-options';
 
 export interface PecaDoLook {
   /** Número da peça sobre a foto. */
@@ -24,10 +24,6 @@ export interface SelecaoDoLook {
 
 export const SELECAO_VAZIA: SelecaoDoLook = { emEdicao: null, incluidas: [], selecoes: {} };
 
-export function esgotado(p: ProductView): boolean {
-  return p.variants.every((v) => v.available <= 0);
-}
-
 /** Cor em que a peça abre: a associada na gestão, se ainda existir; senão, a primeira do cadastro. */
 export function corInicial({ product, color }: PecaDoLook): string | undefined {
   const cores = colorsOf(product);
@@ -38,6 +34,11 @@ export function corInicial({ product, color }: PecaDoLook): string | undefined {
 export function selecaoInicial(peca: PecaDoLook): Selection {
   const color = corInicial(peca);
   return selecaoComOpcoesUnicas(peca.product, color ? { color } : {});
+}
+
+/** A escolha atual da peça não tem unidade: a linha oferece o aviso de reposição, e a peça não entra na compra. */
+export function semUnidade(s: SelecaoDoLook, peca: PecaDoLook): boolean {
+  return esgotamento(peca.product, s.selecoes[peca.n] ?? selecaoInicial(peca)) !== null;
 }
 
 function comInclusao(incluidas: number[], n: number): number[] {
@@ -57,7 +58,7 @@ export function focarPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
 /** "+": inclui a peça opcional e abre a linha dela para a escolha da variação. */
 export function incluirPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
   const aberta = focarPeca(s, peca);
-  if (esgotado(peca.product)) return aberta;
+  if (semUnidade(s, peca)) return aberta;
   return { ...aberta, incluidas: comInclusao(s.incluidas, peca.n), consultada: s.consultada === peca.n ? undefined : s.consultada };
 }
 
@@ -69,7 +70,7 @@ export function incluirPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
 export function tocarPeca(s: SelecaoDoLook, peca: PecaDoLook, painelAberto: boolean): SelecaoDoLook {
   const { n } = peca;
   const escolhidas = s.incluidas.filter((x) => x !== s.consultada);
-  const consulta = !esgotado(peca.product) && !escolhidas.includes(n) && (!painelAberto || escolhidas.length === 0);
+  const consulta = !semUnidade(s, peca) && !escolhidas.includes(n) && (!painelAberto || escolhidas.length === 0);
   return { ...focarPeca(s, peca), incluidas: consulta ? [...escolhidas, n] : escolhidas, consultada: consulta ? n : undefined };
 }
 
@@ -78,6 +79,16 @@ export function escolherNaPeca(s: SelecaoDoLook, n: number, selecao: Selection):
   return {
     ...s,
     incluidas: comInclusao(s.incluidas, n),
+    consultada: s.consultada === n ? undefined : s.consultada,
+    selecoes: { ...s.selecoes, [n]: selecao },
+  };
+}
+
+/** Opção sem unidade, tocada para pedir o aviso: fica marcada na linha, e a peça sai da compra até a pessoa escolher outra. */
+export function escolherEsgotada(s: SelecaoDoLook, n: number, selecao: Selection): SelecaoDoLook {
+  return {
+    ...s,
+    incluidas: s.incluidas.filter((x) => x !== n),
     consultada: s.consultada === n ? undefined : s.consultada,
     selecoes: { ...s.selecoes, [n]: selecao },
   };

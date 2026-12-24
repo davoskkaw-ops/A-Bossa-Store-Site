@@ -892,6 +892,21 @@ button.linhaNome {
   cursor: not-allowed;
 }
 
+/* Esgotado pode ser escolhido para o aviso de reposição, como na página da peça: riscado, com texto de 4,5:1. */
+.tamanho[data-esgotado] {
+  border: 1px dashed rgba(57, 39, 31, 0.36);
+  color: rgba(86, 64, 54, 0.8);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.tamanho[data-esgotado][aria-pressed='true'],
+.tamanho[data-esgotado][aria-pressed='true']:hover {
+  border: 2px solid var(--cafe);
+  background: var(--linho);
+  color: var(--cafe);
+}
+
 /* Ação: fica logo abaixo da linha em edição (computador) ou presa à base do painel (celular).
    Presa à base, o total e o botão dividem a mesma faixa: a barra não cresce sobre os tamanhos. */
 .acao {
@@ -917,6 +932,10 @@ button.linhaNome {
 }
 
 /* O botão fica à direita do total; sem total, ocupa a faixa inteira. O aviso vem sempre na largura toda. */
+.acao[hidden] {
+  display: none;
+}
+
 .acao > .botao,
 .acao > .aviso {
   grid-column: 1 / -1;

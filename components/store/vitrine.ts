@@ -6,6 +6,7 @@ import { fotoRecorte } from '@/lib/domain/fotos';
 import { posicaoFotoDe } from '@/lib/domain/framing';
 import type { HeroItem } from './HeroSequence';
 import type { LookView } from './LookExplorer';
+import { reposicaoDosLooks, type ReposicaoNoLook } from './look-reposicao';
 import { toProductView } from './product-options';
 
 /** Largura dividida pela altura de uma foto do conjunto gerado. Foto enviada pelo painel usa a proporção indicada. */
@@ -19,9 +20,17 @@ export interface OpcoesDaVitrine {
   rascunhos?: boolean;
   /** Prévia de um look: entra mesmo fora da loja. */
   look?: string;
+  /** E-mail da conta de quem entrou, para o aviso de reposição das peças do look. */
+  email?: string;
 }
 
-export function montarVitrine(s: StoreState, { rascunhos = false, look }: OpcoesDaVitrine = {}): { heroes: HeroItem[]; looks: LookView[] } {
+export interface Vitrine {
+  heroes: HeroItem[];
+  looks: LookView[];
+  reposicao: ReposicaoNoLook;
+}
+
+export function montarVitrine(s: StoreState, { rascunhos = false, look, email }: OpcoesDaVitrine = {}): Vitrine {
   const published = (id: string) => s.products.find((p) => p.id === id && p.status === 'publicado');
 
   // Abertura: quatro momentos, na ordem da gestão. Momento sem recorte fotográfico não entra.
@@ -71,5 +80,6 @@ export function montarVitrine(s: StoreState, { rascunhos = false, look }: Opcoes
     })
     .filter((l) => l.hotspots.length > 0);
 
-  return { heroes, looks };
+  const pecas = looks.flatMap((l) => l.hotspots.map((h) => h.product.id));
+  return { heroes, looks, reposicao: reposicaoDosLooks(s, pecas, email) };
 }
