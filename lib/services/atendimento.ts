@@ -25,6 +25,7 @@ import {
   type TipoDeProtocolo,
   type TrocaInput,
 } from '@/lib/domain/atendimento';
+import { custosDoItem } from '@/lib/domain/finance';
 import { formatBRL } from '@/lib/domain/money';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { availableOf, consumeStock, restock } from '@/lib/domain/stock';
@@ -245,6 +246,15 @@ function baixarDaTroca(state: StoreState, o: Order, t: Exchange, saida: SaidaCon
   o.events.push({ at, actor, text: `${motivo}: a peça nova é ${item.name}, ${label}, ${emUnidades(qty)}.` });
 }
 
+/** Só o que voltou ao estoque devolve custo ao lucro; o que saiu na troca é custo de novo. Uma vez por protocolo. */
+function registrarCusto(state: StoreState, o: Order, t: Exchange, at: string): void {
+  const item = o.items.find((i) => i.sku === t.sku);
+  const { costCents, unitExpenseCents } = item ? custosDoItem(item, state.products.find((p) => p.id === item.productId)) : { costCents: undefined, unitExpenseCents: 0 };
+  if (costCents === undefined) return;
+  const amountCents = ((t.restocked?.qty ?? 0) - (t.sent?.qty ?? 0)) * (costCents + unitExpenseCents);
+  if (amountCents !== 0) (o.returnedCosts ??= []).push({ protocolo: t.protocolo, at, amountCents });
+}
+
 /** Troca concluída antes de a saída ser registrada: a mesma baixa, uma vez, no dia em que a gestão informa. */
 export function registrarSaidaDaTroca(state: StoreState, id: string, pedida: SaidaDaTroca, actor: string, now: Date): Resultado {
   const t = state.exchanges.find((x) => x.id === id);
@@ -255,6 +265,7 @@ export function registrarSaidaDaTroca(state: StoreState, id: string, pedida: Sai
   if ('erros' in saida) return { ok: false, erro: 'Revise o campo destacado.', erros: saida.erros };
   const at = now.toISOString();
   baixarDaTroca(state, o, t, saida, actor, at);
+  registrarCusto(state, o, t, at);
   t.updatedAt = at;
   o.updatedAt = at;
   return ok('Saída registrada. O estoque já está atualizado.');
@@ -325,6 +336,7 @@ export function atualizarProtocolo(
     t.restocked = { qty: voltaram, by: actor, at };
     if (volta) reporNoEstoque(state, o, volta, voltaram, `${nome}: peça em condição de venda`, actor, at);
     if (saida) baixarDaTroca(state, o, t, saida, actor, at);
+    registrarCusto(state, o, t, at);
     o.events.push({ at, actor, soGestao: true, text: `${nome}: ${textoDaVolta(voltaram, t.qty)}.` });
   }
   o.events.push({ at, actor, text: `${nome}: ${oQueHouve}.` });

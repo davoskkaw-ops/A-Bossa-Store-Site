@@ -501,6 +501,8 @@ export interface Order {
   requestedCoupon?: string;
   /** Devoluções de dinheiro, da mais antiga para a mais nova. Ausente = nada foi devolvido. */
   refunds?: Refund[];
+  /** Custo das unidades repostas numa troca ou devolução, menos o das que saíram na troca. Soma ao lucro no dia do registro. */
+  returnedCosts?: { protocolo: string; at: string; amountCents: number }[];
   /** Contestações da cobrança, da mais antiga para a mais nova. Ausente = nenhuma. */
   disputes?: Dispute[];
   /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
