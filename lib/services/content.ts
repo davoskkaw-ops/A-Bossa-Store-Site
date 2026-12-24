@@ -660,7 +660,7 @@ function envioEmCurso(job: ContentJob, now: Date): boolean {
   return (job.publicacoes ?? []).some((p) => p.situacao === 'enviando' && now.getTime() - new Date(p.em).getTime() < ENVIO_SEM_RESPOSTA_MS);
 }
 
-/** Agendar peça aprovada, ou reagendar peça já agendada. Data e horário são de Brasília. */
+/** Agendar peça aprovada, reagendar peça já agendada ou retomar peça pausada com novo horário. Data e horário são de Brasília. */
 export async function scheduleContentJob(
   jobId: string,
   date: string,
@@ -690,6 +690,14 @@ export async function scheduleContentJob(
       job.scheduledAt = iso;
       job.updatedAt = at;
       audit(s, actor, `Peça ${job.id} reagendada para ${formatSchedule(iso)} por ${actor}.`, at);
+      return { ok: true, scheduledAt: iso };
+    }
+    // Pausada: o novo horário já retoma, sem voltar para aprovada.
+    if (job.status === 'pausado') {
+      job.status = 'agendado';
+      job.scheduledAt = iso;
+      job.updatedAt = at;
+      audit(s, actor, `Agendamento da peça ${job.id} retomado por ${actor} com novo horário: ${formatSchedule(iso)}.`, at);
       return { ok: true, scheduledAt: iso };
     }
     return { ok: false, error: 'Só peças aprovadas podem ser agendadas.' };
@@ -817,7 +825,7 @@ export async function resumeContentJob(jobId: string, actor: string, now: Date =
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
     if (!canTransitionJob(job.status, 'agendado')) return { ok: false, error: 'Só peças pausadas podem ser retomadas.' };
     if (!job.scheduledAt || new Date(job.scheduledAt).getTime() <= now.getTime()) {
-      return { ok: false, error: 'O horário agendado já passou. Reagende a peça antes de retomar.' };
+      return { ok: false, error: 'O horário agendado já passou. Escolha um novo horário para retomar.' };
     }
     const at = now.toISOString();
     job.status = 'agendado';
