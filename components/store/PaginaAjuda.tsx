@@ -2,9 +2,10 @@ import Link from 'next/link';
 import { LinkDoCanal } from '@/components/site/LinkDoCanal';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { getSessionUser } from '@/lib/auth/session';
-import type { LinksDaLoja, PerguntaFrequente } from '@/lib/data/types';
+import type { LinksDaLoja } from '@/lib/data/types';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { destinoDoCanal, NOME_DO_CANAL, whatsappPorExtenso, type Canal } from '@/lib/domain/textos';
+import type { TextosDaAjuda } from '@/lib/services/textos';
 import { loadOwnMessages, loadOwnOrders } from './data';
 import styles from './institucional.module.css';
 import { formatDateTime } from './OrderDetails';
@@ -19,7 +20,7 @@ function enderecoVisivel(links: LinksDaLoja, canal: Canal): string {
 }
 
 /** Página de Ajuda. Recebe os textos prontos: na loja, os publicados; na prévia da gestão, os do rascunho. */
-export async function PaginaAjuda({ links, perguntas }: { links: LinksDaLoja; perguntas: PerguntaFrequente[] }) {
+export async function PaginaAjuda({ links, perguntas, politicas }: TextosDaAjuda) {
   const user = await getSessionUser();
   const pedidos = user ? (await loadOwnOrders(user.id)).map((o) => ({ id: o.id, number: o.number })) : [];
   const mensagens = user ? await loadOwnMessages(user.id) : [];
@@ -39,21 +40,13 @@ export async function PaginaAjuda({ links, perguntas }: { links: LinksDaLoja; pe
             </details>
           ))}
           <ul className={styles.regras}>
-            <li>
-              <Link href="/politicas/entregas" className={styles.link}>
-                Entregas e prazos
-              </Link>
-            </li>
-            <li>
-              <Link href="/politicas/trocas" className={styles.link}>
-                Trocas e devoluções
-              </Link>
-            </li>
-            <li>
-              <Link href="/politicas/reembolsos" className={styles.link}>
-                Reembolsos
-              </Link>
-            </li>
+            {(['entregas', 'trocas', 'reembolsos'] as const).map((slug) => (
+              <li key={slug}>
+                <Link href={`/politicas/${slug}`} className={styles.link}>
+                  {politicas[slug].title}
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
       </section>

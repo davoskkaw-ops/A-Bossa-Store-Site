@@ -72,7 +72,7 @@ export function PoliticasEditor({ inicial, reposicao, temRascunho, temVersao, re
                   ) : (
                     <AreaField id={`${id}-resposta`} label="Resposta *" rows={3} value={p.answer} error={erros[`${id}-resposta`]} maxLength={LIMITES.resposta} onChange={(e) => alterar(i, { answer: e.target.value }, `${id}-resposta`)} />
                   )}
-                  <div className={cls.actions}>
+                  <div className={cls.actions} data-curtos="">
                     <button type="button" className={cls.botaoFoto} disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${nome}`}>Subir</button>
                     <button type="button" className={cls.botaoFoto} disabled={i === v.perguntas.length - 1} onClick={() => mover(i, 1)} aria-label={`Descer ${nome}`}>Descer</button>
                     {dePagamento ? null : <button type="button" className={cls.botaoFoto} onClick={() => perguntas(v.perguntas.filter((x) => x.id !== p.id))} aria-label={`Retirar ${nome}`}>Retirar</button>}

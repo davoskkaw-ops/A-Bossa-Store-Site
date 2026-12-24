@@ -60,11 +60,17 @@ export function emEdicao<T>(state: StoreState, g: GrupoDeTexto<T>): T {
   return versoesDe(state, g)?.rascunho ?? publicado(state, g);
 }
 
+export interface TextosDaAjuda {
+  links: LinksDaLoja;
+  perguntas: PerguntaFrequente[];
+  politicas: PoliticasEAjuda['politicas'];
+}
+
 /** O que a Ajuda mostra. `rascunho` só na prévia da gestão, e só para o grupo indicado. */
-export function textosDaAjuda(state: StoreState, rascunho?: 'links' | 'politicas'): { links: LinksDaLoja; perguntas: PerguntaFrequente[] } {
+export function textosDaAjuda(state: StoreState, rascunho?: 'links' | 'politicas'): TextosDaAjuda {
   const links = rascunho === 'links' ? emEdicao(state, LINKS) : publicado(state, LINKS);
-  const { perguntas } = rascunho === 'politicas' ? emEdicao(state, POLITICAS) : publicado(state, POLITICAS);
-  return { links, perguntas: perguntasDaAjuda(perguntas, links.meios, state.settings.installments?.max ?? 1) };
+  const { perguntas, politicas } = rascunho === 'politicas' ? emEdicao(state, POLITICAS) : publicado(state, POLITICAS);
+  return { links, politicas, perguntas: perguntasDaAjuda(perguntas, links.meios, state.settings.installments?.max ?? 1) };
 }
 
 /** Por que a compra não pode usar esta forma de pagamento, ou null quando pode. */

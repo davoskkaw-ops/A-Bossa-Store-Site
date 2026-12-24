@@ -3,32 +3,33 @@ import { BRAND } from '@/lib/config/brand';
 import { read } from '@/lib/data/repository';
 import type { LinksDaLoja } from '@/lib/data/types';
 import { destinoDoCanal, MEIOS_DE_PAGAMENTO, NOME_DO_CANAL, type Canal } from '@/lib/domain/textos';
-import { LINKS, publicado } from '@/lib/services/textos';
+import type { PolicySlug } from '@/lib/domain/textos-padrao';
+import { LINKS, POLITICAS, publicado } from '@/lib/services/textos';
 import { LinkDoCanal } from './LinkDoCanal';
 import { AssinaturaGrande } from './Wordmark';
 
 // Rodapé centralizado (prompt, seção 09; guia, página 8): quatro colunas, bandeiras e assinatura.
-// Os canais e as bandeiras vêm de Configurações, Textos da loja. Canal sem endereço leva ao "Fale conosco" do site.
+// Os canais, as bandeiras e os nomes das políticas vêm de Configurações, Textos da loja. Canal sem endereço leva ao "Fale conosco" do site.
 const CONTATO = '/ajuda#contato';
 
-type Item = { label: string; href: string } | { canal: Canal };
+type Item = { label: string; href: string } | { canal: Canal } | { politica: PolicySlug };
 
 const COLUMNS: { title: string; links: Item[] }[] = [
   {
     title: 'Ajuda',
     links: [
       { label: 'Perguntas frequentes', href: '/ajuda' },
-      { label: 'Entregas e prazos', href: '/politicas/entregas' },
-      { label: 'Trocas e devoluções', href: '/politicas/trocas' },
+      { politica: 'entregas' },
+      { politica: 'trocas' },
     ],
   },
   {
     title: 'Políticas',
     links: [
-      { label: 'Privacidade', href: '/politicas/privacidade' },
-      { label: 'Cookies', href: '/politicas/cookies' },
-      { label: 'Termos de uso', href: '/politicas/termos' },
-      { label: 'Reembolsos', href: '/politicas/reembolsos' },
+      { politica: 'privacidade' },
+      { politica: 'cookies' },
+      { politica: 'termos' },
+      { politica: 'reembolsos' },
     ],
   },
   {
@@ -52,7 +53,8 @@ const COLUMNS: { title: string; links: Item[] }[] = [
 
 /** `rascunho` só na prévia da gestão: mostra os links e as bandeiras ainda não publicados. */
 export async function Footer({ rascunho }: { rascunho?: LinksDaLoja } = {}) {
-  const links = rascunho ?? (await read((s) => publicado(s, LINKS)));
+  const { publicados, politicas } = await read((s) => ({ publicados: publicado(s, LINKS), politicas: publicado(s, POLITICAS).politicas }));
+  const links = rascunho ?? publicados;
   return (
     <footer className="site-footer">
       <nav className="site-footer__cols" aria-label="Rodapé">
@@ -60,17 +62,21 @@ export async function Footer({ rascunho }: { rascunho?: LinksDaLoja } = {}) {
           <div key={col.title}>
             <h2 className="site-footer__title">{col.title}</h2>
             <ul className="site-footer__list">
-              {col.links.map((l) =>
-                'canal' in l ? (
-                  <li key={l.canal}>
-                    <LinkDoCanal href={destinoDoCanal(links, l.canal) ?? CONTATO}>{NOME_DO_CANAL[l.canal]}</LinkDoCanal>
+              {col.links.map((l) => {
+                if ('canal' in l) {
+                  return (
+                    <li key={l.canal}>
+                      <LinkDoCanal href={destinoDoCanal(links, l.canal) ?? CONTATO}>{NOME_DO_CANAL[l.canal]}</LinkDoCanal>
+                    </li>
+                  );
+                }
+                const { href, label } = 'politica' in l ? { href: `/politicas/${l.politica}`, label: politicas[l.politica].title } : l;
+                return (
+                  <li key={href + label}>
+                    <Link href={href}>{label}</Link>
                   </li>
-                ) : (
-                  <li key={l.label}>
-                    <Link href={l.href}>{l.label}</Link>
-                  </li>
-                ),
-              )}
+                );
+              })}
             </ul>
           </div>
         ))}

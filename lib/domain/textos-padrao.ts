@@ -8,6 +8,7 @@ export const POLITICAS_PADRAO: PoliticasEAjuda['politicas'] = {
     paragraphs: [
       'Guardamos os dados que você informa para criar a conta, entregar pedidos e responder ao atendimento: nome, e-mail, endereços e histórico de compras.',
       'Quando você pede o aviso de reposição de uma peça esgotada, guardamos o e-mail informado e a peça só para esse aviso.',
+      'Quando você digita o CEP de um endereço, ele é consultado em um serviço público de endereços, hoje o ViaCEP, para preencher rua, bairro e cidade. Só o CEP é enviado nessa consulta.',
       'Sua senha é guardada de forma protegida e ninguém da loja consegue vê-la. Também não guardamos dados de cartão.',
       'Você pode atualizar seus dados e endereços na conta. Pedidos de exclusão e outros direitos são tratados pelo atendimento.',
     ],

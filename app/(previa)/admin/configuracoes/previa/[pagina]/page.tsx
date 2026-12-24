@@ -7,10 +7,14 @@ import { exigirGestao } from '@/components/admin/access';
 import cls from '@/components/admin/admin.module.css';
 import { CascaDaLoja } from '@/components/site/CascaDaLoja';
 import { PaginaAjuda } from '@/components/store/PaginaAjuda';
+import { PaginaPolitica } from '@/components/store/PaginaPolitica';
 import { read } from '@/lib/data/repository';
-import { emEdicao, LINKS, situacaoDe, textosDaAjuda } from '@/lib/services/textos';
+import { isPolicySlug } from '@/lib/domain/textos-padrao';
+import { emEdicao, LINKS, POLITICAS, situacaoDe, textosDaAjuda } from '@/lib/services/textos';
 
 export const metadata: Metadata = { title: 'Prévia dos textos', robots: { index: false, follow: false } };
+
+const BASE = '/admin/configuracoes/previa';
 
 function Faixa({ temRascunho, grupo }: { temRascunho: boolean; grupo: string }) {
   return (
@@ -24,16 +28,25 @@ function Faixa({ temRascunho, grupo }: { temRascunho: boolean; grupo: string }) 
 export default async function PreviaDosTextos({ params }: { params: Promise<{ pagina: string }> }) {
   await exigirGestao();
   const { pagina } = await params;
-  if (pagina !== 'links') notFound();
-  const { rascunho, temRascunho, textos } = await read((s) => ({
-    rascunho: emEdicao(s, LINKS),
-    temRascunho: situacaoDe(s, LINKS).temRascunho,
-    textos: textosDaAjuda(s, 'links'),
-  }));
+  if (pagina === 'links') {
+    const { rascunho, temRascunho, textos } = await read((s) => ({
+      rascunho: emEdicao(s, LINKS),
+      temRascunho: situacaoDe(s, LINKS).temRascunho,
+      textos: textosDaAjuda(s, 'links'),
+    }));
+    return (
+      <CascaDaLoja rascunho={rascunho}>
+        <Faixa temRascunho={temRascunho} grupo="links" />
+        <PaginaAjuda {...textos} />
+      </CascaDaLoja>
+    );
+  }
+  if (pagina !== 'ajuda' && !isPolicySlug(pagina)) notFound();
+  const { temRascunho, textos } = await read((s) => ({ temRascunho: situacaoDe(s, POLITICAS).temRascunho, textos: textosDaAjuda(s, 'politicas') }));
   return (
-    <CascaDaLoja rascunho={rascunho}>
-      <Faixa temRascunho={temRascunho} grupo="links" />
-      <PaginaAjuda {...textos} />
+    <CascaDaLoja>
+      <Faixa temRascunho={temRascunho} grupo="politicas" />
+      {pagina === 'ajuda' ? <PaginaAjuda {...textos} /> : <PaginaPolitica slug={pagina} politicas={textos.politicas} base={BASE} ajuda={`${BASE}/ajuda`} />}
     </CascaDaLoja>
   );
 }

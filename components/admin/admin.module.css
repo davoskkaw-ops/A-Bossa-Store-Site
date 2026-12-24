@@ -490,6 +490,11 @@
   gap: 4px 20px;
   align-items: center;
 }
+/* Rótulos curtos, como Subir: a área de toque não fica menor que 44 px. */
+.actions[data-curtos] .botaoFoto {
+  min-width: 44px;
+  text-align: left;
+}
 .comFoto {
   display: grid;
   gap: 18px;
