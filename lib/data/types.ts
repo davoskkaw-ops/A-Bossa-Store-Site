@@ -828,6 +828,8 @@ export interface Exchange {
   attachment?: AttachmentRef;
   /** Unidades que voltaram em condição de venda, informadas ao concluir. Zero também é resposta. */
   restocked?: { qty: number; by: string; at: string };
+  /** Só na troca: a opção da mesma peça que saiu do estoque. Ausente na troca concluída antes deste registro. */
+  sent?: { sku: string; label: string; qty: number; by: string; at: string };
   /** Mudanças de situação e respostas da equipe, em ordem. O cliente vê a situação e o texto, nunca o nome de quem respondeu. */
   updates?: ExchangeUpdate[];
   status: 'solicitada' | 'em_analise' | 'aprovada' | 'recusada' | 'concluida';

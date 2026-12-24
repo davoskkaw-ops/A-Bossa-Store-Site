@@ -9,6 +9,8 @@ vi.mock('server-only', () => ({}));
 const AGORA = new Date('2026-12-24T12:00:00.000Z');
 const ATOR = 'Gestão demonstração';
 const SKU = 'CAM-LIN-MAR-M';
+/** A troca também baixa a peça que sai: aqui, sempre outra opção, para o estoque da devolvida contar só a volta. */
+const SAIDA = { sku: 'CAM-LIN-MAR-G', qty: 1 };
 
 let o: Order;
 const estoque = () => getState().products.flatMap((p) => p.variants).find((v) => v.sku === SKU)!.stock;
@@ -16,7 +18,7 @@ const protocolo = () => getState().exchanges.at(-1)!;
 const pedir = (kind: 'troca' | 'devolucao', qty = 2) =>
   solicitarTroca(getState(), o.customerId, o.id, { kind, sku: SKU, qty, motivo: 'Não serviu' }, AGORA);
 const mover = (status: string, voltaram?: number, texto = '') =>
-  atualizarProtocolo(getState(), protocolo().id, { status, texto, voltaram }, ATOR, AGORA);
+  atualizarProtocolo(getState(), protocolo().id, { status, texto, voltaram, saida: SAIDA }, ATOR, AGORA);
 const devolverDinheiro = (valorCents = protocolo().refundCents!) => registrarReembolso(getState(), o.id, { valorCents, motivo: 'Devolução da peça', chave: 'r-1' }, ATOR, AGORA);
 
 beforeEach(() => {
@@ -40,6 +42,7 @@ describe('P5: a peça devolvida volta ao estoque ao concluir o protocolo', () =>
     expect(restocked).toEqual({ qty: 1, by: ATOR, at: AGORA.toISOString() });
     expect(getState().stockMovements).toEqual([
       expect.objectContaining({ sku: SKU, delta: 1, tipo: 'devolucao', ator: ATOR, pedidoId: o.id, criadoEm: AGORA.toISOString(), motivo: `Troca ${codigo}: peça em condição de venda` }),
+      expect.objectContaining({ sku: SAIDA.sku, delta: -1, tipo: 'saida' }),
     ]);
     expect(getState().audit.some((a) => a.area === 'estoque' && a.text.startsWith(`${SKU}: devolução +1 (${antes} → ${antes + 1}).`) && a.text.includes(codigo))).toBe(true);
     expect(o.events.at(-2)).toMatchObject({ soGestao: true, text: `Troca ${codigo}: 1 de 2 unidades voltou ao estoque.` });
@@ -75,7 +78,7 @@ describe('P5: a peça devolvida volta ao estoque ao concluir o protocolo', () =>
     mover('concluida', 2);
     expect(mover('concluida', 2).ok).toBe(false);
     expect(estoque()).toBe(antes + 2);
-    expect(getState().stockMovements).toHaveLength(1);
+    expect(getState().stockMovements).toHaveLength(2);
   });
 
   it('o estorno total de pedido entregue não devolve estoque: só o protocolo soma a peça', () => {

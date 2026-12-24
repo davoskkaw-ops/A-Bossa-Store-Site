@@ -9,7 +9,7 @@ import { FotosDaExpedicao } from '@/components/admin/FotosDaExpedicao';
 import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
-import { faltaDevolver, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
+import { faltaDevolver, opcoesDaPeca, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { contestacaoAberta, devolvivelAgora, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { diaLocal } from '@/lib/services/admin-catalog';
@@ -39,7 +39,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       .map((t, _i, todas) => {
         const pedido = s.orders.find((o) => o.id === id);
         // Quanto falta registrar em Ações para a devolução poder ser concluída: só a gestão trata de dinheiro.
-        return { t, falta: podeGestao && pedido ? faltaDevolver(pedido, t, todas) : undefined };
+        const opcoes = podeGestao ? opcoesDaPeca(s.products, pedido?.items.find((i) => i.sku === t.sku)?.productId) : [];
+        return { t, opcoes, falta: podeGestao && pedido ? faltaDevolver(pedido, t, todas) : undefined };
       }),
     emails: (podeGestao ? s.orderEmails ?? [] : [])
       .filter((m) => m.orderId === id)
@@ -232,9 +233,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             ) : null}
             {comunicacao.trocas.length > 0 ? (
               <ul className={styles.lista} aria-label="Trocas e devoluções do pedido">
-                {comunicacao.trocas.map(({ t, falta }) => (
+                {comunicacao.trocas.map(({ t, falta, opcoes }) => (
                   <li key={t.id} className={styles.mensagem}>
-                    <ProtocoloTroca protocolo={t} item={comunicacao.itens.find((i) => i.sku === t.sku)} faltaCents={falta} podeGestao={podeGestao} />
+                    <ProtocoloTroca protocolo={t} item={comunicacao.itens.find((i) => i.sku === t.sku)} faltaCents={falta} opcoes={opcoes} podeGestao={podeGestao} />
                   </li>
                 ))}
               </ul>

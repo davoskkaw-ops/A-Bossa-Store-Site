@@ -4,9 +4,12 @@
 import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
 import { rotuloDaExpedicao } from '@/lib/domain/orders';
 import {
+  emUnidades,
   envioRepetido,
   faltaDevolver,
+  faltaSaidaDaTroca,
   gerarProtocolo,
+  opcoesDaPeca,
   protocoloAberto,
   PROXIMAS_SITUACOES,
   SITUACAO_PROTOCOLO,
@@ -24,7 +27,7 @@ import {
 } from '@/lib/domain/atendimento';
 import { formatBRL } from '@/lib/domain/money';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
-import { availableOf, restock } from '@/lib/domain/stock';
+import { availableOf, consumeStock, restock } from '@/lib/domain/stock';
 import type { AttachmentRef, Exchange, Order, OrderItem, StoreState, SupportMessage } from '@/lib/data/types';
 import { registrarMovimento } from './admin-catalog';
 import { prepararEmailDoProtocolo } from './emails-protocolo';
@@ -196,11 +199,90 @@ function reporNoEstoque(state: StoreState, o: Order, item: OrderItem, qty: numbe
   state.audit.push({ at, actor, area: 'estoque', text: `${item.sku}: devolução +${qty} (${antes} → ${estoque()}). Motivo: ${motivo}. Responsável: ${actor}.` });
 }
 
+/** A peça que vai para o cliente na troca: uma opção da mesma peça e quantas unidades. */
+export interface SaidaDaTroca {
+  sku: string;
+  qty: number;
+}
+
+/** Uma saída conferida: quem recebe já pode baixar. */
+interface SaidaConferida extends SaidaDaTroca {
+  item: OrderItem;
+  label: string;
+}
+
+/**
+ * Confere a peça que sai, sem alterar nada. Sem escolha, vale a mesma opção e a quantidade do protocolo. `voltaram` são as
+ * unidades que a mesma operação repõe antes: elas também podem sair.
+ */
+function conferirSaida(state: StoreState, o: Order, t: Exchange, pedida: SaidaDaTroca | undefined, voltaram: number): SaidaConferida | { erros: Record<string, string> } {
+  const { sku, qty } = pedida ?? { sku: t.sku, qty: t.qty };
+  const item = o.items.find((i) => i.sku === t.sku);
+  const opcao = opcoesDaPeca(state.products, item?.productId).find((x) => x.sku === sku);
+  const erros: Record<string, string> = {};
+  if (!item || !opcao) erros.saida = sku ? 'Esta opção não está no cadastro da peça. Escolha outra ou devolva o valor.' : 'Escolha a opção que vai para o cliente.';
+  if (!Number.isInteger(qty) || qty < 1 || qty > t.qty) erros.saidaQty = `Informe quantas unidades vão para o cliente, de 1 a ${t.qty}.`;
+  if (!item || !opcao || erros.saidaQty) return { erros };
+  const v = state.products.flatMap((p) => p.variants).find((x) => x.sku === sku)!;
+  const disponivel = availableOf({ ...v, stock: v.stock + (sku === t.sku ? voltaram : 0) });
+  if (disponivel < qty) {
+    const quanto = disponivel === 0 ? 'está esgotada' : disponivel === 1 ? 'só resta 1 unidade' : `só restam ${disponivel} unidades`;
+    return { erros: { saida: `Não há estoque para enviar ${item.name}, ${opcao.rotulo}: ${quanto}. Escolha outra opção ou devolva o valor.` } };
+  }
+  return { sku, qty, item, label: opcao.rotulo };
+}
+
+/** Baixa do estoque a peça enviada e registra qual foi no protocolo e no histórico do pedido. */
+function baixarDaTroca(state: StoreState, o: Order, t: Exchange, saida: SaidaConferida, actor: string, at: string): void {
+  const { sku, qty, item, label } = saida;
+  const estoque = () => state.products.flatMap((p) => p.variants).find((v) => v.sku === sku)!.stock;
+  const antes = estoque();
+  const motivo = `Troca ${t.protocolo}`;
+  state.products = consumeStock(state.products, [{ productId: item.productId, variantId: sku, qty }], false);
+  registrarMovimento(state, { sku, delta: -qty, tipo: 'saida', motivo, ator: actor, pedidoId: o.id, criadoEm: at });
+  state.audit.push({ at, actor, area: 'estoque', text: `${sku}: saída -${qty} (${antes} → ${estoque()}). Motivo: ${motivo}. Responsável: ${actor}.` });
+  t.sent = { sku, label, qty, by: actor, at };
+  o.events.push({ at, actor, text: `${motivo}: a peça nova é ${item.name}, ${label}, ${emUnidades(qty)}.` });
+}
+
+/** Troca concluída antes de a saída ser registrada: a mesma baixa, uma vez, no dia em que a gestão informa. */
+export function registrarSaidaDaTroca(state: StoreState, id: string, pedida: SaidaDaTroca, actor: string, now: Date): Resultado {
+  const t = state.exchanges.find((x) => x.id === id);
+  const o = t && state.orders.find((x) => x.id === t.orderId);
+  if (!t || !o) return falha('Protocolo não encontrado.');
+  if (!faltaSaidaDaTroca(t)) return falha(t.sent ? 'A saída desta troca já está registrada.' : 'Só a troca concluída tem saída a registrar.');
+  const saida = conferirSaida(state, o, t, pedida, 0);
+  if ('erros' in saida) return { ok: false, erro: 'Revise o campo destacado.', erros: saida.erros };
+  const at = now.toISOString();
+  baixarDaTroca(state, o, t, saida, actor, at);
+  t.updatedAt = at;
+  o.updatedAt = at;
+  return ok('Saída registrada. O estoque já está atualizado.');
+}
+
+/** Sem a peça para enviar, a troca aberta segue como devolução do valor. O dinheiro é registrado em Ações, no pedido. */
+export function virarDevolucao(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const t = state.exchanges.find((x) => x.id === id);
+  const o = t && state.orders.find((x) => x.id === t.orderId);
+  if (!t || !o) return falha('Protocolo não encontrado.');
+  if (!protocoloAberto(t)) return falha('Este protocolo já foi encerrado.');
+  if (t.kind === 'devolucao') return falha('Este protocolo já é uma devolução.');
+  const refundCents = valorDaDevolucao(o, t.sku, t.qty, state.exchanges.filter((x) => x.orderId === o.id));
+  if (refundCents === 0) return falha('O valor deste pedido já foi devolvido: não há o que devolver nesta troca.');
+  const at = now.toISOString();
+  Object.assign(t, { kind: 'devolucao', refundCents, updatedAt: at });
+  (t.updates ??= []).push({ at, by: actor, status: t.status, text: 'A troca passou a ser devolução do valor.' });
+  o.events.push({ at, actor, text: `Troca ${t.protocolo}: passou a ser devolução do valor.` });
+  o.updatedAt = at;
+  state.audit.push({ at, actor, area: 'pedidos', text: `Pedido #${o.number}: troca ${t.protocolo} passou a ser devolução do valor.` });
+  return ok(`Agora é uma devolução de ${formatBRL(refundCents)}. Registre o valor em Ações, no pedido #${o.number}, e depois conclua.`);
+}
+
 /** A gestão muda a situação do protocolo, responde ao cliente, ou faz as duas coisas de uma vez. */
 export function atualizarProtocolo(
   state: StoreState,
   id: string,
-  input: { status: string; texto: string; voltaram?: number },
+  input: { status: string; texto: string; voltaram?: number; saida?: SaidaDaTroca },
   actor: string,
   now: Date,
 ): Resultado {
@@ -227,7 +309,11 @@ export function atualizarProtocolo(
   }
   const voltaram = input.voltaram ?? NaN;
   const volta = status === 'concluida' ? pecaDaVolta(state, o, t, voltaram) : null;
-  if (typeof volta === 'string') return { ok: false, erro: 'Revise o campo destacado.', erros: { voltaram: volta } };
+  const saida = status === 'concluida' && t.kind !== 'devolucao' ? conferirSaida(state, o, t, input.saida, volta && typeof volta !== 'string' ? voltaram : 0) : null;
+  const erros = { ...(typeof volta === 'string' ? { voltaram: volta } : {}), ...(saida && 'erros' in saida ? saida.erros : {}) };
+  if (typeof volta === 'string' || (saida && 'erros' in saida)) {
+    return { ok: false, erro: Object.keys(erros).length > 1 ? 'Revise os campos destacados.' : 'Revise o campo destacado.', erros };
+  }
   const at = now.toISOString();
   const nome = `${TIPO_PROTOCOLO[t.kind ?? 'troca']} ${t.protocolo}`;
   const oQueHouve = status === t.status ? 'resposta enviada' : SITUACAO_PROTOCOLO[status].toLowerCase();
@@ -238,6 +324,7 @@ export function atualizarProtocolo(
   if (status === 'concluida') {
     t.restocked = { qty: voltaram, by: actor, at };
     if (volta) reporNoEstoque(state, o, volta, voltaram, `${nome}: peça em condição de venda`, actor, at);
+    if (saida) baixarDaTroca(state, o, t, saida, actor, at);
     o.events.push({ at, actor, soGestao: true, text: `${nome}: ${textoDaVolta(voltaram, t.qty)}.` });
   }
   o.events.push({ at, actor, text: `${nome}: ${oQueHouve}.` });

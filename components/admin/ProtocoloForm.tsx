@@ -1,34 +1,108 @@
 'use client';
 
-// Próximo passo de uma troca ou devolução: situação e resposta, que o cliente lê na conta.
+// Próximo passo de uma troca ou devolução: situação e resposta, que o cliente lê na conta. Ao concluir uma troca, a gestão
+// diz qual opção da peça foi para o cliente.
 import { useState } from 'react';
-import { atualizarProtocoloAction } from '@/app/actions/admin';
+import styles from '@/app/admin/admin.module.css';
+import { atualizarProtocoloAction, registrarSaidaDaTrocaAction, virarDevolucaoAction } from '@/app/actions/admin';
 import { SelectField, TextField } from '@/components/store/Field';
 import type { Exchange } from '@/lib/data/types';
-import { PROXIMAS_SITUACOES, SITUACAO_PROTOCOLO } from '@/lib/domain/atendimento';
+import { PROXIMAS_SITUACOES, SITUACAO_PROTOCOLO, type OpcaoDaPeca } from '@/lib/domain/atendimento';
 import { AreaField } from './campos';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 
-export function ProtocoloForm({ id, status, qty }: { id: string; status: Exchange['status']; qty: number }) {
-  // Outra aba pode ter encerrado o protocolo antes: a recusa busca a situação nova.
+/** O que a tela precisa para perguntar qual peça sai. Ausente na devolução, em que nenhuma sai. */
+export interface TrocaDaTela {
+  opcoes: OpcaoDaPeca[];
+  /** Opção já escolhida quando o campo aparece. */
+  padrao: string;
+}
+
+function useSaida(troca: TrocaDaTela | undefined, qty: number) {
+  const [sku, setSku] = useState(troca?.opcoes.some((x) => x.sku === troca.padrao) ? troca.padrao : '');
+  const [quantas, setQuantas] = useState(String(qty));
+  return { sku, setSku, quantas, setQuantas, valor: { sku, qty: quantas.trim() === '' ? NaN : Number(quantas) } };
+}
+
+function CamposDaSaida({ id, opcoes, qty, saida, erros }: { id: string; opcoes: OpcaoDaPeca[]; qty: number; saida: ReturnType<typeof useSaida>; erros: Record<string, string> }) {
+  return (
+    <>
+      <SelectField
+        id={`saida-${id}`}
+        label="Opção que vai para o cliente"
+        hint="Ela sai do estoque ao registrar."
+        value={saida.sku}
+        error={erros.saida}
+        onChange={(e) => saida.setSku(e.target.value)}
+      >
+        <option value="">Escolha a cor e o tamanho</option>
+        {opcoes.map((x) => (
+          <option key={x.sku} value={x.sku}>
+            {x.rotulo}, {x.disponivel === 0 ? 'esgotada' : x.disponivel === 1 ? '1 disponível' : `${x.disponivel} disponíveis`}
+          </option>
+        ))}
+      </SelectField>
+      <TextField
+        id={`saida-qtd-${id}`}
+        label="Unidades que vão para o cliente"
+        hint={qty === 1 ? 'A troca é de 1 unidade.' : `De 1 a ${qty}.`}
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={qty}
+        step={1}
+        value={saida.quantas}
+        error={erros.saidaQty}
+        onChange={(e) => saida.setQuantas(e.target.value)}
+      />
+    </>
+  );
+}
+
+/** Troca concluída sem dizer qual peça foi: registra a saída agora. */
+export function SaidaForm({ id, qty, troca }: { id: string; qty: number; troca: TrocaDaTela }) {
   const { pendente, aviso, executar } = useAcao({ atualizarNaRecusa: true });
-  const [nova, setNova] = useState<string>(status);
-  const [texto, setTexto] = useState('');
-  const [voltaram, setVoltaram] = useState('');
-  const [erroVolta, setErroVolta] = useState<string>();
+  const saida = useSaida(troca, qty);
+  const [erros, setErros] = useState<Record<string, string>>({});
   return (
     <form
       noValidate
       style={{ maxWidth: 720, marginTop: 14 }}
       onSubmit={(e) => {
         e.preventDefault();
-        setErroVolta(undefined);
+        setErros({});
+        executar(() => registrarSaidaDaTrocaAction(id, saida.valor), undefined, (r) => setErros(r?.erros ?? {}));
+      }}
+    >
+      <StatusMsg aviso={aviso} />
+      <CamposDaSaida id={id} opcoes={troca.opcoes} qty={qty} saida={saida} erros={erros} />
+      <button type="submit" className="btn" disabled={pendente}>{pendente ? 'Registrando…' : 'Registrar a saída'}</button>
+    </form>
+  );
+}
+
+export function ProtocoloForm({ id, status, qty, troca }: { id: string; status: Exchange['status']; qty: number; troca?: TrocaDaTela }) {
+  // Outra aba pode ter encerrado o protocolo antes: a recusa busca a situação nova.
+  const { pendente, aviso, executar } = useAcao({ atualizarNaRecusa: true });
+  const [nova, setNova] = useState<string>(status);
+  const [texto, setTexto] = useState('');
+  const [voltaram, setVoltaram] = useState('');
+  const saida = useSaida(troca, qty);
+  const [erros, setErros] = useState<Record<string, string>>({});
+  const semPeca = troca && !troca.opcoes.some((x) => x.sku === saida.sku && x.disponivel > 0);
+  return (
+    <form
+      noValidate
+      style={{ maxWidth: 720, marginTop: 14 }}
+      onSubmit={(e) => {
+        e.preventDefault();
+        setErros({});
         const unidades = voltaram.trim() === '' ? undefined : Number(voltaram);
         executar(
-          () => atualizarProtocoloAction(id, nova, texto, unidades),
+          () => atualizarProtocoloAction(id, nova, texto, unidades, troca && nova === 'concluida' ? saida.valor : undefined),
           () => setTexto(''),
-          (r) => setErroVolta(r?.erros?.voltaram),
+          (r) => setErros(r?.erros ?? {}),
         );
       }}
     >
@@ -49,9 +123,22 @@ export function ProtocoloForm({ id, status, qty }: { id: string; status: Exchang
           max={qty}
           step={1}
           value={voltaram}
-          error={erroVolta}
+          error={erros.voltaram}
           onChange={(e) => setVoltaram(e.target.value)}
         />
+      ) : null}
+      {troca && nova === 'concluida' ? (
+        <>
+          <CamposDaSaida id={id} opcoes={troca.opcoes} qty={qty} saida={saida} erros={erros} />
+          {semPeca || erros.saida ? (
+            <p style={{ margin: '0 0 14px' }}>
+              Sem a peça para enviar, devolva o valor ao cliente.{' '}
+              <button type="button" className={styles.linkAcao} disabled={pendente} onClick={() => executar(() => virarDevolucaoAction(id))}>
+                Concluir como devolução do valor
+              </button>
+            </p>
+          ) : null}
+        </>
       ) : null}
       <AreaField
         id={`resposta-${id}`}

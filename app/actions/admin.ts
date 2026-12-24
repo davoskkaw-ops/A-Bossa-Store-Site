@@ -233,8 +233,18 @@ export async function responderMensagemAction(id: string, texto: string): Promis
   return executar(SO_GESTAO, '/admin/atendimento', (s, a, n) => Atendimento.responderMensagem(s, id, texto, a, n));
 }
 
-export async function atualizarProtocoloAction(id: string, status: string, texto: string, voltaram?: number): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Atendimento.atualizarProtocolo(s, id, { status, texto, voltaram }, a, n));
+export async function atualizarProtocoloAction(id: string, status: string, texto: string, voltaram?: number, saida?: Atendimento.SaidaDaTroca): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Atendimento.atualizarProtocolo(s, id, { status, texto, voltaram, saida }, a, n));
+}
+
+/** Troca concluída antes de a saída ser registrada: baixa a peça enviada, uma vez. */
+export async function registrarSaidaDaTrocaAction(id: string, saida: Atendimento.SaidaDaTroca): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Atendimento.registrarSaidaDaTroca(s, id, saida, a, n));
+}
+
+/** Troca sem peça para enviar: passa a ser devolução do valor. */
+export async function virarDevolucaoAction(id: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Atendimento.virarDevolucao(s, id, a, n));
 }
 
 export async function registrarLancamentoAction(input: Financeiro.LancamentoInput): Promise<Resultado> {

@@ -1,6 +1,7 @@
 // Atendimento do cliente (C-14, C-16) e trocas (C-02, C-12, P-11). Funções puras, sem escrita.
-import type { CustomerFile, Exchange, FulfillmentStatus, Order, SupportMessage } from '@/lib/data/types';
+import type { CustomerFile, Exchange, FulfillmentStatus, Order, Product, SupportMessage } from '@/lib/data/types';
 import { restanteADevolver, totalDevolvido } from './reembolso';
+import { availableOf } from './stock';
 
 export const TEMAS_ATENDIMENTO: Record<SupportMessage['tema'], string> = {
   pedido: 'Pedido',
@@ -191,6 +192,30 @@ export function faltaDevolver(order: Pick<Order, 'refunds'>, protocolo: Exchange
     });
   return Math.min(prometido, Math.max(0, ...faltas));
 }
+
+export interface OpcaoDaPeca {
+  sku: string;
+  /** Cor, tamanho ou volume. */
+  rotulo: string;
+  disponivel: number;
+}
+
+/** As opções da peça trocada, com o que há para enviar. Peça que saiu do cadastro não tem nenhuma. */
+export function opcoesDaPeca(products: readonly Product[], productId: string | undefined): OpcaoDaPeca[] {
+  const peca = products.find((p) => p.id === productId);
+  return (peca?.variants ?? []).map((v) => ({
+    sku: v.sku,
+    rotulo: [v.color, v.size, v.volume].filter(Boolean).join(' · ') || 'Opção única',
+    disponivel: availableOf(v),
+  }));
+}
+
+/** Troca concluída sem dizer qual peça foi: o estoque ainda conta uma unidade que já não está na loja. */
+export function faltaSaidaDaTroca(t: Pick<Exchange, 'kind' | 'status' | 'sent'>): boolean {
+  return t.kind !== 'devolucao' && t.status === 'concluida' && !t.sent;
+}
+
+export const emUnidades = (qty: number) => (qty === 1 ? '1 unidade' : `${qty} unidades`);
 
 /** "1 de 2 unidades voltou ao estoque", igual no histórico e na tela do protocolo. */
 export function textoDaVolta(voltaram: number, total: number): string {

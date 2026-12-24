@@ -1,10 +1,10 @@
 // Protocolo de troca ou devolução na gestão: o que foi pedido, o anexo, o andamento e, para a gestão, o próximo passo.
 import type { Exchange, OrderItem } from '@/lib/data/types';
-import { protocoloAberto, SITUACAO_PROTOCOLO, textoDaVolta, TIPO_PROTOCOLO } from '@/lib/domain/atendimento';
+import { emUnidades, faltaSaidaDaTroca, protocoloAberto, SITUACAO_PROTOCOLO, textoDaVolta, TIPO_PROTOCOLO, type OpcaoDaPeca } from '@/lib/domain/atendimento';
 import styles from '@/app/admin/admin.module.css';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { dataHora, reais } from './format';
-import { ProtocoloForm } from './ProtocoloForm';
+import { ProtocoloForm, SaidaForm } from './ProtocoloForm';
 import { Badge } from './ui';
 
 const TOM = { solicitada: 'alerta', em_analise: 'alerta', aprovada: 'ok', recusada: 'erro', concluida: 'ok' } as const;
@@ -15,11 +15,14 @@ interface ProtocoloTrocaProps {
   podeGestao: boolean;
   /** Quanto falta registrar como devolvido para concluir (lib/domain/atendimento.ts). Ausente: a tela não informa. */
   faltaCents?: number;
+  /** Opções da peça, para dizer qual sai na troca. */
+  opcoes: OpcaoDaPeca[];
   children?: React.ReactNode;
 }
 
-export function ProtocoloTroca({ protocolo: t, item, podeGestao, faltaCents, children }: ProtocoloTrocaProps) {
+export function ProtocoloTroca({ protocolo: t, item, podeGestao, faltaCents, opcoes, children }: ProtocoloTrocaProps) {
   const tipo = TIPO_PROTOCOLO[t.kind ?? 'troca'];
+  const troca = t.kind === 'devolucao' ? undefined : { opcoes, padrao: t.sku };
   const dinheiro = !protocoloAberto(t)
     ? ''
     : faltaCents === undefined
@@ -43,6 +46,7 @@ export function ProtocoloTroca({ protocolo: t, item, podeGestao, faltaCents, chi
         {t.attachment ? <><br />Anexo: {podeGestao ? <LinkDoAnexo anexo={t.attachment} className={styles.linkAcao} /> : t.attachment.name}</> : null}
       </p>
       {t.restocked ? <p className={styles.mensagemCorpo}>Estoque: {textoDaVolta(t.restocked.qty, t.qty)}. Informado por {t.restocked.by}.</p> : null}
+      {t.sent ? <p className={styles.mensagemCorpo}>Peça enviada: {t.sent.label}, {emUnidades(t.sent.qty)}. Saída registrada por {t.sent.by}.</p> : null}
       {t.updates?.length ? (
         <ul className={styles.history} aria-label={`Andamento de ${t.protocolo}`}>
           {t.updates.map((u) => (
@@ -53,7 +57,9 @@ export function ProtocoloTroca({ protocolo: t, item, podeGestao, faltaCents, chi
           ))}
         </ul>
       ) : null}
-      {podeGestao && protocoloAberto(t) ? <ProtocoloForm id={t.id} status={t.status} qty={t.qty} /> : null}
+      {podeGestao && protocoloAberto(t) ? <ProtocoloForm id={t.id} status={t.status} qty={t.qty} troca={troca} /> : null}
+      {faltaSaidaDaTroca(t) ? <p className={styles.mensagemCorpo}>Saída da peça nova não registrada.</p> : null}
+      {podeGestao && troca && faltaSaidaDaTroca(t) ? <SaidaForm id={t.id} qty={t.qty} troca={troca} /> : null}
     </>
   );
 }

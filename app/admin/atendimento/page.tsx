@@ -7,7 +7,7 @@ import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { dataHora } from '@/components/admin/format';
 import { lerPeriodo } from '@/components/admin/periodo';
 import { read } from '@/lib/data/repository';
-import { faltaDevolver, protocoloAberto, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
+import { faltaDevolver, opcoesDaPeca, protocoloAberto, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import styles from '../admin.module.css';
 
 export const metadata = { title: 'Atendimento' };
@@ -30,6 +30,7 @@ export default async function AtendimentoPage({ searchParams }: { searchParams: 
         const pedido = s.orders.find((o) => o.id === t.orderId);
         return {
           t,
+          opcoes: opcoesDaPeca(s.products, pedido?.items.find((i) => i.sku === t.sku)?.productId),
           cliente: pedido?.customerName,
           numero: pedido?.number,
           item: pedido?.items.find((i) => i.sku === t.sku),
@@ -84,9 +85,9 @@ export default async function AtendimentoPage({ searchParams }: { searchParams: 
         <section className={styles.secao} aria-labelledby="protocolos">
           <h2 id="protocolos">Trocas e devoluções</h2>
           <ul className={styles.lista} aria-label="Protocolos de troca e devolução">
-            {protocolos.map(({ t, cliente, numero, item, falta }) => (
+            {protocolos.map(({ t, cliente, numero, item, falta, opcoes }) => (
               <li key={t.id} className={styles.mensagem}>
-                <ProtocoloTroca protocolo={t} item={item} faltaCents={falta} podeGestao>
+                <ProtocoloTroca protocolo={t} item={item} faltaCents={falta} opcoes={opcoes} podeGestao>
                   {', '}{cliente}. <Link href={`/admin/pedidos/${t.orderId}`} className={styles.link}>Pedido #{numero}</Link>
                 </ProtocoloTroca>
               </li>
