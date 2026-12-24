@@ -18,7 +18,7 @@
 }
 .sino {
   position: relative;
-  display: none;
+  display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
@@ -571,12 +571,6 @@
 .conexoes p {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-@media (min-width: 420px) {
-  .sino {
-    display: grid;
-  }
 }
 
 @media (min-width: 700px) {
