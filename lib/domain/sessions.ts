@@ -21,8 +21,12 @@ export function isAccountActive(user: Pick<UserAccount, 'disabledAt'>): boolean 
 }
 
 /** Uma sessão vale se existe, é do mesmo usuário e não foi revogada. */
+export function findActiveSession(sessions: SessionRecord[], sid: string, userId: string): SessionRecord | undefined {
+  return sessions.find((s) => s.id === sid && s.userId === userId && !s.revokedAt);
+}
+
 export function isSessionActive(sessions: SessionRecord[], sid: string, userId: string): boolean {
-  return sessions.some((s) => s.id === sid && s.userId === userId && !s.revokedAt);
+  return !!findActiveSession(sessions, sid, userId);
 }
 
 export function openSession(sessions: SessionRecord[], id: string, userId: string, nowIso: string): SessionRecord {
@@ -33,7 +37,7 @@ export function openSession(sessions: SessionRecord[], id: string, userId: strin
 
 /** Revoga uma sessão do próprio usuário. Não revoga sessão de outra conta. Retorna true se revogou. */
 export function revokeSession(sessions: SessionRecord[], sid: string, userId: string, nowIso: string): boolean {
-  const target = sessions.find((s) => s.id === sid && s.userId === userId && !s.revokedAt);
+  const target = findActiveSession(sessions, sid, userId);
   if (!target) return false;
   target.revokedAt = nowIso;
   return true;

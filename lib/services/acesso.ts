@@ -37,6 +37,19 @@ function ambiente(): { BOSSA_CONTAS_DEMO?: string } {
   return { BOSSA_CONTAS_DEMO: process.env.BOSSA_CONTAS_DEMO };
 }
 
+/** O que falta a uma sessão interna: 'ligar' a verificação da conta, ou 'entrar' de novo passando pelo código. */
+export type PendenciaDeAcesso = 'ligar' | 'entrar';
+
+/**
+ * A verificação é obrigatória para a equipe: sem ela, a sessão não vale nas áreas internas. Null = nada pendente.
+ * Só as contas de demonstração entram com a senha apenas, enquanto não ligarem a verificação por vontade própria.
+ */
+export function pendenciaDeAcesso(user: UserAccount, sessao: Pick<SessionRecord, 'verifiedAt'>): PendenciaDeAcesso | null {
+  if (!isInternalAccount(user.roles)) return null;
+  if (user.twoFactor) return sessao.verifiedAt ? null : 'entrar';
+  return contaDeDemonstracao(user, ambiente()) ? null : 'ligar';
+}
+
 function auditar(s: StoreState, area: AuditEntry['area'], actor: string, text: string, agora: Date): void {
   s.audit.push({ at: agora.toISOString(), actor, area, text });
 }

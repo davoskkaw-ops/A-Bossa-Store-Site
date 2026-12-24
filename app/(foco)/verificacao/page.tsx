@@ -22,6 +22,7 @@ export default async function VerificacaoPage({
   const params = await searchParams;
   const next = safeNext((Array.isArray(params.next) ? params.next[0] : params.next) ?? null);
   const user = await requireUser(`/verificacao?next=${encodeURIComponent(next)}`);
+  if (user.pendencia === 'entrar') redirect(`/entrar?next=${encodeURIComponent(next)}`);
   // A tela abre um segredo para esta sessão quando a verificação está desligada: por isso é uma escrita.
   const tela = await write((s) => abrirVerificacao(s, user.id, user.sessionId, new Date()));
   if (!tela) redirect('/conta');
@@ -32,6 +33,7 @@ export default async function VerificacaoPage({
   return (
     <VerificacaoPainel
       next={next}
+      obrigatoria={user.pendencia === 'ligar'}
       cadastro={cadastro}
       ligadaEm={tela.ligadaEm}
       codigosRestantes={tela.codigosRestantes}

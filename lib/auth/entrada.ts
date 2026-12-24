@@ -4,8 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { read, write } from '@/lib/data/repository';
 import type { SegundoFator } from '@/lib/domain/segundo-fator';
-import { isInternalAccount } from '@/lib/domain/sessions';
-import { abrirSegundoPasso, concluirSegundoPasso, segundoPassoAberto, type FimDoSegundoPasso } from '@/lib/services/acesso';
+import { abrirSegundoPasso, concluirSegundoPasso, pendenciaDeAcesso, segundoPassoAberto, type FimDoSegundoPasso } from '@/lib/services/acesso';
 import { criarBilhete, lerBilhete } from './bilhete';
 import { writeSessionCookie } from './session';
 import { resolveAuthSecret } from './session-token';
@@ -18,7 +17,8 @@ const segundos = () => Math.floor(Date.now() / 1000);
 export async function seguirDepoisDaSenha(userId: string, next: string): Promise<never> {
   const user = await read((s) => s.users.find((u) => u.id === userId));
   if (!user) redirect('/entrar');
-  if (user.twoFactor && isInternalAccount(user.roles)) {
+  const pendencia = pendenciaDeAcesso(user, {});
+  if (pendencia === 'entrar') {
     const id = await write((s) => abrirSegundoPasso(s, user.id, new Date()));
     (await cookies()).set(COOKIE, criarBilhete(id, resolveAuthSecret(process.env), segundos()), {
       httpOnly: true,
@@ -31,7 +31,8 @@ export async function seguirDepoisDaSenha(userId: string, next: string): Promise
     redirect(`/entrar/verificacao?next=${encodeURIComponent(next)}`);
   }
   await writeSessionCookie(user.id, user.roles);
-  redirect(next);
+  // Conta da equipe ainda sem a verificação: a sessão só serve para ligá-la, porque as áreas internas a recusam.
+  redirect(pendencia ? `/verificacao?next=${encodeURIComponent(next)}` : next);
 }
 
 async function idPendente(): Promise<string | null> {

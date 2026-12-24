@@ -5,7 +5,7 @@
 import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { verificacaoAction, type VerificacaoState } from '@/app/actions/acesso';
-import { segundoPassoAction, type SegundoPassoState } from '@/app/actions/auth';
+import { logoutAction, segundoPassoAction, type SegundoPassoState } from '@/app/actions/auth';
 import { TextField } from './Field';
 import { CampoCodigo, CampoSenha } from './AuthForms';
 import styles from './acesso.module.css';
@@ -185,12 +185,15 @@ function BotaoCopiar({ texto, children }: { texto: string; children: string }) {
 
 export function VerificacaoPainel({
   next,
+  obrigatoria,
   cadastro,
   ligadaEm,
   codigosRestantes,
   podeDesligar,
 }: {
   next: string;
+  /** Conta da equipe que ainda não ligou a verificação: sem ela, não há área interna. */
+  obrigatoria: boolean;
   cadastro?: { chave: string; qr: string };
   ligadaEm?: string;
   codigosRestantes: number;
@@ -266,7 +269,7 @@ export function VerificacaoPainel({
           <>
             {titulo(ligadaEm ? 'Cadastre o novo aplicativo' : 'Ligue a verificação em duas etapas')}
             <p className={styles.apoio}>
-              No celular, abra um aplicativo autenticador, como o Google Authenticator, e leia o código abaixo.
+              {obrigatoria ? 'Ela é obrigatória para a equipe da loja. ' : ''}No celular, abra um aplicativo autenticador, como o Google Authenticator, e leia o código abaixo.
             </p>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={cadastro.qr} width={240} height={240} className={styles.qr} alt="QR Code para o aplicativo autenticador" />
@@ -291,6 +294,10 @@ export function VerificacaoPainel({
               {ligadaEm ? (
                 <button type="button" className={styles.textoBotao} disabled={pending} onClick={() => enviar('cancelar')}>
                   Manter o aplicativo atual
+                </button>
+              ) : obrigatoria ? (
+                <button type="button" className={styles.textoBotao} disabled={pending} onClick={() => startTransition(() => logoutAction())}>
+                  Sair da conta
                 </button>
               ) : (
                 <Link href={next} className={styles.textoBotao}>
