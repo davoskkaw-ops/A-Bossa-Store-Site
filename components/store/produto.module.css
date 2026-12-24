@@ -268,6 +268,11 @@
   opacity: 0.42;
 }
 
+/* Sem a foto, não há peça para apoiar no chão. */
+.figura:has(img[data-falhou]) .sombra {
+  display: none;
+}
+
 /* A vizinha inteira é o botão que traz aquela cor para o centro. */
 .vizinha {
   position: absolute;

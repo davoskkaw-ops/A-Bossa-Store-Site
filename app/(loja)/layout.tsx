@@ -3,6 +3,7 @@ import { CartDrawer } from '@/components/cart/CartDrawer';
 import { Header } from '@/components/site/Header';
 import { Footer } from '@/components/site/Footer';
 import { Bento } from '@/components/bento/Bento';
+import { FotosQueFalham } from '@/components/ui/FotosQueFalham';
 import { getSessionUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { toSnapshot } from '@/lib/domain/snapshot';
@@ -23,6 +24,7 @@ export default async function LojaLayout({ children }: { children: React.ReactNo
       <Footer />
       <CartDrawer />
       <Bento isLoggedIn={!!user} />
+      <FotosQueFalham />
     </CartProvider>
   );
 }

@@ -30,6 +30,8 @@ export function Foto({ src, alt, className, style, sizes = '100vw', priority = f
     decoding: 'async' as const,
     loading: priority ? ('eager' as const) : ('lazy' as const),
     fetchPriority: priority ? ('high' as const) : undefined,
+    // FotosQueFalham pode marcar a foto (data-falhou) antes de o React assumir este trecho da página.
+    suppressHydrationWarning: true,
   };
   if (!info) {
     // Foto enviada pelo painel (fora do conjunto gerado): usa o arquivo como veio.
@@ -86,6 +88,7 @@ export function FotoDirigida({ estreita, ampla, corte, alt, className, priority 
         decoding="async"
         loading={priority ? 'eager' : 'lazy'}
         draggable={false}
+        suppressHydrationWarning
       />
     </picture>
   );
