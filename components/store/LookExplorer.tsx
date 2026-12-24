@@ -91,6 +91,9 @@ function listar(nomes: string[]): string {
  */
 const PAINEL_AO_LADO = '(min-width: 900px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px)';
 
+/** Janela baixa: o look ocupa a janela inteira, e o topo do painel só aparece com o look no topo. */
+const JANELA_BAIXA = '(max-height: 520px)';
+
 /** Tela estreita: o painel sobe da base da janela. */
 function useEstreita(): boolean {
   const [estreita, setEstreita] = useState(false);
@@ -205,8 +208,9 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     setSelecao((atual) => (via === 'mais' ? incluirPeca(atual, h) : tocarPeca(atual, h, aberto)));
     if (!aberto) {
       setAberto(true);
-      if (estreita) {
-        // No celular, o topo do look vai para baixo do cabeçalho: a roupa continua em contexto acima do painel.
+      if (estreita || window.matchMedia(JANELA_BAIXA).matches) {
+        // No celular, o topo do look vai para baixo do cabeçalho: a roupa continua em contexto acima do painel e,
+        // com o aparelho deitado, o título do painel não fica sob o cabeçalho.
         const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         secao.current?.scrollIntoView({ block: 'start', behavior: reduzido ? 'auto' : 'smooth' });
       }
@@ -333,10 +337,15 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     if (!rolavel || rolavel === secao.current) return;
     const caixa = rolavel.getBoundingClientRect();
     const alvo = linha.getBoundingClientRect();
-    const acao = rolavel.querySelector<HTMLElement>(`.${styles.acao}`);
-    const base = caixa.bottom - (acao && window.getComputedStyle(acao).position === 'sticky' ? acao.offsetHeight : 0);
-    if (alvo.bottom > base || alvo.bottom - alvo.top > base - caixa.top) rolavel.scrollTop += alvo.bottom - base;
-    else if (alvo.top < caixa.top) rolavel.scrollTop += alvo.top - caixa.top;
+    // Título e ação presos nas pontas da área que rola ocupam parte dela.
+    const presa = (classe: string) => {
+      const el = rolavel?.querySelector<HTMLElement>(`.${classe}`);
+      return el && window.getComputedStyle(el).position === 'sticky' ? el.offsetHeight : 0;
+    };
+    const topo = caixa.top + presa(styles.painelTopo);
+    const base = caixa.bottom - presa(styles.acao);
+    if (alvo.bottom > base || alvo.bottom - alvo.top > base - topo) rolavel.scrollTop += alvo.bottom - base;
+    else if (alvo.top < topo) rolavel.scrollTop += alvo.top - topo;
   }, [aberto, emEdicao, incluidas, aviso]);
 
   // Esc fecha o painel e devolve o foco ao número.

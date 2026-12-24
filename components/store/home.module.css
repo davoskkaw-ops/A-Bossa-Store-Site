@@ -274,14 +274,14 @@
    (a mesma condição está em LookExplorer.tsx, em PAINEL_AO_LADO). */
 @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
   .look {
-    --look-h: max(calc(100vh - var(--header-h)), 280px);
+    --look-h: max(calc(100vh - var(--header-h)), 220px);
   }
 }
 
 @supports (height: 100svh) {
   @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
     .look {
-      --look-h: max(calc(100svh - var(--header-h)), 280px);
+      --look-h: max(calc(100svh - var(--header-h)), 220px);
     }
   }
 }
@@ -692,8 +692,8 @@
 /* Nome que abre a linha: alvo de 44 px, também sem mudar a altura do texto. */
 button.linhaNome {
   position: relative;
-  min-height: 44px;
-  margin-block: -11px;
+  margin-block: -12px;
+  padding-block: 12px;
   cursor: pointer;
 }
 
@@ -1079,6 +1079,91 @@ button.linhaNome {
   .acao > .total + .botao {
     grid-column: 1 / -1;
     padding-inline: 20px;
+  }
+}
+
+/* Painel ao lado, mas estreito: cor e tamanhos usam a largura toda, para os cinco tamanhos ficarem em uma linha. */
+@media (min-width: 900px) and (max-width: 1023px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
+  .linha {
+    grid-template-areas:
+      'foto corpo sinal'
+      'opcoes opcoes opcoes';
+  }
+}
+
+/* Celular deitado: título, peça, tamanhos e botão cabem na altura da janela; a ação fica presa à base do painel. */
+@media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
+  .lookPainelDentro {
+    padding: 0 clamp(18px, 3.3cqw, 28px);
+  }
+
+  .painelTopo {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-bottom: 0;
+    padding-top: 6px;
+    background: var(--marfim);
+  }
+
+  .painelTitulo {
+    font-size: 30px;
+  }
+
+  .linha {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    padding: 10px 0 6px;
+  }
+
+  .linhaCorpo {
+    padding-top: 0;
+  }
+
+  .linhaOpcoes {
+    gap: 4px;
+    padding-top: 4px;
+  }
+
+  .tamanhos {
+    gap: 4px;
+  }
+
+  .opcoesCor {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .opcoesCor > .opcoesRotulo {
+    float: left;
+    order: 2;
+  }
+
+  .acao {
+    position: sticky;
+    bottom: 0;
+    order: 999;
+    gap: 6px 10px;
+    padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+    background: var(--marfim);
+    border-top: 1px solid var(--linha);
+  }
+
+  .total {
+    display: grid;
+    grid-column: auto;
+    font-size: 14px;
+  }
+
+  .acao > .total + .botao {
+    grid-column: 2;
+    padding-inline: 4px;
+    font-size: 17px;
+  }
+
+  .acao > .botao {
+    min-height: 44px;
+    padding-block: 6px;
   }
 }
 
