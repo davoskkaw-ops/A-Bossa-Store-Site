@@ -22,7 +22,7 @@ describe('P4: textos do histórico', () => {
     const pago = o.totalCents + 1000;
     await applyPaymentEvent({ eventId: 'ev-1', orderId: o.id, status: 'aprovado', amountCents: pago }, AGORA);
     const { text } = getState().orders.find((x) => x.id === o.id)!.events.at(-1)!;
-    expect(text.replace(/\s/g, ' ')).toBe('Valor recebido (R$ 211,00) diferente do total do pedido (R$ 201,00). Conciliação necessária.');
+    expect(text.replace(/\s/g, ' ')).toBe('Recebemos R$ 211,00, diferente do total do pedido, de R$ 201,00. A loja está conferindo.');
     expect(text).not.toContain(String(pago));
   });
 

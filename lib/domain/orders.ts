@@ -1,6 +1,7 @@
 // Máquinas de estado separadas: pagamento e expedição. Expedição só começa com pagamento aprovado.
 import type { FulfillmentStatus, Order, PaymentStatus } from '@/lib/data/types';
 import { expedicaoRetida } from './contestacao';
+import { recebimentoEmAberto } from './recebimento';
 
 export const PAYMENT_TRANSITIONS: Record<PaymentStatus, PaymentStatus[]> = {
   pendente: ['aprovado', 'recusado', 'expirado'],
@@ -94,7 +95,7 @@ function foraDeHora(o: Pick<Order, 'fulfillment' | 'pickup'>, acao: AcaoDaExpedi
 /** Aviso para quem separa: diz por que parou e quem resolve, sem valor nem motivo da contestação. */
 export const RETIDA = 'Expedição retida: a cobrança deste pedido está em contestação. Só a gestão pode liberar.';
 
-type PedidoNaExpedicao = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded' | 'pickup' | 'packages' | 'disputes'>;
+type PedidoNaExpedicao = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded' | 'pickup' | 'packages' | 'disputes' | 'received'>;
 
 /**
  * Por que a ação não cabe agora, ou null quando cabe. Com volumes, enviar e reabrir valem para uma caixa enquanto as
@@ -104,6 +105,7 @@ export function recusaDaAcao(o: PedidoNaExpedicao, acao: AcaoDaExpedicao): strin
   if (acao === 'cancelar') {
     if (o.payment.status === 'aprovado') return 'Pedido pago não se cancela. Registre o estorno pelo fluxo de pagamento.';
     if (o.payment.status === 'estornado') return 'O pagamento deste pedido já foi estornado.';
+    if (recebimentoEmAberto(o)) return 'Este pedido recebeu um pagamento que está em conferência. O cancelamento depende dessa decisão.';
   }
   if (o.pickup && acao === 'dividir') return 'Pedido de retirada não se divide em volumes.';
   if (o.pickup && acao === 'rastreio') return 'Pedido de retirada não tem código de rastreio.';
@@ -127,15 +129,19 @@ export function isReservationOverdue(order: Pick<Order, 'reservationExpiresAt'>,
   return !!order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() < now.getTime();
 }
 
-/** A reserva deve ser liberada: venceu, ou o pedido já foi recusado, expirado, estornado ou cancelado. */
-export function shouldReleaseReservation(order: Pick<Order, 'reservationExpiresAt' | 'payment' | 'fulfillment'>, now: Date): boolean {
-  if (!order.reservationExpiresAt) return false;
+/**
+ * A reserva deve ser liberada: venceu, ou o pedido já foi recusado, expirado, estornado ou cancelado.
+ * Com dinheiro recebido à espera de decisão, a peça continua guardada.
+ */
+export function shouldReleaseReservation(order: Pick<Order, 'reservationExpiresAt' | 'payment' | 'fulfillment' | 'received'>, now: Date): boolean {
+  if (!order.reservationExpiresAt || recebimentoEmAberto(order)) return false;
   if (isReservationOverdue(order, now)) return true;
   return order.payment.status !== 'pendente' || order.fulfillment === 'cancelado';
 }
 
-/** Pix pendente cujo prazo de pagamento passou. */
-export function isPixOverdue(order: Pick<Order, 'payment'>, now: Date): boolean {
+/** Pix pendente cujo prazo de pagamento passou sem que nada fosse recebido. */
+export function isPixOverdue(order: Pick<Order, 'payment' | 'received'>, now: Date): boolean {
+  if (recebimentoEmAberto(order)) return false;
   const { method, status, expiresAt } = order.payment;
   return method === 'pix' && status === 'pendente' && !!expiresAt && new Date(expiresAt).getTime() < now.getTime();
 }

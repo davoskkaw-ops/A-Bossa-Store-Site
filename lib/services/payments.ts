@@ -4,6 +4,7 @@ import type { Order, OrderAmounts, PaymentAttempt, PaymentStatus, StoreState } f
 import { arquivarTentativa } from '@/lib/domain/tentativas';
 import { formatBRL } from '@/lib/domain/money';
 import { canTransitionPayment, isLateApproval, PAYMENT_LABEL } from '@/lib/domain/orders';
+import { recebimentoEmAberto, valorPago } from '@/lib/domain/recebimento';
 import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
@@ -26,6 +27,60 @@ export type PaymentOutcome =
   | { ok: false; error: string };
 
 /**
+ * Dinheiro que entrou com valor diferente do total: fica guardado no pedido, à espera da decisão da gestão
+ * (lib/services/recebimento.ts). Outro pagamento do mesmo pedido soma ao que já entrou.
+ */
+function anotarRecebido(order: Order, amountCents: number, ref: string | undefined, at: string): PaymentOutcome {
+  const aberto = recebimentoEmAberto(order);
+  if (aberto) {
+    aberto.amountCents += amountCents;
+    if (ref) aberto.refs.push(ref);
+  } else {
+    // Pedido vencido, recusado ou cancelado volta a esperar: entrou dinheiro, e o destino dele ainda não foi decidido.
+    order.payment.status = 'pendente';
+    if (order.fulfillment === 'cancelado') order.fulfillment = 'a_separar';
+    order.received = { amountCents, orderTotalCents: order.totalCents, at, refs: ref ? [ref] : [] };
+  }
+  order.reconciliationNeeded = true;
+  pushEvent(
+    order,
+    'pagamento',
+    aberto
+      ? `Recebemos mais ${formatBRL(amountCents)}. Já entraram ${formatBRL(aberto.amountCents)} de um total de ${formatBRL(order.totalCents)}. A loja está conferindo.`
+      : `Recebemos ${formatBRL(amountCents)}, diferente do total do pedido, de ${formatBRL(order.totalCents)}. A loja está conferindo.`,
+    at,
+  );
+  return { ok: true, duplicate: false, orderId: order.id, note: 'Valor divergente: enviado para conciliação.' };
+}
+
+/** Devolve o valor recebido a mais ou a menos, cancela o pedido e solta a peça. Dentro de uma escrita. */
+export function devolverRecebidoNoEstado(state: StoreState, order: Order, id: string, motivo: string, actor: string, now: Date): void {
+  const at = now.toISOString();
+  order.received!.decision = { result: 'devolvido', by: actor, at, reason: motivo };
+  anotarRestante(order, { id, reason: motivo, actor, at });
+  if (order.reservationExpiresAt) {
+    state.products = releaseReservation(state.products, itemsOf(order));
+    order.reservationExpiresAt = undefined;
+  }
+  order.payment.status = 'estornado';
+  order.fulfillment = 'cancelado';
+  order.reconciliationNeeded = false;
+  pushEvent(order, actor, `Valor recebido devolvido: ${formatBRL(order.received!.amountCents)}. Pedido cancelado.`, at);
+  prepararEmailsDeDevolucao(state, order, now);
+}
+
+/** A tentativa paga volta a ser o pagamento do pedido, com os valores cobrados nela. */
+function retomarTentativa(order: Order, tentativa: PaymentAttempt, at: string): void {
+  arquivarTentativa(order, at);
+  order.previousPayments = order.previousPayments!.filter((t) => t !== tentativa);
+  const { method, status, providerRef, idempotencyKey, expiresAt, installments, delivery, endedAt: _fim, ...valores } = tentativa;
+  Object.assign(order, valores satisfies OrderAmounts);
+  // Entrega trocada por retirada, ou o contrário: vale a que foi cobrada na tentativa paga.
+  if (delivery && !!delivery.pickup !== !!order.pickup) Object.assign(order, delivery);
+  order.payment = { method, status, providerRef, idempotencyKey, expiresAt, installments };
+}
+
+/**
  * Aviso sobre uma tentativa que já foi trocada por outra. Recusa e vencimento ficam só no histórico dela.
  * Dinheiro que entrou por ela nunca se perde: o pedido fica com o pagamento recebido e segue para conciliação.
  */
@@ -43,15 +98,15 @@ function aplicarNaTentativaAnterior(
     return feito('Aviso de tentativa anterior registrado.');
   }
   if (tentativa.status === 'aprovado') return feito('Status já aplicado.');
-  if (event.amountCents !== undefined && event.amountCents !== tentativa.totalCents) {
-    order.reconciliationNeeded = true;
-    pushEvent(order, 'pagamento', 'O valor recebido em uma tentativa anterior é diferente do cobrado. Conciliação necessária.', at);
-    return feito('Valor divergente: enviado para conciliação.');
+  const jaPago = order.payment.status === 'aprovado' || order.payment.status === 'estornado';
+  if (!jaPago && event.amountCents !== undefined && event.amountCents !== tentativa.totalCents) {
+    retomarTentativa(order, tentativa, at);
+    return anotarRecebido(order, event.amountCents, event.providerRef, at);
   }
   tentativa.status = 'aprovado';
   order.reconciliationNeeded = true;
-  if (order.payment.status === 'aprovado' || order.payment.status === 'estornado') {
-    pushEvent(order, 'pagamento', 'Este pedido recebeu um segundo pagamento, de uma tentativa anterior. Devolva um dos dois antes de concluir a conciliação.', at);
+  if (jaPago) {
+    pushEvent(order, 'pagamento', `Este pedido recebeu um segundo pagamento, de ${formatBRL(event.amountCents ?? tentativa.totalCents)}, de uma tentativa anterior. Devolva um dos dois antes de concluir a conciliação.`, at);
     return feito('Segundo pagamento: enviado para conciliação.');
   }
 
@@ -63,14 +118,7 @@ function aplicarNaTentativaAnterior(
   }
   order.reservationExpiresAt = undefined;
   if (order.fulfillment === 'cancelado') order.fulfillment = 'a_separar';
-  // A tentativa paga volta a ser o pagamento do pedido, com os valores cobrados nela.
-  arquivarTentativa(order, at);
-  order.previousPayments = order.previousPayments!.filter((t) => t !== tentativa);
-  const { method, status, providerRef, idempotencyKey, expiresAt, installments, delivery, endedAt: _fim, ...valores } = tentativa;
-  Object.assign(order, valores satisfies OrderAmounts);
-  // Entrega trocada por retirada, ou o contrário: vale a que foi cobrada na tentativa paga.
-  if (delivery && !!delivery.pickup !== !!order.pickup) Object.assign(order, delivery);
-  order.payment = { method, status, providerRef, idempotencyKey, expiresAt, installments };
+  retomarTentativa(order, tentativa, at);
   pushEvent(order, 'pagamento', 'Pagamento aprovado em uma tentativa anterior. Enviado para conciliação antes da expedição.', at);
   prepararEmail(state, order, 'pagamento_confirmado', now);
   esvaziarSacolaPaga(state, order);
@@ -111,17 +159,38 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
     );
     if (!order) return { ok: false, error: 'Pedido não encontrado para este aviso.' };
     state.processedWebhookEvents.push(event.eventId);
-    const tentativa = daTentativa(order);
-    if (tentativa) return aplicarNaTentativaAnterior(state, order, tentativa, event, now);
     const at = now.toISOString();
+    const semMudanca = (note: string): PaymentOutcome => ({ ok: true, duplicate: false, orderId: order.id, note });
 
-    if (event.amountCents !== undefined && event.amountCents !== order.totalCents) {
-      order.reconciliationNeeded = true;
-      pushEvent(order, 'pagamento', `Valor recebido (${formatBRL(event.amountCents)}) diferente do total do pedido (${formatBRL(order.totalCents)}). Conciliação necessária.`, at);
-      return { ok: true, duplicate: false, orderId: order.id, note: 'Valor divergente: enviado para conciliação.' };
+    // Dinheiro já guardado com valor diferente: o mesmo pagamento não conta outra vez, e só a gestão decide o destino.
+    if (event.status === 'aprovado' && event.providerRef && order.received?.refs.includes(event.providerRef)) {
+      return semMudanca('Este pagamento já estava registrado.');
     }
+    const tentativa = daTentativa(order);
+    if (recebimentoEmAberto(order)) {
+      if (event.status === 'aprovado') {
+        return anotarRecebido(order, event.amountCents ?? tentativa?.totalCents ?? order.totalCents, event.providerRef, at);
+      }
+      if (event.status === 'estornado') {
+        devolverRecebidoNoEstado(state, order, event.eventId, 'Estorno avisado pelo provedor de pagamento', 'pagamento', now);
+        return semMudanca('Valor recebido devolvido.');
+      }
+      return semMudanca('Aviso ignorado: o pedido tem um valor recebido em conferência.');
+    }
+    if (tentativa) return aplicarNaTentativaAnterior(state, order, tentativa, event, now);
 
     const current = order.payment.status;
+    if (event.amountCents !== undefined && event.amountCents !== valorPago(order)) {
+      if (event.status === 'aprovado' && current !== 'aprovado' && current !== 'estornado') {
+        return anotarRecebido(order, event.amountCents, event.providerRef, at);
+      }
+      if (event.status === 'aprovado' || event.status === 'estornado') {
+        order.reconciliationNeeded = true;
+        pushEvent(order, 'pagamento', `Aviso de ${event.status === 'aprovado' ? 'pagamento' : 'estorno'} de ${formatBRL(event.amountCents)}, diferente do valor deste pedido, de ${formatBRL(valorPago(order))}. A loja está conferindo.`, at);
+        return semMudanca('Valor divergente: enviado para conciliação.');
+      }
+    }
+
     if (current === event.status) {
       return { ok: true, duplicate: false, orderId: order.id, note: 'O pagamento já estava nesta situação.' };
     }

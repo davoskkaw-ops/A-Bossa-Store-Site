@@ -1,6 +1,7 @@
 // Situação do pedido na linguagem de quem compra: pagamento e entrega são estados distintos (guia, páginas 14 e 15).
 // Funções puras: nada aqui declara o pagamento aprovado antes da confirmação que veio do servidor.
 import type { OrderView } from '@/components/store/data';
+import { fraseDoRecebimento } from '@/lib/domain/recebimento';
 
 export type Tom = 'ok' | 'alerta' | 'erro' | 'neutro';
 
@@ -43,7 +44,7 @@ const ENCERRADO: Partial<Record<OrderView['paymentStatus'], { texto: string; tom
   estornado: { texto: 'Estornado', tom: 'neutro' },
 };
 
-type PedidoLido = Pick<OrderView, 'paymentStatus' | 'paymentMethod' | 'pixExpiresAt' | 'fulfillment' | 'retirada'>;
+type PedidoLido = Pick<OrderView, 'paymentStatus' | 'paymentMethod' | 'pixExpiresAt' | 'fulfillment' | 'retirada' | 'recebidoDiferente'>;
 
 export function situacaoDoPedido(o: PedidoLido, agora: Date): SituacaoDoPedido {
   return { ...lerSituacao(o, agora), nomes: o.retirada ? ETAPAS_DA_RETIRADA : ETAPAS };
@@ -54,6 +55,16 @@ function lerSituacao(o: PedidoLido, agora: Date): Omit<SituacaoDoPedido, 'nomes'
   const vencido =
     o.paymentStatus === 'pendente' && !!o.pixExpiresAt && new Date(o.pixExpiresAt).getTime() < agora.getTime();
 
+  if (o.recebidoDiferente) {
+    // Entrou dinheiro: nem "aguardando", nem "não cobrado", até a loja decidir.
+    return {
+      pagamento: { texto: 'Em conferência', tom: 'alerta' },
+      entrega: { texto: 'Começa após a conferência', tom: 'neutro' },
+      destaque: { texto: 'Pagamento em conferência', tom: 'alerta' },
+      etapas: 0,
+      aguardaPagamento: false,
+    };
+  }
   if (o.fulfillment === 'cancelado') {
     // Cancelado antes de pagar também fica com o pagamento "expirado" no servidor: para o cliente, nada foi cobrado.
     const pago = o.paymentStatus === 'aprovado';
@@ -118,9 +129,10 @@ const PRAZO = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Recife', day
 
 /** Situação do pagamento em uma linha, com o meio e o prazo quando ainda falta pagar. */
 export function linhaDoPagamento(
-  o: Pick<OrderView, 'paymentMethod' | 'pixExpiresAt'>,
+  o: Pick<OrderView, 'paymentMethod' | 'pixExpiresAt' | 'recebidoDiferente'>,
   situacao: SituacaoDoPedido,
 ): string {
+  if (o.recebidoDiferente) return fraseDoRecebimento(o.recebidoDiferente.recebidoCents, o.recebidoDiferente.totalCents);
   if (!situacao.aguardaPagamento) {
     return `Pagamento por ${o.paymentMethod === 'pix' ? 'Pix' : 'cartão'}: ${situacao.pagamento.texto.toLowerCase()}`;
   }

@@ -8,6 +8,7 @@ import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
 import { isFailedAttempt } from '@/lib/domain/orders';
 import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente, type Totals } from '@/lib/domain/pricing';
+import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { cotarRetirada, ENDERECO_DA_RETIRADA, instrucoesDeRetirada } from '@/lib/domain/retirada';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { reserveStock, releaseReservation, type StockItem } from '@/lib/domain/stock';
@@ -187,6 +188,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     );
     if (existing) {
       if (existing.customerId !== input.customer.id) return { kind: 'erro', errors: ['Tentativa inválida.'] };
+      if (recebimentoEmAberto(existing)) return { kind: 'duplicado', result: { ...respostaDoPedido(existing, simulated), jaAberto: true } };
       if (isFailedAttempt(existing)) return { kind: 'erro', errors: [FAILED_ATTEMPT_MESSAGE], retryable: true };
       return { kind: 'duplicado', result: respostaDoPedido(existing, simulated) };
     }
@@ -197,11 +199,15 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       anterior = state.orders.find((o) => o.id === input.pedidoId && o.customerId === input.customer.id) ?? null;
       if (!anterior) return { kind: 'erro', errors: ['Pedido não encontrado.'] };
       if (anterior.payment.status === 'aprovado') return { kind: 'duplicado', result: respostaDoPedido(anterior, simulated) };
-      if (!pedidoEmAberto(anterior, input.now) && !podeTentarDeNovo(anterior)) {
+      if (!recebimentoEmAberto(anterior) && !pedidoEmAberto(anterior, input.now) && !podeTentarDeNovo(anterior)) {
         return { kind: 'erro', errors: ['Este pedido foi encerrado. Leve as peças de volta à sacola para fazer outra compra.'] };
       }
     } else {
       anterior = pedidoDaMesmaCompra(state.orders, input.customer.id, input.lines, input.now);
+    }
+    // Já entrou dinheiro neste pedido e a loja está decidindo: outra cobrança agora seria paga em dobro.
+    if (anterior && recebimentoEmAberto(anterior)) {
+      return { kind: 'duplicado', result: { ...respostaDoPedido(anterior, simulated), jaAberto: true } };
     }
     const aberto = anterior && pedidoEmAberto(anterior, input.now) ? anterior : null;
     // Cartão em processamento: outra cobrança agora poderia ser paga duas vezes.

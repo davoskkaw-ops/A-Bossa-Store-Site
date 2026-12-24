@@ -19,6 +19,6 @@ export function expedicaoRetida(o: Pick<Order, 'disputes' | 'fulfillment' | 'pic
 }
 
 /** Quanto a gestão ainda pode devolver: o valor em disputa espera o resultado, para não voltar duas vezes. */
-export function devolvivelAgora(o: Pick<Order, 'disputes' | 'totalCents' | 'refunds' | 'payment'>): number {
+export function devolvivelAgora(o: Pick<Order, 'disputes' | 'totalCents' | 'refunds' | 'payment' | 'received'>): number {
   return Math.max(0, restanteADevolver(o) - (contestacaoAberta(o)?.amountCents ?? 0));
 }

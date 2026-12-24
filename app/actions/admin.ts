@@ -7,6 +7,7 @@ import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import type { Role, StoreState } from '@/lib/data/types';
 import * as Contestacao from '@/lib/services/contestacao';
+import { aceitarRecebido, devolverRecebido } from '@/lib/services/recebimento';
 import { registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
 import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 import * as Catalogo from '@/lib/services/admin-catalog';
@@ -49,6 +50,15 @@ export async function resolverConciliacaoAction(
   motivo: string,
 ): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Expedicao.resolverConciliacao(s, orderId, decisao, motivo, a, n));
+}
+
+/** Pagamento com valor diferente do total: só a gestão decide, uma vez, se aceita ou devolve o que entrou. */
+export async function aceitarRecebidoAction(orderId: string, input: { motivo: string; diferencaDevolvida: boolean }): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => aceitarRecebido(s, orderId, input, a, n));
+}
+
+export async function devolverRecebidoAction(orderId: string, input: { motivo: string; devolvido: boolean }): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => devolverRecebido(s, orderId, input, a, n));
 }
 
 export async function cancelarPedidoAction(orderId: string, motivo: string): Promise<Resultado> {

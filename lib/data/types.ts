@@ -425,6 +425,19 @@ export interface Refund {
   at: string;
 }
 
+/** Pagamento aprovado pelo provedor com valor diferente do total do pedido. Nenhum centavo dele fica sem destino. */
+export interface ReceivedPayment {
+  /** Quanto de fato entrou. */
+  amountCents: number;
+  /** Total do pedido quando o aviso chegou. */
+  orderTotalCents: number;
+  at: string;
+  /** Pagamentos somados em amountCents, pelo identificador do provedor: o mesmo não soma duas vezes. */
+  refs: string[];
+  /** Ausente = à espera da gestão: o pedido não vence nem aceita outra cobrança. */
+  decision?: { result: 'aceito' | 'devolvido'; by: string; at: string; reason: string };
+}
+
 /** Cobrança que o comprador contestou no banco ou no provedor. Só a gestão registra e vê. */
 export interface Dispute {
   id: string;
@@ -472,6 +485,10 @@ export interface Order {
     /** Parcelas escolhidas no cartão (1 = à vista). Ausente no Pix. */
     installments?: number;
   };
+  /** Preenchido quando o valor recebido não foi o total. O valor pago do pedido é valorPago (lib/domain/recebimento). */
+  received?: ReceivedPayment;
+  /** Desconto dado pela loja ao aceitar um pagamento a menos. Já está somado em discountCents. */
+  storeDiscountCents?: number;
   /** Tentativas anteriores desta compra, da mais antiga para a mais nova. Ausente = só houve uma. */
   previousPayments?: PaymentAttempt[];
   /** Cupom que a pessoa aplicou, mesmo quando o desconto do Pix foi maior. A nova tentativa parte dele. */

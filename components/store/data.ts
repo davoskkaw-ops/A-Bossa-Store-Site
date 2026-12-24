@@ -7,6 +7,7 @@ import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
 import { isOpenForCustomer, PAYMENT_LABEL, rotuloDaExpedicao } from '@/lib/domain/orders';
 import { linhasDoPedido, podeTentarDeNovo } from '@/lib/domain/tentativas';
+import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { totalDevolvido } from '@/lib/domain/reembolso';
 import { instrucoesDeRetirada } from '@/lib/domain/retirada';
 import { formasAceitas } from '@/lib/domain/textos';
@@ -119,6 +120,8 @@ export interface OrderView {
   discountCents: number;
   shippingCents: number;
   totalCents: number;
+  /** Entrou um valor diferente do total e a loja ainda não decidiu. Ausente = nada em conferência. */
+  recebidoDiferente?: { recebidoCents: number; totalCents: number };
   /** Quanto já voltou ao cliente. 0 = nada foi devolvido. */
   devolvidoCents: number;
   shippingLabel: string;
@@ -138,16 +141,17 @@ function fotoDoItem(i: Order['items'][number], produtos: readonly Product[]): { 
 }
 
 export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderView {
+  const recebido = recebimentoEmAberto(o);
   return {
     id: o.id,
     number: o.number,
     createdAt: o.createdAt,
     paymentMethod: o.payment.method,
     paymentStatus: o.payment.status,
-    paymentLabel: PAYMENT_LABEL[o.payment.status],
+    paymentLabel: recebido ? 'Em conferência' : PAYMENT_LABEL[o.payment.status],
     parcelas: o.payment.installments,
-    pixCopyPaste: o.payment.method === 'pix' ? o.payment.pixCopyPaste : undefined,
-    pixQrCodeImage: o.payment.method === 'pix' ? o.payment.qrCodeImage : undefined,
+    pixCopyPaste: o.payment.method === 'pix' && !recebido ? o.payment.pixCopyPaste : undefined,
+    pixQrCodeImage: o.payment.method === 'pix' && !recebido ? o.payment.qrCodeImage : undefined,
     pixExpiresAt: o.payment.method === 'pix' ? o.payment.expiresAt : undefined,
     fulfillment: o.fulfillment,
     fulfillmentLabel: rotuloDaExpedicao(o.fulfillment, !!o.pickup),
@@ -166,6 +170,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     discountCents: o.discountCents,
     shippingCents: o.shippingCents,
     totalCents: o.totalCents,
+    recebidoDiferente: recebido && { recebidoCents: recebido.amountCents, totalCents: recebido.orderTotalCents },
     devolvidoCents: totalDevolvido(o),
     shippingLabel: o.shippingLabel,
     trackingCode: o.trackingCode,

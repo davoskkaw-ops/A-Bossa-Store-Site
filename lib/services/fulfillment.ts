@@ -18,6 +18,7 @@ import {
   validarFotoDataUrl,
   type RegistroVolume,
 } from '@/lib/domain/packing';
+import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
@@ -613,6 +614,7 @@ export function resolverConciliacao(
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
   if (!o.reconciliationNeeded) return falha('Este pedido não está em conciliação.');
+  if (recebimentoEmAberto(o)) return falha('Decida em Pagamento com valor diferente: aceitar o valor recebido ou devolver e cancelar.');
   const erroMotivo = motivoValido(motivo);
   if (erroMotivo) return falha(erroMotivo);
   const items = o.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
