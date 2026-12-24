@@ -120,10 +120,16 @@ export function confirmarAplicativo(
   return { ok: true, codigos };
 }
 
+/** Encerra as sessões da conta, menos a de `exceto`, e a entrada que ainda espera o código. Devolve quantas sessões caíram. */
+export function encerrarAcessos(s: StoreState, userId: string, agora: Date, exceto?: string): number {
+  s.pendingEntries = (s.pendingEntries ?? []).filter((e) => e.userId !== userId);
+  return revokeAllSessions(s.sessions, userId, agora.toISOString(), exceto);
+}
+
 /** Encerra as outras sessões da conta e registra. A sessão que fez a mudança continua. */
 function concluirMudanca(s: StoreState, user: UserAccount, sessao: SessionRecord, oQue: string, agora: Date): void {
   delete sessao.twoFactorSetup;
-  const encerradas = revokeAllSessions(s.sessions, user.id, agora.toISOString(), sessao.id);
+  const encerradas = encerrarAcessos(s, user.id, agora, sessao.id);
   auditar(s, 'conta', user.name, `${oQue}.${encerradas > 0 ? ' As outras sessões da conta foram encerradas.' : ''}`, agora);
 }
 
@@ -314,18 +320,13 @@ export function equipe(s: StoreState, agora: Date): ContaDaEquipe[] {
 type Gestor = { id: string; name: string };
 const NAO_E_DA_EQUIPE = 'Esta conta não é da equipe. Atualize a página.';
 
-/** Derruba a conta de todos os navegadores, inclusive a entrada que ainda espera o código. */
-function derrubar(s: StoreState, userId: string, agora: Date): void {
-  revokeAllSessions(s.sessions, userId, agora.toISOString());
-  s.pendingEntries = (s.pendingEntries ?? []).filter((e) => e.userId !== userId);
-}
 
 export function encerrarSessoesDaConta(s: StoreState, gestor: Gestor, userId: string, agora: Date): Resultado {
   const user = s.users.find((u) => u.id === userId);
   if (!user || !isInternalAccount(user.roles)) return falha(NAO_E_DA_EQUIPE);
   const abertas = sessoesVigentes(s.sessions, user, agora).length;
   if (abertas === 0) return falha(`${user.name} não tem sessões abertas.`);
-  derrubar(s, userId, agora);
+  encerrarAcessos(s, userId, agora);
   alertarAcesso(s, gestor.name, `Sessões de ${user.name} (${user.email}) encerradas pela gestão.`, agora);
   return ok(abertas === 1 ? `1 sessão de ${user.name} encerrada.` : `${abertas} sessões de ${user.name} encerradas.`);
 }
@@ -337,7 +338,7 @@ export function redefinirVerificacao(s: StoreState, gestor: Gestor, userId: stri
   if (user.id === gestor.id) return falha('Para a sua própria conta, use Trocar o aplicativo autenticador.');
   if (!user.twoFactor) return falha(`${user.name} não tem a verificação em duas etapas ligada.`);
   delete user.twoFactor;
-  derrubar(s, userId, agora);
+  encerrarAcessos(s, userId, agora);
   alertarAcesso(s, gestor.name, `Verificação em duas etapas de ${user.name} (${user.email}) redefinida pela gestão.`, agora);
   return ok(
     contaDeDemonstracao(user, ambiente())

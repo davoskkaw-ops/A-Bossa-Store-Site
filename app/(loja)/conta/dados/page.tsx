@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { isInternalAccount, listActiveSessions } from '@/lib/domain/sessions';
+import { isInternalAccount, sessoesVigentes } from '@/lib/domain/sessions';
 import { NameForm, PasswordForm } from '@/components/store/AccountForms';
 import { SessionsPanel } from '@/components/store/SessionsPanel';
 import { PreferencesForm } from '@/components/store/PreferencesForm';
@@ -14,7 +14,8 @@ export const metadata: Metadata = { title: 'Dados e segurança', robots: { index
 export default async function DadosPage() {
   const user = await requireUser('/conta/dados');
   const account = await read((s) => s.users.find((u) => u.id === user.id));
-  const sessions = await read((s) => listActiveSessions(s.sessions ?? [], user.id));
+  const sessions = await read((s) => (account ? sessoesVigentes(s.sessions, account, new Date()) : []));
+  const interna = !!account && isInternalAccount(account.roles);
   return (
     <>
       <h1 className={`h1 ${styles.titulo}`}>Dados e segurança</h1>
@@ -29,7 +30,7 @@ export default async function DadosPage() {
       <div className={styles.secao}>
         <PasswordForm />
       </div>
-      {account && isInternalAccount(account.roles) ? (
+      {interna ? (
         <div className={styles.secao}>
           <h2 className="h3">Verificação em duas etapas</h2>
           <p className={styles.texto}>
@@ -44,7 +45,7 @@ export default async function DadosPage() {
       ) : null}
       <div className={styles.secao}>
         <SessionsPanel
-          sessions={sessions.map((s) => ({ id: s.id, createdAt: s.createdAt }))}
+          sessions={sessions.map((s) => ({ id: s.id, createdAt: s.createdAt, verificada: interna ? !!s.verifiedAt : undefined }))}
           currentSessionId={user.sessionId}
         />
       </div>

@@ -7,7 +7,7 @@ import { concluirEntradaPendente, seguirDepoisDaSenha } from '@/lib/auth/entrada
 import { ipDoPedido, pedirCodigoComLimite } from '@/lib/auth/limite';
 import { hashPassword } from '@/lib/auth/password';
 import { clearSessionCookie, endCurrentSession, getSessionUser, writeSessionCookie } from '@/lib/auth/session';
-import { revokeAllSessions, revokeSession } from '@/lib/domain/sessions';
+import { revokeSession } from '@/lib/domain/sessions';
 import { checkPasswordPolicy, isValidEmail, normalizeEmail, requireText } from '@/lib/domain/validation';
 import { codigoTemFormato, normalizarCodigo } from '@/lib/domain/verificacao-email';
 import {
@@ -17,7 +17,7 @@ import {
   reenviarCodigoCadastro,
   validarCodigoCadastro,
 } from '@/lib/services/verificacao-email';
-import { conferirSenha } from '@/lib/services/acesso';
+import { conferirSenha, encerrarAcessos } from '@/lib/services/acesso';
 import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 import { emitirCodigoRecuperacao, redefinirSenhaComCodigo, reenviarCodigoRecuperacao } from '@/lib/services/recuperacao-senha';
 import { safeNext } from '@/lib/auth/safe-next';
@@ -260,9 +260,7 @@ export async function revokeSessionAction(sid: string): Promise<{ ok: true } | {
 export async function revokeAllSessionsAction(): Promise<void> {
   const user = await getSessionUser();
   if (!user) redirect('/entrar?next=/conta/dados');
-  await write((s) => {
-    revokeAllSessions(s.sessions ?? [], user.id, new Date().toISOString());
-  });
+  await write((s) => encerrarAcessos(s, user.id, new Date()));
   await clearSessionCookie();
   redirect('/entrar');
 }

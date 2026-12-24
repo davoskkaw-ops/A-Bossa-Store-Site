@@ -8,6 +8,8 @@ import styles from './conta.module.css';
 export interface OpenSession {
   id: string;
   createdAt: string;
+  /** Passou pela verificação em duas etapas. Ausente na conta de cliente, que não tem essa verificação. */
+  verificada?: boolean;
 }
 
 const QUANDO = new Intl.DateTimeFormat('pt-BR', {
@@ -44,6 +46,9 @@ export function SessionsPanel({ sessions, currentSessionId }: { sessions: OpenSe
             <li key={s.id} className={styles.linhaSessao}>
               <span>
                 Entrada em {quando}
+                {s.verificada === undefined ? null : (
+                  <span className={styles.comoEntrou}>{s.verificada ? 'Com verificação em duas etapas' : 'Só com a senha'}</span>
+                )}
                 {s.id === currentSessionId ? <span className={styles.esteNavegador}>Este navegador</span> : null}
               </span>
               <button
