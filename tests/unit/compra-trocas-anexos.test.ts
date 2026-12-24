@@ -1,12 +1,20 @@
 // Troca ou devolução por peça, valor calculado no servidor, andamento pela gestão e anexo privado.
+import { createRequire } from 'node:module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSeedState } from '@/lib/data/seed';
 import type { Order, StoreState } from '@/lib/data/types';
-import { ANEXO_LIMITE_BYTES, tipoDoArquivo, validarAnexo, valorDaDevolucao, type TrocaInput } from '@/lib/domain/atendimento';
+import { ANEXO_LIMITE_BYTES, campoDeArquivoVazio, tipoDoArquivo, validarAnexo, valorDaDevolucao, type TrocaInput } from '@/lib/domain/atendimento';
 import { atualizarProtocolo, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
 
 const sessao = vi.hoisted(() => ({ user: null as { id: string; roles: string[] } | null }));
 vi.mock('@/lib/auth/session', () => ({ getSessionUser: async () => sessao.user }));
+
+/** O leitor de formulários que o Next usa nas ações do servidor (não traz tipos). */
+interface LeitorDeFormulario {
+  on(evento: 'file', aoReceber: (campo: string, fluxo: NodeJS.ReadableStream, info: { filename?: string; mimeType: string }) => void): void;
+  on(evento: 'error', aoFalhar: (erro: unknown) => void): void;
+  end(corpo: Buffer): void;
+}
 
 const AGORA = new Date('2026-12-24T12:00:00Z');
 const depois = (min: number) => new Date(AGORA.getTime() + min * 60_000);
@@ -106,6 +114,37 @@ describe('andamento pela gestão', () => {
 });
 
 describe('anexo', () => {
+  it('formulário enviado sem arquivo não conta como anexo, do jeito que o campo chega ao servidor', async () => {
+    // O navegador manda o campo de arquivo mesmo vazio (filename=""), e o leitor de formulários do Next entrega esse nome
+    // como ausente: o arquivo montado no servidor passa a se chamar "undefined". Sem tratar isso, toda mensagem sem anexo
+    // era recusada com "O anexo precisa ser PDF ou imagem".
+    const busboy = createRequire(import.meta.url)('next/dist/compiled/busboy') as (opcoes: { headers: Record<string, string> }) => LeitorDeFormulario;
+    const limite = '----teste';
+    const corpo = `--${limite}\r\nContent-Disposition: form-data; name="anexo"; filename=""\r\nContent-Type: application/octet-stream\r\n\r\n\r\n--${limite}--\r\n`;
+    const recebido = await new Promise<File>((resolve, reject) => {
+      const leitor = busboy({ headers: { 'content-type': `multipart/form-data; boundary=${limite}` } });
+      leitor.on('file', (_campo, fluxo, info) => {
+        const partes: BlobPart[] = [];
+        fluxo.on('data', (parte: Uint8Array) => partes.push(new Uint8Array(parte)));
+        // Como o React monta o arquivo no servidor: o nome que o leitor entregou, sem conferir se ele existe.
+        fluxo.on('end', () => resolve(new File(partes, info.filename as string, { type: info.mimeType })));
+      });
+      leitor.on('error', reject);
+      leitor.end(Buffer.from(corpo, 'latin1'));
+    });
+    expect(recebido.size).toBe(0);
+    expect(campoDeArquivoVazio(recebido.name, recebido.size)).toBe(true);
+  });
+
+  it('campo vazio é só o que não tem nome nem conteúdo; arquivo escolhido e vazio continua sendo erro', () => {
+    expect(campoDeArquivoVazio('', 0)).toBe(true);
+    expect(campoDeArquivoVazio('undefined', 0)).toBe(true);
+    expect(campoDeArquivoVazio('foto.jpg', 0)).toBe(false);
+    expect(campoDeArquivoVazio('undefined', 12)).toBe(false);
+    expect(campoDeArquivoVazio('', 12)).toBe(false);
+    expect(validarAnexo({ name: 'foto.jpg', sizeBytes: 0 })).toBe('Este arquivo está vazio. Escolha outro.');
+  });
+
   it('reconhece o tipo pelo conteúdo, não pela extensão', () => {
     expect(tipoDoArquivo(pdf.conteudo)).toBe('application/pdf');
     expect(tipoDoArquivo(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');

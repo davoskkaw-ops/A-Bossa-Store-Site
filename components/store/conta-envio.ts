@@ -4,7 +4,7 @@
 // continua no campo (inclusive listas e anexos). Sem JavaScript, o atributo action continua valendo.
 import { startTransition, useActionState, useState, type FormEvent } from 'react';
 import type { AccountState } from '@/app/actions/conta';
-import { validarAnexo } from '@/lib/domain/atendimento';
+import { campoDeArquivoVazio, validarAnexo } from '@/lib/domain/atendimento';
 
 export function enviarSemLimpar(acao: (dados: FormData) => void) {
   return (e: FormEvent<HTMLFormElement>) => {
@@ -16,7 +16,7 @@ export function enviarSemLimpar(acao: (dados: FormData) => void) {
 
 /** Mesma regra do servidor, aplicada ao arquivo escolhido: para reconhecer o tipo, bastam os primeiros bytes. */
 async function conferirAnexo(arquivo: FormDataEntryValue | null | undefined): Promise<string | undefined> {
-  if (!(arquivo instanceof File) || !arquivo.name) return undefined;
+  if (!(arquivo instanceof File) || campoDeArquivoVazio(arquivo.name, arquivo.size)) return undefined;
   const conteudo = new Uint8Array(await arquivo.slice(0, 12).arrayBuffer());
   return validarAnexo({ name: arquivo.name, sizeBytes: arquivo.size, conteudo }) ?? undefined;
 }

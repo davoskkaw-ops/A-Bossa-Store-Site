@@ -12,7 +12,7 @@ import {
   validateNomeCompleto,
 } from '@/components/store/checkout-rules';
 import { normalizarPreferencias } from '@/lib/domain/preferences';
-import { ANEXO_LIMITE_BYTES, type AnexoInput } from '@/lib/domain/atendimento';
+import { ANEXO_LIMITE_BYTES, campoDeArquivoVazio, type AnexoInput } from '@/lib/domain/atendimento';
 import { cancelarPeloCliente, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
 
 export interface AccountState {
@@ -160,7 +160,7 @@ export async function changePasswordAction(_prev: AccountState, formData: FormDa
 /** Arquivo do formulário. O que passa do limite nem é lido: segue só com o tamanho, para a mensagem de erro. */
 async function arquivoAnexo(formData: FormData): Promise<AnexoInput | undefined> {
   const anexo = formData.get('anexo');
-  if (!(anexo instanceof File) || (!anexo.name && anexo.size === 0)) return undefined;
+  if (!(anexo instanceof File) || campoDeArquivoVazio(anexo.name, anexo.size)) return undefined;
   const conteudo = anexo.size <= ANEXO_LIMITE_BYTES ? new Uint8Array(await anexo.arrayBuffer()) : undefined;
   return { name: anexo.name, sizeBytes: anexo.size, conteudo };
 }

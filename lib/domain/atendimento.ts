@@ -36,6 +36,14 @@ export function tamanhoEmTexto(bytes: number): string {
   return mb < 1 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${mb.toFixed(1).replace('.', ',')} MB`;
 }
 
+/**
+ * Campo de arquivo que veio sem arquivo. O navegador manda o campo mesmo vazio, com nome vazio e zero bytes, e o servidor
+ * recebe esse nome como o texto "undefined". Arquivo vazio COM nome é outro caso: a pessoa escolheu um arquivo sem conteúdo.
+ */
+export function campoDeArquivoVazio(nome: string, bytes: number): boolean {
+  return bytes === 0 && (nome === '' || nome === 'undefined');
+}
+
 /** Anexo opcional: até 5 MB, somente PDF ou imagem. Retorna a mensagem de erro ou null. Vale no navegador e no servidor. */
 export function validarAnexo(anexo: AnexoInput | undefined | null): string | null {
   if (!anexo) return null;
