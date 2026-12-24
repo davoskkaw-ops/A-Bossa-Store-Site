@@ -14,7 +14,7 @@ import { miniaturaDoResumo, PROPORCAO_RESUMO } from '@/components/cart/miniatura
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import type { CartLine } from '@/lib/domain/cart';
 import { lineKey } from '@/lib/domain/cart';
-import { textoDaParcela } from '@/lib/domain/parcelas';
+import { textoCurtoDaParcela, textoDaParcela } from '@/lib/domain/parcelas';
 import { formatBRL } from '@/lib/domain/money';
 import { PRAZO_RETIRADA, ROTULO_RETIRADA } from '@/lib/domain/retirada';
 import { useBuscaPorCep } from './busca-cep';
@@ -1061,11 +1061,11 @@ export function CheckoutFlow({
                       label="Parcelas"
                       value={parcela.n}
                       onChange={(e) => setNumeroDeParcelas(Number(e.target.value))}
-                      hint="O total da compra é o mesmo em qualquer opção."
+                      hint={`${parcela.primeiraCents !== parcela.demaisCents ? `A primeira parcela é de ${formatBRL(parcela.primeiraCents)}. ` : ''}O total da compra é o mesmo em qualquer opção.`}
                     >
                       {parcelas.map((p) => (
                         <option key={p.n} value={p.n}>
-                          {textoDaParcela(p)}
+                          {textoCurtoDaParcela(p)}
                         </option>
                       ))}
                     </SelectField>
