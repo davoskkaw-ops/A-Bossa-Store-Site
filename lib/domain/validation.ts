@@ -4,8 +4,19 @@ export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** Tamanho máximo de um endereço de e-mail. */
+const EMAIL_MAX = 254;
+
+/**
+ * Um @ só, sem espaço nem sinal de lista ou aspas; cada parte do domínio tem letras, números e hífen no meio (assim não há
+ * ponto sobrando nem dobrado) e a última tem duas letras ou mais.
+ */
+const FORMATO_DE_EMAIL = /^[^\s@<>()[\]\\,;:"]+@(?:[\p{L}\d](?:[\p{L}\d-]*[\p{L}\d])?\.)+\p{L}{2,}$/u;
+
+/** Regra única de formato: cadastro, entrada, checkout, atendimento e aviso de reposição. */
 export function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(email));
+  const e = normalizeEmail(email);
+  return e.length <= EMAIL_MAX && FORMATO_DE_EMAIL.test(e);
 }
 
 /** Verifica os dígitos verificadores do CPF. Aceita com ou sem pontuação. */
