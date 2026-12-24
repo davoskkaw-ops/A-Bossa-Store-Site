@@ -60,7 +60,7 @@ export const FAQ: { question: string; answer: string }[] = [
   },
   {
     question: 'Quais formas de pagamento existem?',
-    answer: 'Você pode pagar com Pix. As opções disponíveis aparecem na etapa de pagamento, antes de confirmar o pedido.',
+    answer: 'Você pode pagar com Pix ou cartão de crédito. As opções disponíveis aparecem na etapa de pagamento, antes de confirmar o pedido.',
   },
   {
     question: 'Como sei o prazo e o valor do frete?',
