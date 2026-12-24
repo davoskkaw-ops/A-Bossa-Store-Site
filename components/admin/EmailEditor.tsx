@@ -5,16 +5,14 @@ import type { ModeloDeEmail, TextoDeEmail } from '@/lib/data/types';
 import { TextField } from '@/components/store/Field';
 import { EMAILS_EDITAVEIS, entreChaves, LIMITES_DO_EMAIL, O_QUE_ENTRA } from '@/lib/domain/textos-email';
 import { AreaField } from './campos';
-import { BotoesDoTexto, SituacaoDoTexto, useTexto } from './PublicarTexto';
+import { BotoesDoTexto, SituacaoDoTexto, useTexto, type SituacaoDoEditor } from './PublicarTexto';
 
-export function EmailEditor({ modelo, inicial, reposicao, temRascunho, temVersao }: {
+export function EmailEditor({ modelo, inicial, situacao }: {
   modelo: ModeloDeEmail;
   inicial: TextoDeEmail;
-  reposicao: string;
-  temRascunho: boolean;
-  temVersao: boolean;
+  situacao: SituacaoDoEditor;
 }) {
-  const { valor: v, editar, erros, acao, operar, quadro } = useTexto(`email:${modelo}`, inicial, reposicao);
+  const { valor: v, editar, erros, acao, antiga, operar, quadro } = useTexto(`email:${modelo}`, inicial, situacao);
   const { marcadores, noAssunto, fixo } = EMAILS_EDITAVEIS[modelo];
   const campo = (c: keyof TextoDeEmail) => ({
     id: c,
@@ -25,7 +23,7 @@ export function EmailEditor({ modelo, inicial, reposicao, temRascunho, temVersao
   });
   return (
     <div ref={quadro}>
-      <SituacaoDoTexto temRascunho={temRascunho} />
+      <SituacaoDoTexto situacao={situacao} />
       <fieldset className={styles.fieldset} data-menor="true">
         <legend>Marcadores deste e-mail</legend>
         <p className="hint" style={{ margin: 0 }}>Escreva o marcador com as chaves; a loja troca pelo dado de cada cliente.</p>
@@ -42,7 +40,7 @@ export function EmailEditor({ modelo, inicial, reposicao, temRascunho, temVersao
       <AreaField label="Texto de abertura *" rows={3} {...campo('abertura')} />
       <AreaField label="Frase de fechamento" rows={2} {...campo('fechamento')} hint="Opcional. Aparece perto do fim, antes da ajuda." />
       <p className="hint">{fixo}</p>
-      <BotoesDoTexto nome="modelo" situacao={{ temRascunho, temVersao }} previa="#previa" pendente={acao.pendente} aviso={acao.aviso} operar={(o) => operar(o, v)} />
+      <BotoesDoTexto nome="modelo" situacao={situacao} previa="#previa" atual={`/admin/configuracoes/emails/${modelo}`} antiga={antiga} pendente={acao.pendente} aviso={acao.aviso} operar={(o) => operar(o, v)} />
     </div>
   );
 }

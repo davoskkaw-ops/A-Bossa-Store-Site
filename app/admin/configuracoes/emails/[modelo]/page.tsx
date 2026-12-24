@@ -7,7 +7,7 @@ import { PreviaDoEmail } from '@/components/admin/PreviaDoEmail';
 import { Historico, PageHead, Voltar } from '@/components/admin/ui';
 import { read } from '@/lib/data/repository';
 import { ehModeloDeEmail } from '@/lib/domain/textos-email';
-import { grupoDoEmail, situacaoDe } from '@/lib/services/textos';
+import { doEditor, grupoDoEmail, situacaoDe } from '@/lib/services/textos';
 import styles from '../../../admin.module.css';
 
 export const metadata = { title: 'Editar e-mail' };
@@ -25,7 +25,7 @@ export default async function EditarEmail({ params, searchParams }: { params: Pr
       <Voltar href={`/admin/configuracoes/emails?modelo=${chave}`}>E-mails da loja</Voltar>
       <PageHead titulo={modelo.rotulo} texto="Texto deste e-mail. O que você publicar vale para as próximas mensagens; as já preparadas não mudam." />
       <NavConfiguracoes atual="/admin/configuracoes/emails" />
-      <EmailEditor modelo={chave} inicial={situacao.edicao} reposicao={situacao.reposicao} temRascunho={situacao.temRascunho} temVersao={situacao.temVersao} />
+      <EmailEditor modelo={chave} inicial={situacao.edicao} situacao={doEditor(situacao)} />
 
       <section aria-labelledby="previa-do-modelo" className={styles.secao}>
         <h2 id="previa-do-modelo">Prévia</h2>

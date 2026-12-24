@@ -8,7 +8,7 @@ import { PoliticasEditor } from '@/components/admin/PoliticasEditor';
 import { Badge, Historico, PageHead } from '@/components/admin/ui';
 import { read } from '@/lib/data/repository';
 import { respostaDePagamento, whatsappPorExtenso } from '@/lib/domain/textos';
-import { AVISOS, LINKS, POLITICAS, publicado, situacaoDe, type SituacaoDoGrupo } from '@/lib/services/textos';
+import { AVISOS, doEditor, LINKS, POLITICAS, publicado, situacaoDe, type SituacaoDoGrupo } from '@/lib/services/textos';
 import cls from './textos.module.css';
 
 export const metadata = { title: 'Textos da loja' };
@@ -50,9 +50,7 @@ export default async function TextosDaLoja({ searchParams }: { searchParams: Pro
       <Grupo titulo="Links e pagamento" resumo="Contatos do rodapé e da Ajuda, e os meios de pagamento que a loja mostra e aceita." situacao={links} aberto={grupo === 'links'}>
         <LinksEditor
           inicial={{ ...l, whatsapp: whatsappPorExtenso(l.whatsapp), conferidaPara: conferencia ? l.meios : null }}
-          reposicao={links.reposicao}
-          temRascunho={links.temRascunho}
-          temVersao={links.temVersao}
+          situacao={doEditor(links)}
           conferencia={conferencia ? `${conferencia.por} em ${dataHora(conferencia.em)}` : undefined}
         />
       </Grupo>
@@ -60,15 +58,13 @@ export default async function TextosDaLoja({ searchParams }: { searchParams: Pro
       <Grupo titulo="Políticas e ajuda" resumo="As seis páginas de políticas e as perguntas frequentes da Ajuda." situacao={politicas} aberto={grupo === 'politicas'}>
         <PoliticasEditor
           inicial={{ politicas: paginas, perguntas: politicas.edicao.perguntas }}
-          reposicao={politicas.reposicao}
-          temRascunho={politicas.temRascunho}
-          temVersao={politicas.temVersao}
+          situacao={doEditor(politicas)}
           respostaDePagamento={resposta}
         />
       </Grupo>
 
       <Grupo titulo="Avisos" resumo="Textos de Avisar quando voltar, na página da peça esgotada." situacao={avisos} aberto={grupo === 'avisos'}>
-        <AvisosEditor inicial={avisos.edicao} reposicao={avisos.reposicao} temRascunho={avisos.temRascunho} temVersao={avisos.temVersao} />
+        <AvisosEditor inicial={avisos.edicao} situacao={doEditor(avisos)} />
       </Grupo>
     </>
   );

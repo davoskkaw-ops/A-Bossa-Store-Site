@@ -6,24 +6,22 @@ import { TextField } from '@/components/store/Field';
 import { MEIOS_DE_PAGAMENTO, mesmosMeios, type LinksInput } from '@/lib/domain/textos';
 import type { MeioDePagamento } from '@/lib/data/types';
 import { Marcar } from './campos';
-import { BotoesDoTexto, SituacaoDoTexto, useTexto } from './PublicarTexto';
+import { BotoesDoTexto, SituacaoDoTexto, useTexto, type SituacaoDoEditor } from './PublicarTexto';
 
-export function LinksEditor({ inicial, reposicao, temRascunho, temVersao, conferencia }: {
+export function LinksEditor({ inicial, situacao, conferencia }: {
   inicial: LinksInput;
-  reposicao: string;
-  temRascunho: boolean;
-  temVersao: boolean;
+  situacao: SituacaoDoEditor;
   /** Quem conferiu a lista em edição, e quando, por extenso. */
   conferencia?: string;
 }) {
-  const { valor: v, editar, erros, acao, operar, quadro } = useTexto('links', inicial, reposicao);
+  const { valor: v, editar, erros, acao, antiga, operar, quadro } = useTexto('links', inicial, situacao);
   // Mudar a lista desfaz a conferência: quem marca de novo confere de novo.
   const marcar = (id: MeioDePagamento, sim: boolean) =>
     editar({ meios: MEIOS_DE_PAGAMENTO.map((m) => m.id).filter((m) => (m === id ? sim : v.meios.includes(m))), conferidaPara: null }, 'meios');
 
   return (
     <div ref={quadro}>
-      <SituacaoDoTexto temRascunho={temRascunho} />
+      <SituacaoDoTexto situacao={situacao} />
       <fieldset className={styles.fieldset}>
         <legend>Links de contato</legend>
         <p className="hint" style={{ margin: '0 0 14px' }}>Enquanto um campo está vazio, o link do rodapé leva ao Fale conosco da Ajuda.</p>
@@ -50,8 +48,10 @@ export function LinksEditor({ inicial, reposicao, temRascunho, temVersao, confer
 
       <BotoesDoTexto
         nome="links e pagamento"
-        situacao={{ temRascunho, temVersao }}
+        situacao={situacao}
         previa="/admin/configuracoes/previa/links"
+        atual="/admin/configuracoes/textos?grupo=links"
+        antiga={antiga}
         pendente={acao.pendente}
         aviso={acao.aviso}
         operar={(o) => operar(o, v)}
