@@ -1,13 +1,17 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { PaginasDaLista } from '@/components/admin/Lista';
 import { EditorDaPeca } from '@/components/studio/EditorDaPeca';
 import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AgendarForm, RejeitarForm } from '@/components/studio/StudioForms';
 import { refazerPeca } from '@/app/actions/estudio';
 import { canEditVersion, canRegenerate } from '@/lib/domain/content';
 import { medidaDaFoto, QUADROS, quadrosDaPeca, textoDoEnquadramento } from '@/lib/domain/enquadramento';
+import { enderecoDaLista } from '@/lib/domain/listas';
 import { formatBRL } from '@/lib/domain/money';
+import { paginar } from '@/lib/domain/paginacao';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
+import { listaDeOrigem } from '@/lib/services/listas-do-estudio';
 import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, miniaturaDaVersao, mudancasDaVersao } from '../../dados';
 import { Envios } from '../../Envios';
 import { MiniaturaDaPeca } from '../../MiniaturaDaPeca';
@@ -21,12 +25,13 @@ export default async function RevisaoPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ versao?: string }>;
+  searchParams: Promise<{ versao?: string; de?: string; volta?: string; pagina?: string }>;
 }) {
   await requireRole(['estudio'], '/estudio');
-  const [{ id }, { versao }] = await Promise.all([params, searchParams]);
+  const [{ id }, { versao, de, volta, pagina }] = await Promise.all([params, searchParams]);
   const found = await findJob(id);
   if (!found) notFound();
+  const origem = listaDeOrigem(de, volta, 'aprovacoes');
   const { job, product } = found;
   const env = process.env;
   const row = toJobRow(job, product?.name ?? 'Produto removido');
@@ -44,13 +49,22 @@ export default async function RevisaoPage({
   const canRedo = emRevisao || job.status === 'rejeitado' || job.status === 'falhou';
   const canEdit = canEditVersion(job.status).ok && product !== null;
   const exportar = Boolean(exportVersion) && (!allConnected || job.status === 'aprovado');
-  const aqui = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
+  // Trocar de versão ou abrir o editor não perde a lista de onde a peça foi aberta.
+  const ficha = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
+  const aqui = enderecoDaLista(ficha, { de, volta });
   const editar = `/estudio/pecas/${encodeURIComponent(job.id)}/editar`;
+  // Sem página no endereço, abre na que tem a versão que está na tela.
+  const lista = paginar(versions, Number(pagina) || Math.ceil(numeroAtual / 10), 10);
   const src = fotoDaVersao(job, atual, product);
   const imagens = product ? imagensDoEditor(product, src) : src ? [{ id: 'versao', src, label: atual?.assetAlt ?? row.productName, recorte: false, medida: medidaDaFoto({ src }) }] : [];
 
   return (
     <>
+      <p className={styles.volta}>
+        <Link href={origem.href} className={styles.link}>
+          {origem.nome}
+        </Link>
+      </p>
       <header className={styles.topo}>
         <h1 className={styles.titulo}>Estúdio de conteúdo</h1>
         <Link href="/estudio/criar" className={`btn btn--primary ${styles.nova}`}>
@@ -71,7 +85,7 @@ export default async function RevisaoPage({
           cenasSugeridas={cenasSugeridas(imagens)}
           podeEditar={canEdit}
           podeAprovar={emRevisao}
-          editarHref={atual.id === latest?.id ? editar : `${editar}?versao=${encodeURIComponent(atual.id)}`}
+          editarHref={enderecoDaLista(editar, { versao: atual.id === latest?.id ? undefined : atual.id, de, volta })}
           voltarHref={aqui}
           notaPrevia={NOTA_PREVIA}
         >
@@ -118,7 +132,8 @@ export default async function RevisaoPage({
         <section className={styles.secao} aria-labelledby="versoes-titulo">
           <h2 id="versoes-titulo">Versões</h2>
           <ul className={styles.versoes}>
-            {versions.map((v, i) => {
+            {lista.itens.map((v) => {
+              const i = versions.indexOf(v);
               const mudou = mudancasDaVersao(job, v, product);
               const naTela = v.id === atual?.id;
               return (
@@ -162,7 +177,7 @@ export default async function RevisaoPage({
                       (naTela ? (
                         <p className={styles.miudo}>Na tela agora</p>
                       ) : (
-                        <Link href={`${aqui}?versao=${encodeURIComponent(v.id)}`} className={styles.link} aria-label={`Ver a versão ${i + 1}`}>
+                        <Link href={enderecoDaLista(ficha, { versao: v.id, de, volta })} className={styles.link} aria-label={`Ver a versão ${i + 1}`}>
                           Ver esta versão
                         </Link>
                       ))}
@@ -171,6 +186,7 @@ export default async function RevisaoPage({
               );
             })}
           </ul>
+          <PaginasDaLista base={ficha} ancora="versoes-titulo" rotulo="Páginas de versões" escolhas={{ versao: atual?.id, de, volta }} pagina={lista.pagina} paginas={lista.paginas} />
         </section>
       )}
 

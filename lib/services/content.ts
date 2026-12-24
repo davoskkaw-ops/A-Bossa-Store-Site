@@ -360,7 +360,9 @@ export interface LibraryRow {
   versionId: string;
   versionNumber: number;
   productName: string;
+  channels: ContentChannel[];
   channelsLabel: string;
+  jobStatus: ContentJobStatus;
   jobStatusLabel: string;
   simulado: boolean;
   /** Esta é a versão escolhida na aprovação. */
@@ -378,7 +380,9 @@ export async function libraryRows(): Promise<LibraryRow[]> {
           versionId: v.id,
           versionNumber: i + 1,
           productName: nameOf(s, j.productId),
+          channels: j.channels,
           channelsLabel: j.channels.map((c) => CHANNEL_LABEL[c]).join(', '),
+          jobStatus: j.status,
           jobStatusLabel: JOB_STATUS_LABEL[j.status],
           simulado: GERACAO_SIMULADA,
           aprovada: j.approvedVersionId === v.id,
