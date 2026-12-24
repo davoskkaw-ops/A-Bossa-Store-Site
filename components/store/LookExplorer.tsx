@@ -165,6 +165,11 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
   /** Variação de cada produto que este painel pôs na sacola (código do produto: código da variação). */
   const postas = useRef<Record<string, string>>({});
 
+  // A prévia leva direto ao look pedido. Uma âncora no endereço se perde quando a página chega em partes.
+  useEffect(() => {
+    if (inicial) secao.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [inicial]);
+
   const look = looks[Math.min(indice, looks.length - 1)];
   const selDe = useCallback(
     (h: LookHotspotView): Selection => selecoes[h.n] ?? selecaoInicial(h),

@@ -333,7 +333,7 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
           <button type="button" className="btn btn--primary" disabled={acao.pendente} onClick={() => enviar(publicarLookAction)}>Publicar look</button>
           <button type="submit" className="btn" disabled={acao.pendente}>Salvar rascunho</button>
           {look.temRascunho || !look.published ? (
-            <a className={styles.linkAcao} href={`/admin/vitrine/previa?look=${look.id}#looks`} target="_blank" rel="noreferrer">
+            <a className={styles.linkAcao} href={`/admin/vitrine/previa?look=${look.id}`} target="_blank" rel="noreferrer">
               Ver a prévia do rascunho salvo<span className="sr-only"> (abre em outra aba)</span>
             </a>
           ) : null}
