@@ -5,6 +5,7 @@ import { dataHora, quemRegistrou } from '@/components/admin/format';
 import { BadgeExpedicao, PageHead, Voltar } from '@/components/admin/ui';
 import { read, write } from '@/lib/data/repository';
 import { relatorioDaExpedicao } from '@/lib/domain/relatorio-expedicao';
+import { exigeRastreio } from '@/lib/domain/shipping';
 import { registrarConsultaExpedicao } from '@/lib/services/fulfillment';
 import styles from '@/app/admin/admin.module.css';
 import cls from '@/components/admin/relatorio-expedicao.module.css';
@@ -29,6 +30,7 @@ export default async function RelatorioDaExpedicao({ params }: { params: Promise
       createdAt: o.createdAt,
       fulfillment: o.fulfillment,
       retirada: !!o.pickup,
+      comRastreio: exigeRastreio(o),
       envio: o.shippingLabel,
       destino: o.pickup ? null : `${o.address.city}/${o.address.uf}`,
       protecao: o.needsProtection,
@@ -79,8 +81,9 @@ export default async function RelatorioDaExpedicao({ params }: { params: Promise
           </table>
           <dl className={`${styles.kv} ${cls.dados}`}>
             <dt>Liberado</dt><dd>{quando(p.liberado, falta('ainda não liberado'))}</dd>
-            <dt>{v.retirada ? 'Disponível para retirada' : 'Enviado'}</dt><dd>{quando(p.saida, falta('ainda não'))}</dd>
-            {v.retirada ? null : <><dt>Código de rastreio</dt><dd>{p.rastreio ?? 'ainda não informado'}</dd></>}
+            <dt>{v.retirada ? 'Disponível para retirada' : v.comRastreio || p.rastreio ? 'Enviado' : 'Saiu para entrega'}</dt><dd>{quando(p.saida, falta('ainda não'))}</dd>
+            {p.entregador ? <><dt>Quem entrega</dt><dd>{p.entregador}</dd></> : null}
+            {!v.comRastreio && !p.rastreio ? null : <><dt>Código de rastreio</dt><dd>{p.rastreio ?? 'ainda não informado'}</dd></>}
           </dl>
           {p.fotos.length === 0 ? <p style={{ margin: '18px 0 0' }}>Nenhuma foto registrada.</p> : (
             <ul className={cls.fotos} aria-label={`Fotos do volume ${p.numero}`}>

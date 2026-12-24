@@ -34,6 +34,7 @@ beforeEach(async () => {
   o = getState().orders.find((x) => x.id === r.orderId)!;
   await applyPaymentEvent({ eventId: 'pago', orderId: o.id, status: 'aprovado', amountCents: o.totalCents }, min(1));
   o.fulfillment = 'embalado';
+  o.carrier = 'Transportadora de teste';
   o.packages = SKUS.map((sku, i) => ({ id: `vol-${i + 1}`, numero: i + 1, skus: [sku], checkedSkus: [sku], photos: [], released: true }));
   expect(enviar('vol-1', 2).ok).toBe(true);
 });

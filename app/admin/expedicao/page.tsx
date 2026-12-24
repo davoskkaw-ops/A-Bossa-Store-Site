@@ -4,6 +4,7 @@ import { read } from '@/lib/data/repository';
 import { expedicaoRetida } from '@/lib/domain/contestacao';
 import { etapaPendenteExpedicao, filaExpedicao } from '@/lib/services/fulfillment';
 import { pacotesDoPedido } from '@/lib/domain/packing';
+import { exigeRastreio } from '@/lib/domain/shipping';
 import { Badge, BadgeExpedicao, fotoDoItem, Miniatura, PageHead, Vazio, Voltar } from '@/components/admin/ui';
 import { lerPeriodo } from '@/components/admin/periodo';
 import { textoEtapa } from '@/components/admin/etapas';
@@ -35,7 +36,7 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
         conferidos: pacotesDoPedido(o).reduce((n, v) => n + v.checkedSkus.filter((s) => v.skus.includes(s)).length, 0),
         totalSkus: pacotesDoPedido(o).reduce((n, v) => n + v.skus.length, 0),
         proxima: retida ? 'Aguardar a gestão' : pacotesDoPedido(o).every((v) => v.released)
-          ? o.pickup ? 'Liberado: avisar que está disponível' : 'Liberado: aguardando postagem'
+          ? o.pickup ? 'Liberado: avisar que está disponível' : exigeRastreio(o) ? 'Liberado: aguardando postagem' : 'Liberado: registrar a saída para entrega'
           : pendente
             ? textoEtapa(pendente)
             : 'Pronto para liberar',

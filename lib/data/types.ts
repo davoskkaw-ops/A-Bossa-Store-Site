@@ -386,6 +386,13 @@ export interface Packing {
   released: boolean;
 }
 
+/** Entrega da própria loja: quem saiu com a caixa, quem registrou a saída e quando. */
+export interface Courier {
+  name: string;
+  by: string;
+  at: string;
+}
+
 /** Volume independente de um pedido com mais de uma caixa: conferência, fotos, lacre e rastreio próprios. */
 export interface Package extends Packing {
   id: string;
@@ -395,6 +402,8 @@ export interface Package extends Packing {
   trackingCode?: string;
   /** Preenchido quando o volume é marcado como enviado. */
   shippedAt?: string;
+  /** Quem saiu com este volume. Ausente = ainda não saiu, ou foi por transportadora. */
+  courier?: Courier;
 }
 
 /** Valores e itens de uma tentativa, para saber o que foi cobrado nela. */
@@ -475,6 +484,8 @@ export interface Order {
   shippingLabel: string;
   /** Retirada combinada, com as instruções mostradas na compra. Ausente = entrega no endereço. */
   pickup?: { instructions: string };
+  /** Transportadora que posta o pedido e devolve um código de rastreio. Ausente = a própria loja entrega, ou é retirada. */
+  carrier?: string;
   payment: {
     method: PaymentMethod;
     status: PaymentStatus;
@@ -513,6 +524,8 @@ export interface Order {
   /** Entrega com proteção (embalagem extra), exige foto da proteção aplicada. */
   needsProtection: boolean;
   trackingCode?: string;
+  /** Quem saiu com o pedido de um volume só, na entrega da própria loja. Com volumes, fica em cada um. */
+  courier?: Courier;
   /** Identificador do estorno no provedor de pagamento (T06e, item 22.14). */
   estornoRef?: string;
   /** Registro de um volume só (pedido comum). Com mais de um volume, o registro fica em packages. */

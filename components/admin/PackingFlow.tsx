@@ -11,6 +11,7 @@ import { Icone } from './icones';
 import { Badge, Miniatura } from './ui';
 import { comprimirFoto } from './comprimirFoto';
 import { textoEtapa } from './etapas';
+import { SaidaParaEntrega } from './SaidaParaEntrega';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import {
@@ -41,6 +42,8 @@ export interface PacoteTela {
   liberado: boolean;
   enviado: boolean;
   rastreio?: string;
+  /** Quem saiu com a caixa, na entrega da própria loja. */
+  entregador?: string;
   faltam: string[];
   etapaPendente: { etapa: string; rotulo: string } | null;
   ultimoSalvamento?: string;
@@ -50,8 +53,9 @@ export interface PackingFlowProps {
   orderId: string;
   itens: Item[];
   precisaProtecao: boolean;
-  /** Pedido de retirada: não tem postagem nem código de rastreio. */
   retirada: boolean;
+  /** Só a transportadora posta a caixa e devolve um código. */
+  comRastreio: boolean;
   /** Por que cada passo não cabe agora. Null = cabe, e só então o controle aparece. */
   recusa: Record<'iniciar' | 'registrar' | 'enviar' | 'disponivel' | 'reabrir', string | null>;
   pacotes: PacoteTela[];
@@ -317,8 +321,9 @@ export function PackingFlow(p: PackingFlowProps) {
     const passo1 = pk.skus.every((s) => pk.marcados.includes(s));
     const passo2 = pk.skus.every((s) => !!fotoProduto(s));
     const passo3 = !!fotoCaixa('geral') && (!p.precisaProtecao || !!fotoCaixa('protecao'));
-    const passo4 = !!lacre && (p.retirada || !!pk.rastreio);
-    const situacao = pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
+    const passo4 = !!lacre && (!p.comRastreio || !!pk.rastreio);
+    const saida = p.retirada ? 'Disponível' : pk.entregador ? 'Saiu para entrega' : 'Enviado';
+    const situacao = pk.enviado ? saida : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
 
     const etapa = (n: number, titulo: string, feito: boolean, conteudo: ReactNode, estado = feito ? 'Concluído' : 'Pendente') => (
       <section className={cls.step} aria-labelledby={`${pk.id}-passo-${n}`}>
@@ -381,9 +386,8 @@ export function PackingFlow(p: PackingFlowProps) {
         {etapa(4, 'Caixa fechada e lacre', passo4, (
           <>
             {renderFoto(pk, { step: 'caixa_fechada', volumeId: vol }, 'Caixa fechada com o lacre', '', lacre, 'Fotografar', editavel)}
-            {p.retirada ? null : !editavel ? (
-              pk.rastreio ? <p style={{ margin: '18px 0 0' }}>Código de rastreio da caixa: {pk.rastreio}</p> : null
-            ) : <form
+            {!editavel && pk.rastreio ? <p style={{ margin: '18px 0 0' }}>Código de rastreio da caixa: {pk.rastreio}</p> : null}
+            {editavel && p.comRastreio ? <form
               style={{ marginTop: 18, maxWidth: 460 }}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -399,7 +403,7 @@ export function PackingFlow(p: PackingFlowProps) {
                 hint="Letras e números, de 8 a 30 caracteres."
               />
               <button type="submit" className="btn" disabled={pendente}>Salvar código</button>
-            </form>}
+            </form> : null}
           </>
         ))}
 
@@ -415,7 +419,7 @@ export function PackingFlow(p: PackingFlowProps) {
                     {pk.faltam.map((f) => <li key={f}>{f}</li>)}
                   </ul>
                 </div>
-              ) : <p>Tudo registrado. {p.retirada ? 'Libere para a retirada.' : 'Libere para postar.'}</p>}
+              ) : <p>Tudo registrado. {p.retirada ? 'Libere para a retirada.' : p.comRastreio ? 'Libere para postar.' : 'Libere para a entrega.'}</p>}
               <button
                 type="button"
                 className="btn btn--primary"
@@ -426,20 +430,20 @@ export function PackingFlow(p: PackingFlowProps) {
               </button>
             </>
           ) : pk.enviado ? (
-            <p style={{ margin: 0 }}>{p.retirada ? 'O cliente já vê o pedido como disponível para retirada.' : `Enviado com o rastreio ${pk.rastreio}.`}</p>
+            <p style={{ margin: 0 }}>{p.retirada ? 'O cliente já vê o pedido como disponível para retirada.' : pk.entregador ? `Saiu para entrega com ${pk.entregador}.` : pk.rastreio ? `Enviado com o rastreio ${pk.rastreio}.` : 'Enviado.'}</p>
           ) : p.recusa[p.retirada ? 'disponivel' : 'enviar'] ? (
             <p style={{ margin: 0 }}>{p.recusa[p.retirada ? 'disponivel' : 'enviar']}</p>
           ) : (
             <div style={{ maxWidth: 460 }}>
-              <p>{p.retirada ? 'Marque quando a peça puder ser retirada. O pedido do cliente passa a mostrar.' : 'Confirme a postagem antes de marcar como enviado.'}</p>
+              <p>{p.retirada ? 'Marque quando a peça puder ser retirada. O pedido do cliente passa a mostrar.' : p.comRastreio ? 'Confirme a postagem antes de marcar como enviado.' : 'Diga quem saiu com a caixa. O cliente passa a ler que o pedido saiu para entrega.'}</p>
               {p.retirada ? (
                 <button type="button" className="btn btn--primary" disabled={pendente} onClick={() => acao.executar(() => marcarDisponivelAction(p.orderId))}>
                   Marcar como disponível
                 </button>
-              ) : <form
+              ) : !p.comRastreio ? <SaidaParaEntrega orderId={p.orderId} volumeId={vol} acao={acao} /> : <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  acao.executar(() => marcarEnviadoAction(p.orderId, rastreio, !!postado[pk.id], vol));
+                  acao.executar(() => marcarEnviadoAction(p.orderId, { trackingCode: rastreio, postado: !!postado[pk.id], volumeId: vol }));
                 }}
               >
                 <TextField id={`rastreio-envio-${pk.id}`} label="Código de rastreio da postagem" value={rastreio} onChange={(e) => setRastreioLocal((m) => ({ ...m, [pk.id]: e.target.value }))} autoComplete="off" />
@@ -470,7 +474,7 @@ export function PackingFlow(p: PackingFlowProps) {
               </form> : null}
             </div>
           )
-        ), pk.enviado ? (p.retirada ? 'Disponível' : 'Enviado') : pk.liberado ? 'Liberado' : 'Bloqueado')}
+        ), pk.enviado ? saida : pk.liberado ? 'Liberado' : 'Bloqueado')}
       </div>
     );
   }

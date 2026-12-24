@@ -41,6 +41,7 @@ function pedidoDoisItens(state: StoreState): Order {
   o.items = [...o.items, { ...o.items[0], sku: SKU_B, name: 'Bolsa de couro', optionsLabel: '' }];
   Object.assign(o, {
     fulfillment: 'a_separar',
+    carrier: 'Transportadora de teste',
     packing: { checkedSkus: [], photos: [], released: false },
     packages: undefined,
     needsProtection: false,

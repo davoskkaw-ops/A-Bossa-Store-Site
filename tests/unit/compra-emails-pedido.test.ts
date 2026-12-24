@@ -77,7 +77,7 @@ describe('A3-01: cada evento do pedido prepara uma mensagem', () => {
   });
 
   it('envio e entrega, uma vez cada, com o código de rastreio', () => {
-    const o = embalado();
+    const o = embalado({ carrier: 'Transportadora de teste' });
     expect(marcarEnviado(getState(), o.id, { trackingCode: 'AB123456789BR', postado: true }, ATOR, AGORA)).toMatchObject({ ok: true });
     marcarEnviado(getState(), o.id, { trackingCode: 'AB123456789BR', postado: true }, ATOR, AGORA);
     expect(caixa('envio')).toHaveLength(1);

@@ -43,6 +43,7 @@ describe('registro de expedição (guia, página 18)', () => {
   const order = {
     items: [{ sku: 'CAM-LIN-MAR-M' }, { sku: 'BOL-COU-CAR' }],
     needsProtection: false,
+    carrier: 'Transportadora de teste',
     fulfillment: 'em_separacao',
     payment: { status: 'aprovado' },
     reconciliationNeeded: false,

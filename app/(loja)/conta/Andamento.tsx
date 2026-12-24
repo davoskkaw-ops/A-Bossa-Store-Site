@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { OrderView } from '@/components/store/data';
 import styles from '@/components/store/conta.module.css';
 import { formatBRL } from '@/lib/domain/money';
+import { saiuParaEntrega } from '@/lib/domain/shipping';
 import { linhaDoPagamento, type SituacaoDoPedido, type Tom } from './situacao';
 
 const BADGE: Record<Tom, string> = { ok: 'badge--ok', alerta: 'badge--alerta', erro: 'badge--erro', neutro: '' };
@@ -44,7 +45,7 @@ export function Andamento({
 }: {
   order: OrderView;
   situacao: SituacaoDoPedido;
-  /** No detalhe, diz também quando o código de rastreio ainda não existe. */
+  /** No detalhe, diz também onde a saída para entrega vai aparecer. */
   semRastreio?: boolean;
   children?: ReactNode;
 }) {
@@ -63,8 +64,10 @@ export function Andamento({
         <p className={styles.rastreio}>
           Código de rastreio: <strong>{order.trackingCode}</strong>
         </p>
+      ) : saiuParaEntrega(order) ? (
+        <p className={styles.rastreio}>Seu pedido saiu para entrega.</p>
       ) : semRastreio && !order.retirada && situacao.etapas !== undefined && situacao.etapas < 4 ? (
-        <p className={styles.rastreio}>O código de rastreio aparece aqui depois da postagem.</p>
+        <p className={styles.rastreio}>Quando o pedido sair para entrega, o aviso aparece aqui.</p>
       ) : null}
       {children ? <div className={styles.acoes}>{children}</div> : null}
     </div>

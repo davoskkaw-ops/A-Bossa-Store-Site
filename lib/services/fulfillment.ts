@@ -21,6 +21,7 @@ import {
 import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
+import { exigeRastreio } from '@/lib/domain/shipping';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';
@@ -68,7 +69,7 @@ export function etapaPendenteExpedicao(o: Order): { etapa: PackingStepKey; rotul
     if (v.enviado) continue;
     const pendente = etapaPendenteRegistro(
       v.skus,
-      { checkedSkus: v.checkedSkus, photos: v.photos, released: v.released, trackingCode: v.trackingCode, semRastreio: !!o.pickup },
+      { checkedSkus: v.checkedSkus, photos: v.photos, released: v.released, trackingCode: v.trackingCode, semRastreio: !exigeRastreio(o) },
       o.needsProtection,
     );
     if (pendente) {
@@ -160,6 +161,12 @@ export function normalizarRastreio(raw: string): string | null {
   return /^[A-Z0-9]{8,30}$/.test(c) ? c : null;
 }
 
+/** Quem sai com a caixa: de 2 a 60 letras, com espaço, ponto, hífen ou apóstrofo entre elas. Retorna null quando inválido. */
+export function normalizarEntregador(raw: unknown): string | null {
+  const nome = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
+  return nome.length <= 60 && /^\p{L}[\p{L}\p{M} .'’-]*[\p{L}\p{M}.]$/u.test(nome) ? nome : null;
+}
+
 // ---------------------------------------------------------------- Volumes
 
 /** Volume que uma ação de expedição vai alterar: o pedido inteiro (um volume) ou um pacote. */
@@ -195,7 +202,7 @@ function rastreioDoAlvo(o: Order, alvo: Alvo): string | undefined {
 }
 
 function registroDoAlvo(o: Order, alvo: Alvo): RegistroVolume {
-  return { ...alvo.registro, trackingCode: rastreioDoAlvo(o, alvo), semRastreio: !!o.pickup };
+  return { ...alvo.registro, trackingCode: rastreioDoAlvo(o, alvo), semRastreio: !exigeRastreio(o) };
 }
 
 function gravarRastreioDoAlvo(o: Order, alvo: Alvo, codigo: string) {
@@ -460,6 +467,7 @@ export function salvarRastreio(
   if (!o) return falha('Pedido não encontrado.');
   const recusa = recusaDaAcao(o, 'rastreio');
   if (recusa) return falha(recusa, 'caixa_fechada');
+  if (!exigeRastreio(o)) return falha('A entrega é feita pela própria loja: não há código de rastreio a registrar.', 'caixa_fechada');
   const res = resolverAlvo(o, volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -494,14 +502,17 @@ export function liberarExpedicao(state: StoreState, orderId: string, actor: stri
   if (alvo.multiplo && !todosLiberados(o)) {
     return ok(`Volume ${alvo.numero} liberado. Os demais volumes ainda precisam ser liberados.`);
   }
-  return ok(`Expedição liberada. Agora é possível marcar como ${o.pickup ? 'disponível para retirada' : 'enviado'}.`);
+  return ok(`Expedição liberada. Agora é possível marcar como ${o.pickup ? 'disponível para retirada' : exigeRastreio(o) ? 'enviado' : 'saiu para entrega'}.`);
 }
 
-/** "Marcar como enviado" só com registro completo, postagem confirmada e código de rastreio. Com volumes, por volume. */
+/**
+ * A caixa saiu da loja: só com registro completo e saída confirmada. Com volumes, por volume. Na transportadora vale o
+ * código de rastreio; na entrega da própria loja, o nome de quem saiu com ela, que não aparece para o cliente.
+ */
 export function marcarEnviado(
   state: StoreState,
   orderId: string,
-  input: { trackingCode: string; postado: boolean; volumeId?: string },
+  input: { postado: boolean; trackingCode?: string; entregador?: string; volumeId?: string },
   actor: string,
   now: Date,
 ): Resultado {
@@ -512,8 +523,9 @@ export function marcarEnviado(
   const res = resolverAlvo(o, input.volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
+  if (!exigeRastreio(o)) return registrarSaidaParaEntrega(state, o, alvo, input, actor, now);
   if (!input.postado) return falha('Confirme que o pacote foi postado antes de avisar o cliente.');
-  const code = normalizarRastreio(input.trackingCode);
+  const code = normalizarRastreio(input.trackingCode ?? '');
   if (!code) return falha('Informe o código de rastreio com 8 a 30 letras ou números.', 'caixa_fechada');
 
   if (!alvo.pacote) {
@@ -538,6 +550,35 @@ export function marcarEnviado(
   log(state, o, actor, `${alvo.rotulo}marcado como enviado. Rastreio ${code}.`, now);
   prepararEmail(state, o, 'envio', now, { volume: alvo.pacote });
   return ok(todos ? 'Pedido marcado como enviado. Todos os volumes foram postados.' : `Volume ${alvo.numero} marcado como enviado.`);
+}
+
+function registrarSaidaParaEntrega(
+  state: StoreState,
+  o: Order,
+  alvo: Alvo,
+  input: { postado: boolean; entregador?: string },
+  actor: string,
+  now: Date,
+): Resultado {
+  const check = alvo.pacote ? canMarkVolumeShipped(o, alvo.pacote, undefined) : canMarkShipped(o);
+  if (!check.ok) return falha(check.reason ?? 'Não é possível registrar a saída.', etapaDoAlvo(o, alvo)?.etapa);
+  const nome = normalizarEntregador(input.entregador);
+  if (!nome) {
+    const erro = 'Informe o nome de quem vai entregar, com 2 a 60 letras.';
+    return { ok: false, erro, erros: { entregador: erro } };
+  }
+  if (!input.postado) return falha('Confirme que o pacote saiu com esta pessoa antes de avisar o cliente.');
+  const at = now.toISOString();
+  const courier = { name: nome, by: actor, at };
+  if (alvo.pacote) Object.assign(alvo.pacote, { courier, shippedAt: at });
+  else o.courier = courier;
+  const todos = !alvo.pacote || pacotesDoPedido(o).every((v) => v.enviado);
+  if (todos) o.fulfillment = 'enviado';
+  log(state, o, actor, `${alvo.rotulo}saiu para entrega.`, now);
+  log(state, o, actor, `${alvo.rotulo}quem entrega: ${nome}.`, now, true);
+  prepararEmail(state, o, 'envio', now, { volume: alvo.pacote });
+  if (!alvo.pacote) return ok('Saída para entrega registrada.');
+  return ok(todos ? 'Saída para entrega registrada. Todos os volumes saíram.' : `Saída do volume ${alvo.numero} registrada.`);
 }
 
 /** Retirada: a peça separada e conferida está pronta para a pessoa buscar. Usa o mesmo passo do envio. */

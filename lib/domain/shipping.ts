@@ -1,12 +1,22 @@
 // Frete. Sem integração ativa, apenas a entrega local (Recife) tem valor. Fora dela a cotação
 // fica indisponível: uma cotação indisponível nunca vira frete zero.
 import { isValidCep, normalizeCep } from './validation';
-import type { SiteSettings } from '@/lib/data/types';
+import type { FulfillmentStatus, Order, SiteSettings } from '@/lib/data/types';
 
 export type ShippingQuote =
   | { status: 'ok'; id: string; label: string; priceCents: number; days: string }
   | { status: 'indisponivel'; message: string }
   | { status: 'cep_invalido'; message: string };
+
+/** Só a transportadora posta a caixa e devolve um código. Na entrega da própria loja e na retirada não há o que registrar. */
+export function exigeRastreio(o: Pick<Order, 'pickup' | 'carrier'>): boolean {
+  return !!o.carrier && !o.pickup;
+}
+
+/** A loja saiu com o pedido, e não há código para acompanhar. Vale para o pedido e para o que o cliente vê dele. */
+export function saiuParaEntrega(o: { fulfillment: FulfillmentStatus; trackingCode?: string; retirada?: string }): boolean {
+  return o.fulfillment === 'enviado' && !o.trackingCode && !o.retirada;
+}
 
 export function isInLocalArea(cep: string, settings: Pick<SiteSettings, 'localDeliveryCep'>): boolean {
   const digits = normalizeCep(cep);

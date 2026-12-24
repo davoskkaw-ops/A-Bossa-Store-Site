@@ -3,6 +3,7 @@ import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import { expedicaoRetida } from '@/lib/domain/contestacao';
 import { recusaDaAcao, RETIDA } from '@/lib/domain/orders';
+import { exigeRastreio } from '@/lib/domain/shipping';
 import * as Expedicao from '@/lib/services/fulfillment';
 import { etapaPendenteRegistro, evaluateRegistro, pacotesDoPedido } from '@/lib/domain/packing';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
@@ -31,7 +32,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
     const pagamentoOk = o.payment.status === 'aprovado' && !o.reconciliationNeeded;
     // A página leva só rótulo e horário. A miniatura vem de uma rota própria, que confere a função a cada pedido.
     const pacotes = pacotesDoPedido(o).map((p) => {
-      const reg = { checkedSkus: p.checkedSkus, photos: p.photos, released: p.released, trackingCode: p.trackingCode, semRastreio: !!o.pickup };
+      const reg = { checkedSkus: p.checkedSkus, photos: p.photos, released: p.released, trackingCode: p.trackingCode, semRastreio: !exigeRastreio(o) };
       const pendente = etapaPendenteRegistro(p.skus, reg, o.needsProtection);
       return {
         id: p.id,
@@ -43,6 +44,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
         liberado: p.released,
         enviado: p.enviado,
         rastreio: p.trackingCode,
+        entregador: p.courier?.name,
         faltam: evaluateRegistro(p.skus, reg, o.needsProtection).missing,
         etapaPendente: pendente,
         ultimoSalvamento: p.lastSavedAt,
@@ -55,6 +57,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       number: o.number,
       customerName: o.customerName,
       retirada: o.pickup?.instructions,
+      comRastreio: exigeRastreio(o),
       endereco: `${o.address.street}, ${o.address.number}${o.address.complement ? `, ${o.address.complement}` : ''}, ${o.address.district}, ${o.address.city}/${o.address.uf}, CEP ${o.address.cep}`,
       itens: itens.map((i) => ({ src: fotoDoItem(s.products, i), sku: i.sku, name: i.name, optionsLabel: i.optionsLabel, qty: i.qty })),
       precisaProtecao: o.needsProtection,
@@ -102,6 +105,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
         itens={v.itens}
         precisaProtecao={v.precisaProtecao}
         retirada={!!v.retirada}
+        comRastreio={v.comRastreio}
         recusa={v.recusa}
         pacotes={v.pacotes}
         podeDividir={v.podeDividir}

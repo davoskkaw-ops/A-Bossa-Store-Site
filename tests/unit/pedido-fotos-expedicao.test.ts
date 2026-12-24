@@ -25,7 +25,7 @@ beforeEach(() => {
   resetState();
   sessao.user = null;
   o = getState().orders.find((x) => x.number === 1042)!;
-  Object.assign(o, { fulfillment: 'a_separar', packing: { checkedSkus: [], photos: [], released: false }, packages: undefined, needsProtection: false, events: [], trackingCode: undefined, pickup: undefined });
+  Object.assign(o, { fulfillment: 'a_separar', carrier: 'Transportadora de teste', packing: { checkedSkus: [], photos: [], released: false }, packages: undefined, needsProtection: false, events: [], trackingCode: undefined, pickup: undefined });
   o.items = [{ ...o.items[0], sku: SKU, variantId: SKU, name: 'Camisa de linho', optionsLabel: 'Marfim · M', qty: 1 }];
   iniciarSeparacao(getState(), o.id, EXPEDICAO.name, quando(0));
 });

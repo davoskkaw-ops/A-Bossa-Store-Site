@@ -96,10 +96,12 @@ export async function reabrirSeparacaoAction(orderId: string, motivo: string, vo
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.reabrirSeparacao(s, orderId, motivo, a, n, volumeId));
 }
 
-export async function marcarEnviadoAction(orderId: string, trackingCode: string, postado: boolean, volumeId?: string): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) =>
-    Expedicao.marcarEnviado(s, orderId, { trackingCode, postado, volumeId }, a, n),
-  );
+/** Com transportadora vai o código de rastreio; na entrega da própria loja, o nome de quem saiu com a caixa. */
+export async function marcarEnviadoAction(
+  orderId: string,
+  input: { postado: boolean; trackingCode?: string; entregador?: string; volumeId?: string },
+): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.marcarEnviado(s, orderId, input, a, n));
 }
 
 export async function marcarDisponivelAction(orderId: string): Promise<Resultado> {

@@ -4,7 +4,7 @@ import type { Order, OrderEvent } from '@/lib/data/types';
 import { fotosDoPedido } from './fotos-expedicao';
 import { pacotesDoPedido, skusUnicos } from './packing';
 
-const DA_EXPEDICAO = /separação|conferência|foto registrada|código de rastreio registrado|expedição liberada|marcado como|pedido dividido/i;
+const DA_EXPEDICAO = /separação|conferência|foto registrada|código de rastreio registrado|expedição liberada|marcado como|saiu para entrega|pedido dividido/i;
 
 type Marco = Pick<OrderEvent, 'at' | 'actor'> | null;
 
@@ -26,7 +26,8 @@ export function relatorioDaExpedicao(o: Order) {
       }),
       rastreio: p.trackingCode,
       liberado: p.released ? marco(o, `${prefixo}expedição liberada`) : null,
-      saida: p.enviado ? marco(o, `${prefixo}marcado como enviado`) ?? marco(o, 'marcado como disponível') : null,
+      entregador: p.courier?.name,
+      saida: p.enviado ? marco(o, `${prefixo}saiu para entrega`) ?? marco(o, `${prefixo}marcado como enviado`) ?? marco(o, 'marcado como disponível') : null,
       fotos: fotos.filter((f) => f.volume === p.numero),
     };
   });

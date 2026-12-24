@@ -2,6 +2,7 @@
 import type { FulfillmentStatus, Order, PaymentStatus } from '@/lib/data/types';
 import { expedicaoRetida } from './contestacao';
 import { recebimentoEmAberto } from './recebimento';
+import { exigeRastreio } from './shipping';
 
 export const PAYMENT_TRANSITIONS: Record<PaymentStatus, PaymentStatus[]> = {
   pendente: ['aprovado', 'recusado', 'expirado'],
@@ -76,13 +77,13 @@ const SITUACOES_DA_ACAO: Record<AcaoDaExpedicao, FulfillmentStatus[]> = {
   cancelar: ['a_separar'],
 };
 
-function foraDeHora(o: Pick<Order, 'fulfillment' | 'pickup'>, acao: AcaoDaExpedicao): string {
+function foraDeHora(o: Pick<Order, 'fulfillment' | 'pickup' | 'carrier'>, acao: AcaoDaExpedicao): string {
   const { fulfillment: situacao } = o;
   if (situacao === 'cancelado') return 'O pedido está cancelado: não há expedição a fazer.';
   if (situacao === 'entregue') return o.pickup ? 'O pedido já foi retirado.' : 'O pedido já foi entregue.';
   if (situacao === 'enviado') return o.pickup ? 'O pedido já está disponível para retirada.' : 'O pedido já foi enviado.';
   if (acao === 'entregar') return o.pickup ? 'Marque como disponível antes de registrar a retirada.' : 'Só é possível marcar como entregue um pedido enviado.';
-  if (acao === 'enviar') return 'Libere a expedição antes de marcar como enviado.';
+  if (acao === 'enviar') return `Libere a expedição antes de ${exigeRastreio(o) ? 'marcar como enviado' : 'registrar a saída para entrega'}.`;
   if (acao === 'disponivel') return 'Libere a expedição antes de marcar como disponível.';
   if (acao === 'reabrir') return 'Só é possível reabrir a separação de um pedido embalado.';
   if (acao === 'cancelar') return 'Este pedido não pode mais ser cancelado.';
@@ -95,7 +96,7 @@ function foraDeHora(o: Pick<Order, 'fulfillment' | 'pickup'>, acao: AcaoDaExpedi
 /** Aviso para quem separa: diz por que parou e quem resolve, sem valor nem motivo da contestação. */
 export const RETIDA = 'Expedição retida: a cobrança deste pedido está em contestação. Só a gestão pode liberar.';
 
-type PedidoNaExpedicao = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded' | 'pickup' | 'packages' | 'disputes' | 'received'>;
+type PedidoNaExpedicao = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded' | 'pickup' | 'carrier' | 'packages' | 'disputes' | 'received'>;
 
 /**
  * Por que a ação não cabe agora, ou null quando cabe. Com volumes, enviar e reabrir valem para uma caixa enquanto as
