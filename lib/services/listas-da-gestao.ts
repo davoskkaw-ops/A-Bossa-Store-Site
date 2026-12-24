@@ -3,6 +3,7 @@ import type { Exchange, FinanceEntry, SupportMessage } from '@/lib/data/types';
 import { contemPalavras } from '@/lib/domain/busca';
 import { DIVERGENCIA_LABEL, type Divergencia, type TipoDivergencia } from '@/lib/domain/finance';
 import { filtrarLista, type ListaFiltrada } from '@/lib/domain/listas';
+import { ORDEM_SEVERIDADE, type AchadoQualidade, type AreaQualidade, type SeveridadeQualidade } from '@/lib/domain/quality';
 import { dentroDosDias, type LinhaFinanceiro } from './admin-catalog';
 
 /** Linha que vira cartão alto no celular. */
@@ -88,4 +89,23 @@ export function filtrarProtocolos<T extends { t: Exchange; cliente?: string; num
     f.pagina,
     EM_CARTOES,
   );
+}
+
+// ---------------------------------------------------------------- Promoções e Qualidade
+
+export function filtrarCupons<T extends { code: string; percent?: number; active: boolean }>(
+  cupons: readonly T[],
+  f: Filtro & { tipo?: 'percentual' | 'valor' | ''; situacao?: 'ativo' | 'inativo' | '' },
+): ListaFiltrada<T> {
+  return filtrarLista(
+    cupons,
+    (c) => (!f.tipo || (c.percent !== undefined) === (f.tipo === 'percentual')) && (!f.situacao || c.active === (f.situacao === 'ativo')) && contemPalavras(c.code, f.q ?? ''),
+    f.pagina,
+    EM_TABELA,
+  );
+}
+
+export function filtrarAchados(achados: readonly AchadoQualidade[], f: Filtro & { area?: AreaQualidade | ''; prioridade?: SeveridadeQualidade | '' }): ListaFiltrada<AchadoQualidade> {
+  const emOrdem = [...achados].sort((a, b) => ORDEM_SEVERIDADE[a.severidade] - ORDEM_SEVERIDADE[b.severidade]);
+  return filtrarLista(emOrdem, (a) => (!f.area || a.area === f.area) && (!f.prioridade || a.severidade === f.prioridade) && contemPalavras(`${a.item} ${a.detalhe}`, f.q ?? ''), f.pagina, EM_TABELA);
 }

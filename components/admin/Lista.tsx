@@ -55,7 +55,8 @@ export function ListaComFiltros({
   const outras = semEstas(escolhas, ...filtros, nomePagina);
   return (
     <>
-      <form method="get" action={enderecoDaLista(base, {}, ancora)} role="search" className={styles.toolbar} data-colunas="" aria-label={`Filtrar ${varios}`}>
+      {/* A chave refaz os campos quando o filtro muda por um atalho: sem ela, a lista de opções guardaria a escolha antiga. */}
+      <form key={filtros.map((nome) => escolhas[nome]).join('|')} method="get" action={enderecoDaLista(base, {}, ancora)} role="search" className={styles.toolbar} data-colunas="" aria-label={`Filtrar ${varios}`}>
         {campos}
         {Object.entries(outras).map(([nome, valor]) => (valor ? <input key={nome} type="hidden" name={nome} value={valor} /> : null))}
         <button type="submit" className="btn">Filtrar</button>

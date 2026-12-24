@@ -3,11 +3,17 @@ import { PageHead } from '@/components/admin/ui';
 import { CouponForm } from '@/components/admin/CouponForm';
 import { ART_KINDS, ART_LABEL, diaLocal } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
+import { naPagina, opcaoDoFiltro, textoDoFiltro, type Parametro } from '@/lib/domain/listas';
+import { filtrarCupons } from '@/lib/services/listas-da-gestao';
 
 export const metadata = { title: 'Promoções' };
 
-export default async function Promocoes() {
+export default async function Promocoes({ searchParams }: { searchParams: Promise<Record<string, Parametro>> }) {
   await exigirGestao();
+  const sp = await searchParams;
+  const q = textoDoFiltro(sp.q);
+  const tipo = opcaoDoFiltro(sp.tipo, ['percentual', 'valor'] as const);
+  const situacao = opcaoDoFiltro(sp.situacao, ['ativo', 'inativo'] as const);
   const agora = new Date();
   const dados = await read((s) => ({
     cupons: s.coupons.map((c) => ({
@@ -28,12 +34,15 @@ export default async function Promocoes() {
     taxasPercent: s.settings.feesPercent ?? 0,
     parcelas: s.settings.installments,
   }));
+  const { itens, total, deTotal, pagina, paginas } = filtrarCupons(dados.cupons, { q, tipo, situacao, pagina: Number(sp.pagina) });
 
   return (
     <>
       <PageHead titulo="Promoções" texto="Simule o total e a margem antes de ativar um cupom." />
         <CouponForm
-          cupons={dados.cupons}
+          cupons={itens}
+          lista={{ total, deTotal, pagina, paginas }}
+          escolhas={{ q, tipo, situacao, pagina: naPagina({ pagina }) }}
           pixDescontoPercent={dados.pixDescontoPercent}
           acumula={dados.acumula}
           entregaCents={dados.entregaCents}
