@@ -6,7 +6,7 @@ import { HeroSequence, type HeroItem } from '@/components/store/HeroSequence';
 import { LookExplorer, type LookView } from '@/components/store/LookExplorer';
 import { toProductView } from '@/components/store/product-options';
 import { FotoDirigida, fotoInfo } from '@/components/ui/Foto';
-import { fotoRecorte, srcPrincipal } from '@/lib/domain/fotos';
+import { fotoRecorte } from '@/lib/domain/fotos';
 import { posicaoFotoDe } from '@/lib/domain/framing';
 import styles from '@/components/store/home.module.css';
 
@@ -33,7 +33,7 @@ export default async function HomePage() {
       .flatMap((h) => {
         const p = published(h.productId);
         if (!p) return [];
-        const src = h.src ?? fotoRecorte(p.images)?.src ?? srcPrincipal(p.images);
+        const src = h.src ?? fotoRecorte(p.images)?.src;
         if (!src) return [];
         return [
           {

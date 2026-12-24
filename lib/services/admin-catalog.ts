@@ -19,6 +19,7 @@ import type {
   StoreState,
   Variant,
 } from '@/lib/data/types';
+import { recorteDaPeca } from '@/lib/domain/abertura';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
 import { estimatedProfitCents, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
 import { enquadramentoValido, pontoDentroDaImagem, posicaoFotoValida } from '@/lib/domain/framing';
@@ -669,24 +670,23 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
     const p = state.products.find((x) => x.id === i.productId);
     if (!p) return falha('Produto de um momento não existe.');
     if (i.publicado && p.status !== 'publicado') return falha(`${p.name} não está publicado. Publique o produto ou despublique o momento.`);
+    if (i.publicado && !recorteDaPeca(state, p)) return falha(`${p.name} não tem foto recortada, sem fundo. Escolha outra peça para a abertura.`);
     if (i.enquadramento && !posicaoFotoValida(i.enquadramento)) {
       return falha(`O recorte de ${p.name} vai de 0 a 100 em cada tela.`);
     }
   }
   const anterior = structuredClone(state.hero);
   const salvoPorId = new Map(anterior.map((h) => [h.id, h]));
+  // O momento guarda o recorte da peça escolhida: a versão salva fica completa.
+  const recortes = new Map(itens.map((i) => [i.id, recorteDaPeca(state, state.products.find((p) => p.id === i.productId)!)]));
   state.hero = itens
     .slice()
     .sort((a, b) => a.ordem - b.ordem)
     .map((i) => {
       const salvo = salvoPorId.get(i.id);
       const foco = i.enquadramento ? structuredClone(i.enquadramento) : salvo?.objectPosition;
-      // O recorte próprio do momento só vale enquanto o produto for o mesmo.
-      const mesmoProduto = salvo?.productId === i.productId;
       return {
-        ...(mesmoProduto && salvo?.src ? { src: salvo.src } : {}),
-        ...(mesmoProduto && salvo?.escala ? { escala: salvo.escala } : {}),
-        ...(mesmoProduto && salvo?.fundeBase ? { fundeBase: true } : {}),
+        ...recortes.get(i.id),
         id: i.id,
         productId: i.productId,
         order: i.ordem,

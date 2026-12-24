@@ -158,6 +158,9 @@ export interface HeroMoment {
   fundeBase?: boolean;
 }
 
+/** Recorte transparente de uma peça na abertura, com o ajuste de peso visual. */
+export type RecorteDaAbertura = Pick<HeroMoment, 'escala' | 'fundeBase'> & { src: string };
+
 export type Role = 'cliente' | 'gestao' | 'expedicao' | 'estudio';
 
 export interface Address {

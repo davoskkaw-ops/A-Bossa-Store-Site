@@ -2,11 +2,25 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedState } from '@/lib/data/seed';
 import type { StoreState } from '@/lib/data/types';
-import { arquivarProduto, restaurarVersaoLook, restaurarVersaoProduto, salvarLook, ultimaReposicao } from '@/lib/services/admin-catalog';
+import { recorteDaPeca } from '@/lib/domain/abertura';
+import { FOTOS } from '@/lib/fotos.gen';
+import {
+  arquivarProduto,
+  restaurarVersaoLook,
+  restaurarVersaoProduto,
+  salvarLook,
+  salvarVitrine,
+  ultimaReposicao,
+  type MomentoInput,
+} from '@/lib/services/admin-catalog';
 
 const estadoLimpo = (): StoreState => structuredClone(createSeedState());
 const ATOR = 'Gestão demonstração';
 const em = (minuto: number) => new Date(Date.UTC(2026, 11, 23, 12, minuto));
+
+/** Os quatro destaques como o editor envia, com as mudanças de cada posição. */
+const itens = (state: StoreState, mudancas: Record<number, Partial<MomentoInput>> = {}): MomentoInput[] =>
+  state.hero.map((h, i) => ({ id: h.id, productId: h.productId, ordem: i + 1, alt: h.alt, publicado: true, ...mudancas[i] }));
 
 describe('reposição dos formulários depois de restaurar (A4-05)', () => {
   it('a marca do look muda ao restaurar e não muda ao salvar', () => {
@@ -35,5 +49,32 @@ describe('reposição dos formulários depois de restaurar (A4-05)', () => {
     expect(ultimaReposicao(state, prefixo)).toBe(em(1).toISOString());
     expect(restaurarVersaoProduto(state, 'p-camisa-linho', ATOR, em(3)).ok).toBe(true);
     expect(ultimaReposicao(state, prefixo)).toBe(em(3).toISOString());
+  });
+});
+
+describe('abertura só com foto recortada (A4-07)', () => {
+  it('recusa peça sem foto recortada e deixa a abertura como estava', () => {
+    const state = estadoLimpo();
+    const antes = structuredClone(state.hero);
+    const r = salvarVitrine(state, itens(state, { 0: { productId: 'p-vestido-midi' } }), ATOR, em(1));
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.erro).toContain('Vestido midi não tem foto recortada');
+    expect(state.hero).toEqual(antes);
+  });
+
+  it('usa o recorte preparado para a peça e, sem ele, o do cadastro com a altura da categoria', () => {
+    const state = estadoLimpo();
+    const peca = (id: string) => state.products.find((p) => p.id === id)!;
+    expect(recorteDaPeca(state, peca('p-relogio-aco'))).toEqual({ src: '/fotos/relogio-aco/recorte', escala: 0.86, fundeBase: true });
+    expect(recorteDaPeca(state, peca('p-perfume-marfim'))).toEqual({ src: '/fotos/perfume-marfim-floral/recorte', escala: 0.62 });
+    expect(recorteDaPeca(state, peca('p-vestido-midi'))).toBeUndefined();
+  });
+
+  it('todo recorte usado na abertura tem transparência real', () => {
+    const state = estadoLimpo();
+    for (const p of state.products) {
+      const recorte = recorteDaPeca(state, p);
+      if (recorte) expect(FOTOS[recorte.src]?.alfa, recorte.src).toBe(true);
+    }
   });
 });

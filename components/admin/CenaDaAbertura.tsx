@@ -5,7 +5,7 @@ import { PalavraMonumental } from '@/components/site/Wordmark';
 import { varsDoItem } from '@/components/store/HeroSequence';
 import cena from '@/components/store/home.module.css';
 import { Foto, fotoInfo } from '@/components/ui/Foto';
-import type { PosicaoFoto } from '@/lib/data/types';
+import type { PosicaoFoto, RecorteDaAbertura } from '@/lib/data/types';
 import cls from './admin.module.css';
 
 export type TelaDaAbertura = 'desktop' | 'mobile';
@@ -16,14 +16,7 @@ const TELAS: Record<TelaDaAbertura, { largura: number; palco: number; larguraDaP
   mobile: { largura: 390, palco: 772, larguraDaPeca: 234, k: 0.1 },
 };
 
-export interface PecaDaCena {
-  /** Recorte transparente (caminho-base). */
-  src: string;
-  escala?: number;
-  fundeBase?: boolean;
-}
-
-export function CenaDaAbertura({ peca, alt, tela, recorte }: { peca?: PecaDaCena; alt: string; tela: TelaDaAbertura; recorte: PosicaoFoto }) {
+export function CenaDaAbertura({ peca, alt, tela, recorte }: { peca?: RecorteDaAbertura; alt: string; tela: TelaDaAbertura; recorte: PosicaoFoto }) {
   const t = TELAS[tela];
   const info = fotoInfo(peca?.src);
   // A janela da gestão não é a tela representada: as duas posições recebem o valor da tela mostrada.

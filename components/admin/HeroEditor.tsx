@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
@@ -10,23 +10,25 @@ import { Marcar } from './campos';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarVitrineAction } from '@/app/actions/admin';
-import type { PosicaoFoto } from '@/lib/data/types';
+import { POSICAO_FOTO_PADRAO } from '@/lib/domain/framing';
+import type { PosicaoFoto, RecorteDaAbertura } from '@/lib/data/types';
 
 export interface MomentoEditavel {
   id: string;
   productId: string;
-  /** Recorte próprio do momento. Vale enquanto a peça for a mesma. */
-  src?: string;
   productName: string;
   alt: string;
   publicado: boolean;
-  /** Altura em relação à do blazer e base dissolvida, próprias do recorte do momento. */
-  escala?: number;
-  fundeBase?: boolean;
   /** Recorte por tela, de 0 a 100 (50 = no eixo). */
   enquadramento: PosicaoFoto;
 }
-export interface ProdutoOpcao { id: string; name: string; status: string; src?: string }
+export interface ProdutoOpcao {
+  id: string;
+  name: string;
+  status: string;
+  /** Foto recortada, sem fundo. Sem ela, a peça não entra na abertura. */
+  recorte?: RecorteDaAbertura;
+}
 
 const limite = (v: string) => Math.min(100, Math.max(0, Number(v) || 0));
 
@@ -34,6 +36,8 @@ const limite = (v: string) => Math.min(100, Math.max(0, Number(v) || 0));
 export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoEditavel[]; produtos: ProdutoOpcao[] }) {
   const acao = useAcao();
   const [itens, setItens] = useState<MomentoEditavel[]>(inicial);
+  /** Destaques com texto alternativo escrito nesta edição. */
+  const altEscrito = useRef(new Set<string>());
 
   const mover = (i: number, d: -1 | 1) =>
     setItens((atual) => {
@@ -45,6 +49,12 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
     });
   const alterar = (i: number, patch: Partial<MomentoEditavel>) =>
     setItens((atual) => atual.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
+  /** O recorte por tela e o texto alternativo são da peça que saiu: voltam ao padrão da nova, salvo texto escrito nesta edição. */
+  const trocarPeca = (i: number, productId: string) => {
+    const nome = produtos.find((p) => p.id === productId)?.name ?? itens[i].productName;
+    const antes = inicial.find((x) => x.productId === productId);
+    alterar(i, { productId, productName: nome, enquadramento: antes?.enquadramento ?? POSICAO_FOTO_PADRAO, ...(altEscrito.current.has(itens[i].id) ? {} : { alt: antes?.alt ?? nome }) });
+  };
   const alterarFoco = (i: number, tela: 'desktop' | 'mobile', eixo: 'x' | 'y', valor: string) =>
     setItens((atual) =>
       atual.map((x, idx) => {
@@ -60,23 +70,23 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
       <ol className={cls.itens} aria-label="Destaques da abertura, na ordem de exibição">
         {itens.map((m, i) => {
           const produto = produtos.find((p) => p.id === m.productId);
-          const original = inicial.find((x) => x.id === m.id);
-          const proprio = original?.productId === m.productId && m.src ? { src: m.src, escala: m.escala, fundeBase: m.fundeBase } : undefined;
-          const peca = proprio ?? (produto?.src ? { src: produto.src } : undefined);
           return (
             <li key={m.id} className={`${cls.item} ${cls.comFoto}`}>
               <div className={cls.telas}>
                 {(['desktop', 'mobile'] as const).map((tela) => (
-                  <CenaDaAbertura key={tela} tela={tela} peca={peca} alt={tela === 'desktop' ? m.alt : ''} recorte={m.enquadramento} />
+                  <CenaDaAbertura key={tela} tela={tela} peca={produto?.recorte} alt={tela === 'desktop' ? m.alt : ''} recorte={m.enquadramento} />
                 ))}
               </div>
               <div>
                 <p className={cls.itemTitulo}>{i + 1}. {m.productName}</p>
                 <div className={styles.formGrid} data-duas="">
-                  <SelectField id={`prod-${m.id}`} label="Peça" value={m.productId} onChange={(e) => alterar(i, { productId: e.target.value, productName: produtos.find((p) => p.id === e.target.value)?.name ?? m.productName })}>
-                    {produtos.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === 'publicado' ? '' : ` (${p.status})`}</option>)}
+                  <SelectField id={`prod-${m.id}`} label="Peça" value={m.productId} onChange={(e) => trocarPeca(i, e.target.value)}>
+                    {produtos.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === 'publicado' ? '' : ` (${p.status})`}{p.recorte ? '' : ' (sem recorte)'}</option>)}
                   </SelectField>
-                  <TextField id={`alt-${m.id}`} label="Texto alternativo *" value={m.alt} onChange={(e) => alterar(i, { alt: e.target.value })} maxLength={160} error={m.alt.trim() ? undefined : 'Descreva a foto.'} />
+                  <TextField id={`alt-${m.id}`} label="Texto alternativo *" value={m.alt} onChange={(e) => {
+                    altEscrito.current.add(m.id);
+                    alterar(i, { alt: e.target.value });
+                  }} maxLength={160} error={m.alt.trim() ? undefined : 'Descreva a foto.'} />
                 </div>
                 <fieldset className={styles.fieldset} data-menor="true">
                   <legend>Recorte por tela, de 0 a 100</legend>
@@ -103,6 +113,9 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
                   </div>
                 </fieldset>
                 <Marcar checked={m.publicado} onChange={(e) => alterar(i, { publicado: e.target.checked })}>Publicado na abertura</Marcar>
+                {produto && !produto.recorte ? (
+                  <p className={cls.erro} role="alert">{produto.name} não tem foto recortada, sem fundo, e por isso não entra na abertura. Escolha outra peça.</p>
+                ) : null}
                 {m.publicado && produto && produto.status !== 'publicado' ? (
                   <p className={cls.erro} role="alert">{produto.name} não está publicada na loja. Publique a peça ou desmarque este destaque.</p>
                 ) : null}
