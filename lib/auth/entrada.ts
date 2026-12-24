@@ -4,8 +4,8 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { read, write } from '@/lib/data/repository';
 import type { SegundoFator } from '@/lib/domain/segundo-fator';
-import { abrirSegundoPasso, concluirSegundoPasso, pendenciaDeAcesso, segundoPassoAberto, type FimDoSegundoPasso } from '@/lib/services/acesso';
-import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
+import { abrirSegundoPasso, concluirSegundoPasso, emailDoSegundoPasso, pendenciaDeAcesso, segundoPassoAberto, type FimDoSegundoPasso } from '@/lib/services/acesso';
+import { comLimiteDeEntrada, type ContaDoLimite } from '@/lib/services/limite-de-acesso';
 import { criarBilhete, lerBilhete } from './bilhete';
 import { ipDoPedido } from './limite';
 import { writeSessionCookie } from './session';
@@ -54,7 +54,11 @@ export async function concluirEntradaPendente(fator: SegundoFator): Promise<FimD
   const id = await idPendente();
   const ip = await ipDoPedido();
   const agora = new Date();
-  const r = await write((s): FimDoSegundoPasso => comLimiteDeEntrada(s, ip, agora, () => concluirSegundoPasso(s, id ?? '', fator, agora)));
+  const r = await write((s): FimDoSegundoPasso => {
+    const email = emailDoSegundoPasso(s, id ?? '', agora);
+    const conta: ContaDoLimite | null = email ? { email, fatores: ['codigo'] } : null;
+    return comLimiteDeEntrada(s, ip, conta, agora, () => concluirSegundoPasso(s, id ?? '', fator, agora));
+  });
   if (r.ok || r.encerrada) (await cookies()).delete({ name: COOKIE, path: CAMINHO });
   if (r.ok) await writeSessionCookie(r.user.id, r.user.roles, true);
   return r;

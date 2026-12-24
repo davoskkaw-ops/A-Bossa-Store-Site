@@ -90,7 +90,8 @@ describe('nas telas', () => {
 
   it('senha errada e e-mail desconhecido somam; na 21ª nem a senha certa entra; outro endereço entra', { timeout: 20_000 }, async () => {
     for (let i = 0; i < 20; i++) {
-      expect((await entrar(i % 2 ? 'cliente@demo.bossa.local' : `x${i}@bossa.test`, 'errada')).error).toBe('E-mail ou senha incorretos.');
+      // Quatro na mesma conta: a quinta já faria a conta esperar (limite-conta.test.ts), e aqui o assunto é o endereço.
+      expect((await entrar(i < 4 ? 'cliente@demo.bossa.local' : `x${i}@bossa.test`, 'errada')).error).toBe('E-mail ou senha incorretos.');
     }
     expect((await entrar('cliente@demo.bossa.local', 'bossa-dev-2026')).error).toMatch(/^Muitas tentativas de entrada\. Você pode tentar de novo a partir das \d{2}:\d{2}\.$/);
     pedido.ip = '203.0.113.8';

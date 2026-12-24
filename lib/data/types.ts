@@ -279,6 +279,18 @@ export interface AccessAttempt {
   at: string;
 }
 
+/** Falhas seguidas de uma conta, na senha ou no código da segunda etapa. Guarda um resumo do e-mail, nunca o e-mail. */
+export interface AccountFailures {
+  account: string;
+  kind: 'senha' | 'codigo';
+  /** Horários das falhas até começar a espera. */
+  times: string[];
+  /** Patamar da espera: 0 = ainda sem espera. */
+  level: number;
+  /** Até quando nada é conferido. Só existe a partir do patamar 1. */
+  until?: string;
+}
+
 /**
  * Código de verificação do cadastro. Guarda só o hash do código, nunca o código.
  * A conta é criada depois de validar: até lá, o nome e o hash da senha ficam aqui.
@@ -902,6 +914,8 @@ export interface StoreState {
   pendingEntries?: PendingEntry[];
   /** Tentativas recentes por endereço IP. Ausente = nenhuma. */
   accessAttempts?: AccessAttempt[];
+  /** Falhas seguidas por conta, com a espera em curso. Ausente = nenhuma. */
+  accountFailures?: AccountFailures[];
   /** Códigos de verificação do cadastro. Ausente em estados antigos: trate como lista vazia. */
   emailVerifications?: EmailVerificationRecord[];
   messages: SupportMessage[];

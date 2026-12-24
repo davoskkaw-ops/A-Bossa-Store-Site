@@ -254,6 +254,13 @@ export function segundoPassoAberto(s: StoreState, id: string, agora: Date): bool
   return (s.pendingEntries ?? []).some((e) => e.id === id && Date.parse(e.expiresAt) > agora.getTime());
 }
 
+/** E-mail da conta que está no segundo passo. Null quando a entrada venceu ou não existe: aí não há o que contar. */
+export function emailDoSegundoPasso(s: StoreState, id: string, agora: Date): string | null {
+  if (!segundoPassoAberto(s, id, agora)) return null;
+  const entrada = (s.pendingEntries ?? []).find((e) => e.id === id);
+  return s.users.find((u) => u.id === entrada?.userId)?.email ?? null;
+}
+
 export type FimDoSegundoPasso = { ok: true; user: UserAccount } | (FalhaDeAcesso & { encerrada?: 'tempo' | 'tentativas' });
 
 /** Confere o código da entrada. Acerto e quinto erro encerram a tentativa: ela não vale outra vez. */
@@ -280,7 +287,6 @@ export function concluirSegundoPasso(s: StoreState, id: string, fator: SegundoFa
   const restam = SEGUNDO_PASSO_TENTATIVAS - entrada.attempts;
   if (restam <= 0) {
     encerrar();
-    alertarAcesso(s, 'sistema', `Cinco códigos errados no segundo passo da conta de ${user.name} (${user.email}).`, agora);
     return { ...conferido, encerrada: 'tentativas' };
   }
   return { ...conferido, error: `${conferido.error} ${restam === 1 ? 'Resta 1 tentativa.' : `Restam ${restam} tentativas.`}` };
