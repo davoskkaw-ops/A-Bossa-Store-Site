@@ -4,7 +4,8 @@
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { resolveAuthSecret } from '@/lib/auth/session-token';
 import { newId, read, write } from '@/lib/data/repository';
-import type { EmailVerificationRecord } from '@/lib/data/types';
+import type { EmailVerificationRecord, TextoDeEmail } from '@/lib/data/types';
+import { EMAILS_EDITAVEIS, mudancasDeEmail, preencher } from '@/lib/domain/textos-email';
 import {
   calcularExpiracao,
   CODIGO_VALIDADE_MS,
@@ -20,7 +21,7 @@ import {
   type ResultadoCodigo,
 } from '@/lib/domain/verificacao-email';
 import { canSimulateEmail, mostraCodigoSimulado } from '@/lib/integrations/email-preview';
-import { EMAIL_CAFE, EMAIL_CELULA, EMAIL_SANS, EMAIL_SERIFA, montarEmail, type ModeloEmail } from './email-moldura';
+import { EMAIL_CAFE, EMAIL_CELULA, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
 
 /** Em produção, a mensagem diz que o envio real não está ligado nesta versão. */
 function mensagemEnvioIndisponivel(env: NodeJS.ProcessEnv): string {
@@ -244,15 +245,34 @@ const TEXTOS_EMAIL = {
   },
 } as const;
 
+const emHtml = (texto: string) => escaparHtml(texto).replace(/\n/g, '<br>');
+
+/** O texto padrão tem quebras de linha pensadas para o celular; o que a gestão escreve entra como texto simples. */
+function textoDoCodigo(finalidade: keyof typeof TEXTOS_EMAIL, validade: string, publicado?: TextoDeEmail) {
+  const padrao = TEXTOS_EMAIL[finalidade];
+  if (!publicado || mudancasDeEmail(EMAILS_EDITAVEIS[finalidade].padrao, publicado).length === 0) return { ...padrao, fechamento: '' };
+  const valores = { validade_do_codigo: validade };
+  const [saudacao, abertura] = [preencher(publicado.saudacao, valores), preencher(publicado.abertura, valores)];
+  return {
+    ...padrao,
+    assunto: preencher(publicado.assunto, valores),
+    titulo: emHtml(saudacao),
+    frase: emHtml(abertura),
+    fraseTexto: `${saudacao}\n\n${abertura}`,
+    fechamento: preencher(publicado.fechamento, valores),
+  };
+}
+
 /**
  * Mensagem do código, pronta para quando houver provedor de envio (hoje nenhum e-mail sai da loja). Serve ao
- * cadastro e à recuperação de senha, com a mesma composição.
+ * cadastro e à recuperação de senha, com a mesma composição. `publicado` é o texto que a gestão escreveu em
+ * Configurações: troca assunto, saudação e abertura e acrescenta o fechamento. O código e os avisos de segurança ficam.
  */
-export function modeloEmailCodigo(codigo: string, finalidade: keyof typeof TEXTOS_EMAIL = 'cadastro'): ModeloEmail {
+export function modeloEmailCodigo(codigo: string, finalidade: keyof typeof TEXTOS_EMAIL = 'cadastro', publicado?: TextoDeEmail): ModeloEmail {
   if (!/^\d{6}$/.test(codigo)) throw new Error('O código do e-mail precisa ter seis dígitos.');
-  const t = TEXTOS_EMAIL[finalidade];
   const emGrupos = `${codigo.slice(0, 3)} ${codigo.slice(3)}`;
   const validade = `${Math.round(CODIGO_VALIDADE_MS / 60000)} minutos`;
+  const t = textoDoCodigo(finalidade, validade, publicado);
   return montarEmail({
     assunto: t.assunto,
     previa: `Use o código no site da Bossa. Ele vale por ${validade}.`,
@@ -266,7 +286,7 @@ export function modeloEmailCodigo(codigo: string, finalidade: keyof typeof TEXTO
 </td></tr>
 <tr><td class="sigilo" style="${EMAIL_CELULA}padding:28px 0 0;font-family:${EMAIL_SANS};font-size:20px;font-weight:500;line-height:1.4;">Não compartilhe este código.</td></tr>
 <tr><td class="nota" style="${EMAIL_CELULA}padding:10px 0 0;font-family:${EMAIL_SANS};font-size:14px;line-height:1.5;">${t.nota}</td></tr>
-`,
+${t.fechamento ? `<tr><td class="nota" style="${EMAIL_CELULA}padding:22px 0 0;font-family:${EMAIL_SANS};font-size:15px;line-height:1.5;">${emHtml(t.fechamento)}</td></tr>\n` : ''}`,
     texto: [
       t.fraseTexto,
       '',
@@ -274,6 +294,7 @@ export function modeloEmailCodigo(codigo: string, finalidade: keyof typeof TEXTO
       '',
       `O código vale por ${validade}. Não compartilhe este código.`,
       t.notaTexto,
+      ...(t.fechamento ? ['', t.fechamento] : []),
     ],
   });
 }

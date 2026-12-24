@@ -1,7 +1,7 @@
 // Leituras da vitrine para páginas do servidor. Nunca devolve custo, rascunho ou dados de outro cliente.
 import 'server-only';
 import { read } from '@/lib/data/repository';
-import type { Address, ArtKind, Order, Product, SupportMessage } from '@/lib/data/types';
+import type { Address, ArtKind, Order, Product, SupportMessage, TextosDoAviso } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
@@ -9,7 +9,9 @@ import { isOpenForCustomer, PAYMENT_LABEL, rotuloDaExpedicao } from '@/lib/domai
 import { linhasDoPedido, podeTentarDeNovo } from '@/lib/domain/tentativas';
 import { totalDevolvido } from '@/lib/domain/reembolso';
 import { instrucoesDeRetirada } from '@/lib/domain/retirada';
+import { formasAceitas } from '@/lib/domain/textos';
 import { avisosPedidosPor } from '@/lib/services/reposicao';
+import { AVISOS, LINKS, publicado } from '@/lib/services/textos';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
   return read((s) => s.products.filter((p) => p.status === 'publicado'));
@@ -20,16 +22,26 @@ export async function loadPublishedProductBySlug(slug: string): Promise<Product 
 }
 
 export async function loadStoreSettings(): Promise<{
+  /** Zero quando a loja não aceita Pix: nenhuma tela promete um desconto que não existe. */
   pixDiscountPercent: number;
+  /** Formas de pagamento que a compra oferece. */
+  formas: { pix: boolean; cartao: boolean };
   lowStockThreshold: number;
+  /** Textos do "Avisar quando voltar". */
+  avisos: TextosDoAviso;
   /** Instruções da retirada combinada, ou null quando a loja não oferece. */
   retirada: string | null;
 }> {
-  return read((s) => ({
-    pixDiscountPercent: s.settings.pixDiscountPercent,
-    lowStockThreshold: s.settings.lowStockThreshold,
-    retirada: instrucoesDeRetirada(s.settings),
-  }));
+  return read((s) => {
+    const formas = formasAceitas(publicado(s, LINKS).meios);
+    return {
+      pixDiscountPercent: formas.pix ? s.settings.pixDiscountPercent : 0,
+      formas,
+      lowStockThreshold: s.settings.lowStockThreshold,
+      avisos: publicado(s, AVISOS),
+      retirada: instrucoesDeRetirada(s.settings),
+    };
+  });
 }
 
 export async function loadAccountAddresses(userId: string): Promise<Address[]> {

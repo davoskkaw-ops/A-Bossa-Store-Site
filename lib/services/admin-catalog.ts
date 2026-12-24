@@ -66,7 +66,7 @@ function novoId(prefixo: string): string {
   return `${prefixo}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
 }
 
-function auditar(state: StoreState, area: AuditEntry['area'], actor: string, texto: string, now: Date, versao?: unknown) {
+export function auditar(state: StoreState, area: AuditEntry['area'], actor: string, texto: string, now: Date, versao?: unknown) {
   const sufixo = versao === undefined ? '' : `${VERSAO}${JSON.stringify(versao)}`;
   state.audit.push({ at: now.toISOString(), actor, area, text: `${texto}${sufixo}` });
 }
@@ -77,7 +77,7 @@ export function textoAuditoria(texto: string): string {
   return i >= 0 ? texto.slice(0, i) : texto;
 }
 
-function ultimaVersao<T>(state: StoreState, prefixo: string): T | null {
+export function ultimaVersao<T>(state: StoreState, prefixo: string): T | null {
   for (let i = state.audit.length - 1; i >= 0; i--) {
     const e = state.audit[i];
     const i2 = e.text.indexOf(VERSAO);
@@ -1300,9 +1300,3 @@ export function totaisPorSituacao(state: StoreState) {
   }
   return { porExpedicao, porPagamento, conciliacao: state.orders.filter((o) => o.reconciliationNeeded).length };
 }
-
-/** Histórico recente para a tela de configurações (sem os snapshots). */
-export function historicoRecente(state: StoreState, limite = 40): AuditEntry[] {
-  return state.audit.slice(-limite).reverse().map((e) => ({ ...e, text: textoAuditoria(e.text) }));
-}
-

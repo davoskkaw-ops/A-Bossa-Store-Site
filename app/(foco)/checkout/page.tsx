@@ -84,6 +84,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Bus
       }))}
       paymentMode={paymentsMode(process.env)}
       pixDiscountPercent={settings.pixDiscountPercent}
+      formas={settings.formas}
       fotosNoCorpo={fotosNoCorpoPorSku(produtos)}
       retirada={settings.retirada}
       retomada={retomada}

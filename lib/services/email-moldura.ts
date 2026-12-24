@@ -25,9 +25,8 @@ export function escaparHtml(texto: string): string {
 
 export interface PartesDoEmail {
   assunto: string;
-  /** Resumo que a caixa de entrada mostra ao lado do assunto. */
+  /** Em HTML, como os demais campos abaixo. Resumo que a caixa de entrada mostra ao lado do assunto. */
   previa: string;
-  /** Em HTML, como os demais campos abaixo. */
   titulo: string;
   frase: string;
   /** Linhas de tabela entre a frase e a ajuda. */
@@ -48,7 +47,7 @@ export function montarEmail(p: PartesDoEmail): ModeloEmail {
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light only">
 <meta name="format-detection" content="telephone=no">
-<title>${p.assunto}</title>
+<title>${escaparHtml(p.assunto)}</title>
 <style>
 :root { color-scheme: light only; supported-color-schemes: light only; }
 @media (max-width: 359px) {

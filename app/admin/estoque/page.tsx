@@ -43,6 +43,7 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
   return (
     <>
       <PageHead titulo="Estoque" texto={`Disponível é o físico menos o reservado. O aviso de estoque baixo vale a partir de ${dados.limiar} unidades ou do estoque mínimo definido na variação.`}>
+        <Link href="/admin/estoque/avisos" className={styles.linkAcao}>Avisos de reposição</Link>
         <a href="#ajustes" className={styles.linkAcao}>Ajustar estoque</a>
       </PageHead>
 

@@ -179,6 +179,7 @@ export default async function ProdutoPage({ params }: { params: Params }) {
         isLoggedIn={!!user}
         email={user?.email}
         avisosPedidos={avisosPedidos}
+        textosDoAviso={settings.avisos}
         favorited={favoriteIds.includes(product.id)}
       />
 

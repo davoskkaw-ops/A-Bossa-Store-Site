@@ -1,11 +1,14 @@
-// Textos institucionais curtos. O site público não mostra avisos internos: prazos, condições e revisão jurídica que
-// ainda faltam estão em docs/PENDENCIAS.md.
-export const POLICY_PAGES = {
+// Textos padrão da loja: valem enquanto a gestão não publicar outros em Configurações, Textos da loja. O site público não
+// mostra avisos internos: prazos, condições e revisão jurídica que ainda faltam estão em docs/PENDENCIAS.md.
+import type { LinksDaLoja, PerguntaFrequente, PoliticasEAjuda, TextosDoAviso } from '@/lib/data/types';
+
+export const POLITICAS_PADRAO: PoliticasEAjuda['politicas'] = {
   privacidade: {
     title: 'Privacidade',
     paragraphs: [
       'Guardamos os dados que você informa para criar a conta, entregar pedidos e responder ao atendimento: nome, e-mail, endereços e histórico de compras.',
       'Quando você pede o aviso de reposição de uma peça esgotada, guardamos o e-mail informado e a peça só para esse aviso.',
+      'Quando você digita o CEP de um endereço, ele é consultado em um serviço público de endereços, hoje o ViaCEP, para preencher rua, bairro e cidade. Só o CEP é enviado nessa consulta.',
       'Sua senha é guardada de forma protegida e ninguém da loja consegue vê-la. Também não guardamos dados de cartão.',
       'Você pode atualizar seus dados e endereços na conta. Pedidos de exclusão e outros direitos são tratados pelo atendimento.',
     ],
@@ -45,37 +48,55 @@ export const POLICY_PAGES = {
       'O prazo de entrega é confirmado após a aprovação do pagamento. Depois do envio, o andamento aparece em Meus pedidos.',
     ],
   },
-} as const;
+};
 
-export type PolicySlug = keyof typeof POLICY_PAGES;
+export type PolicySlug = keyof PoliticasEAjuda['politicas'];
 
 export function isPolicySlug(value: string): value is PolicySlug {
-  return Object.prototype.hasOwnProperty.call(POLICY_PAGES, value);
+  return Object.prototype.hasOwnProperty.call(POLITICAS_PADRAO, value);
 }
 
-export const FAQ: { question: string; answer: string }[] = [
+/** A resposta desta pergunta vem da lista de meios de pagamento, e não de um texto escrito. */
+export const PERGUNTA_DE_PAGAMENTO = 'pagamento';
+
+export const PERGUNTAS_PADRAO: PerguntaFrequente[] = [
   {
+    id: 'conta',
     question: 'Preciso de conta para comprar?',
     answer: 'Sim. Você pode navegar e montar a sacola sem conta, mas o pedido só é fechado com uma conta.',
   },
   {
+    id: PERGUNTA_DE_PAGAMENTO,
     question: 'Quais formas de pagamento existem?',
-    answer: 'Você pode pagar com Pix ou cartão de crédito. As opções disponíveis aparecem na etapa de pagamento, antes de confirmar o pedido.',
+    answer: '',
   },
   {
+    id: 'frete',
     question: 'Como sei o prazo e o valor do frete?',
     answer: 'Informe o CEP na sacola. O frete e o total aparecem antes da confirmação. Se não houver entrega para o seu CEP, a loja avisa.',
   },
   {
+    id: 'acompanhar',
     question: 'Como acompanho meu pedido?',
     answer: 'Em Meus pedidos, na sua conta. Lá aparecem o pagamento, a separação e o código de rastreio, quando houver.',
   },
   {
+    id: 'troca',
     question: 'Como troco de tamanho ou cor?',
     answer: 'Veja as regras em Trocas e devoluções. O pedido é feito pela conta, depois da entrega, e passa pela análise do atendimento. A troca também depende de estoque.',
   },
 ];
 
-export const CHANNELS = {
+export const LINKS_PADRAO: LinksDaLoja = {
+  instagram: '',
+  tiktok: '',
+  whatsapp: '',
   email: 'atendimento@abossastore.com.br',
-} as const;
+  meios: ['visa', 'mastercard', 'elo', 'amex', 'hipercard', 'pix'],
+};
+
+/** `autorizacao` é a frase da caixa de marcar: o que aparece na tela é o que fica guardado em cada pedido de aviso. */
+export const AVISOS_PADRAO: TextosDoAviso = {
+  autorizacao: 'Autorizo a Bossa a usar este e-mail para me avisar quando esta opção voltar ao estoque.',
+  confirmacao: 'Pedido de aviso guardado.',
+};

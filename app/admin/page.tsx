@@ -2,14 +2,17 @@ import Link from 'next/link';
 import { read } from '@/lib/data/repository';
 import { exigirGestao } from '@/components/admin/access';
 import { Aviso, Badge, BadgeSituacao, LinhaResolver, METODO_LABEL, PageHead, Vazio } from '@/components/admin/ui';
+import { PendenciasDosLinks } from '@/components/admin/PendenciasDosLinks';
 import { SalesChart } from '@/components/admin/SalesChart';
 import { SeletorPeriodo } from '@/components/admin/SeletorPeriodo';
 import { Icone, type NomeIcone } from '@/components/admin/icones';
 import { dataHora, reais } from '@/components/admin/format';
 import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { regraLucroTexto } from '@/lib/domain/finance';
+import { pendenciasDosLinks } from '@/lib/domain/textos';
 import { contagensParaResolver, resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
+import { LINKS, publicado } from '@/lib/services/textos';
 import styles from './admin.module.css';
 
 export const metadata = { title: 'Visão geral' };
@@ -28,6 +31,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     serieAnterior: serieDiaria(s, new Date(agora.getTime() - 7 * 86_400_000), 7),
     para: contagensParaResolver(s),
     verbas: verbasAguardando(s),
+    links: pendenciasDosLinks(publicado(s, LINKS)),
     recentes: [...s.orders]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number - a.number)
       .slice(0, 3)
@@ -104,6 +108,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             {dados.verbas > 0 ? (
               <LinhaResolver numero={dados.verbas} unidade="campanhas" texto="Verbas de campanha à espera" href={`/admin/financeiro/verbas?periodo=${periodo}`} />
             ) : null}
+            <PendenciasDosLinks {...dados.links} />
           </ul>
         </section>
       </div>

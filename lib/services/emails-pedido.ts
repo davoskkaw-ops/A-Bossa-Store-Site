@@ -2,9 +2,10 @@
 // código (email-moldura.ts), com o dado principal sobre linho e as peças abaixo.
 // Nenhum e-mail sai da loja: cada evento deixa uma mensagem pronta na caixa de saída, que a gestão vê em Configurações.
 import { BRAND } from '@/lib/config/brand';
-import type { Order, OrderEmail, OrderItem, Package, Refund, StoreState } from '@/lib/data/types';
+import type { ModeloDeEmail, Order, OrderEmail, OrderItem, Package, Refund, StoreState, TextoDeEmail } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
 import { totalDevolvido } from '@/lib/domain/reembolso';
+import { EMAILS_EDITAVEIS, preencher, textosDeEmail, type TextosDeEmail } from '@/lib/domain/textos-email';
 import { EMAIL_CAFE, EMAIL_CELULA, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
 
 export const SITUACAO_DO_EMAIL: Record<OrderEmail['status'], string> = {
@@ -18,15 +19,14 @@ export interface DetalheDoEmail {
 }
 
 interface Conteudo {
-  assunto: string;
-  titulo: string;
-  frase: string;
+  /** De onde vêm assunto, saudação, abertura e fechamento: do modelo editável, publicado ou padrão. */
+  modelo: ModeloDeEmail;
+  /** Casos em que a frase depende do pedido e não é editável: volume, retirada feita e pagamento em conferência. */
+  automatico?: Partial<Pick<TextoDeEmail, 'assunto' | 'saudacao' | 'abertura'>>;
   /** Dado principal, sobre linho. Código de rastreio fica selecionável de uma vez. */
   destaque: { rotulo: string; valor: string; codigo?: boolean };
   itens: OrderItem[];
   linhas: [string, string][];
-  /** Frase abaixo das peças. */
-  nota?: string;
   /** Texto escrito pela loja, com as quebras de linha dela. */
   instrucoes?: string;
 }
@@ -42,45 +42,32 @@ function conteudoDe(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail)
   const pedido = `#${o.number}`;
   switch (kind) {
     case 'pedido_recebido':
-      return {
-        assunto: `Recebemos o pedido ${pedido}`,
-        titulo: 'Recebemos seu pedido',
-        frase: 'Assim que o pagamento for confirmado, vamos separar suas peças.',
-        destaque: { rotulo: 'Número do pedido', valor: pedido },
-        itens: o.items,
-        linhas: valoresDaCompra(o),
-      };
+      return { modelo: 'recebido', destaque: { rotulo: 'Número do pedido', valor: pedido }, itens: o.items, linhas: valoresDaCompra(o) };
     case 'pagamento_confirmado':
       return {
-        assunto: `Pagamento do pedido ${pedido} confirmado`,
-        titulo: 'Pagamento confirmado',
-        frase: o.reconciliationNeeded
-          ? `Recebemos o pagamento do pedido ${pedido}. A equipe está conferindo o pedido antes da separação.`
-          : `Recebemos o pagamento do pedido ${pedido}. Agora vamos separar suas peças.`,
+        modelo: 'pagamento',
+        automatico: o.reconciliationNeeded
+          ? { abertura: `Recebemos o pagamento do pedido ${pedido}. A equipe está conferindo o pedido antes da separação.` }
+          : undefined,
         destaque: { rotulo: o.payment.method === 'pix' ? 'Valor pago por Pix' : 'Valor pago no cartão', valor: formatBRL(o.totalCents) },
         itens: o.items,
         linhas: valoresDaCompra(o),
       };
     case 'envio': {
       if (o.pickup) {
-        return {
-          assunto: `Pedido ${pedido} disponível para retirada`,
-          titulo: 'Pronto para retirada',
-          frase: 'Suas peças estão separadas e esperando por você.',
-          destaque: { rotulo: 'Número do pedido', valor: pedido },
-          itens: o.items,
-          linhas: [],
-          instrucoes: o.pickup.instructions,
-        };
+        return { modelo: 'retirada', destaque: { rotulo: 'Número do pedido', valor: pedido }, itens: o.items, linhas: [], instrucoes: o.pickup.instructions };
       }
       const { volume } = detalhe;
       const total = o.packages?.length ?? 0;
       return {
-        assunto: volume ? `Volume ${volume.numero} de ${total} do pedido ${pedido} enviado` : `Pedido ${pedido} enviado`,
-        titulo: volume ? 'Parte do seu pedido foi enviada' : 'Seu pedido foi enviado',
-        frase: volume
-          ? `O pedido ${pedido} vai em ${total} volumes. Este é o volume ${volume.numero}.`
-          : `As peças do pedido ${pedido} estão a caminho.`,
+        modelo: 'envio',
+        automatico: volume
+          ? {
+              assunto: `Volume ${volume.numero} de ${total} do pedido ${pedido} enviado`,
+              saudacao: 'Parte do seu pedido foi enviada',
+              abertura: `O pedido ${pedido} vai em ${total} volumes. Este é o volume ${volume.numero}.`,
+            }
+          : undefined,
         destaque: { rotulo: 'Código de rastreio', valor: (volume ? volume.trackingCode : o.trackingCode) ?? '', codigo: true },
         itens: volume ? o.items.filter((i) => volume.skus.includes(i.sku)) : o.items,
         linhas: [['Entrega', o.shippingLabel], ['Endereço', `${o.address.street}, ${o.address.number}, ${o.address.city}/${o.address.uf}`]],
@@ -88,29 +75,40 @@ function conteudoDe(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail)
     }
     case 'entrega':
       return {
-        assunto: o.pickup ? `Pedido ${pedido} retirado` : `Pedido ${pedido} entregue`,
-        titulo: o.pickup ? 'Seu pedido foi retirado' : 'Seu pedido foi entregue',
-        frase: 'Esperamos que você goste de cada peça.',
+        modelo: 'entrega',
+        automatico: o.pickup
+          ? { assunto: `Pedido ${pedido} retirado`, saudacao: 'Seu pedido foi retirado', abertura: 'Esperamos que você goste de cada peça.' }
+          : undefined,
         destaque: { rotulo: 'Número do pedido', valor: pedido },
         itens: o.items,
         linhas: [],
-        nota: 'Se precisar trocar ou devolver uma peça, abra o pedido na sua conta.',
       };
     case 'devolucao': {
       const devolvido = totalDevolvido(o);
       const linhas: [string, string][] = [['Total do pedido', formatBRL(o.totalCents)]];
       if (devolvido !== detalhe.devolucao?.amountCents) linhas.push(['Devolvido até agora', formatBRL(devolvido)]);
-      return {
-        assunto: `Devolução de valor do pedido ${pedido}`,
-        titulo: 'Devolução registrada',
-        frase: `Registramos a devolução de um valor do pedido ${pedido}, pela mesma forma de pagamento da compra.`,
-        destaque: { rotulo: 'Valor devolvido', valor: formatBRL(detalhe.devolucao?.amountCents ?? devolvido) },
-        itens: [],
-        linhas,
-        nota: 'A data em que o valor aparece depende do banco ou da operadora do cartão.',
-      };
+      return { modelo: 'devolucao', destaque: { rotulo: 'Valor devolvido', valor: formatBRL(detalhe.devolucao?.amountCents ?? devolvido) }, itens: [], linhas };
     }
   }
+}
+
+/** Assunto, saudação, abertura e fechamento prontos: o modelo publicado ou padrão, com os marcadores preenchidos. */
+function textoDe(o: Order, c: Conteudo, textos: TextosDeEmail): TextoDeEmail {
+  const valores = {
+    nome: o.customerName.trim().split(/\s+/)[0],
+    numero_do_pedido: `#${o.number}`,
+    total: formatBRL(o.totalCents),
+    codigo_de_rastreio: c.destaque.codigo ? c.destaque.valor : undefined,
+    valor_devolvido: c.modelo === 'devolucao' ? c.destaque.valor : undefined,
+  };
+  const t = textos[c.modelo] ?? EMAILS_EDITAVEIS[c.modelo].padrao;
+  return {
+    assunto: preencher(t.assunto, valores),
+    saudacao: preencher(t.saudacao, valores),
+    abertura: preencher(t.abertura, valores),
+    fechamento: preencher(t.fechamento, valores),
+    ...c.automatico,
+  };
 }
 
 const ESTILOS_AMPLOS = `  .rotulo { font-size: 19px !important; padding-top: 26px !important; }
@@ -123,9 +121,18 @@ const ESTILOS_AMPLOS = `  .rotulo { font-size: 19px !important; padding-top: 26p
 const LINHA = `background-color:#f8f4eb;color:${EMAIL_CAFE};font-family:${EMAIL_SANS};font-size:15px;line-height:1.45;`;
 const TRACO = 'border-top:1px solid #d5c9ba;';
 
+export function fraseDoEmail(classe: string, texto: string): string {
+  return `<tr><td class="${classe}" style="${EMAIL_CELULA}padding:22px 0 0;font-family:${EMAIL_SANS};font-size:15px;line-height:1.5;">${escaparHtml(texto).replace(/\n/g, '<br>')}</td></tr>\n`;
+}
+
+export function botaoDoEmail(href: string, rotulo: string): string {
+  return `<tr><td class="linha" align="center" style="${EMAIL_CELULA}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:16px;line-height:1.5;"><a href="${href}" style="display:inline-block;padding:13px 28px;border-radius:2px;background-color:${EMAIL_CAFE};color:#f8f4eb;text-decoration:none;">${rotulo}</a></td></tr>\n`;
+}
+
 /** Mensagem pronta de um evento do pedido, em HTML e em texto simples. */
-export function modeloEmailPedido(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail = {}): ModeloEmail {
+export function modeloEmailPedido(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail = {}, textos: TextosDeEmail = {}): ModeloEmail {
   const c = conteudoDe(o, kind, detalhe);
+  const t = textoDe(o, c, textos);
   const link = `${BRAND.siteUrl}/conta/pedidos/${encodeURIComponent(o.id)}`;
   const peca = (i: OrderItem) => ({
     nome: i.name,
@@ -144,9 +151,6 @@ export function modeloEmailPedido(o: Order, kind: OrderEmail['kind'], detalhe: D
       ([rotulo, valor], i) => `<tr><td class="linha" align="left" valign="top" style="${LINHA}${i === 0 ? TRACO : ''}padding:${i === 0 ? 14 : 4}px 12px 4px 0;">${escaparHtml(rotulo)}</td><td class="linha" align="right" valign="top" style="${LINHA}${i === 0 ? TRACO : ''}padding:${i === 0 ? 14 : 4}px 0 4px;">${rotulo === 'Total' ? `<strong style="font-weight:500;">${escaparHtml(valor)}</strong>` : escaparHtml(valor)}</td></tr>\n`,
     )
     .join('');
-  const frase = (classe: string, texto: string) =>
-    `<tr><td class="${classe}" style="${EMAIL_CELULA}padding:22px 0 0;font-family:${EMAIL_SANS};font-size:15px;line-height:1.5;">${escaparHtml(texto).replace(/\n/g, '<br>')}</td></tr>\n`;
-
   // Tabelas separadas: um endereço longo não estreita a coluna das peças.
   const tabela = (filas: string) =>
     filas ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">\n${filas}</table>\n` : '';
@@ -155,30 +159,31 @@ export function modeloEmailPedido(o: Order, kind: OrderEmail['kind'], detalhe: D
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="rotulo" align="center" bgcolor="#efe7d9" style="padding:16px 8px 0;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SANS};font-size:15px;line-height:1.4;">${c.destaque.rotulo}</td></tr>
 <tr><td class="destaque${c.destaque.codigo ? ' rastreio' : ''}" align="center" bgcolor="#efe7d9" style="padding:6px 8px 20px;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SERIFA};font-size:${c.destaque.codigo ? 26 : 46}px;font-weight:500;font-variation-settings:'opsz' 18;line-height:1.15;letter-spacing:${c.destaque.codigo ? '0.04em' : '0'};word-break:break-all;-webkit-user-select:all;user-select:all;">${escaparHtml(c.destaque.valor)}</td></tr></table>
 </td></tr>
-${c.instrucoes ? frase('nota', c.instrucoes) : ''}${
+${c.instrucoes ? fraseDoEmail('nota', c.instrucoes) : ''}${
     itens || linhas
       ? `<tr><td style="padding:26px 0 0;background-color:#f8f4eb;">
 ${tabela(itens)}${tabela(linhas)}</td></tr>
 `
       : ''
-  }${c.nota ? frase('nota', c.nota) : ''}<tr><td class="linha" align="center" style="${EMAIL_CELULA}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:16px;line-height:1.5;"><a href="${link}" style="display:inline-block;padding:13px 28px;border-radius:2px;background-color:${EMAIL_CAFE};color:#f8f4eb;text-decoration:none;">Ver o pedido</a></td></tr>
-`;
+  }${t.fechamento ? fraseDoEmail('nota', t.fechamento) : ''}${botaoDoEmail(link, 'Ver o pedido')}`;
 
   return montarEmail({
-    assunto: c.assunto,
-    previa: c.frase,
-    titulo: c.titulo,
-    frase: c.frase,
+    assunto: t.assunto,
+    previa: escaparHtml(t.abertura),
+    titulo: escaparHtml(t.saudacao),
+    frase: escaparHtml(t.abertura).replace(/\n/g, '<br>'),
     corpo,
     estilosAmplos: ESTILOS_AMPLOS,
     texto: [
-      c.frase,
+      // O assunto já diz o mesmo que a saudação padrão; a escrita pela loja aparece também aqui.
+      ...(t.saudacao === EMAILS_EDITAVEIS[c.modelo].padrao.saudacao || c.automatico?.saudacao ? [] : [t.saudacao, '']),
+      t.abertura,
       '',
       `${c.destaque.rotulo}: ${c.destaque.valor}`,
       ...(c.instrucoes ? ['', c.instrucoes] : []),
       ...(c.itens.length ? ['', ...c.itens.map(peca).map((i) => `${i.nome}, ${i.apoio}: ${i.valor}`)] : []),
       ...(c.linhas.length ? ['', ...c.linhas.map(([rotulo, valor]) => `${rotulo}: ${valor}`)] : []),
-      ...(c.nota ? ['', c.nota] : []),
+      ...(t.fechamento ? ['', t.fechamento] : []),
       '',
       `Ver o pedido: ${link}`,
     ],
@@ -191,7 +196,7 @@ export function prepararEmail(state: StoreState, order: Order, kind: OrderEmail[
   const caixa = (state.orderEmails ??= []);
   const cliente = state.users.find((u) => u.id === order.customerId);
   if (!cliente || caixa.some((m) => m.id === id)) return;
-  const { assunto, html, texto } = modeloEmailPedido(order, kind, detalhe);
+  const { assunto, html, texto } = modeloEmailPedido(order, kind, detalhe, textosDeEmail(state));
   caixa.push({ id, kind, orderId: order.id, to: cliente.email, subject: assunto, html, text: texto, status: 'nao_enviada', createdAt: now.toISOString() });
 }
 

@@ -1,0 +1,48 @@
+'use client';
+
+import styles from '@/app/admin/admin.module.css';
+import type { ModeloDeEmail, TextoDeEmail } from '@/lib/data/types';
+import { TextField } from '@/components/store/Field';
+import { EMAILS_EDITAVEIS, entreChaves, LIMITES_DO_EMAIL, O_QUE_ENTRA } from '@/lib/domain/textos-email';
+import { AreaField } from './campos';
+import { BotoesDoTexto, SituacaoDoTexto, useTexto } from './PublicarTexto';
+
+export function EmailEditor({ modelo, inicial, reposicao, temRascunho, temVersao }: {
+  modelo: ModeloDeEmail;
+  inicial: TextoDeEmail;
+  reposicao: string;
+  temRascunho: boolean;
+  temVersao: boolean;
+}) {
+  const { valor: v, editar, erros, acao, operar, quadro } = useTexto(`email:${modelo}`, inicial, reposicao);
+  const { marcadores, noAssunto, fixo } = EMAILS_EDITAVEIS[modelo];
+  const campo = (c: keyof TextoDeEmail) => ({
+    id: c,
+    value: v[c],
+    error: erros[c],
+    maxLength: LIMITES_DO_EMAIL[c],
+    onChange: (e: { target: { value: string } }) => editar({ [c]: e.target.value }, c),
+  });
+  return (
+    <div ref={quadro}>
+      <SituacaoDoTexto temRascunho={temRascunho} />
+      <fieldset className={styles.fieldset} data-menor="true">
+        <legend>Marcadores deste e-mail</legend>
+        <p className="hint" style={{ margin: 0 }}>Escreva o marcador com as chaves; a loja troca pelo dado de cada cliente.</p>
+        <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+          {marcadores.map((m) => (
+            <li key={m}>{entreChaves(m)}: {O_QUE_ENTRA[m]}{m === noAssunto ? ', obrigatório no assunto' : ''}.</li>
+          ))}
+        </ul>
+      </fieldset>
+      <div className={styles.formGrid} data-duas="">
+        <TextField label="Assunto *" {...campo('assunto')} />
+        <TextField label="Saudação *" {...campo('saudacao')} hint="Título grande no alto da mensagem." />
+      </div>
+      <AreaField label="Texto de abertura *" rows={3} {...campo('abertura')} />
+      <AreaField label="Frase de fechamento" rows={2} {...campo('fechamento')} hint="Opcional. Aparece perto do fim, antes da ajuda." />
+      <p className="hint">{fixo}</p>
+      <BotoesDoTexto nome="modelo" situacao={{ temRascunho, temVersao }} previa="#previa" pendente={acao.pendente} aviso={acao.aviso} operar={(o) => operar(o, v)} />
+    </div>
+  );
+}

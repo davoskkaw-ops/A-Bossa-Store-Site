@@ -1,9 +1,12 @@
 import { exigirGestao } from '@/components/admin/access';
+import { PendenciasDosLinks } from '@/components/admin/PendenciasDosLinks';
 import { LinhaResolver, PageHead } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
 import { read } from '@/lib/data/repository';
+import { pendenciasDosLinks } from '@/lib/domain/textos';
 import { contagensParaResolver } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
+import { LINKS, publicado } from '@/lib/services/textos';
 import styles from '../admin.module.css';
 
 export const metadata = { title: 'Avisos' };
@@ -16,6 +19,7 @@ export default async function Avisos() {
     return {
       ...para,
       verbas: verbasAguardando(s),
+      links: pendenciasDosLinks(publicado(s, LINKS)),
       pendentes: s.orders.filter((o) => o.payment.status === 'pendente').length,
       alertas: alertas.length,
       ultimos: alertas.slice(-5).reverse().map((a) => ({ at: a.at, text: a.text })),
@@ -50,6 +54,14 @@ export default async function Avisos() {
           <LinhaResolver numero={0} unidade="envios" texto="E-mails que falharam" apoio="O envio de e-mail ainda não está ligado, por isso não há falhas registradas." />
         </ul>
       </section>
+      {d.links.semEndereco.length > 0 || d.links.meiosSemConferencia ? (
+        <section aria-labelledby="avisos-textos" className={styles.secao}>
+          <h2 id="avisos-textos">Textos da loja</h2>
+          <ul className={styles.resolver}>
+            <PendenciasDosLinks {...d.links} />
+          </ul>
+        </section>
+      ) : null}
     </>
   );
 }

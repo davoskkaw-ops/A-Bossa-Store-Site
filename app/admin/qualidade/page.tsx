@@ -14,6 +14,7 @@ const AREA_LABEL: Record<AreaQualidade, string> = {
   vitrine: 'Vitrine e looks',
   seo: 'Mapa do site e endereços',
   pedidos: 'Pedidos parados',
+  textos: 'Textos da loja',
 };
 
 // Varredura da loja: textos, fotos, vínculos, endereços e alertas de pedido e integração.

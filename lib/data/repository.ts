@@ -1,6 +1,7 @@
 // Ponto único de acesso aos dados. A função de read() não altera nada; a de write() altera dentro de uma
 // "transação" (hoje, em memória e síncrona; com Supabase, vira uma transação de banco).
 import { varrerVencidos } from '@/lib/domain/vencimentos';
+import { prepararAvisosDeReposicao } from '@/lib/services/reposicao';
 import { getState } from './store';
 import type { StoreState } from './types';
 
@@ -15,11 +16,15 @@ const varreduras = (holder.__bossaVarreduras ??= new WeakMap());
 export async function read<T>(fn: (state: StoreState) => T): Promise<T> {
   const state = getState();
   varreduras.set(state, varrerVencidos(state, varreduras.get(state), new Date()));
+  prepararAvisosDeReposicao(state, new Date());
   return fn(state);
 }
 
 export async function write<T>(fn: (state: StoreState) => T): Promise<T> {
-  return fn(getState());
+  const state = getState();
+  const resultado = fn(state);
+  prepararAvisosDeReposicao(state, new Date());
+  return resultado;
 }
 
 export function newId(prefix: string): string {

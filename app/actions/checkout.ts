@@ -10,6 +10,7 @@ import type { CartLine } from '@/lib/domain/cart';
 import { ENDERECO_DA_RETIRADA } from '@/lib/domain/retirada';
 import { mesmoEndereco } from '@/lib/domain/tentativas';
 import { createCheckout } from '@/lib/services/checkout';
+import { formaRecusada } from '@/lib/services/textos';
 import { pedidoDoCliente, planejarCompraNovamente, type AvisoCompra } from '@/lib/services/atendimento';
 import { buildCartQuote } from '@/components/store/cart-quote';
 import {
@@ -90,6 +91,9 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
   if (input.method !== 'pix' && input.method !== 'cartao') {
     return { ok: false, errors: ['Escolha a forma de pagamento.'] };
   }
+  const { method } = input;
+  const recusa = await read((s) => formaRecusada(s, method));
+  if (recusa) return { ok: false, errors: [recusa] };
 
   const name = typeof input.name === 'string' ? input.name.trim() : '';
   const phone = typeof input.phone === 'string' ? input.phone : '';
@@ -128,7 +132,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     pedidoId: idDePedido(input.pedidoId),
     address,
     retirada,
-    method: input.method,
+    method,
     installments: typeof input.installments === 'number' ? input.installments : undefined,
     couponCode: coupon || undefined,
     idempotencyKey: input.idempotencyKey,
