@@ -9,7 +9,7 @@ import { quoteCartAction } from '@/app/actions/checkout';
 import { useCart } from '@/components/cart/CartProvider';
 import { LinhaSacola } from '@/components/cart/LinhaSacola';
 import s from '@/components/cart/sacola.module.css';
-import { acceptCurrentPrices, lineKey, priceChanges } from '@/lib/domain/cart';
+import { acceptCurrentPrices, avisoDePreco, lineKey, priceChanges } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
 import { AvisoPixAberto } from './AvisoPixAberto';
 import { TextField } from './Field';
@@ -147,7 +147,7 @@ export function CartReview({ pixDiscountPercent = 0 }: { pixDiscountPercent?: nu
     const change = changes.find((c) => c.productId === line.productId && c.variantId === line.variantId);
     const avisos: string[] = [];
     if (esgotado) avisos.push('Item indisponível. Remova para seguir com a compra.');
-    if (change) avisos.push(`Preço alterado: era ${formatBRL(change.fromCents)}, agora ${formatBRL(change.toCents)}.`);
+    if (change) avisos.push(avisoDePreco(change));
     if (falta) avisos.push(`Restam ${disponivel} ${disponivel === 1 ? 'unidade' : 'unidades'} desta variação.`);
     return { line, product, variant, item, disponivel, avisos, comProblema: ausente || esgotado || falta };
   });

@@ -1,4 +1,5 @@
 // Sacola: regras puras de linhas e quantidades. A precificação fica em pricing.ts.
+import { formatBRL } from './money';
 
 export interface CartLine {
   productId: string;
@@ -53,6 +54,11 @@ export function priceChanges(
     if (l.unitPriceCents === undefined || now === undefined || now === l.unitPriceCents) return [];
     return [{ productId: l.productId, variantId: l.variantId, fromCents: l.unitPriceCents, toCents: now }];
   });
+}
+
+/** Aviso junto do item: o mesmo texto na lateral e na página da sacola. */
+export function avisoDePreco(change: PriceChange): string {
+  return `Preço alterado: era ${formatBRL(change.fromCents)}, agora ${formatBRL(change.toCents)}.`;
 }
 
 /** Aceita os preços atuais: a sacola passa a registrar o preço que a pessoa confirmou. */

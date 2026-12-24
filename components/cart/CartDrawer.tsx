@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { CloseIcon } from '@/components/site/Icons';
-import { lineKey } from '@/lib/domain/cart';
+import { avisoDePreco, lineKey, priceChanges } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
 import { useCart } from './CartProvider';
 import { LinhaSacola } from './LinhaSacola';
@@ -169,7 +169,17 @@ export function CartDrawer() {
             <div className={s.corpo}>
               <ul className={s.lista} aria-label="Itens da sacola">
                 {itens.map(({ line, product, variant }) => {
-                  const falta = variant && line.qty > variant.available;
+                  const avisos: string[] = [];
+                  // O preço é aceito na revisão, para onde o painel leva; aqui a pessoa já fica sabendo.
+                  const [mudanca] = priceChanges([line], () => product?.priceCents);
+                  if (mudanca) avisos.push(avisoDePreco(mudanca));
+                  if (variant && line.qty > variant.available) {
+                    avisos.push(
+                      variant.available > 0
+                        ? `Restam ${variant.available} ${variant.available === 1 ? 'unidade' : 'unidades'} desta variação.`
+                        : 'Esta variação esgotou. Remova para seguir com a compra.',
+                    );
+                  }
                   return (
                     <LinhaSacola
                       key={lineKey(line)}
@@ -177,15 +187,7 @@ export function CartDrawer() {
                       variant={variant}
                       qty={line.qty}
                       sizes="(max-width: 599px) 96px, 124px"
-                      avisos={
-                        falta && variant
-                          ? [
-                              variant.available > 0
-                                ? `Restam ${variant.available} ${variant.available === 1 ? 'unidade' : 'unidades'} desta variação.`
-                                : 'Esta variação esgotou. Remova para seguir com a compra.',
-                            ]
-                          : []
-                      }
+                      avisos={avisos}
                       onQty={(qty) => {
                         setQty(line.productId, line.variantId, qty);
                         if (qty <= 0) focarTitulo();
