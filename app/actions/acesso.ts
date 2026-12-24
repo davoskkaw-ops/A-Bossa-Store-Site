@@ -3,6 +3,7 @@
 // Verificação em duas etapas da própria conta (só contas internas). Senha e código nunca voltam para a tela.
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { ipDoPedido } from '@/lib/auth/limite';
 import { getSessionUser } from '@/lib/auth/session';
 import { write } from '@/lib/data/repository';
 import { lerSegundoFator } from '@/lib/domain/segundo-fator';
@@ -12,7 +13,9 @@ import {
   confirmarAplicativo,
   desligarVerificacao,
   gerarNovosCodigos,
+  type FalhaDeAcesso,
 } from '@/lib/services/acesso';
+import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 
 export interface VerificacaoState {
   error?: string;
@@ -29,13 +32,16 @@ export async function verificacaoAction(_prev: VerificacaoState, formData: FormD
   const fator = lerSegundoFator(formData);
   const dados = { ...fator, senha: String(formData.get('password') ?? '') };
   const agora = new Date();
+  const ip = await ipDoPedido();
 
   const resposta = await write((s): VerificacaoState => {
     const quem = [user.id, user.sessionId] as const;
-    if (acao === 'confirmar') return resumir(confirmarAplicativo(s, ...quem, fator.codigo ?? '', agora));
-    if (acao === 'trocar') return resumir(autorizarTroca(s, ...quem, dados, agora));
-    if (acao === 'codigos') return resumir(gerarNovosCodigos(s, ...quem, fator.codigo ?? '', agora));
-    if (acao === 'desligar') return resumir(desligarVerificacao(s, ...quem, dados, agora));
+    // Senha e código errados aqui somam no mesmo limite da entrada: a tela não serve para adivinhá-los.
+    const limitar = (tentar: () => Resposta) => resumir(comLimiteDeEntrada(s, ip, agora, tentar));
+    if (acao === 'confirmar') return limitar(() => confirmarAplicativo(s, ...quem, fator.codigo ?? '', agora));
+    if (acao === 'trocar') return limitar(() => autorizarTroca(s, ...quem, dados, agora));
+    if (acao === 'codigos') return limitar(() => gerarNovosCodigos(s, ...quem, fator.codigo ?? '', agora));
+    if (acao === 'desligar') return limitar(() => desligarVerificacao(s, ...quem, dados, agora));
     if (acao === 'cancelar') cancelarTroca(s, ...quem);
     return {};
   });
@@ -45,6 +51,8 @@ export async function verificacaoAction(_prev: VerificacaoState, formData: FormD
   return resposta;
 }
 
-function resumir(r: { ok: true; codigos?: string[] } | { ok: false; error: string; campo?: 'senha' | 'codigo' }): VerificacaoState {
+type Resposta = { ok: true; codigos?: string[] } | FalhaDeAcesso;
+
+function resumir(r: Resposta): VerificacaoState {
   return r.ok ? { codigos: r.codigos } : { error: r.error, campo: r.campo };
 }

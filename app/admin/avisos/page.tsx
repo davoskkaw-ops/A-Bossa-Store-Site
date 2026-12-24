@@ -4,6 +4,7 @@ import { dataHora } from '@/components/admin/format';
 import { read } from '@/lib/data/repository';
 import { contagensParaResolver } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
+import { alertasDeAcesso } from '@/lib/services/limite-de-acesso';
 import styles from '../admin.module.css';
 
 export const metadata = { title: 'Avisos' };
@@ -18,6 +19,7 @@ export default async function Avisos() {
       verbas: verbasAguardando(s),
       pendentes: s.orders.filter((o) => o.payment.status === 'pendente').length,
       alertas: alertas.length,
+      acesso: alertasDeAcesso(s, new Date()),
       ultimos: alertas.slice(-5).reverse().map((a) => ({ at: a.at, text: a.text })),
     };
   });
@@ -34,6 +36,17 @@ export default async function Avisos() {
         {d.ultimos.length > 0 ? (
           <ol className={styles.history} aria-label="Últimos avisos com erro">
             {d.ultimos.map((a) => <li key={`${a.at}-${a.text}`}><time dateTime={a.at}>{dataHora(a.at)}</time>{a.text}</li>)}
+          </ol>
+        ) : null}
+      </section>
+      <section aria-labelledby="avisos-acesso" className={styles.secao}>
+        <h2 id="avisos-acesso">Acesso</h2>
+        <ul className={styles.resolver}>
+          <LinhaResolver numero={d.acesso.length} unidade="alertas" texto="Alertas de acesso nos últimos sete dias" apoio="Bloqueios por excesso de tentativas, códigos errados e mudanças no acesso da equipe." />
+        </ul>
+        {d.acesso.length > 0 ? (
+          <ol className={styles.history} aria-label="Últimos alertas de acesso">
+            {d.acesso.slice(0, 5).map((a, i) => <li key={`${a.at}-${i}`}><time dateTime={a.at}>{dataHora(a.at)}, {a.actor}</time>{a.text}</li>)}
           </ol>
         ) : null}
       </section>

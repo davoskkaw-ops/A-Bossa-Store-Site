@@ -57,7 +57,7 @@ describe('ligar a verificação', () => {
   it('só liga com o código certo, guarda hashes e não guarda os códigos', () => {
     const u = conta('u-ges', ['gestao']);
     abrir('u-ges');
-    expect(confirmarAplicativo(s, u.id, 'sess-u-ges', '000000', T0)).toMatchObject({ ok: false, falhaDeCodigo: true });
+    expect(confirmarAplicativo(s, u.id, 'sess-u-ges', '000000', T0)).toMatchObject({ ok: false, tentativaErrada: true });
     expect(u.twoFactor).toBeUndefined();
     const { codigos } = ligar('u-ges');
     expect(codigos).toHaveLength(10);

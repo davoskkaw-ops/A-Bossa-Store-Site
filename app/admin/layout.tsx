@@ -4,6 +4,7 @@ import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { contagensParaResolver } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
+import { alertasDeAcesso } from '@/lib/services/limite-de-acesso';
 import { Assinatura } from '@/components/site/Wordmark';
 import { SearchIcon } from '@/components/site/Icons';
 import { AdminNav, MenuCelular } from '@/components/admin/AdminNav';
@@ -28,7 +29,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const avisos = await read((s) => {
     const c = contagensParaResolver(s);
     if (!podeGestao) return c.paraEnviar;
-    return c.conciliacao + c.mensagensSemResposta + verbasAguardando(s) + s.audit.filter((a) => a.area === 'integracoes').length;
+    return c.conciliacao + c.mensagensSemResposta + verbasAguardando(s) + s.audit.filter((a) => a.area === 'integracoes').length + alertasDeAcesso(s, new Date()).length;
   });
   const marca = (
     <div className={styles.marca}>

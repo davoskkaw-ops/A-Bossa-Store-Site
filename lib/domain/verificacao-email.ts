@@ -80,11 +80,14 @@ export function segundosPeloLimite(registros: EmailVerificationRecord[], email: 
 
 const HORA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Recife', hour: '2-digit', minute: '2-digit' });
 
-/** Diz a hora em que o novo código pode ser pedido, no minuto cheio seguinte: nela, o pedido já é aceito. */
-export function quandoPedirCodigo(agoraIso: string, segundos: number): string {
+/** Hora do Recife depois da espera, no minuto cheio seguinte: nela, o pedido já é aceito. */
+export function horaDepoisDe(agoraIso: string, segundos: number): string {
   const minuto = 60 * 1000;
-  const hora = HORA.format(Math.ceil((Date.parse(agoraIso) + segundos * 1000) / minuto) * minuto);
-  return `Você pode pedir um novo código a partir das ${hora}.`;
+  return HORA.format(Math.ceil((Date.parse(agoraIso) + segundos * 1000) / minuto) * minuto);
+}
+
+export function quandoPedirCodigo(agoraIso: string, segundos: number): string {
+  return `Você pode pedir um novo código a partir das ${horaDepoisDe(agoraIso, segundos)}.`;
 }
 
 /** Cópia do registro sem a senha guardada. O original não muda. */

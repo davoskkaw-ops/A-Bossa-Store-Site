@@ -255,6 +255,14 @@ export interface PendingEntry {
   attempts: number;
 }
 
+/** Tentativa contada no limite por endereço IP. Nunca guarda e-mail, senha ou código. */
+export interface AccessAttempt {
+  ip: string;
+  /** 'entrada' = senha ou código de entrada errado; 'codigo' = pedido de código de cadastro ou de nova senha. */
+  kind: 'entrada' | 'codigo';
+  at: string;
+}
+
 /**
  * Código de verificação do cadastro. Guarda só o hash do código, nunca o código.
  * A conta é criada depois de validar: até lá, o nome e o hash da senha ficam aqui.
@@ -672,7 +680,7 @@ export interface StockMovement {
 export interface AuditEntry {
   at: string;
   actor: string;
-  area: 'pedidos' | 'estoque' | 'produtos' | 'vitrine' | 'conteudo' | 'campanhas' | 'conta' | 'config' | 'integracoes';
+  area: 'pedidos' | 'estoque' | 'produtos' | 'vitrine' | 'conteudo' | 'campanhas' | 'conta' | 'config' | 'integracoes' | 'acesso';
   text: string;
 }
 
@@ -704,6 +712,8 @@ export interface StoreState {
   sessions: SessionRecord[];
   /** Entradas à espera do código da verificação em duas etapas. Ausente = nenhuma. */
   pendingEntries?: PendingEntry[];
+  /** Tentativas recentes por endereço IP. Ausente = nenhuma. */
+  accessAttempts?: AccessAttempt[];
   /** Códigos de verificação do cadastro. Ausente em estados antigos: trate como lista vazia. */
   emailVerifications?: EmailVerificationRecord[];
   messages: SupportMessage[];

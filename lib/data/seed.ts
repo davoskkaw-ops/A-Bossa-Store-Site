@@ -713,6 +713,7 @@ export function createSeedState(): StoreState {
     audit,
     sessions: [],
     pendingEntries: [],
+    accessAttempts: [],
     messages: [],
     exchanges: [],
     financeEntries: [],

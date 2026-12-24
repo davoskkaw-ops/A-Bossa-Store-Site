@@ -10,6 +10,7 @@ import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components
 import { regraLucroTexto } from '@/lib/domain/finance';
 import { contagensParaResolver, resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
+import { alertasDeAcesso } from '@/lib/services/limite-de-acesso';
 import styles from './admin.module.css';
 
 export const metadata = { title: 'Visão geral' };
@@ -28,6 +29,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     serieAnterior: serieDiaria(s, new Date(agora.getTime() - 7 * 86_400_000), 7),
     para: contagensParaResolver(s),
     verbas: verbasAguardando(s),
+    acesso: alertasDeAcesso(s, agora).length,
     recentes: [...s.orders]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number - a.number)
       .slice(0, 3)
@@ -103,6 +105,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             ) : null}
             {dados.verbas > 0 ? (
               <LinhaResolver numero={dados.verbas} unidade="campanhas" texto="Verbas de campanha à espera" href={`/admin/financeiro/verbas?periodo=${periodo}`} />
+            ) : null}
+            {dados.acesso > 0 ? (
+              <LinhaResolver numero={dados.acesso} unidade="alertas" texto="Alertas de acesso" href="/admin/avisos#avisos-acesso" />
             ) : null}
           </ul>
         </section>

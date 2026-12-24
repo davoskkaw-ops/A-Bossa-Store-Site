@@ -9,6 +9,7 @@ import { DEV_ACCOUNTS } from '@/lib/data/seed';
 import { contasDemoHabilitadas } from '@/lib/data/store';
 import type { AuditEntry, SessionRecord, StoreState, TwoFactor, UserAccount } from '@/lib/data/types';
 import type { SegundoFator } from '@/lib/domain/segundo-fator';
+import { alertarAcesso } from './limite-de-acesso';
 import { isAccountActive, isInternalAccount, revokeAllSessions } from '@/lib/domain/sessions';
 
 /** Tempo para ler a chave no aplicativo e confirmar. Depois disso, a tela mostra outra. */
@@ -23,7 +24,7 @@ export type FalhaDeAcesso = {
   error: string;
   campo?: 'senha' | 'codigo';
   /** Senha ou código errado, e não um campo vazio: conta como tentativa malsucedida. */
-  falhaDeCodigo?: boolean;
+  tentativaErrada?: boolean;
 };
 
 const SEM_ACESSO: FalhaDeAcesso = { ok: false, error: 'Entre de novo para mudar a verificação em duas etapas.' };
@@ -109,7 +110,7 @@ export function confirmarAplicativo(
   const cadastro = cadastroAberto(sessao, agora);
   if (!cadastro) return { ok: false, error: 'Esta chave não vale mais. Recarregue a página para receber outra.', campo: 'codigo' };
   const conferido = conferirTotp(cadastro.secret, codigo, agora.getTime());
-  if (!conferido.ok) return { ok: false, error: 'Código incorreto. Confira se o aplicativo leu esta chave.', campo: 'codigo', falhaDeCodigo: true };
+  if (!conferido.ok) return { ok: false, error: 'Código incorreto. Confira se o aplicativo leu esta chave.', campo: 'codigo', tentativaErrada: true };
   const troca = !!user.twoFactor;
   const { codigos, hashes } = gerarCodigosRecuperacao();
   user.twoFactor = { secret: cadastro.secret, enabledAt: agora.toISOString(), lastStep: conferido.passo, recoveryHashes: hashes };
@@ -130,7 +131,7 @@ export function usarSegundoFator(f: TwoFactor, fator: SegundoFator, agora: Date)
   if (fator.recuperacao !== undefined) {
     if (!fator.recuperacao.trim()) return { ok: false, error: 'Digite um dos códigos de recuperação.', campo: 'codigo' };
     const i = conferirCodigoRecuperacao(fator.recuperacao, f.recoveryHashes);
-    if (i < 0) return { ok: false, error: 'Código de recuperação incorreto ou já usado.', campo: 'codigo', falhaDeCodigo: true };
+    if (i < 0) return { ok: false, error: 'Código de recuperação incorreto ou já usado.', campo: 'codigo', tentativaErrada: true };
     f.recoveryHashes.splice(i, 1);
     return { ok: true, recuperacao: true };
   }
@@ -139,7 +140,7 @@ export function usarSegundoFator(f: TwoFactor, fator: SegundoFator, agora: Date)
   const conferido = conferirTotp(f.secret, codigo, agora.getTime(), f.lastStep);
   if (!conferido.ok) {
     const error = conferido.repetido ? 'Este código já foi usado. Espere o próximo aparecer no aplicativo.' : 'Código incorreto.';
-    return { ok: false, error, campo: 'codigo', falhaDeCodigo: true };
+    return { ok: false, error, campo: 'codigo', tentativaErrada: true };
   }
   f.lastStep = conferido.passo;
   return { ok: true, recuperacao: false };
@@ -149,7 +150,7 @@ export function usarSegundoFator(f: TwoFactor, fator: SegundoFator, agora: Date)
 function confirmarPessoa(user: UserAccount, dados: SegundoFator & { senha: string }, agora: Date): FalhaDeAcesso | null {
   if (!user.twoFactor) return SEM_ACESSO;
   if (!dados.senha) return { ok: false, error: 'Informe sua senha.', campo: 'senha' };
-  if (!verifyPassword(dados.senha, user.passwordHash)) return { ok: false, error: 'Senha incorreta.', campo: 'senha', falhaDeCodigo: true };
+  if (!verifyPassword(dados.senha, user.passwordHash)) return { ok: false, error: 'Senha incorreta.', campo: 'senha', tentativaErrada: true };
   const fator = usarSegundoFator(user.twoFactor, dados, agora);
   return fator.ok ? null : fator;
 }
@@ -216,6 +217,22 @@ export function desligarVerificacao(
   return { ok: true };
 }
 
+/** Hash que nenhuma senha satisfaz. */
+const SEM_CONTA = `scrypt$${'A'.repeat(22)}$${'A'.repeat(86)}`;
+
+/**
+ * Primeiro passo da entrada. A resposta não revela se o e-mail existe: a mensagem é uma só e, sem conta, o cálculo da
+ * senha é feito do mesmo jeito, para o tempo também não revelar.
+ */
+export function conferirSenha(s: StoreState, email: string, senha: string): { ok: true; userId: string } | FalhaDeAcesso {
+  const user = s.users.find((u) => u.email === email);
+  if (!verifyPassword(senha, user?.passwordHash ?? SEM_CONTA) || !user) {
+    return { ok: false, error: 'E-mail ou senha incorretos.', tentativaErrada: true };
+  }
+  if (!isAccountActive(user)) return { ok: false, error: 'Esta conta está desativada. Fale com a Bossa para reativá-la.' };
+  return { ok: true, userId: user.id };
+}
+
 /** Guarda a entrada que espera o código. Só depois de a senha conferir. Devolve o id que vai no bilhete. */
 export function abrirSegundoPasso(s: StoreState, userId: string, agora: Date): string {
   const id = randomUUID();
@@ -251,11 +268,12 @@ export function concluirSegundoPasso(s: StoreState, id: string, fator: SegundoFa
     }
     return { ok: true, user };
   }
-  if (!conferido.falhaDeCodigo) return conferido;
+  if (!conferido.tentativaErrada) return conferido;
   entrada.attempts += 1;
   const restam = SEGUNDO_PASSO_TENTATIVAS - entrada.attempts;
   if (restam <= 0) {
     encerrar();
+    alertarAcesso(s, 'sistema', `Cinco códigos errados no segundo passo da conta de ${user.name} (${user.email}).`, agora);
     return { ...conferido, encerrada: 'tentativas' };
   }
   return { ...conferido, error: `${conferido.error} ${restam === 1 ? 'Resta 1 tentativa.' : `Restam ${restam} tentativas.`}` };

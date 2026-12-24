@@ -5,7 +5,9 @@ import { redirect } from 'next/navigation';
 import { read, write } from '@/lib/data/repository';
 import type { SegundoFator } from '@/lib/domain/segundo-fator';
 import { abrirSegundoPasso, concluirSegundoPasso, pendenciaDeAcesso, segundoPassoAberto, type FimDoSegundoPasso } from '@/lib/services/acesso';
+import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 import { criarBilhete, lerBilhete } from './bilhete';
+import { ipDoPedido } from './limite';
 import { writeSessionCookie } from './session';
 import { resolveAuthSecret } from './session-token';
 
@@ -50,7 +52,9 @@ export async function situacaoDoSegundoPasso(): Promise<'aberta' | 'vencida' | '
 /** Confere o código da entrada pendente. Acerto abre a sessão, marcada como verificada. */
 export async function concluirEntradaPendente(fator: SegundoFator): Promise<FimDoSegundoPasso> {
   const id = await idPendente();
-  const r = await write((s) => concluirSegundoPasso(s, id ?? '', fator, new Date()));
+  const ip = await ipDoPedido();
+  const agora = new Date();
+  const r = await write((s): FimDoSegundoPasso => comLimiteDeEntrada(s, ip, agora, () => concluirSegundoPasso(s, id ?? '', fator, agora)));
   if (r.ok || r.encerrada) (await cookies()).delete({ name: COOKIE, path: CAMINHO });
   if (r.ok) await writeSessionCookie(r.user.id, r.user.roles, true);
   return r;

@@ -2,11 +2,12 @@
 
 import { redirect, RedirectType } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { read, write } from '@/lib/data/repository';
+import { write } from '@/lib/data/repository';
 import { concluirEntradaPendente, seguirDepoisDaSenha } from '@/lib/auth/entrada';
-import { hashPassword, verifyPassword } from '@/lib/auth/password';
+import { ipDoPedido, pedirCodigoComLimite } from '@/lib/auth/limite';
+import { hashPassword } from '@/lib/auth/password';
 import { clearSessionCookie, endCurrentSession, getSessionUser, writeSessionCookie } from '@/lib/auth/session';
-import { isAccountActive, revokeAllSessions, revokeSession } from '@/lib/domain/sessions';
+import { revokeAllSessions, revokeSession } from '@/lib/domain/sessions';
 import { checkPasswordPolicy, isValidEmail, normalizeEmail, requireText } from '@/lib/domain/validation';
 import { codigoTemFormato, normalizarCodigo } from '@/lib/domain/verificacao-email';
 import {
@@ -16,6 +17,8 @@ import {
   reenviarCodigoCadastro,
   validarCodigoCadastro,
 } from '@/lib/services/verificacao-email';
+import { conferirSenha } from '@/lib/services/acesso';
+import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 import { emitirCodigoRecuperacao, redefinirSenhaComCodigo, reenviarCodigoRecuperacao } from '@/lib/services/recuperacao-senha';
 import { safeNext } from '@/lib/auth/safe-next';
 import { lerSegundoFator } from '@/lib/domain/segundo-fator';
@@ -46,20 +49,11 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   if (!isValidEmail(email)) return { error: 'Informe um e-mail válido.', fields: { email } };
   if (!password) return { error: 'Informe sua senha.', fields: { email } };
 
-  const user = await read((s) => s.users.find((u) => u.email === email));
-  // Mensagem genérica: não revela se o e-mail existe. Sem conta, o cálculo é feito do mesmo jeito, para o tempo da
-  // resposta também não revelar.
-  if (!verifyPassword(password, user?.passwordHash ?? SEM_CONTA) || !user) {
-    return { error: 'E-mail ou senha incorretos.', fields: { email } };
-  }
-  if (!isAccountActive(user)) {
-    return { error: 'Esta conta está desativada. Fale com a Bossa para reativá-la.', fields: { email } };
-  }
-  return seguirDepoisDaSenha(user.id, safeNext(formData.get('next')));
+  const ip = await ipDoPedido();
+  const r = await write((s) => comLimiteDeEntrada(s, ip, new Date(), () => conferirSenha(s, email, password)));
+  if (!r.ok) return { error: r.error, fields: { email } };
+  return seguirDepoisDaSenha(r.userId, safeNext(formData.get('next')));
 }
-
-/** Hash que nenhuma senha satisfaz. */
-const SEM_CONTA = `scrypt$${'A'.repeat(22)}$${'A'.repeat(86)}`;
 
 export interface SegundoPassoState {
   error?: string;
@@ -99,7 +93,7 @@ async function enviarCadastro(formData: FormData): Promise<CadastroState> {
   const policy = checkPasswordPolicy(password);
   if (!policy.ok) return { etapa: 'cadastro', error: policy.message, fields };
 
-  const emissao = await emitirCodigoCadastro({ name, email, passwordHash: hashPassword(password) });
+  const emissao = await pedirCodigoComLimite(() => emitirCodigoCadastro({ name, email, passwordHash: hashPassword(password) }));
   if (!emissao.ok) {
     return { etapa: 'cadastro', error: emissao.error, fields, reenvioEmSegundos: emissao.reenvioEmSegundos };
   }
@@ -143,7 +137,7 @@ async function validarEtapa(prev: CadastroState, formData: FormData): Promise<Ca
 
 async function reenviarEtapa(prev: CadastroState, formData: FormData): Promise<CadastroState> {
   const verificacaoId = String(formData.get('verificacaoId') ?? '');
-  const emissao = await reenviarCodigoCadastro(verificacaoId);
+  const emissao = await pedirCodigoComLimite(() => reenviarCodigoCadastro(verificacaoId));
   if (!emissao.ok) {
     return { ...manterVerificacao(prev), error: emissao.error, reenvioEmSegundos: emissao.reenvioEmSegundos };
   }
@@ -209,7 +203,7 @@ export async function recuperarAction(prev: RecuperarState, formData: FormData):
   }
 
   if (acao === 'reenviar') {
-    const emissao = await reenviarCodigoRecuperacao(verificacaoId);
+    const emissao = await pedirCodigoComLimite(() => reenviarCodigoRecuperacao(verificacaoId));
     if (!emissao.ok) return { ...manter, error: emissao.error, reenvioEmSegundos: emissao.reenvioEmSegundos };
     return {
       etapa: 'redefinir',
@@ -228,7 +222,7 @@ export async function recuperarAction(prev: RecuperarState, formData: FormData):
 
   const email = normalizeEmail(String(formData.get('email') ?? ''));
   if (!isValidEmail(email)) return { etapa: 'pedir', error: 'Informe um e-mail válido.', campo: 'email', email };
-  const emissao = await emitirCodigoRecuperacao(email);
+  const emissao = await pedirCodigoComLimite(() => emitirCodigoRecuperacao(email));
   if (!emissao.ok) return { etapa: 'pedir', error: emissao.error, email, reenvioEmSegundos: emissao.reenvioEmSegundos };
   return {
     etapa: 'redefinir',
