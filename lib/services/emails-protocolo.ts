@@ -1,33 +1,47 @@
 // E-mail sobre uma troca ou devolução: aprovada, recusada ou concluída. Mesma moldura e mesma caixa de saída dos
-// e-mails do pedido (emails-pedido.ts): nada é enviado daqui, a mensagem fica pronta para a gestão ver.
+// e-mails do pedido (emails-pedido.ts): nada é enviado daqui, a mensagem fica pronta para a gestão ver. A gestão edita o
+// texto de cada situação em Configurações.
 import { BRAND } from '@/lib/config/brand';
-import type { Exchange, Order, StoreState } from '@/lib/data/types';
+import type { Exchange, ModeloDeEmail, Order, StoreState, TextoDeEmail } from '@/lib/data/types';
 import { SITUACAO_PROTOCOLO, TIPO_PROTOCOLO } from '@/lib/domain/atendimento';
 import { formatBRL } from '@/lib/domain/money';
-import { EMAIL_CAFE, EMAIL_CELULA, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
+import { EMAILS_EDITAVEIS, preencher, semLinhaDoValor, textosDeEmail } from '@/lib/domain/textos-email';
+import { EMAIL_CAFE, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
+import { botaoDoEmail, fraseDoEmail } from './emails-pedido';
 
 type SituacaoComEmail = Extract<Exchange['status'], 'aprovada' | 'recusada' | 'concluida'>;
 
-const FRASE: Record<SituacaoComEmail, (tipo: string, pedido: string) => string> = {
-  aprovada: (tipo, pedido) => `Seu pedido de ${tipo} de uma peça do pedido ${pedido} foi aprovado.`,
-  recusada: (tipo, pedido) => `Seu pedido de ${tipo} de uma peça do pedido ${pedido} não foi aceito.`,
-  concluida: (tipo, pedido) => `A ${tipo} da peça do pedido ${pedido} foi concluída.`,
-};
+const MODELO: Record<SituacaoComEmail, ModeloDeEmail> = { aprovada: 'protocolo-aprovado', recusada: 'protocolo-recusado', concluida: 'protocolo-concluido' };
+
+/** Assunto, saudação, abertura e fechamento com os dados do protocolo. */
+function preenchido(texto: TextoDeEmail, o: Order, t: Exchange, peca: string | undefined): TextoDeEmail {
+  const tipo = TIPO_PROTOCOLO[t.kind ?? 'troca'];
+  const valor = t.kind === 'devolucao' && t.refundCents ? formatBRL(t.refundCents) : undefined;
+  const valores = {
+    nome: o.customerName.trim().split(/\s+/)[0],
+    numero_do_pedido: `#${o.number}`,
+    protocolo: t.protocolo,
+    tipo: tipo.toLowerCase(),
+    peca: peca ?? 'peça',
+    valor_a_devolver: valor,
+  };
+  const pronto = (modelo: string) => preencher((valor ? modelo : semLinhaDoValor(modelo)).replace(/(^|[.!?]\s+|\n)\{tipo\}/g, `$1${tipo}`), valores);
+  return { assunto: pronto(texto.assunto), saudacao: pronto(texto.saudacao), abertura: pronto(texto.abertura), fechamento: pronto(texto.fechamento) };
+}
 
 const ESTILOS_AMPLOS = `  .rotulo { font-size: 19px !important; padding-top: 26px !important; }
   .rastreio { font-size: 40px !important; padding-bottom: 30px !important; }
   .linha { font-size: 19px !important; }
 `;
 
-export function modeloEmailProtocolo(o: Order, t: Exchange, status: SituacaoComEmail, orientacao = ''): ModeloEmail {
-  const tipo = TIPO_PROTOCOLO[t.kind ?? 'troca'];
-  const pedido = `#${o.number}`;
+export function modeloEmailProtocolo(o: Order, t: Exchange, status: SituacaoComEmail, orientacao = '', texto: TextoDeEmail = EMAILS_EDITAVEIS[MODELO[status]].padrao): ModeloEmail {
   const situacao = SITUACAO_PROTOCOLO[status];
   const item = o.items.find((i) => i.sku === t.sku);
   const link = `${BRAND.siteUrl}/conta/pedidos/${encodeURIComponent(o.id)}`;
-  const titulo = `${tipo} ${situacao.toLowerCase()}`;
-  const frase = FRASE[status](tipo.toLowerCase(), pedido);
-  const nota = orientacao || (status === 'aprovada' ? 'Antes de enviar a peça, fale com o atendimento para combinar os próximos passos.' : '');
+  const { assunto, saudacao, abertura, fechamento } = preenchido(texto, o, t, item?.name);
+  // Na aprovação, o fechamento diz o que fazer agora: a orientação que a equipe escreveu para este caso toma o lugar dele.
+  const nota = orientacao || (status === 'aprovada' ? fechamento : '');
+  const fim = status === 'aprovada' ? '' : fechamento;
   const linhas: [string, string][] = [
     ['Peça', [item?.name, item?.optionsLabel, t.qty === 1 ? '1 unidade' : `${t.qty} unidades`].filter(Boolean).join(', ')],
     ['Situação', situacao],
@@ -42,21 +56,32 @@ export function modeloEmailProtocolo(o: Order, t: Exchange, status: SituacaoComE
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="rotulo" align="center" bgcolor="#efe7d9" style="padding:16px 8px 0;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SANS};font-size:15px;line-height:1.4;">Protocolo</td></tr>
 <tr><td class="rastreio" align="center" bgcolor="#efe7d9" style="padding:6px 8px 20px;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SERIFA};font-size:26px;font-weight:500;font-variation-settings:'opsz' 18;line-height:1.15;letter-spacing:0.04em;word-break:break-all;-webkit-user-select:all;user-select:all;">${escaparHtml(t.protocolo)}</td></tr></table>
 </td></tr>
-${nota ? `<tr><td class="nota" style="${EMAIL_CELULA}padding:22px 0 0;font-family:${EMAIL_SANS};font-size:15px;line-height:1.5;">${escaparHtml(nota).replace(/\n/g, '<br>')}</td></tr>\n` : ''}<tr><td style="padding:26px 0 0;background-color:#f8f4eb;">
+${nota ? fraseDoEmail('nota', nota) : ''}<tr><td style="padding:26px 0 0;background-color:#f8f4eb;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
 ${filas}</table>
 </td></tr>
-<tr><td class="linha" align="center" style="${EMAIL_CELULA}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:16px;line-height:1.5;"><a href="${link}" style="display:inline-block;padding:13px 28px;border-radius:2px;background-color:${EMAIL_CAFE};color:#f8f4eb;text-decoration:none;">Ver o pedido</a></td></tr>
-`;
+${fim ? fraseDoEmail('nota', fim) : ''}${botaoDoEmail(link, 'Ver o pedido')}`;
 
   return montarEmail({
-    assunto: `${titulo}: protocolo ${t.protocolo}`,
-    previa: frase,
-    titulo,
-    frase,
+    assunto,
+    previa: escaparHtml(abertura),
+    titulo: escaparHtml(saudacao),
+    frase: escaparHtml(abertura).replace(/\n/g, '<br>'),
     corpo,
     estilosAmplos: ESTILOS_AMPLOS,
-    texto: [frase, '', `Protocolo: ${t.protocolo}`, ...(nota ? ['', nota] : []), '', ...linhas.map(([rotulo, valor]) => `${rotulo}: ${valor}`), '', `Ver o pedido: ${link}`],
+    texto: [
+      // O assunto já abre a versão em texto: a saudação só entra quando diz outra coisa.
+      ...(assunto.startsWith(saudacao) ? [] : [saudacao, '']),
+      abertura,
+      '',
+      `Protocolo: ${t.protocolo}`,
+      ...(nota ? ['', nota] : []),
+      '',
+      ...linhas.map(([rotulo, valor]) => `${rotulo}: ${valor}`),
+      ...(fim ? ['', fim] : []),
+      '',
+      `Ver o pedido: ${link}`,
+    ],
   });
 }
 
@@ -68,6 +93,6 @@ export function prepararEmailDoProtocolo(state: StoreState, order: Order, t: Exc
   const caixa = (state.orderEmails ??= []);
   const cliente = state.users.find((u) => u.id === order.customerId);
   if (!cliente || caixa.some((m) => m.id === id)) return;
-  const { assunto, html, texto } = modeloEmailProtocolo(order, t, status, orientacao);
+  const { assunto, html, texto } = modeloEmailProtocolo(order, t, status, orientacao, textosDeEmail(state)[MODELO[status]]);
   caixa.push({ id, kind: 'protocolo', orderId: order.id, to: cliente.email, subject: assunto, html, text: texto, status: 'nao_enviada', createdAt: at });
 }

@@ -13,7 +13,7 @@ export function EmailEditor({ modelo, inicial, situacao }: {
   situacao: SituacaoDoEditor;
 }) {
   const { valor: v, editar, erros, acao, antiga, operar, quadro } = useTexto(`email:${modelo}`, inicial, situacao);
-  const { marcadores, noAssunto, fixo } = EMAILS_EDITAVEIS[modelo];
+  const { marcadores, noAssunto, fixo, dicaDoFechamento } = EMAILS_EDITAVEIS[modelo];
   const campo = (c: keyof TextoDeEmail) => ({
     id: c,
     value: v[c],
@@ -38,7 +38,7 @@ export function EmailEditor({ modelo, inicial, situacao }: {
         <TextField label="Saudação *" {...campo('saudacao')} hint="Título grande no alto da mensagem." />
       </div>
       <AreaField label="Texto de abertura *" rows={3} {...campo('abertura')} />
-      <AreaField label="Frase de fechamento" rows={2} {...campo('fechamento')} hint="Opcional. Aparece perto do fim, antes da ajuda." />
+      <AreaField label="Frase de fechamento" rows={2} {...campo('fechamento')} hint={dicaDoFechamento ?? 'Opcional. Aparece perto do fim, antes da ajuda.'} />
       <p className="hint">{fixo}</p>
       <BotoesDoTexto nome="modelo" situacao={situacao} previa="#previa" atual={`/admin/configuracoes/emails/${modelo}`} antiga={antiga} pendente={acao.pendente} aviso={acao.aviso} operar={(o) => operar(o, v)} />
     </div>

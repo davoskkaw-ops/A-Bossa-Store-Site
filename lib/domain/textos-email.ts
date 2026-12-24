@@ -3,7 +3,18 @@
 import type { ModeloDeEmail, StoreState, TextoDeEmail } from '@/lib/data/types';
 import { erroDoTexto, listaPorExtenso, type Erros, type Leitura } from './textos';
 
-export type Marcador = 'nome' | 'numero_do_pedido' | 'total' | 'codigo_de_rastreio' | 'valor_devolvido' | 'validade_do_codigo' | 'peca' | 'opcao';
+export type Marcador =
+  | 'nome'
+  | 'numero_do_pedido'
+  | 'total'
+  | 'codigo_de_rastreio'
+  | 'valor_devolvido'
+  | 'validade_do_codigo'
+  | 'protocolo'
+  | 'tipo'
+  | 'peca'
+  | 'opcao'
+  | 'valor_a_devolver';
 
 export const O_QUE_ENTRA: Record<Marcador, string> = {
   nome: 'primeiro nome do cliente',
@@ -12,8 +23,11 @@ export const O_QUE_ENTRA: Record<Marcador, string> = {
   codigo_de_rastreio: 'código de rastreio',
   valor_devolvido: 'valor devolvido',
   validade_do_codigo: 'tempo de validade do código',
+  protocolo: 'número do protocolo',
+  tipo: 'troca ou devolução, com maiúscula no começo da frase',
   peca: 'nome da peça',
   opcao: 'cor, tamanho ou volume pedido',
+  valor_a_devolver: 'valor a devolver, só na devolução; na troca, a linha em que ele está não aparece',
 };
 
 export interface EmailEditavel {
@@ -24,10 +38,14 @@ export interface EmailEditavel {
   noAssunto?: Marcador;
   /** O que a loja escreve sozinha, para a gestão saber o que não edita. */
   fixo: string;
+  /** Onde o fechamento aparece, quando não é perto do fim. */
+  dicaDoFechamento?: string;
 }
 
 const DO_PEDIDO = ['nome', 'numero_do_pedido', 'total'] as const;
 const RESUMO = 'O número do pedido, as peças, os valores e o botão são fixos.';
+const DO_PROTOCOLO = ['nome', 'numero_do_pedido', 'protocolo', 'tipo', 'peca', 'valor_a_devolver'] as const;
+const RESPOSTA = 'O protocolo, a resposta da equipe, os dados da peça e o botão são fixos.';
 const CODIGO = 'O código, a frase para não compartilhar e o aviso de segurança são fixos.';
 
 export const EMAILS_EDITAVEIS: Record<ModeloDeEmail, EmailEditavel> = {
@@ -90,6 +108,43 @@ export const EMAILS_EDITAVEIS: Record<ModeloDeEmail, EmailEditavel> = {
     noAssunto: 'numero_do_pedido',
     fixo: 'O valor devolvido, o total do pedido e o botão são fixos.',
   },
+  'protocolo-aprovado': {
+    rotulo: 'Troca ou devolução aprovada',
+    padrao: {
+      assunto: '{tipo} aprovada: protocolo {protocolo}',
+      saudacao: '{tipo} aprovada',
+      abertura: 'Seu pedido de {tipo} de uma peça do pedido {numero_do_pedido} foi aprovado.',
+      fechamento: 'Antes de enviar a peça, fale com o atendimento para combinar os próximos passos.',
+    },
+    marcadores: DO_PROTOCOLO,
+    noAssunto: 'protocolo',
+    fixo: 'O protocolo, os dados da peça, o valor a devolver e o botão são fixos.',
+    dicaDoFechamento: 'Opcional. Aparece logo abaixo do protocolo. Quando a equipe escreve uma orientação ao aprovar, ela entra no lugar desta frase.',
+  },
+  'protocolo-recusado': {
+    rotulo: 'Troca ou devolução recusada',
+    padrao: {
+      assunto: '{tipo} recusada: protocolo {protocolo}',
+      saudacao: '{tipo} recusada',
+      abertura: 'Seu pedido de {tipo} de uma peça do pedido {numero_do_pedido} não foi aceito.',
+      fechamento: '',
+    },
+    marcadores: DO_PROTOCOLO,
+    noAssunto: 'protocolo',
+    fixo: RESPOSTA,
+  },
+  'protocolo-concluido': {
+    rotulo: 'Troca ou devolução concluída',
+    padrao: {
+      assunto: '{tipo} concluída: protocolo {protocolo}',
+      saudacao: '{tipo} concluída',
+      abertura: 'A {tipo} da peça do pedido {numero_do_pedido} foi concluída.',
+      fechamento: '',
+    },
+    marcadores: DO_PROTOCOLO,
+    noAssunto: 'protocolo',
+    fixo: RESPOSTA,
+  },
   reposicao: {
     rotulo: 'Sua peça voltou',
     padrao: {
@@ -127,6 +182,19 @@ export function preencher(texto: string, valores: Partial<Record<Marcador, strin
   return texto.replace(MARCADOR, (inteiro, m: string) => valores[m as Marcador] ?? inteiro);
 }
 
+/** Só a devolução tem este valor: na troca, some a linha inteira em que ele está. */
+const SO_NA_DEVOLUCAO = entreChaves('valor_a_devolver');
+
+export function semLinhaDoValor(texto: string): string {
+  return texto.split('\n').filter((l) => !l.includes(SO_NA_DEVOLUCAO)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function erroDaLinhaDoValor(campo: keyof TextoDeEmail, texto: string): string | undefined {
+  if (!texto.includes(SO_NA_DEVOLUCAO)) return undefined;
+  if (campo === 'assunto' || campo === 'saudacao') return `Use ${SO_NA_DEVOLUCAO} só na abertura ou no fechamento: na troca, a linha com ele não aparece.`;
+  return campo === 'abertura' && !semLinhaDoValor(texto) ? `Escreva também outra linha, sem ${SO_NA_DEVOLUCAO}: na troca, a linha com ele não aparece.` : undefined;
+}
+
 function erroDosMarcadores(texto: string, m: EmailEditavel): string | undefined {
   const fora = [...texto.matchAll(MARCADOR)].map((x) => x[1]).filter((x) => !m.marcadores.includes(x as Marcador));
   if (fora.length > 0) return `Este e-mail não aceita ${listaPorExtenso([...new Set(fora)].map(entreChaves))}. Use só os marcadores da lista.`;
@@ -142,7 +210,7 @@ export function lerTextoDeEmail(chave: ModeloDeEmail, bruto: unknown): Leitura<T
     const v = typeof b[campo] === 'string' ? (b[campo] as string) : '';
     // Assunto e saudação são de uma linha. Abertura e fechamento mantêm as quebras de quem escreveu.
     const texto = campo === 'assunto' || campo === 'saudacao' ? v.replace(/\s+/g, ' ').trim() : v.replace(/\r\n/g, '\n').trim();
-    const erro = erroDoTexto(texto, NOMES[campo], LIMITES_DO_EMAIL[campo], campo !== 'fechamento') ?? erroDosMarcadores(texto, modelo);
+    const erro = erroDoTexto(texto, NOMES[campo], LIMITES_DO_EMAIL[campo], campo !== 'fechamento') ?? erroDosMarcadores(texto, modelo) ?? erroDaLinhaDoValor(campo, texto);
     if (erro) erros[campo] = erro;
     valor[campo] = texto;
   }
