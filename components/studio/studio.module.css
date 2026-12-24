@@ -786,6 +786,8 @@ form.campo {
 }
 .enquadramentoCampos {
   display: grid;
+  /* A coluna do editor muda de largura com a tela: cada campo mostra o nome inteiro. */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 12px;
 }
 .enquadramentoCampos input:disabled {
@@ -813,9 +815,6 @@ form.campo {
   }
 }
 @media (min-width: 420px) {
-  .enquadramentoCampos {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
   .canais,
   .dupla,
   .acoes {
