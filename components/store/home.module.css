@@ -1,5 +1,13 @@
 /* Página inicial: abertura, faixa "A Bossa" e look interativo (prompt, seções 05 a 08). */
 
+/* Sem ancoragem de rolagem: ao sair por um link, o navegador guardava a distância entre a faixa e o topo da janela, e a
+   página seguinte começava abaixo do topo. Aqui as alturas já nascem reservadas, e nada empurra o conteúdo. */
+.abertura,
+.faixa,
+.look {
+  overflow-anchor: none;
+}
+
 /* ================================ Abertura ================================ */
 
 .abertura {
