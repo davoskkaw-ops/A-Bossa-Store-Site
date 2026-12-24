@@ -60,16 +60,16 @@ export function normalizeAddressInput(
 export function validateEndereco(input: AddressInput): FieldErrors {
   const errors: FieldErrors = {};
   if (!isValidCep(input.cep)) errors.cep = 'Informe um CEP com 8 números.';
-  const street = requireText(input.street, 'Logradouro', 160);
+  const street = requireText(input.street, 'Logradouro', 160, 'Informe a rua, avenida ou logradouro.');
   if (street) errors.street = street;
-  const number = requireText(input.number, 'Número', 20);
+  const number = requireText(input.number, 'Número', 20, 'Informe o número ou s/n.');
   if (number) errors.number = number;
   if (input.complement && input.complement.length > 60) errors.complement = 'Complemento tem no máximo 60 caracteres.';
-  const district = requireText(input.district, 'Bairro', 80);
+  const district = requireText(input.district, 'Bairro', 80, 'Informe o bairro.');
   if (district) errors.district = district;
-  const city = requireText(input.city, 'Cidade', 80);
+  const city = requireText(input.city, 'Cidade', 80, 'Informe a cidade.');
   if (city) errors.city = city;
-  if (!(UF_LIST as readonly string[]).includes(input.uf)) errors.uf = 'Escolha uma UF válida.';
+  if (!(UF_LIST as readonly string[]).includes(input.uf)) errors.uf = 'Escolha a UF.';
   return errors;
 }
 

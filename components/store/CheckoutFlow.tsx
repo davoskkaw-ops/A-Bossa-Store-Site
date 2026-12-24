@@ -15,6 +15,7 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import type { CartLine } from '@/lib/domain/cart';
 import { lineKey } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
+import { useBuscaPorCep } from './busca-cep';
 import { AvisoPixAberto } from './AvisoPixAberto';
 import { SelectField, TextField } from './Field';
 import { RebuyButton } from './RebuyButton';
@@ -253,6 +254,15 @@ export function CheckoutFlow({
   const cepAtivo = saved ? saved.cep : novo.cep;
   const cepCompleto = digitos(cepAtivo).length === 8;
   const ok: CartQuote | null = quote && quote.ok ? quote : null;
+  const buscaCep = useBuscaPorCep(
+    novo.cep,
+    draftReady && choice === 'novo',
+    () => novo,
+    (campos) => {
+      setNovo((n) => ({ ...n, ...campos }));
+      limparErros(...Object.keys(campos));
+    },
+  );
 
   // Rascunho da sacola: CEP e cupom já usados lá aparecem aqui. Numa nova tentativa, valem o endereço e o cupom do pedido.
   useEffect(() => {
@@ -262,8 +272,10 @@ export function CheckoutFlow({
     setCupom(codigo);
     setCupomCampo(codigo);
     setCupomAberto(codigo !== '');
+    if (retomada && !guardado) buscaCep.marcar(digitos(inicio.novo.cep));
     if (guardado) {
       const d = retomada ? guardado : comCepDaSacola(guardado, draft.cep, addresses);
+      if (d.novo.street || d.novo.city) buscaCep.marcar(digitos(d.novo.cep));
       // A etapa volta sem mover o foco: quem recarregou a página não trocou de etapa agora.
       etapaAnterior.current = d.step;
       setStep(d.step);
@@ -768,6 +780,9 @@ export function CheckoutFlow({
                       error={errors.cep}
                     />
                   </div>
+                  <p id="cep-situacao" className={`${s.c4} ${s.cepSituacao}`} role="status">
+                    {buscaCep.situacao}
+                  </p>
                   <div>
                     <TextField
                       id="logradouro"

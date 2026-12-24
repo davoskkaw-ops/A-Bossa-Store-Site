@@ -706,6 +706,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.cepSituacao {
+  grid-column: 1 / -1;
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cacau);
+}
+.cepSituacao:empty {
+  margin: 0;
+}
 .grupo {
   margin: 0 0 18px;
   padding: 0;

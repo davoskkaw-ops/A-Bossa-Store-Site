@@ -443,6 +443,16 @@
 .endereco > .c4 {
   grid-column: span 4;
 }
+.cepSituacao {
+  align-self: center;
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cacau);
+}
+.cepSituacao:empty {
+  margin: 0;
+}
 .salvar {
   display: inline-flex;
   align-items: center;

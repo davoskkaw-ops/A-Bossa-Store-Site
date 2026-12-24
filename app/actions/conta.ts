@@ -67,7 +67,7 @@ export async function saveAddressAction(_prev: AccountState, formData: FormData)
   };
   const normalized = normalizeAddressInput(values);
   const errors = validateEndereco(normalized);
-  const labelError = requireText(label, 'Identificação', 30);
+  const labelError = requireText(label, 'Identificação', 30, 'Dê um nome a este endereço, como Casa ou Trabalho.');
   if (labelError) errors.label = labelError;
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
 
