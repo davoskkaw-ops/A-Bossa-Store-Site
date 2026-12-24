@@ -7,10 +7,12 @@ import {
   linhaParaTrocar,
   pecaDaAcao,
   retirarPeca,
+  selecaoInicial,
   tocarPeca,
   type PecaDoLook,
 } from '@/components/store/look-selecao';
-import type { ProductView, VariantView } from '@/components/store/product-options';
+import { toProductView, type ProductView, type VariantView } from '@/components/store/product-options';
+import { createSeedState } from '@/lib/data/seed';
 
 function produto(id: string, name: string, priceCents: number, variants: VariantView[]): ProductView {
   return {
@@ -144,5 +146,19 @@ describe('look: trocar o tamanho de uma peça que já está na sacola', () => {
     const marfimM = { sku: 'A', color: 'Marfim', size: 'M', available: 5 };
     const cafeP = { sku: 'B', color: 'Café', size: 'P', available: 5 };
     expect(avisoDaTroca(camisa.product, marfimM, cafeP, 1)).toBe('Camisa de linho: Marfim, M foi trocado por Café, P.');
+  });
+});
+
+describe('cor da peça na foto do look (A4-08)', () => {
+  const camisa = toProductView(createSeedState().products.find((p) => p.id === 'p-camisa-linho')!);
+
+  it('abre a peça na cor que a gestão associou ao número, sem marcar tamanho', () => {
+    const s = tocarPeca(SELECAO_VAZIA, { n: 1, product: camisa, color: 'Café' }, false);
+    expect(s.selecoes[1]).toEqual({ color: 'Café' });
+  });
+
+  it('sem cor associada, ou com cor que saiu do catálogo, abre na primeira cor', () => {
+    expect(selecaoInicial({ n: 1, product: camisa })).toEqual({ color: 'Marfim' });
+    expect(selecaoInicial({ n: 1, product: camisa, color: 'Verde' })).toEqual({ color: 'Marfim' });
   });
 });

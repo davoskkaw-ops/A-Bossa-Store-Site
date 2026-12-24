@@ -783,6 +783,8 @@ export interface MarcadorInput {
   y: number;
   /** Coordenadas no celular (0 a 1). Ausente = usa x e y. */
   mobile?: { x: number; y: number };
+  /** Cor da peça que aparece na foto. Ausente = primeira cor da peça. */
+  color?: string;
 }
 
 export interface LookInput {
@@ -798,8 +800,15 @@ export interface LookInput {
   enquadramentoMovel?: Enquadramento | null;
 }
 
-/** Avisos do look: vínculo inativo, número repetido, marcadores sobrepostos e look sem números. */
-export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id' | 'name' | 'status'>[]): string[] {
+export type PecaDoLookAdmin = Pick<Product, 'id' | 'name' | 'status'> & { variants: { color?: string }[] };
+
+/** Cores da peça, na ordem do cadastro. */
+export function coresDaPeca(p: { variants: { color?: string }[] }): string[] {
+  return [...new Set(p.variants.flatMap((v) => (v.color ? [v.color] : [])))];
+}
+
+/** Avisos do look: vínculo inativo, cor que deixou de existir, número repetido, marcadores sobrepostos e look sem números. */
+export function avisosLook(hotspots: LookHotspot[], products: PecaDoLookAdmin[]): string[] {
   const avisos: string[] = [];
   if (hotspots.length === 0) avisos.push('Look sem números. Toque na imagem para adicionar o primeiro.');
   const contagem = new Map<number, number>();
@@ -809,6 +818,9 @@ export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id'
     const p = products.find((x) => x.id === h.productId);
     if (!p) avisos.push(`Número ${h.n}: o produto vinculado não existe.`);
     else if (p.status !== 'publicado') avisos.push(`Número ${h.n}: ${p.name} não está publicado (vínculo inativo).`);
+    if (p && h.color && !coresDaPeca(p).includes(h.color)) {
+      avisos.push(`Número ${h.n}: a cor ${h.color} não existe mais em ${p.name}. Escolha outra cor.`);
+    }
   }
   for (let i = 0; i < hotspots.length; i++) {
     for (let j = i + 1; j < hotspots.length; j++) {
@@ -823,6 +835,8 @@ export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id'
 /** Confere o formulário do look e monta a versão editada, sem gravar. */
 function lerLook(state: StoreState, atual: Look, input: LookInput): Extract<Resultado, { ok: false }> | { versao: LookVersao } {
   const erros: Erros = {};
+  const salva = atual.draft ?? atual;
+  const conhecidos = [...salva.hotspots, ...atual.hotspots];
   const titulo = input.title.trim();
   if (!titulo) erros.title = 'Informe o título do look.';
   else if (titulo.length > 120) erros.title = 'O título tem no máximo 120 caracteres.';
@@ -831,7 +845,13 @@ function lerLook(state: StoreState, atual: Look, input: LookInput): Extract<Resu
     if (!Number.isInteger(h.n) || h.n < 1 || h.n > 99) erros[`hotspots.${i}.n`] = 'Número inteiro de 1 a 99.';
     if (!(h.x >= 0 && h.x <= 1 && h.y >= 0 && h.y <= 1)) erros[`hotspots.${i}.x`] = 'Posição fora da imagem.';
     if (h.mobile && !pontoDentroDaImagem(h.mobile)) erros[`hotspots.${i}.mobile`] = 'Posição do celular fora da imagem.';
-    if (!state.products.some((p) => p.id === h.productId)) erros[`hotspots.${i}.productId`] = 'Escolha um produto.';
+    const peca = state.products.find((p) => p.id === h.productId);
+    if (!peca) erros[`hotspots.${i}.productId`] = 'Escolha um produto.';
+    else if (h.color && !coresDaPeca(peca).includes(h.color)) {
+      // Cor já gravada que saiu do catálogo ainda pode ser salva no rascunho: vira aviso e impede só a publicação.
+      const gravada = conhecidos.some((x) => x.n === h.n && x.productId === h.productId && x.color === h.color);
+      if (!gravada) erros[`hotspots.${i}.color`] = `Escolha uma cor de ${peca.name}.`;
+    }
   });
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
   if (input.enquadramento && !enquadramentoValido(input.enquadramento)) {
@@ -840,8 +860,6 @@ function lerLook(state: StoreState, atual: Look, input: LookInput): Extract<Resu
   if (input.enquadramentoMovel && !enquadramentoValido(input.enquadramentoMovel)) {
     return { ok: false, erro: 'Enquadramento do celular fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.' };
   }
-  const salva = atual.draft ?? atual;
-  const conhecidos = [...salva.hotspots, ...atual.hotspots];
   const hotspots: LookHotspot[] = input.hotspots.map((h) => {
     const thumb = conhecidos.find((x) => x.n === h.n && x.productId === h.productId)?.thumb;
     return {
@@ -850,6 +868,7 @@ function lerLook(state: StoreState, atual: Look, input: LookInput): Extract<Resu
       x: round4(h.x),
       y: round4(h.y),
       ...(h.mobile ? { mobile: { x: round4(h.mobile.x), y: round4(h.mobile.y) } } : {}),
+      ...(h.color ? { color: h.color } : {}),
       ...(thumb ? { thumb } : {}),
     };
   });
@@ -872,7 +891,7 @@ function versaoDoLook(look: Look): Look {
 }
 
 function conteudoDoLook({ title, alt, hotspots, frame, frameMobile }: LookVersao): string {
-  const numeros = hotspots.map((h) => [h.n, h.productId, h.x, h.y, h.mobile?.x, h.mobile?.y, h.thumb]);
+  const numeros = hotspots.map((h) => [h.n, h.productId, h.x, h.y, h.mobile?.x, h.mobile?.y, h.color, h.thumb]);
   const quadro = (e?: Enquadramento) => e && [e.scale, e.offsetX, e.offsetY];
   return JSON.stringify([title, alt, numeros, quadro(frame ?? ENQUADRAMENTO_PADRAO), quadro(frameMobile)]);
 }

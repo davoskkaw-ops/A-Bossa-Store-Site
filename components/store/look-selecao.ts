@@ -1,12 +1,14 @@
 // Seleção temporária do painel "Neste look" (prompt, seção 08). A peça em edição é separada das peças incluídas:
 // mudar o foco de uma linha não apaga escolhas anteriores nem adiciona o restante do look. Funções puras, sem DOM.
 import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
-import { selecaoComOpcoesUnicas, type ProductView, type Selection, type VariantView } from './product-options';
+import { colorsOf, selecaoComOpcoesUnicas, type ProductView, type Selection, type VariantView } from './product-options';
 
 export interface PecaDoLook {
   /** Número da peça sobre a foto. */
   n: number;
   product: ProductView;
+  /** Cor da peça na foto, escolhida na gestão. */
+  color?: string;
 }
 
 export interface SelecaoDoLook {
@@ -24,16 +26,29 @@ export function esgotado(p: ProductView): boolean {
   return p.variants.every((v) => v.available <= 0);
 }
 
+/** Cor em que a peça abre: a associada na gestão, se ainda existir; senão, a primeira do cadastro. */
+export function corInicial({ product, color }: PecaDoLook): string | undefined {
+  const cores = colorsOf(product);
+  return color && cores.includes(color) ? color : cores[0];
+}
+
+/** Escolha com que a peça abre no painel. Tamanho com mais de uma opção nunca vem marcado. */
+export function selecaoInicial(peca: PecaDoLook): Selection {
+  const color = corInicial(peca);
+  return selecaoComOpcoesUnicas(peca.product, color ? { color } : {});
+}
+
 function comInclusao(incluidas: number[], n: number): number[] {
   return incluidas.includes(n) ? incluidas : [...incluidas, n];
 }
 
 /** Abre a linha da peça. As outras linhas, e o que já foi incluído, não mudam. */
-function focarPeca(s: SelecaoDoLook, { n, product }: PecaDoLook): SelecaoDoLook {
+function focarPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
+  const { n } = peca;
   return {
     ...s,
     emEdicao: n,
-    selecoes: s.selecoes[n] ? s.selecoes : { ...s.selecoes, [n]: selecaoComOpcoesUnicas(product) },
+    selecoes: s.selecoes[n] ? s.selecoes : { ...s.selecoes, [n]: selecaoInicial(peca) },
   };
 }
 

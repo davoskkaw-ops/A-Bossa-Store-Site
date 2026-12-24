@@ -22,6 +22,7 @@ import { swatchFor } from './labels';
 import {
   SELECAO_VAZIA,
   avisoDaTroca,
+  corInicial,
   diferencaDaVariante,
   escolherNaPeca,
   esgotado,
@@ -29,6 +30,7 @@ import {
   linhaParaTrocar,
   pecaDaAcao,
   retirarPeca,
+  selecaoInicial,
   tocarPeca,
   type SelecaoDoLook,
 } from './look-selecao';
@@ -51,6 +53,8 @@ export interface LookHotspotView {
   y: number;
   /** Posição para celular, quando a foto é enquadrada de outra forma. */
   mobile?: { x: number; y: number };
+  /** Cor da peça na foto, escolhida na gestão. */
+  color?: string;
   /** Miniatura da peça dentro da própria foto do look. */
   thumb?: string;
   product: ProductView;
@@ -163,7 +167,7 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
 
   const look = looks[Math.min(indice, looks.length - 1)];
   const selDe = useCallback(
-    (h: LookHotspotView): Selection => selecoes[h.n] ?? selecaoComOpcoesUnicas(h.product),
+    (h: LookHotspotView): Selection => selecoes[h.n] ?? selecaoInicial(h),
     [selecoes],
   );
   const naSacola = (h: LookHotspotView): boolean => {
@@ -561,7 +565,7 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
                   const cores = colorsOf(p);
                   const tamanhos = sizesOf(p, sel.color);
                   const volumes = volumesOf(p);
-                  const corPadrao = cores[0];
+                  const corPadrao = corInicial(h);
                   const fotoDaCor = sel.color && sel.color !== corPadrao ? fotoPrincipal(p.images, sel.color) : undefined;
                   const foto = fotoDaCor?.src ?? h.thumb ?? fotoPrincipal(p.images, sel.color)?.src;
                   const recorte = fotoDaCor ? !!fotoDaCor.recorte : !h.thumb && !!fotoInfo(foto)?.alfa;

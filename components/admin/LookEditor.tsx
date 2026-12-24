@@ -37,7 +37,7 @@ export interface LookEditavel {
   gravada: LookVersao;
   temRascunho: boolean;
 }
-export interface ProdutoLook { id: string; name: string; status: string; src?: string }
+export interface ProdutoLook { id: string; name: string; status: string; src?: string; cores: string[] }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const arred = (v: number) => Math.round(v * 10000) / 10000;
@@ -88,7 +88,7 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
     setDica(null);
   }
 
-  const avisos = avisosLook(marcadores, produtos.map((p) => ({ id: p.id, name: p.name, status: p.status as 'rascunho' | 'publicado' | 'arquivado' })));
+  const avisos = avisosLook(marcadores, produtos.map((p) => ({ id: p.id, name: p.name, status: p.status as 'rascunho' | 'publicado' | 'arquivado', variants: p.cores.map((color) => ({ color })) })));
   const nomeDo = (id: string) => produtos.find((p) => p.id === id)?.name ?? 'produto removido';
   // Sem enquadramento próprio no celular, vale o do computador (mesma regra do servidor e da vitrine).
   const enquadramentoNoCelular = enquadramentoDaTela({ frame: enquadramento, frameMobile: celularProprio ? enquadramentoCelular : undefined }, true);
@@ -133,7 +133,7 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
   }
 
   function usarPosicaoDoComputador(n: number) {
-    setMarcadores((atual) => atual.map((m) => (m.n === n ? { n: m.n, productId: m.productId, x: m.x, y: m.y } : m)));
+    setMarcadores((atual) => atual.map((m) => (m.n === n ? { ...m, mobile: undefined } : m)));
   }
 
   function remover(n: number) {
@@ -160,7 +160,7 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
         versaoMovelConferida: versaoMovel,
         enquadramento,
         enquadramentoMovel: celularProprio ? enquadramentoCelular : null,
-        hotspots: marcadores.map((m) => ({ n: m.n, productId: m.productId, x: m.x, y: m.y, ...(m.mobile ? { mobile: m.mobile } : {}) })),
+        hotspots: marcadores.map((m) => ({ n: m.n, productId: m.productId, x: m.x, y: m.y, ...(m.mobile ? { mobile: m.mobile } : {}), ...(m.color ? { color: m.color } : {}) })),
       }),
       // A conferência valia para a versão que acabou de ser publicada.
       () => acaoDoLook === publicarLookAction && setVersaoMovel(false),
@@ -261,6 +261,8 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
             {marcadores.map((m) => {
               const cel = m.mobile ?? { x: m.x, y: m.y };
               const peca = produtos.find((p) => p.id === m.productId);
+              const cores = peca?.cores ?? [];
+              const corSumida = !!m.color && !cores.includes(m.color);
               return (
                 <li key={m.n} className={cls.item} data-selecionado={selecionado === m.n}>
                   <div className={styles.peca} style={{ marginBottom: 14 }}>
@@ -273,9 +275,16 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
                       </div>
                     </div>
                   </div>
-                  <SelectField id={`num-${m.n}`} label={`Peça do número ${m.n}`} value={m.productId} onChange={(e) => atualizar(m.n, { productId: e.target.value })} onFocus={() => setSelecionado(m.n)}>
+                  <SelectField id={`num-${m.n}`} label={`Peça do número ${m.n}`} value={m.productId} onChange={(e) => atualizar(m.n, { productId: e.target.value, color: undefined })} onFocus={() => setSelecionado(m.n)}>
                     {produtos.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === 'publicado' ? '' : ` (${p.status})`}</option>)}
                   </SelectField>
+                  {cores.length > 1 || corSumida ? (
+                    <SelectField id={`cor-num-${m.n}`} label={`Cor do número ${m.n} na foto`} value={m.color ?? ''} onChange={(e) => atualizar(m.n, { color: e.target.value || undefined })} onFocus={() => setSelecionado(m.n)} error={corSumida ? `A cor ${m.color} não existe mais nesta peça. Escolha outra.` : undefined}>
+                      <option value="">{cores.length > 0 ? `Sem cor associada (abre em ${cores[0]})` : 'Sem cor associada'}</option>
+                      {corSumida ? <option value={m.color}>{m.color} (não existe mais)</option> : null}
+                      {cores.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </SelectField>
+                  ) : null}
                   <div className={cls.posicoes}>
                     <TextField id={`x-${m.n}`} label="Horizontal, %" type="number" min={0} max={100} step={1} value={percentual(m.x)} onChange={(e) => atualizar(m.n, { x: entre(e.target.value, 0, 100) / 100 })} />
                     <TextField id={`y-${m.n}`} label="Vertical, %" type="number" min={0} max={100} step={1} value={percentual(m.y)} onChange={(e) => atualizar(m.n, { y: entre(e.target.value, 0, 100) / 100 })} />

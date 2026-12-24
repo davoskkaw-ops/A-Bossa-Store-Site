@@ -65,7 +65,7 @@ export function montarVitrine(s: StoreState, { rascunhos = false, look }: Opcoes
         frameMobile: versao.frameMobile,
         hotspots: versao.hotspots.flatMap((h) => {
           const p = published(h.productId);
-          return p ? [{ n: h.n, x: h.x, y: h.y, mobile: h.mobile, thumb: h.thumb, product: toProductView(p) }] : [];
+          return p ? [{ n: h.n, x: h.x, y: h.y, mobile: h.mobile, color: h.color, thumb: h.thumb, product: toProductView(p) }] : [];
         }),
       };
     })

@@ -6,6 +6,7 @@ import { pendenciasDaAbertura, recorteDaPeca } from '@/lib/domain/abertura';
 import { FOTOS } from '@/lib/fotos.gen';
 import {
   arquivarProduto,
+  avisosLook,
   descartarRascunhoLook,
   descartarRascunhoVitrine,
   excluirRascunho,
@@ -259,5 +260,43 @@ describe('looks: rascunho separado da versão publicada (A4-06)', () => {
     expect(linho(state)).toMatchObject({ published: false });
     expect(linho(state).hotspots[1].x).toBe(0.8);
     expect(linho(state).draft).toBeUndefined();
+  });
+});
+
+describe('cor da peça em cada número do look (A4-08)', () => {
+  const linho = (state: StoreState) => state.looks.find((l) => l.id === 'look-linho')!;
+  const comCor = (state: StoreState, color?: string) => {
+    const { id, title, alt, hotspots } = linho(state);
+    return { id, title, alt, versaoMovelConferida: true, hotspots: hotspots.map((h) => (h.n === 1 ? { ...h, color } : h)) };
+  };
+
+  it('a cor é opcional e vai à loja na publicação', () => {
+    const state = estadoLimpo();
+    expect(publicarLook(state, comCor(state, 'Café'), ATOR, em(1)).ok).toBe(true);
+    expect(linho(state).hotspots[0].color).toBe('Café');
+    expect(publicarLook(state, comCor(state), ATOR, em(2)).ok).toBe(true);
+    expect(linho(state).hotspots[0].color).toBeUndefined();
+    restaurarVersaoLook(state, 'look-linho', ATOR, em(3));
+    expect(linho(state).hotspots[0].color).toBe('Café');
+  });
+
+  it('o servidor recusa cor que a peça não tem', () => {
+    const state = estadoLimpo();
+    const r = salvarLook(state, comCor(state, 'Verde'), ATOR, em(1));
+    expect(r.ok === false && r.erros?.['hotspots.0.color']).toBe('Escolha uma cor de Camisa de linho.');
+    expect(linho(state).draft).toBeUndefined();
+  });
+
+  it('cor que sai do catálogo vira aviso, não prende o rascunho e impede a publicação', () => {
+    const state = estadoLimpo();
+    publicarLook(state, comCor(state, 'Café'), ATOR, em(1));
+    const camisa = state.products.find((p) => p.id === 'p-camisa-linho')!;
+    camisa.variants = camisa.variants.filter((v) => v.color !== 'Café');
+    const aviso = 'Número 1: a cor Café não existe mais em Camisa de linho. Escolha outra cor.';
+    expect(avisosLook(linho(state).hotspots, state.products)).toEqual([aviso]);
+    expect(salvarLook(state, comCor(state, 'Café'), ATOR, em(2)).ok).toBe(true);
+    const r = publicarLook(state, comCor(state, 'Café'), ATOR, em(3));
+    expect(r.ok === false && r.erro).toContain(aviso);
+    expect(publicarLook(state, comCor(state, 'Areia'), ATOR, em(4)).ok).toBe(true);
   });
 });

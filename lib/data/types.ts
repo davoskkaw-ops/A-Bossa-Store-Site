@@ -116,6 +116,8 @@ export interface LookHotspot {
   y: number;
   /** Posição relativa à imagem (0 a 1) no celular. Ausente = usa x e y. */
   mobile?: { x: number; y: number };
+  /** Cor da peça que aparece na foto: o painel "Neste look" abre com ela. Ausente = primeira cor da peça. */
+  color?: string;
   /** Miniatura desta peça no painel "Neste look" (caminho-base da foto). Ausente = foto principal do produto. */
   thumb?: string;
 }

@@ -6,7 +6,7 @@ import styles from '../../../admin.module.css';
 import { LookEditor } from '@/components/admin/LookEditor';
 import type { LookVersao } from '@/lib/data/types';
 import { read } from '@/lib/data/repository';
-import { historicoDe, temVersaoAnterior, ultimaReposicao } from '@/lib/services/admin-catalog';
+import { coresDaPeca, historicoDe, temVersaoAnterior, ultimaReposicao } from '@/lib/services/admin-catalog';
 
 export const metadata = { title: 'Editor de look' };
 
@@ -28,7 +28,7 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
         gravada: versao(look),
         temRascunho: !!look.draft,
       },
-      produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status, src: srcPrincipal(p.images) })),
+      produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status, src: srcPrincipal(p.images), cores: coresDaPeca(p) })),
       historico: historicoDe(s, `Look ${look.id}:`),
       temVersao: temVersaoAnterior(s, `Look ${look.id}:`),
       reposicao: ultimaReposicao(s, `Look ${look.id}:`),
