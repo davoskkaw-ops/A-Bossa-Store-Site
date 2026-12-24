@@ -336,11 +336,13 @@ export function CheckoutFlow({
     return () => window.clearTimeout(timer);
   }, [ready, draftReady, lines, cepAtivo, cupom, method, quoteTick, retomada?.orderId]);
 
-  // Ao trocar de etapa, o foco vai para o título da etapa: quem usa teclado ou leitor de tela sabe onde está.
+  // Ao trocar de etapa, a tela volta ao alto e o foco vai para o título da etapa: quem usa teclado ou leitor de tela
+  // sabe onde está, e a marca e as etapas ficam à vista.
   useEffect(() => {
     if (etapaAnterior.current === step) return;
     etapaAnterior.current = step;
-    titulo.current?.focus();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    titulo.current?.focus({ preventScroll: true });
   }, [step]);
 
   function goTo(next: Step) {
