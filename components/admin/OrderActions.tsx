@@ -7,6 +7,7 @@ import { TextField } from '@/components/store/Field';
 import { parseBRLToCents } from '@/lib/domain/money';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
+import { ContestacaoAcoes, type ContestacaoTela } from './ContestacaoAcoes';
 import { reais } from './format';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
@@ -35,6 +36,8 @@ export interface AcoesPedido {
   emSeparacao: boolean;
   /** Pagamento chegou com reserva vencida: a expedição só libera depois da conciliação. */
   emConciliacao?: boolean;
+  /** Ausente para a expedição, que só vê o aviso de retenção. */
+  contestacao?: ContestacaoTela;
   /** Peça que já saiu não se estorna pela conciliação. */
   podeEstornarConciliacao: boolean;
 }
@@ -121,6 +124,13 @@ export function OrderActions(a: AcoesPedido) {
         </section>
       ) : null}
 
+      {a.contestacao && (a.contestacao.aberta || a.contestacao.contestavelCents > 0) ? (
+        <section aria-labelledby="acao-contestacao" className={cls.stack}>
+          <h3 id="acao-contestacao">Contestação</h3>
+          <ContestacaoAcoes orderId={a.orderId} acao={acao} {...a.contestacao} />
+        </section>
+      ) : null}
+
       {a.podeGestao ? (
         <section aria-labelledby="acao-cancelar" className={cls.stack}>
           <h3 id="acao-cancelar">Cancelamento</h3>
@@ -139,14 +149,14 @@ export function OrderActions(a: AcoesPedido) {
         <section aria-labelledby="acao-estorno" className={cls.stack}>
           <h3 id="acao-estorno">Estorno</h3>
           {/* A cada devolução registrada, o formulário recomeça com o que ainda falta. */}
-          <EstornoForm key={a.aDevolverCents} orderId={a.orderId} restanteCents={a.aDevolverCents} acao={acao} />
+          <EstornoForm key={a.aDevolverCents} orderId={a.orderId} restanteCents={a.aDevolverCents} emContestacao={!!a.contestacao?.aberta} acao={acao} />
         </section>
       ) : null}
     </div>
   );
 }
 
-function EstornoForm({ orderId, restanteCents, acao }: { orderId: string; restanteCents: number; acao: ReturnType<typeof useAcao> }) {
+function EstornoForm({ orderId, restanteCents, emContestacao, acao }: { orderId: string; restanteCents: number; emContestacao: boolean; acao: ReturnType<typeof useAcao> }) {
   const [valor, setValor] = useState((restanteCents / 100).toFixed(2).replace('.', ','));
   const [motivo, setMotivo] = useState('');
   const [confirma, setConfirma] = useState(false);
@@ -166,7 +176,7 @@ function EstornoForm({ orderId, restanteCents, acao }: { orderId: string; restan
         );
       }}
     >
-      <TextField id="valor-estorno" label="Valor a devolver (R$)" inputMode="decimal" autoComplete="off" value={valor} onChange={(e) => setValor(e.target.value)} error={erros.valor} hint={`Pode devolver até ${reais(restanteCents)}. Devolver tudo encerra o pedido que ainda não saiu.`} required />
+      <TextField id="valor-estorno" label="Valor a devolver (R$)" inputMode="decimal" autoComplete="off" value={valor} onChange={(e) => setValor(e.target.value)} error={erros.valor} hint={`Pode devolver até ${reais(restanteCents)}. ${emContestacao ? 'O valor em contestação espera o resultado.' : 'Devolver tudo encerra o pedido que ainda não saiu.'}`} required />
       <AreaField id="motivo-estorno" label="Motivo do estorno" value={motivo} onChange={(e) => setMotivo(e.target.value)} error={erros.motivo} required minLength={3} maxLength={200} />
       <Marcar checked={confirma} onChange={(e) => setConfirma(e.target.checked)}>Confirmo que este valor já foi devolvido no painel do provedor de pagamento.</Marcar>
       <button type="submit" className="btn" style={{ marginTop: 8 }} disabled={acao.pendente || !confirma}>Registrar devolução</button>

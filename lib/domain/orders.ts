@@ -1,5 +1,6 @@
 // Máquinas de estado separadas: pagamento e expedição. Expedição só começa com pagamento aprovado.
 import type { FulfillmentStatus, Order, PaymentStatus } from '@/lib/data/types';
+import { expedicaoRetida } from './contestacao';
 
 export const PAYMENT_TRANSITIONS: Record<PaymentStatus, PaymentStatus[]> = {
   pendente: ['aprovado', 'recusado', 'expirado'],
@@ -90,7 +91,10 @@ function foraDeHora(o: Pick<Order, 'fulfillment' | 'pickup'>, acao: AcaoDaExpedi
     : 'A separação deste pedido já começou.';
 }
 
-type PedidoNaExpedicao = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded' | 'pickup' | 'packages'>;
+/** Aviso para quem separa: diz por que parou e quem resolve, sem valor nem motivo da contestação. */
+export const RETIDA = 'Expedição retida: a cobrança deste pedido está em contestação. Só a gestão pode liberar.';
+
+type PedidoNaExpedicao = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded' | 'pickup' | 'packages' | 'disputes'>;
 
 /**
  * Por que a ação não cabe agora, ou null quando cabe. Com volumes, enviar e reabrir valem para uma caixa enquanto as
@@ -107,7 +111,9 @@ export function recusaDaAcao(o: PedidoNaExpedicao, acao: AcaoDaExpedicao): strin
   if (!o.pickup && acao === 'disponivel') return 'Este pedido é de entrega, e não de retirada.';
   const porCaixa = !!o.packages?.length && (acao === 'enviar' || acao === 'reabrir') && o.fulfillment === 'em_separacao';
   if (!porCaixa && !SITUACOES_DA_ACAO[acao].includes(o.fulfillment)) return foraDeHora(o, acao);
-  if (acao === 'cancelar' || acao === 'entregar') return null;
+  if (acao === 'cancelar') return null;
+  if (expedicaoRetida(o)) return RETIDA;
+  if (acao === 'entregar') return null;
   return canStartFulfillment(o).reason ?? null;
 }
 

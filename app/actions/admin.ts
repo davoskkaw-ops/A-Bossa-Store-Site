@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import type { Role, StoreState } from '@/lib/data/types';
+import * as Contestacao from '@/lib/services/contestacao';
 import { registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
 import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 import * as Catalogo from '@/lib/services/admin-catalog';
@@ -57,6 +58,19 @@ export async function cancelarPedidoAction(orderId: string, motivo: string): Pro
 /** Devolução de parte ou de todo o valor. Ao completar o total, o pagamento fica estornado. */
 export async function registrarReembolsoAction(orderId: string, input: ReembolsoInput): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => registrarReembolso(s, orderId, input, a, n));
+}
+
+/** Contestação da cobrança: só a gestão registra, libera a expedição e encerra. Nada vai para o provedor. */
+export async function abrirContestacaoAction(orderId: string, input: Contestacao.ContestacaoInput): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Contestacao.abrirContestacao(s, orderId, input, a, n));
+}
+
+export async function liberarContestacaoAction(orderId: string, motivo: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Contestacao.liberarApesarDaContestacao(s, orderId, motivo, a, n));
+}
+
+export async function encerrarContestacaoAction(orderId: string, input: { id: string; resultado: string; observacao: string }): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Contestacao.encerrarContestacao(s, orderId, input, a, n));
 }
 
 export async function reabrirSeparacaoAction(orderId: string, motivo: string, volumeId?: string): Promise<Resultado> {

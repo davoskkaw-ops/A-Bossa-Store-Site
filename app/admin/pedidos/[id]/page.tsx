@@ -9,7 +9,9 @@ import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
-import { PAYMENT_LABEL, recusaDaAcao } from '@/lib/domain/orders';
+import { contestacaoAberta, devolvivelAgora, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
+import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
+import { diaLocal } from '@/lib/services/admin-catalog';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
@@ -36,6 +38,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
   const v = await read((s) => {
     const o = s.orders.find((x) => x.id === id);
     if (!o) return null;
+    const aberta = contestacaoAberta(o);
     return {
       id: o.id,
       number: o.number,
@@ -47,7 +50,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       shippingCents: o.shippingCents,
       totalCents: o.totalCents,
       devolvidoCents: totalDevolvido(o),
-      restanteCents: restanteADevolver(o),
+      contestacoes: podeGestao ? o.disputes ?? [] : [],
+      retida: expedicaoRetida(o),
       couponCode: o.couponCode,
       method: o.payment.method,
       parcelas: o.payment.installments,
@@ -60,7 +64,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       trackingCode: o.trackingCode,
       needsProtection: o.needsProtection,
       events: o.events
-        .filter((e) => podeGestao || e.actor !== 'pagamento')
+        .filter((e) => podeGestao || (e.actor !== 'pagamento' && !e.soGestao))
         .map((e) => ({ at: e.at, actor: e.actor, text: e.text }))
         .reverse(),
       acoes: {
@@ -74,6 +78,15 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         emVolumes: !!o.packages?.length,
         emSeparacao: o.fulfillment === 'em_separacao',
         podeEstornarConciliacao: !pecaSaiu(o),
+        aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0,
+        contestacao: podeGestao
+          ? {
+              aberta: aberta && { id: aberta.id, valorCents: aberta.amountCents },
+              retida: expedicaoRetida(o),
+              contestavelCents: o.payment.status === 'aprovado' ? restanteADevolver(o) : 0,
+              hoje: diaLocal(new Date()),
+            }
+          : undefined,
       },
     };
   });
@@ -83,13 +96,15 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
     <>
       <Voltar href={`/admin/pedidos${volta ? `?${volta}` : ''}`}>Pedidos</Voltar>
       <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}, criado em ${dataHora(v.createdAt)}`}>
-        <BadgePagamento status={v.payment} conciliacao={v.conciliacao} />
+        <BadgePagamento status={v.payment} conciliacao={v.conciliacao} contestacao={v.contestacoes.some((d) => !d.closed)} />
         <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />
       </PageHead>
 
       {v.conciliacao ? (
         <Aviso titulo="Em conciliação">O pagamento chegou fora do prazo ou com valor diferente. A separação fica parada até a decisão.</Aviso>
       ) : null}
+
+      {v.retida ? <Aviso titulo="Expedição retida">{podeGestao ? 'A cobrança está em contestação. Para seguir antes do resultado, use Liberar mesmo assim, em Ações.' : RETIDA}</Aviso> : null}
 
       <div className={styles.grid2}>
         <div>
@@ -129,6 +144,24 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                 <dt>Total</dt><dd><strong style={{ fontWeight: 500, fontSize: 18 }}>{reais(v.totalCents)}</strong></dd>
                 {v.devolvidoCents > 0 ? <><dt>Devolvido ao cliente</dt><dd>{reais(v.devolvidoCents)}</dd></> : null}
               </dl>
+            </section>
+          ) : null}
+
+          {v.contestacoes.length > 0 ? (
+            <section className={styles.secao} aria-labelledby="contestacao-titulo">
+              <h2 id="contestacao-titulo">Contestação da cobrança</h2>
+              <ul className={styles.history}>
+                {v.contestacoes.map((d) => (
+                  <li key={d.id}>
+                    <time dateTime={d.openedAt}>{dataHora(d.openedAt)}, {d.openedBy}</time>
+                    {reais(d.amountCents)}, avisada pelo provedor em {d.notifiedOn.split('-').reverse().join('/')}. Motivo: {d.reason}
+                    {d.release ? <span className={styles.sub}>Expedição liberada por {d.release.by} em {dataHora(d.release.at)}. Motivo: {d.release.reason}</span> : null}
+                    <span className={styles.sub}>
+                      {d.closed ? `${RESULTADO_CONTESTACAO[d.closed.result]}. Encerrada por ${d.closed.by} em ${dataHora(d.closed.at)}. Observação: ${d.closed.note}` : 'Aberta, à espera do resultado'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
 
@@ -210,7 +243,6 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
           <OrderActions
             orderId={v.id}
             podeGestao={podeGestao}
-            aDevolverCents={v.payment === 'aprovado' ? v.restanteCents : 0}
             {...v.acoes}
             retirada={!!v.retirada}
             trackingCode={v.trackingCode}

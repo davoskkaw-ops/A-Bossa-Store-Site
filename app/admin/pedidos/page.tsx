@@ -2,8 +2,9 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { filtrarPedidos, type FiltroExpedicao, type FiltroPagamento } from '@/lib/services/fulfillment';
+import { contestacaoAberta, expedicaoRetida } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
-import { BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
+import { Badge, BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { SelectField, TextField } from '@/components/store/Field';
@@ -14,8 +15,8 @@ export const metadata = { title: 'Pedidos' };
 type SP = { q?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
-const PAG_OPCOES: FiltroPagamento[] = ['todos', 'pendente', 'aprovado', 'conciliacao', 'recusado', 'expirado', 'estornado'];
-const ROTULO_PAG: Record<string, string> = { todos: 'Todos', conciliacao: 'Em conciliação', ...PAYMENT_LABEL };
+const PAG_OPCOES: FiltroPagamento[] = ['todos', 'pendente', 'aprovado', 'conciliacao', 'contestacao', 'recusado', 'expirado', 'estornado'];
+const ROTULO_PAG: Record<string, string> = { todos: 'Todos', conciliacao: 'Em conciliação', contestacao: 'Em contestação', ...PAYMENT_LABEL };
 const EXP_OPCOES: FiltroExpedicao[] = ['todos', 'a_separar', 'em_separacao', 'embalado', 'enviado', 'entregue', 'cancelado'];
 
 export default async function Pedidos({ searchParams }: { searchParams: Promise<SP> }) {
@@ -23,7 +24,9 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   const podeGestao = usuario.roles.includes('gestao');
   const sp = await searchParams;
   const q = um(sp.q).slice(0, 80);
-  const pagamento = (PAG_OPCOES as string[]).includes(um(sp.pagamento)) ? (um(sp.pagamento) as FiltroPagamento) : 'todos';
+  // Quem é da expedição sabe que o pedido está retido, mas a contestação em si é da gestão.
+  const opcoesPagamento = PAG_OPCOES.filter((o) => podeGestao || o !== 'contestacao');
+  const pagamento = (opcoesPagamento as string[]).includes(um(sp.pagamento)) ? (um(sp.pagamento) as FiltroPagamento) : 'todos';
   const expedicao = (EXP_OPCOES as string[]).includes(um(sp.expedicao)) ? (um(sp.expedicao) as FiltroExpedicao) : 'todos';
   const pagina = Number(um(sp.pagina)) || 1;
   const periodo = lerPeriodo(um(sp.periodo));
@@ -42,6 +45,8 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         qtdItens: o.items.reduce((acc, i) => acc + i.qty, 0),
         payment: o.payment.status,
         conciliacao: o.reconciliationNeeded,
+        contestacao: podeGestao && !!contestacaoAberta(o),
+        retida: expedicaoRetida(o),
         fulfillment: o.fulfillment,
         retirada: !!o.pickup,
         totalCents: podeGestao ? o.totalCents : 0,
@@ -65,7 +70,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
       <form method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar pedidos">
         <TextField id="q" name="q" type="search" label="Número, cliente, produto ou código" defaultValue={q} />
         <SelectField id="pagamento" name="pagamento" label="Pagamento" defaultValue={pagamento}>
-          {PAG_OPCOES.map((o) => <option key={o} value={o}>{ROTULO_PAG[o]}</option>)}
+          {opcoesPagamento.map((o) => <option key={o} value={o}>{ROTULO_PAG[o]}</option>)}
         </SelectField>
         <SelectField id="expedicao" name="expedicao" label="Expedição" defaultValue={expedicao}>
           {EXP_OPCOES.map((o) => <option key={o} value={o}>{o === 'todos' ? 'Todas' : rotuloDoFiltro(o, pag.temRetirada)}</option>)}
@@ -102,8 +107,8 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                 <td data-rotulo="Cliente">{o.customerName}</td>
                 <td data-rotulo="Criado em">{dataHora(o.createdAt)}</td>
                 <td className="num" data-rotulo="Itens">{o.qtdItens}</td>
-                <td data-rotulo="Pagamento"><BadgePagamento status={o.payment} conciliacao={o.conciliacao} /></td>
-                <td data-rotulo="Expedição"><span><BadgeExpedicao status={o.fulfillment} retirada={o.retirada} /></span></td>
+                <td data-rotulo="Pagamento"><BadgePagamento status={o.payment} conciliacao={o.conciliacao} contestacao={o.contestacao} /></td>
+                <td data-rotulo="Expedição"><span className={styles.selos}><BadgeExpedicao status={o.fulfillment} retirada={o.retirada} />{o.retida ? <Badge tom="alerta">Retida</Badge> : null}</span></td>
                 {podeGestao ? <td className="num" data-rotulo="Total">{reais(o.totalCents)}</td> : null}
               </tr>
             ))}

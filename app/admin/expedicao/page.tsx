@@ -1,9 +1,10 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
+import { expedicaoRetida } from '@/lib/domain/contestacao';
 import { etapaPendenteExpedicao, filaExpedicao } from '@/lib/services/fulfillment';
 import { pacotesDoPedido } from '@/lib/domain/packing';
-import { BadgeExpedicao, fotoDoItem, Miniatura, PageHead, Vazio, Voltar } from '@/components/admin/ui';
+import { Badge, BadgeExpedicao, fotoDoItem, Miniatura, PageHead, Vazio, Voltar } from '@/components/admin/ui';
 import { lerPeriodo } from '@/components/admin/periodo';
 import { textoEtapa } from '@/components/admin/etapas';
 import styles from '../admin.module.css';
@@ -19,8 +20,10 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
   const fila = await read((s) =>
     filaExpedicao(s.orders).map((o) => {
       const pendente = etapaPendenteExpedicao(o);
+      const retida = expedicaoRetida(o);
       return {
         id: o.id,
+        retida,
         number: o.number,
         src: fotoDoItem(s.products, o.items[0]),
         unidades: o.items.reduce((n, i) => n + i.qty, 0),
@@ -31,7 +34,7 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
         // Com volumes, conta por volume: cada caixa tem a própria conferência.
         conferidos: pacotesDoPedido(o).reduce((n, v) => n + v.checkedSkus.filter((s) => v.skus.includes(s)).length, 0),
         totalSkus: pacotesDoPedido(o).reduce((n, v) => n + v.skus.length, 0),
-        proxima: pacotesDoPedido(o).every((v) => v.released)
+        proxima: retida ? 'Aguardar a gestão' : pacotesDoPedido(o).every((v) => v.released)
           ? o.pickup ? 'Liberado: avisar que está disponível' : 'Liberado: aguardando postagem'
           : pendente
             ? textoEtapa(pendente)
@@ -73,7 +76,7 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
                     </span>
                   </span>
                 </td>
-                <td data-rotulo="Situação"><span><BadgeExpedicao status={p.fulfillment} retirada={p.retirada} /></span></td>
+                <td data-rotulo="Situação"><span className={styles.selos}><BadgeExpedicao status={p.fulfillment} retirada={p.retirada} />{p.retida ? <Badge tom="alerta">Retida</Badge> : null}</span></td>
                 <td data-rotulo="Próxima etapa">{p.proxima}</td>
                 <td data-rotulo="Conferidos">{p.conferidos} de {p.totalSkus} {p.totalSkus === 1 ? 'item' : 'itens'}</td>
                 <td data-rotulo="Cidade">{p.cidade}</td>

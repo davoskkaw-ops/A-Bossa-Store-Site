@@ -1,5 +1,8 @@
 // Preço, margem, lançamentos e conciliação. Fórmula do guia (página 17): preço = (custo + despesas) / (1 - taxas - margem).
 import type { FinanceEntry, Order } from '@/lib/data/types';
+import { contestacaoAberta } from './contestacao';
+import { formatBRL } from './money';
+import { restanteADevolver, totalDevolvido } from './reembolso';
 
 export interface PriceInput {
   costCents: number | undefined;
@@ -110,7 +113,8 @@ export type TipoDivergencia =
   | 'conciliacao_pendente'
   | 'estorno_sem_referencia'
   | 'valor_divergente'
-  | 'cancelado_com_pagamento';
+  | 'cancelado_com_pagamento'
+  | 'contestacao_aberta';
 
 export interface Divergencia {
   orderId: string;
@@ -124,6 +128,7 @@ export const DIVERGENCIA_LABEL: Record<TipoDivergencia, string> = {
   estorno_sem_referencia: 'Estornado sem identificador de estorno',
   valor_divergente: 'Total não bate com subtotal, desconto e frete',
   cancelado_com_pagamento: 'Cancelado com pagamento aprovado (falta estorno)',
+  contestacao_aberta: 'Cobrança em contestação',
 };
 
 /** Confere pedidos contra os valores registrados. Não altera nada. */
@@ -142,6 +147,27 @@ export function conciliarPedidos(orders: Order[]): Divergencia[] {
     if (o.fulfillment === 'cancelado' && o.payment.status === 'aprovado') {
       achados.push({ ...base, tipo: 'cancelado_com_pagamento', texto: DIVERGENCIA_LABEL.cancelado_com_pagamento });
     }
+    const contestada = contestacaoAberta(o);
+    if (contestada) {
+      achados.push({ ...base, tipo: 'contestacao_aberta', texto: `${DIVERGENCIA_LABEL.contestacao_aberta}: ${formatBRL(contestada.amountCents)}` });
+    }
   }
   return achados;
+}
+
+export interface ResumoConciliacao {
+  recebidoCents: number;
+  devolvidoCents: number;
+  emContestacaoCents: number;
+  /** Recebido menos devolvido. O valor em contestação ainda está nele. */
+  liquidoCents: number;
+}
+
+/** Dinheiro dos pedidos, pelo mesmo registro que a página de cada um mostra. */
+export function resumoConciliacao(orders: Order[]): ResumoConciliacao {
+  const pagos = orders.filter((o) => o.payment.status === 'aprovado' || o.payment.status === 'estornado');
+  const recebidoCents = pagos.reduce((soma, o) => soma + o.totalCents, 0);
+  const devolvidoCents = pagos.reduce((soma, o) => soma + totalDevolvido(o), 0);
+  const emContestacaoCents = pagos.reduce((soma, o) => soma + Math.min(contestacaoAberta(o)?.amountCents ?? 0, restanteADevolver(o)), 0);
+  return { recebidoCents, devolvidoCents, emContestacaoCents, liquidoCents: recebidoCents - devolvidoCents };
 }

@@ -275,6 +275,8 @@ export interface OrderEvent {
   at: string;
   actor: string;
   text: string;
+  /** Anotação só da gestão: a expedição e o cliente não recebem. */
+  soGestao?: true;
 }
 
 export type PackingStepKey =
@@ -344,6 +346,21 @@ export interface Refund {
   at: string;
 }
 
+/** Cobrança que o comprador contestou no banco ou no provedor. Só a gestão registra e vê. */
+export interface Dispute {
+  id: string;
+  amountCents: number;
+  reason: string;
+  /** Dia em que o provedor avisou, no formato AAAA-MM-DD. */
+  notifiedOn: string;
+  openedBy: string;
+  openedAt: string;
+  /** Expedição liberada pela gestão com a contestação ainda aberta. */
+  release?: { by: string; at: string; reason: string };
+  /** Ausente = aberta. Quando a loja perde, o valor entra em refunds. */
+  closed?: { by: string; at: string; result: 'ganhou' | 'perdeu'; note: string };
+}
+
 export interface Order {
   id: string;
   number: number;
@@ -382,6 +399,8 @@ export interface Order {
   requestedCoupon?: string;
   /** Devoluções de dinheiro, da mais antiga para a mais nova. Ausente = nada foi devolvido. */
   refunds?: Refund[];
+  /** Contestações da cobrança, da mais antiga para a mais nova. Ausente = nenhuma. */
+  disputes?: Dispute[];
   /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
   cancelledAt?: string;
   fulfillment: FulfillmentStatus;

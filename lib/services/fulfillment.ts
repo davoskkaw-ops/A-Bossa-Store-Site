@@ -4,6 +4,7 @@
 // liberação validada no servidor. Pedido com mais de um volume registra cada volume separadamente.
 // Cada mudança grava operador e horário em order.events e em state.audit.
 import { normalizeText } from '@/lib/domain/catalog';
+import { contestacaoAberta } from '@/lib/domain/contestacao';
 import { canTransitionPayment, recusaDaAcao } from '@/lib/domain/orders';
 import {
   canMarkShipped,
@@ -73,7 +74,7 @@ export function etapaPendenteExpedicao(o: Order): { etapa: PackingStepKey; rotul
   return null;
 }
 
-export type FiltroPagamento = 'todos' | PaymentStatus | 'conciliacao';
+export type FiltroPagamento = 'todos' | PaymentStatus | 'conciliacao' | 'contestacao';
 export type FiltroExpedicao = 'todos' | FulfillmentStatus;
 
 export interface FiltroPedidos {
@@ -104,7 +105,8 @@ export function filtrarPedidos(orders: Order[], f: FiltroPedidos = {}): PaginaPe
   const filtrados = orders.filter((o) => {
     if (inicioPeriodo !== null && new Date(o.createdAt).getTime() < inicioPeriodo) return false;
     if (pagamento === 'conciliacao' && !o.reconciliationNeeded) return false;
-    if (pagamento !== 'todos' && pagamento !== 'conciliacao' && o.payment.status !== pagamento) return false;
+    if (pagamento === 'contestacao' && !contestacaoAberta(o)) return false;
+    if (pagamento !== 'todos' && pagamento !== 'conciliacao' && pagamento !== 'contestacao' && o.payment.status !== pagamento) return false;
     if (expedicao !== 'todos' && o.fulfillment !== expedicao) return false;
     if (!termo) return true;
     const alvo = normalizeText(
@@ -126,9 +128,9 @@ function orderOf(state: StoreState, id: string): Order | null {
 }
 
 /** Linha do histórico do pedido e da auditoria, com quem fez e o horário. */
-export function log(state: StoreState, o: Order, actor: string, texto: string, now: Date) {
+export function log(state: StoreState, o: Order, actor: string, texto: string, now: Date, soGestao = false) {
   const at = now.toISOString();
-  o.events.push({ at, actor, text: texto });
+  o.events.push({ at, actor, text: texto, ...(soGestao ? { soGestao } : {}) });
   o.updatedAt = at;
   state.audit.push({ at, actor, area: 'pedidos', text: `Pedido #${o.number}: ${texto}` });
 }
@@ -587,7 +589,7 @@ export function resolverConciliacao(
     }
     o.reconciliationNeeded = false;
     if (pecaSaiu(o)) {
-      log(state, o, actor, `conciliação concluída com o pedido já enviado. Motivo: ${motivo.trim()}.`, now);
+      log(state, o, actor, `conciliação concluída com o pedido já enviado. Motivo: ${motivo.trim()}.`, now, true);
       return ok('Conciliação concluída.');
     }
     log(state, o, actor, `conciliação resolvida: liberado para expedição. Motivo: ${motivo.trim()}.`, now);

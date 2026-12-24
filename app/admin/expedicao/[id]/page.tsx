@@ -1,7 +1,8 @@
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
-import { recusaDaAcao } from '@/lib/domain/orders';
+import { expedicaoRetida } from '@/lib/domain/contestacao';
+import { recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import * as Expedicao from '@/lib/services/fulfillment';
 import { etapaPendenteRegistro, evaluateRegistro, pacotesDoPedido } from '@/lib/domain/packing';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
@@ -59,6 +60,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       precisaProtecao: o.needsProtection,
       fulfillment: o.fulfillment,
       pagamentoOk,
+      retida: expedicaoRetida(o),
       pacotes,
       podeDividir: !recusaDaAcao(o, 'dividir') && !o.packages?.length && !jaRegistrou && Expedicao.skusDoPedido(o).length >= 2,
       ultimoSalvamento,
@@ -88,6 +90,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       {!v.pagamentoOk ? (
         <Aviso titulo="Conferência bloqueada">O pagamento não está aprovado ou está em conciliação.</Aviso>
       ) : null}
+      {v.retida ? <Aviso titulo="Não envie este pedido">{RETIDA}</Aviso> : null}
       {!fotosOk ? (
         <Aviso tipo="erro" titulo="Fotos indisponíveis">
           O armazenamento privado das fotos ainda não está ligado. Sem as fotos, a expedição não é liberada.
