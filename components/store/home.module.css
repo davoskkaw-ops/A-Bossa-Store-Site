@@ -15,8 +15,9 @@
   --palco: max(calc(100vh - var(--header-h)), 360px);
   /* Rolagem de cada troca, em palcos. */
   --passo: 0.8;
-  /* Largura máxima do blazer: em retrato, a largura limita a peça. Com 76%, B e A ficam inteiras dos dois lados. */
-  --larg-max: 76vw;
+  /* Largura máxima do blazer: em retrato, a largura limita a peça e deixa ar dos dois lados. Até 60% (52% a partir de
+     600 px), parte do O e do S continua à vista e o nome se lê atrás da peça; acima disso só sobram B e A. */
+  --larg-max: 60vw;
   /* Parte do espaço livre que fica acima da peça: a gola fica pouco abaixo da assinatura e a sobra vai para a base. */
   --k: 0.1;
   /* Blazer (recorte 1200 × 1441): 74% da altura útil quando a largura permite. */
@@ -31,6 +32,12 @@
 @supports (height: 100svh) {
   .abertura {
     --palco: max(calc(100svh - var(--header-h)), 360px);
+  }
+}
+
+@media (min-width: 600px) {
+  .abertura {
+    --larg-max: 52vw;
   }
 }
 
