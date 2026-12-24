@@ -601,15 +601,15 @@ textarea {
   position: absolute;
   top: 3px;
   right: 0;
-  min-width: 17px;
-  height: 17px;
+  min-width: 18px;
+  height: 18px;
   padding: 0 4px;
   border-radius: 9px;
   background: var(--cafe);
   color: var(--marfim);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 500;
-  line-height: 17px;
+  line-height: 18px;
   text-align: center;
 }
 .site-brand {

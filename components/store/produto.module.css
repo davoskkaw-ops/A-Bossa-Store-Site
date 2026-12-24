@@ -583,7 +583,8 @@
 .tamanho[data-esgotado] {
   background: transparent;
   border: 1px dashed rgba(57, 39, 31, 0.36);
-  color: rgba(86, 64, 54, 0.72);
+  /* 0,8 e não menos: o esgotado pode ser escolhido, então o texto precisa de 4,5:1 sobre o marfim (fica em 5,1:1). */
+  color: rgba(86, 64, 54, 0.8);
   text-decoration: line-through;
   text-decoration-thickness: 1px;
   cursor: not-allowed;
