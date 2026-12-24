@@ -560,7 +560,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
 
                         {!emLinha && incluida && resumo ? <p className={styles.linhaResumo}>{resumo}</p> : null}
 
-                        {incluida && naSacola(h) ? (
+                        {naSacola(h) ? (
                           <p className={styles.linhaResumo}>
                             Na sacola ·{' '}
                             <button type="button" className={styles.textoBotao} onClick={() => retirarDaSacola(h)}>
