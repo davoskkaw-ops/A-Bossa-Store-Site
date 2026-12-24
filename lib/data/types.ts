@@ -582,6 +582,20 @@ export interface ContentVersion {
   rejeicao?: { por: string; motivo: string; em: string };
 }
 
+/** Envio da peça a um canal. Só a confirmação do canal, com identificador e horário, conta como publicada. */
+export interface PublicacaoNoCanal {
+  channel: ContentChannel;
+  situacao: 'enviando' | 'falhou' | 'confirmada';
+  /** Vai em toda tentativa de envio deste canal, para a peça não sair duas vezes. */
+  chave: string;
+  tentativas: number;
+  /** Última tentativa: quem pediu e quando. */
+  por: string;
+  em: string;
+  motivo?: string;
+  confirmacao?: { id: string; em: string };
+}
+
 export interface ContentJob {
   id: string;
   productId: string;
@@ -598,6 +612,8 @@ export interface ContentJob {
   /** Versão escolhida na aprovação. Calendário e biblioteca usam esta versão. */
   approvedVersionId?: string;
   scheduledAt?: string;
+  /** Um registro por canal, a partir da primeira tentativa de publicar. */
+  publicacoes?: PublicacaoNoCanal[];
   failureReason?: string;
   createdAt: string;
   updatedAt: string;

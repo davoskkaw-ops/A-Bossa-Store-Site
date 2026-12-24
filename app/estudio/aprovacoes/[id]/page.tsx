@@ -9,6 +9,7 @@ import { canEditVersion, canRegenerate } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
 import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao } from '../../dados';
+import { Envios } from '../../Envios';
 import styles from '../../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
 
@@ -88,6 +89,7 @@ export default async function RevisaoPage({
               <Link href="/estudio/calendario">Abrir no calendário</Link>
             </p>
           )}
+          <Envios publicacoes={row.publicacoes} />
           {atual.rejeicao && (
             <p role="status" className="notice notice--alerta">
               Versão {numeroAtual} rejeitada por {atual.rejeicao.por}.{emRevisao && ` A versão ${versions.length} continua em revisão.`} Motivo:{' '}

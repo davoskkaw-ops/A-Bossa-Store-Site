@@ -166,13 +166,13 @@ export async function cancelarAgendamento(_prev: StudioState, formData: FormData
   return { message: 'Agendamento cancelado. A peça voltou para aprovada.' };
 }
 
-/** Publicar: sempre passa por canPublish. Enquanto a publicação estiver desligada, a peça fica pendente com o motivo. */
+/** Publicar: sempre passa por canPublish e só dá certo com a confirmação do canal. Bloqueio ou falha volta com o motivo. */
 export async function publicarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const result = await publishContentJob(text(formData, 'job'), user.name);
   refreshStudio();
   if (!result.ok) return { error: result.error };
-  return { message: 'Peça publicada.' };
+  return { message: 'Publicação confirmada pelo canal.' };
 }
 
 function lerCampanha(formData: FormData, dailyBudgetCents: number): CampaignInput {

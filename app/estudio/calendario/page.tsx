@@ -6,6 +6,7 @@ import { publishGate } from '@/lib/integrations/status';
 import { cancelarAgendamento, pausarAgendamento, publicarPeca, retomarAgendamento } from '@/app/actions/estudio';
 import { channelSituations, listJobs, toSaoPauloInput } from '@/lib/services/content';
 import { fotosDasTarefas } from '../dados';
+import { Envios } from '../Envios';
 import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
@@ -43,6 +44,7 @@ export default async function CalendarioPage() {
               const gate = canPublish(j, publishGate(j.channels, env));
               const canais = channelSituations(j.channels, env);
               const { date, time } = toSaoPauloInput(j.scheduledAt!);
+              const falhou = j.publicacoes.some((p) => p.situacao === 'falhou');
               return (
                 <Tarefa
                   key={j.id}
@@ -50,8 +52,8 @@ export default async function CalendarioPage() {
                   nome={j.productName}
                   foto={fotos.get(j.id)?.src}
                   dados={[j.scheduledLabel, j.channelsLabel, j.formatLabel, j.approvedVersionNumber !== undefined && `versão ${j.approvedVersionNumber}`]}
-                  situacao={gate.ok ? j.statusLabel : 'Agendado, publicação pendente'}
-                  tom={gate.ok ? 'ok' : 'alerta'}
+                  situacao={falhou ? 'Agendado, publicação não concluída' : gate.ok ? j.statusLabel : 'Agendado, publicação pendente'}
+                  tom={falhou ? 'erro' : gate.ok ? 'ok' : 'alerta'}
                   acao={abrir(j.id, j.productName)}
                 >
                   <ul className={styles.textos}>
@@ -62,8 +64,9 @@ export default async function CalendarioPage() {
                       </li>
                     ))}
                   </ul>
+                  <Envios publicacoes={j.publicacoes} />
                   <div className={styles.acoes}>
-                    <ActionForm action={publicarPeca} hidden={{ job: j.id }} label="Publicar" disabled={!gate.ok} reason={gate.ok ? undefined : gate.reason} />
+                    <ActionForm action={publicarPeca} hidden={{ job: j.id }} label={falhou ? 'Tentar publicar de novo' : 'Publicar'} pendingText="Enviando…" disabled={!gate.ok} reason={gate.ok ? undefined : gate.reason} />
                     <ActionForm action={pausarAgendamento} hidden={{ job: j.id }} label="Pausar" />
                   </div>
                   <details className={styles.abre}>
