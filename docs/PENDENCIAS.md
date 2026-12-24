@@ -13,7 +13,7 @@ Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluí
 | 3 | Banco de dados real (Supabase) | Hoje os dados ficam em memória, na prévia. As migrações 0001 e 0002 se aplicam em ordem num Postgres local, mas **não foram aplicadas a nenhum projeto**. Criar o projeto pode gerar custo. |
 | 4 | Armazenamento de fotos da expedição | Em produção, a liberação de volume com foto fica bloqueada até existir um serviço de armazenamento de imagens. Contratar esse serviço exige autorização. |
 | 5 | Mercado Pago (Pix e cartão) | Sem credenciais. A integração real não foi testada. Ver seção 3. |
-| 6 | Envio de e-mail | Nada é enviado. Só o código do cadastro funciona na prévia local, e aparece na tela (`BOSSA_PREVIEW_MOSTRAR_CODIGO=1`). "Recuperar acesso" abre o aplicativo de e-mail da pessoa com um pedido ao atendimento. O modelo do e-mail "Confirme seu e-mail" existe (`lib/services/verificacao-email.ts`), sem provedor ligado. Ligar um provedor exige escolha e pode gerar custo. |
+| 6 | Envio de e-mail | Nada é enviado. Os códigos do cadastro e da nova senha só funcionam na prévia local, onde aparecem na tela (`BOSSA_PREVIEW_MOSTRAR_CODIGO=1`). No site público de demonstração, quem esquece a senha depende do atendimento. Os modelos "Confirme seu e-mail" e "Crie uma nova senha" existem (`lib/services/verificacao-email.ts`), sem provedor ligado. Ligar um provedor exige escolha e pode gerar custo. |
 | 7 | Google Ads e Meta Ads | Sem conexão. Ativar anúncio gera gasto: só com autorização expressa e verba definida. Os fluxos estão atrás de `ADS_ENABLED=false`. |
 | 8 | Instagram, TikTok e Melhor Envio | Sem conexão. Publicação em redes exige `PUBLISH_ENABLED=true` e autorização. |
 | 9 | Fotos das peças | As fotos da prévia são de demonstração: saem das imagens do próprio guia, ampliadas e recortadas (`public/fotos`). Faltam as fotos reais; a lista do que falta está na seção 5. Gerar fotos por IA tem custo e só acontece com autorização expressa. |
@@ -46,14 +46,19 @@ A revisão encontrou 13 achados, todos corrigidos. Estes cinco continuam abertos
 - `produtos_so_gestao_publica` depende de `auth.uid()`. Publicação feita com service role pode ser recusada.
 - O teste unitário das migrações lê o SQL como texto. A prova de isolamento é o suite `supabase/tests/rls_isolamento.sql`, rodado no Postgres.
 
-### 2.2 Residuais do cadastro
+### 2.2 Residuais do cadastro e da recuperação de senha
 
 - O registro pendente guarda o hash da senha até o código ser validado ou o cadastro ser cancelado. Quando o código expira ou as tentativas acabam, o hash continua guardado, porque o reenvio depende dele. Decisão proposta: pedir a senha de novo ao reenviar, e apagar o hash ao expirar.
 - Depois de um reenvio recusado ou de tentativas esgotadas, a prévia ainda mostra o código antigo, que já não vale. Isso só afeta a prévia.
+- A recuperação de senha usa o mesmo código de seis dígitos do cadastro (`lib/services/recuperacao-senha.ts`): validade de 10 minutos, reenvio a cada 60 segundos e 5 tentativas por código. A resposta é a mesma com ou sem conta, para não revelar quem é cliente. Ao salvar a senha nova, as outras sessões da conta são encerradas.
+- Cadastro e recuperação dividem, por e-mail, o intervalo de reenvio e o limite de tentativas erradas por hora. Quem acabou de pedir um código de cadastro espera até 60 segundos para pedir o de nova senha.
+- Sem serviço de e-mail, o código só aparece na tela com `BOSSA_PREVIEW_MOSTRAR_CODIGO=1`. No site público de demonstração, cadastro e recuperação não se concluem: a tela indica o e-mail do atendimento.
 
 ### 2.3 Bento
 
-- A expressão "entusiasmado" existe, mas nenhum evento a dispara (pedido confirmado, toque e lançamento). Os eventos precisam ser ligados.
+- As cinco expressões estão desenhadas. Na loja aparecem quatro: neutro em repouso, feliz ao pôr uma peça na sacola, triste quando a peça está indisponível ou algo falha, e entusiasmado quando o pagamento é confirmado na página do pedido (conferido na compra de teste). A irritada fica só na página de prévia do mascote, porque o guia a reserva a momentos lúdicos e nunca dirigida ao cliente.
+- Os eventos "toque" e "lançamento" existem no código (`nextExpression`), mas nenhuma tela os dispara.
+- As respostas vêm de regras fixas e do catálogo. Pedido, rastreio e troca levam à página da conta ou ao formulário de atendimento, que gera protocolo.
 
 ## 3. Integrações não testadas de ponta a ponta
 
@@ -64,19 +69,24 @@ A revisão encontrou 13 achados, todos corrigidos. Estes cinco continuam abertos
 
 ## 4. O que foi testado (estado atual do branch)
 
+Versão testada: commit `3f6934a`, em build de produção (`next build` e `next start`), na prévia local, com navegador automatizado (Chromium). O celular foi simulado: não houve teste em iPhone físico nem no Safari.
+
 - `tsc --noEmit` sem erros.
-- Testes unitários: 404 em 30 arquivos, todos passando.
-- Banco: migrações 0001 e 0002 aplicadas em ordem num Postgres 16 local descartável, com stubs de `auth`. Suite de isolamento `supabase/tests/rls_isolamento.sql`: 100 verificações ok, nenhuma falha.
-- Build da prévia com `BOSSA_PREVIEW=1` concluído.
-- Navegador, na prévia local:
-  - **Cadastro com código.** Código errado é recusado. Depois de 5 erros, o código deixa de valer. Reenvio antes de 60 segundos é recusado. Reenvio para o mesmo e-mail é recusado pelo limite de tentativas. Código colado com espaço ou hífen é aceito. "Corrigir e-mail" mantém o nome e emite novo código. O cadastro concluído entra em `/conta`, com cookie `httpOnly`.
-  - **Expedição com dois volumes.** Divisão em volumes, conferência por volume, foto, lacre, rastreio curto recusado e liberação. O cliente vê `BR1000000001, BR1000000002`.
-  - **Compra simulada.** Dois itens, Pix, "Pagamento aprovado", total de R$ 290,00.
-  - **Vitrine.** Salvar um look e restaurar a versão anterior devolve o título original. Com um número selecionado, o toque por teclado abre a peça depois de um arrasto horizontal.
-  - **Estúdio.** Todas as rotas abrem, sem rolagem horizontal em 390 px. A geração aparece como simulada. A aprovação funciona, o editor salva nova versão e a tela de campanhas não tem botão de ativar.
-  - **Bento.** Responde perguntas sem pedir senha ou cartão, muda de expressão (neutro, feliz, triste) e abre pelo teclado. O atalho some em `/checkout` e `/pedido` e aparece em `/conta`.
-  - **Varredura responsiva.** 14 páginas em 320, 390, 768, 1440 e 1920 px: sem rolagem horizontal, sem imagem quebrada e com um `h1` por página. O único erro de console é o da página 404, esperado.
-- Sem erros de script nas páginas percorridas.
+- Testes unitários: 433 em 34 arquivos, todos passando.
+- Banco: migrações 0001 e 0002 aplicadas em ordem num Postgres 16 local descartável, com stubs de `auth`. Suite de isolamento `supabase/tests/rls_isolamento.sql`: 100 verificações ok, nenhuma falha. (Rodada anterior; o SQL não mudou.)
+- **Capturas.** 63 telas em sete tamanhos (320 × 568, 390 × 844, 768 × 1024, 1024 × 600, 1100 × 800, 1440 × 900 e 1920 × 1080): 441 capturas, nenhuma com rolagem horizontal.
+- **Varredura.** 178 páginas (27 públicas, 10 da conta, 96 da gestão, 9 da expedição e 36 do estúdio): nenhuma com erro de resposta, erro no console, imagem quebrada, foto sem texto alternativo, desenho no lugar de foto ou controle sem nome.
+- **Contraste.** 1.897 textos em 20 páginas e duas larguras: nenhum abaixo de 4,5:1 (texto normal) ou 3:1 (texto grande).
+- **Foco e zoom.** 114 paradas do Tab em sete páginas, todas com anel visível. Zoom de 200% e de 400% sem rolagem horizontal em 20 páginas.
+- **Abertura e look.** Gravações em 1440 e 390 px, mais a versão com movimento reduzido. No look, o arrasto lateral troca a composição e o vertical continua rolando a página. Números 1 e 3, uma peça só, bolsa incluída e retirada, troca de tamanho de M para G, total de R$ 438,00 e sacola com as duas linhas.
+- **Conta.** Cadastro com código (código errado, reenvio depois de 60 segundos, código antigo recusado, código novo aceito) com volta ao checkout e a sacola guardada. Recuperação de senha por código: senha antiga recusada, senha nova aceita, favorito mantido. E-mail sem conta vê a mesma tela e o código dele não troca nada.
+- **Compra.** Três compras de teste com Pix simulado: uma aprovada e entregue, uma aprovada e em transporte, uma com o Pix vencido. Uma quarta com pagamento recusado. CEP inválido e frete indisponível fora da área de entrega mostram a mensagem certa.
+- **Operação.** Expedição completa de dois pedidos (conferência, fotos, caixa aberta, lacre, rastreio e liberação). Num pedido em separação, "Liberar expedição" fica desligado e lista o que falta.
+- **Atendimento.** Mensagem com protocolo, resposta da equipe visível ao cliente e pedido de outra conta sem dados expostos.
+- **Bento.** Abre e fecha pelo teclado, encaminha à equipe, recusa senha e cartão, fica feliz com a peça na sacola e entusiasmado no pagamento aprovado.
+- **Rede lenta (celular simulado, servidor local).** 4G lenta (1,6 Mbps): primeira pintura em 1,1 a 1,2 s e página inteira em cerca de 6 s. 3G (400 kbps): 2,6 a 4,1 s e 15 a 22 s. Deslocamento de layout: zero.
+
+Não executado: Safari e iPhone físico, entrada com Google, e-mail real, pagamento e reembolso reais, frete e rastreio reais, banco em projeto Supabase, geração, publicação e campanha reais, e a medição de velocidade no domínio. No navegador, nesta rodada, não foram repetidos: cupom expirado, clique duplo, confirmação repetida, edição e restauração da vitrine e reenvio de foto na expedição. Essas regras seguem cobertas por teste unitário.
 
 ## 5. Pendências visuais conhecidas
 
@@ -90,7 +100,7 @@ Todas dependem de material que só Davi pode fornecer.
 - **Terceiro look.** Falta uma foto de corpo inteiro.
 - **Bolsa.** As fotos mostram dois modelos diferentes para a mesma peça.
 - **Sete peças em rascunho.** Sem fotografia, não aparecem na loja.
-- **Nitidez.** As fotos vêm das imagens do guia, ampliadas. Em telas grandes perdem nitidez.
+- **Nitidez.** As fotos vêm das imagens do guia, ampliadas. No celular (tela 3x) e em 1440 px todas têm pontos suficientes para a tela. Num monitor de 1920 px com densidade 2x, quatro ficam abaixo: relógio (72% dos pontos da tela), perfume café (66%), faixa "A Bossa" (83%) e detalhe da calça (78%). Só fotos originais maiores resolvem.
 - **Página não encontrada dentro da loja.** Endereço de peça ou de política que não existe mostra a tela "Página não encontrada" com resposta HTTP 200, porque a página já começou a ser enviada quando a falta é descoberta; o Next marca a página como `noindex`. Endereços fora de qualquer rota respondem 404.
 
 ## 6. Como rodar a prévia
@@ -111,9 +121,11 @@ A auditoria contra o guia encontrou 133 lacunas que se fecham sem serviço exter
 
 Fechados nesta rodada: CAD-11 a CAD-16 (cadastro com código, na prévia), P-57 (volumes na expedição), T01a (varredura responsiva) e T10b (página 404).
 
+Fechados no refazer visual: recuperação de senha por código, expressão entusiasmada do Bento na confirmação do pedido, conversa do Bento que encaminha ao formulário de atendimento, erros do estúdio apontados no campo certo e histórico de campanha em reais.
+
 | ID | Situação | Requisito | Motivo ou o que falta |
 |----|----------|-----------|-----------------------|
-| HOM-13 | parcial | Enquadramento por tela de cada foto do herói | `HeroMoment.objectPosition` está no editor. Sem efeito visível até as fotos reais substituírem as ilustrações SVG. |
+| HOM-13 | parcial | Enquadramento por tela de cada foto do herói | O editor da vitrine tem o recorte por tela, em porcentagem, para computador e celular. Ajustado para as fotos do guia; refazer quando as fotos definitivas entrarem. |
 | HOM-27 | feito | Celular: painel inferior expansível mantendo a referência da foto | No celular, "Neste look" é uma folha inferior que se expande e mantém a foto do look visível acima. |
 | SAC-11 | parcial | Sacola local se une à conta ao entrar, sem linhas duplicadas | Feito: `mergeLines` em `lib/domain/cart.ts`, com testes. Falta gravar a sacola na conta do usuário e enviá-la no login. |
 | SAC-15 | parcial | Item com preço alterado: destacar a diferença antes de seguir | Feito: a diferença aparece em `role=alert` por item, e Finalizar vira "Aceitar novos preços". Falta o status de preço alterado no pedido. |
@@ -147,26 +159,26 @@ Os itens que a auditoria marcou como dependentes de autorização ou serviço ex
 
 ## 8. Reconstrução visual conforme o guia de 55 páginas
 
-Comparativo antes e depois em `/mnt/project-files/bossa/comparativo/` (home, catálogo e página da peça em 1440 px; home e catálogo em 390 px; sobre). Capturas em `/mnt/project-files/bossa/antes/` e `/mnt/project-files/bossa/depois/`.
+Depois de ver a versão publicada (commit `ad07b3e`), Davi pediu o site refeito inteiro conforme o PDF. O refazer está nos commits seguintes do branch e termina em `3f6934a`. Nada foi publicado: o domínio continua com a versão `ad07b3e`, e publicar exige a autorização expressa de Davi.
 
-Feito nesta rodada (código e prévia local, sem publicação):
+Entrega:
 
-- Abertura: BOSSA em café atrás da peça, peça centralizada no eixo da logo, sem ficha lateral; a peça leva ao produto.
-- Look: palco em largura total com painel fechado; o painel lista as peças, a aberta expandida e as demais com "+".
-- Menu B: Novidades pequeno, Feminino e Masculino grandes, Complementos médio.
-- Faixa "A Bossa" em 55/45; página Sobre sem metade vazia e sem a nota de pendência.
-- Rodapé: marca em cerca de 90% da largura do conteúdo, bandeiras coloridas, sem "a confirmar".
-- Catálogo: sem marcadores, cartões com altura de nome fixa, topo mais compacto.
-- Página da peça: foto limitada à altura da tela, com modo "caber" para mostrar a peça inteira.
-- Bento: atalho de 48 px no celular, oculto enquanto a página rola; cinco expressões já existiam.
-- Painéis: indicadores sem sublinhado e com valor acima do rótulo.
-- Textos de bastidor removidos da vitrine: "pendência", "aguardando conexão", "a confirmar" (ajuda, entrar, checkout).
+- Relatório: documento "Relatório do refazer visual da Bossa", no projeto de Davi no Claude, com a tabela das 18 telas, o roteiro T01 a T10, as decisões tomadas e as pendências.
+- Arquivos do projeto, em `bossa/refazer/`: `comparacoes` (18 folhas com a referência do guia, o estado anterior e o resultado, em computador e celular), `capturas` (35 folhas com as 63 telas em sete tamanhos), `gravacoes` (abertura, look e compra em MP4) e `evidencias` (cenas da abertura).
+
+O que mudou, por área:
+
+- Abertura com fotografia: uma peça por cena (blazer, relógio, perfume e bolsa) sobre BOSSA, pausa entre o relógio e o perfume e versão com movimento reduzido.
+- Faixa "A Bossa", look com números sobre as peças e painel "Neste look", rodapé com a marca grande e as bandeiras.
+- Menu B, busca em painel, catálogo sem marcadores e página da peça com a foto inteira na primeira tela.
+- Sacola lateral, sacola, checkout em três etapas, entrada, cadastro e recuperação com código, e-mail de confirmação e Minha conta.
+- Páginas institucionais, 404 com o cabeçalho da loja e Bento com as cinco expressões do guia.
+- Painel de gestão, expedição em etapas e estúdio de conteúdo (criação automática, revisão, editor, biblioteca, calendário, aprovações e campanhas).
+
+Decisões onde o texto do guia e as imagens de referência não coincidem (minhas, sujeitas à revisão de Davi): botões principais e nomes de produto em serifa; blazer da abertura em 74% da altura útil e no máximo 60% da largura no celular; Bodoni Moda no lugar da Didot; checkout em três etapas com o visual da opção A; assinatura do mascote só "Bento"; estúdio com "Criação automática" no menu; contador do look "02 / 03".
 
 Limites que permanecem:
 
-- Fotos reais não existem na prévia. Os placeholders mantêm a mesma geometria. O guia pede fotos editoriais, que entram pelo painel.
-- A fonte Didot precisa de licença confirmada. Bodoni Moda continua como aproximação.
-- Catálogo em 1440 px: a primeira peça aparece em cerca de 410 px de uma tela de 900 px. O guia pede o primeiro quarto (cerca de 225 px). O cabeçalho fixo e o título ocupam o resto; reduzir mais exige mover a contagem de peças para a linha dos filtros.
-- Conta: o bloco "Último pedido" com o status de entrega aparece só com pedidos reais.
-- Painéis e estúdio: a estrutura do guia está presente; a tela "Criação automática" do estúdio usa o nome "Visão geral" e a tela de campanhas ainda não foi comparada com a página 20.
-- Prévia navegável para o Davi: não publicada. Publicar exige autorização expressa.
+- As fotos saem das imagens do próprio guia, ampliadas. São provisórias (seção 5).
+- A fonte Didot precisa de licença confirmada.
+- Para publicar no plano gratuito da Cloudflare, as fotos (cerca de 8 MB) precisam de um espaço KV, porque o Worker aceita no máximo 3 MiB. Criar esse espaço também depende da autorização de Davi.
