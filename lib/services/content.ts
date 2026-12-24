@@ -2,6 +2,7 @@
 // Nada sai do rascunho sem aprovação. A geração é simulada e determinística na prévia.
 // Não lê pedidos, endereços nem fotos de expedição: só produtos, tarefas e a situação dos canais.
 import { newId, read, write } from '@/lib/data/repository';
+import { srcPrincipal } from '@/lib/domain/fotos';
 import type { AuditEntry, ContentChannel, ContentJob, ContentJobStatus, ContentVersion, Product, StoreState } from '@/lib/data/types';
 import {
   canEditVersion,
@@ -281,6 +282,7 @@ function buildVersion(job: ContentJob, product: Product, number: number, at: str
     caption: captionFor(product, number),
     assetAlt: `${FORMAT_LABEL[format] ?? job.format} de ${product.name}`,
     art: product.images[0]?.art ?? 'acessorio',
+    src: srcPrincipal(product.images),
     createdAt: at,
     disponibilidade: product.variants.reduce((sum, v) => sum + availableOf(v), 0),
     link: linkDoProduto(product),
@@ -714,6 +716,7 @@ export async function editContentVersion(
       duracaoSeg: duracaoSeg === null || Number.isNaN(duracaoSeg) ? undefined : duracaoSeg,
       ordemCenas: input.format === 'video_vertical' ? ordemCenas : undefined,
       art: imagem?.art ?? base.art,
+      src: imagem?.src ?? base.src,
       createdAt: at,
       origemVersaoId: base.id,
       editadaPor: actor,

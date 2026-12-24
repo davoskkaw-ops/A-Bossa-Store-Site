@@ -4,7 +4,14 @@ import { BRAND } from '@/lib/config/brand';
 import './globals.css';
 
 // Bodoni Moda é a aproximação editorial do Didot (guia, página 3). Confirmar a licença do Didot antes de usar.
-const serif = Bodoni_Moda({ subsets: ['latin'], variable: '--font-serif', display: 'swap' });
+// Fonte variável com peso (400 a 900) e tamanho óptico: os pesos usados são reais, sem negrito sintético.
+const serif = Bodoni_Moda({
+  subsets: ['latin'],
+  variable: '--font-serif',
+  display: 'swap',
+  style: ['normal', 'italic'],
+  axes: ['opsz'],
+});
 const sans = Jost({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 
 export const metadata: Metadata = {

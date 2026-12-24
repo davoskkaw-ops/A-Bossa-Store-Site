@@ -46,11 +46,16 @@ describe('catálogo: marca, família, material e diâmetro', () => {
   });
 
   it('material e diâmetro vêm dos relógios e aparecem só quando há relógios no escopo', () => {
-    const opts = catalogOptions(SEED_PRODUCTS, 'complementos');
+    // O relógio de couro está em rascunho no seed (ainda sem fotografia): o teste o publica para ter dois relógios.
+    const comDoisRelogios = SEED_PRODUCTS.map((p) => (p.id === 'p-relogio-couro' ? { ...p, status: 'publicado' as const } : p));
+    const opts = catalogOptions(comDoisRelogios, 'complementos');
     expect(opts.materials).toEqual(['Aço e couro', 'Aço inoxidável']);
     expect(opts.diameters).toEqual(['38', '40']);
-    expect(catalogOptions(SEED_PRODUCTS, 'feminino').materials).toEqual([]);
-    expect(filterCatalog(SEED_PRODUCTS, { diameters: ['40'] }).map((p) => p.id)).toEqual(['p-relogio-couro']);
+    expect(catalogOptions(comDoisRelogios, 'feminino').materials).toEqual([]);
+    expect(filterCatalog(comDoisRelogios, { diameters: ['40'] }).map((p) => p.id)).toEqual(['p-relogio-couro']);
+    // Em rascunho, o relógio de couro não entra nas opções nem nos resultados da vitrine.
+    expect(catalogOptions(SEED_PRODUCTS, 'complementos').materials).toEqual(['Aço inoxidável']);
+    expect(filterCatalog(SEED_PRODUCTS, { diameters: ['40'] })).toEqual([]);
   });
 
   it('a URL guarda os novos filtros e a remoção de um valor preserva os outros', () => {

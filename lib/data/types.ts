@@ -34,6 +34,13 @@ export interface ProductImage {
   height?: number;
   /** Autorização de uso registrada pela equipe. Ausente ou false = não importar para o estúdio. */
   autorizada?: boolean;
+  /**
+   * Caminho-base da fotografia, sem tamanho nem extensão (ex.: "/fotos/camisa-linho/repouso").
+   * Os tamanhos disponíveis ficam em lib/fotos.gen.ts. Ausente = peça ainda sem fotografia.
+   */
+  src?: string;
+  /** Recorte com transparência real (PNG): a peça aparece sem fundo, com sombra própria. */
+  recorte?: boolean;
 }
 
 export interface Variant {
@@ -109,6 +116,8 @@ export interface LookHotspot {
   y: number;
   /** Posição relativa à imagem (0 a 1) no celular. Ausente = usa x e y. */
   mobile?: { x: number; y: number };
+  /** Miniatura desta peça no painel "Neste look" (caminho-base da foto). Ausente = foto principal do produto. */
+  thumb?: string;
 }
 
 export interface Look {
@@ -126,6 +135,10 @@ export interface Look {
   frameMobile?: Enquadramento;
   /** Versão móvel conferida antes da publicação. */
   mobileChecked?: boolean;
+  /** Fotografia de corpo inteiro da composição (caminho-base, recorte com transparência). */
+  src?: string;
+  /** A foto mostra o corpo inteiro. false = enquadramento parcial (pendência de fotografia). */
+  corpoInteiro?: boolean;
 }
 
 export interface HeroMoment {
@@ -140,6 +153,12 @@ export interface HeroMoment {
   subtitle?: string;
   /** Foco da foto por tela. Ausente = centro (50%, 50%). */
   objectPosition?: PosicaoFoto;
+  /** Recorte transparente da peça na abertura (caminho-base). Ausente = usa o recorte principal do produto. */
+  src?: string;
+  /** Altura da peça em relação à do blazer (1 = mesma altura). Ajusta o peso visual de cada momento. */
+  escala?: number;
+  /** A foto de origem corta a peça na base (ex.: pulseira do relógio): a borda inferior se dissolve no fundo. */
+  fundeBase?: boolean;
 }
 
 export type Role = 'cliente' | 'gestao' | 'expedicao' | 'estudio';
@@ -354,6 +373,8 @@ export interface ContentVersion {
   caption: string;
   assetAlt: string;
   art: ArtKind;
+  /** Fotografia usada nesta versão (caminho-base). Ausente = produto sem foto. */
+  src?: string;
   createdAt: string;
   /** Editor: texto na peça, capa, duração em segundos e ordem das cenas. Ausentes nas versões geradas. */
   texto?: string;

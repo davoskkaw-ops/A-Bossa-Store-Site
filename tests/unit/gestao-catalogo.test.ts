@@ -46,12 +46,21 @@ function entrada(over: Partial<ProdutoInput> = {}): ProdutoInput {
     costText: '72,00',
     status: 'publicado',
     variants: [{ sku: 'CIN-TST-90', color: 'Café', size: '90', volume: '', stock: 4 }],
-    images: [{ alt: 'Cinto de couro café', art: 'cinto', kind: 'frente', placeholder: true }],
+    images: [{ alt: 'Cinto de couro café', art: 'cinto', kind: 'frente', placeholder: false, src: '/fotos/bolsa-de-couro/frente' }],
     ...over,
   };
 }
 
 describe('produtos: validação e preço em reais', () => {
+  it('produto publicado precisa de fotografia; rascunho pode ficar sem foto', () => {
+    const semFoto = [{ alt: 'Cinto de couro café', art: 'cinto' as const, kind: 'frente' as const, placeholder: true }];
+    const publicado = salvarProduto(estadoLimpo(), entrada({ images: semFoto }), ATOR, AGORA);
+    expect(publicado.ok).toBe(false);
+    if (!publicado.ok) expect(publicado.erros.images).toBe('Produto publicado precisa de pelo menos uma fotografia.');
+    const rascunho = salvarProduto(estadoLimpo(), entrada({ images: semFoto, status: 'rascunho' }), ATOR, AGORA);
+    expect(rascunho.ok).toBe(true);
+  });
+
   it('converte o preço em reais para centavos e cria o produto', () => {
     const state = estadoLimpo();
     const r = salvarProduto(state, entrada(), ATOR, AGORA);
@@ -224,9 +233,10 @@ describe('vitrine e looks', () => {
       published: false,
       hotspots: look.hotspots.map((h, i) => (i === 0 ? { n: h.n, productId: h.productId, x: 0.2, y: 0.2 } : h)),
     }, ATOR, AGORA);
-    expect(state.looks[0].hotspots[0].x).toBe(0.2);
+    const atual = () => state.looks.find((l) => l.id === look.id)!;
+    expect(atual().hotspots[0].x).toBe(0.2);
     expect(restaurarVersaoLook(state, look.id, ATOR, AGORA).ok).toBe(true);
-    expect(state.looks[0].hotspots[0].x).toBe(xAntes);
+    expect(atual().hotspots[0].x).toBe(xAntes);
   });
 
   it('posição fora da imagem é recusada', () => {

@@ -2,6 +2,7 @@
 // O servidor sempre revalida preço e estoque na hora de fechar o pedido.
 import type { ArtKind, Department, Product } from '@/lib/data/types';
 import { availableOf } from './stock';
+import { srcPrincipal } from './fotos';
 
 export interface SnapshotVariant {
   sku: string;
@@ -17,6 +18,10 @@ export interface SnapshotProduct {
   tags: string[];
   priceCents: number;
   art: ArtKind;
+  /** Foto principal da peça (caminho-base). Ausente = sem fotografia. */
+  src?: string;
+  /** Foto principal por cor, quando a peça tem foto própria de cada cor. */
+  srcPorCor?: Record<string, string>;
   category: string;
   department: Department;
   unisex: boolean;
@@ -25,6 +30,16 @@ export interface SnapshotProduct {
 
 export function variantLabel(v: Pick<Product['variants'][number], 'color' | 'size' | 'volume'>): string {
   return [v.color, v.size, v.volume].filter(Boolean).join(' · ') || 'Único';
+}
+
+function fotosPorCor(p: Product): Record<string, string> | undefined {
+  const cores = Array.from(new Set(p.variants.map((v) => v.color).filter((c): c is string => !!c)));
+  const mapa: Record<string, string> = {};
+  for (const cor of cores) {
+    const src = srcPrincipal(p.images, cor);
+    if (src) mapa[cor] = src;
+  }
+  return Object.keys(mapa).length > 0 ? mapa : undefined;
 }
 
 export function toSnapshot(p: Product): SnapshotProduct {
@@ -36,6 +51,8 @@ export function toSnapshot(p: Product): SnapshotProduct {
     tags: [...p.tags],
     priceCents: p.priceCents,
     art: p.images[0]?.art ?? 'acessorio',
+    src: srcPrincipal(p.images),
+    srcPorCor: fotosPorCor(p),
     category: p.category,
     department: p.department,
     unisex: p.unisex,

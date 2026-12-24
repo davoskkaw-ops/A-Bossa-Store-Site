@@ -19,6 +19,10 @@ export interface ImageView {
   art: ArtKind;
   placeholder: boolean;
   color?: string;
+  /** Caminho-base da fotografia. Ausente = peça sem foto. */
+  src?: string;
+  /** Recorte com transparência real. */
+  recorte?: boolean;
 }
 
 export interface ProductView {
@@ -71,6 +75,8 @@ export function toProductView(p: Product): ProductView {
       art: i.art,
       placeholder: i.placeholder,
       color: i.color,
+      src: i.src,
+      recorte: i.recorte,
     })),
     variants: p.variants.map((v) => ({
       sku: v.sku,
@@ -120,6 +126,20 @@ export function missingChoice(p: ProductView, sel: Selection): 'cor' | 'tamanho'
 export function defaultSelection(p: ProductView): Selection {
   const colors = colorsOf(p);
   return colors.length > 0 ? { color: colors[0] } : {};
+}
+
+/**
+ * Seleção inicial do painel do look: a primeira cor e as opções que só têm um valor (tamanho único, volume único).
+ * Tamanho com mais de uma opção nunca vem marcado.
+ */
+export function selecaoComOpcoesUnicas(p: ProductView, base: Selection = defaultSelection(p)): Selection {
+  const tamanhos = sizesOf(p, base.color);
+  const volumes = volumesOf(p);
+  return {
+    ...base,
+    ...(tamanhos.length === 1 ? { size: tamanhos[0] } : {}),
+    ...(volumes.length === 1 ? { volume: volumes[0] } : {}),
+  };
 }
 
 /**

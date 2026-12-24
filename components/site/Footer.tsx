@@ -1,7 +1,12 @@
 import Link from 'next/link';
 import { BRAND } from '@/lib/config/brand';
+import { AssinaturaGrande } from './Wordmark';
 
-// Rodapé centralizado (guia, página 8). Os perfis reais das redes ainda não foram informados.
+// Rodapé centralizado (prompt, seção 09; guia, página 8): quatro colunas, bandeiras e assinatura.
+// Instagram, TikTok, WhatsApp e E-mail ainda não têm perfil ou número informado pela loja: enquanto isso,
+// levam ao "Fale conosco" do site, sem inventar endereços. A troca pelos destinos reais está em docs/PENDENCIAS.md.
+const CONTATO = '/ajuda#contato';
+
 const COLUMNS = [
   {
     title: 'Ajuda',
@@ -21,72 +26,63 @@ const COLUMNS = [
     ],
   },
   {
-    title: 'a Bossa',
-    links: [{ label: 'Sobre a marca', href: '/sobre' }],
-    plain: ['Instagram', 'TikTok'],
+    title: BRAND.institutionalName,
+    links: [
+      { label: 'Sobre a marca', href: '/sobre' },
+      { label: 'Instagram', href: CONTATO },
+      { label: 'TikTok', href: CONTATO },
+    ],
   },
   {
     title: 'Atendimento',
     links: [
-      { label: 'Fale conosco', href: '/ajuda' },
+      { label: 'Fale conosco', href: CONTATO },
+      { label: 'WhatsApp', href: CONTATO },
+      { label: 'E-mail', href: CONTATO },
       { label: 'Acompanhar pedido', href: '/conta/pedidos' },
     ],
-    plain: ['WhatsApp'],
   },
 ];
 
-// Bandeiras em cor sobre base clara (guia, página 8). Os nomes aparecem como texto, sem logotipos oficiais.
+// Símbolos oficiais em cor sobre base clara. A lista definitiva depende dos meios habilitados no Mercado Pago.
 const PAYMENTS = [
-  { nome: 'Visa', cor: '#1a1f71' },
-  { nome: 'Mastercard', cor: '#eb001b' },
-  { nome: 'Elo', cor: '#00a4e0' },
-  { nome: 'American Express', cor: '#2e77bc' },
-  { nome: 'Hipercard', cor: '#b3131b' },
-  { nome: 'Pix', cor: '#32bcad' },
+  { nome: 'Visa', arquivo: 'visa' },
+  { nome: 'Mastercard', arquivo: 'mastercard' },
+  { nome: 'Elo', arquivo: 'elo' },
+  { nome: 'American Express', arquivo: 'amex' },
+  { nome: 'Hipercard', arquivo: 'hipercard' },
+  { nome: 'Pix', arquivo: 'pix' },
 ];
 
 export function Footer() {
   return (
     <footer className="site-footer">
-      <div className="container">
-        <div className="site-footer__cols">
-          {COLUMNS.map((col) => (
-            // No celular, cada coluna é expansível. No computador, o resumo some e as listas ficam abertas.
-            <details key={col.title} className="site-footer__group" open>
-              <summary className="site-footer__summary" tabIndex={-1}>
-                <h2 className="site-footer__title">{col.title}</h2>
-              </summary>
-              <ul className="site-footer__list">
-                {col.links.map((l) => (
-                  <li key={l.label}>
-                    <Link href={l.href}>{l.label}</Link>
-                  </li>
-                ))}
-                {col.plain?.map((t) => (
-                  <li key={t} className="muted">
-                    {t}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
-        </div>
-        <div className="site-footer__pay" aria-label="Formas de pagamento">
-          {PAYMENTS.map((p) => (
-            <span key={p.nome} style={{ color: p.cor }}>
-              {p.nome}
-            </span>
-          ))}
-        </div>
-        <p className="site-footer__wordmark" aria-hidden="true">
-          Bossa
-        </p>
-        <p className="site-footer__legal">
-          EST. 2026
-          <br />
-          {BRAND.copyright}
-        </p>
-      </div>
+      <nav className="site-footer__cols" aria-label="Rodapé">
+        {COLUMNS.map((col) => (
+          <div key={col.title}>
+            <h2 className="site-footer__title">{col.title}</h2>
+            <ul className="site-footer__list">
+              {col.links.map((l) => (
+                <li key={l.label}>
+                  <Link href={l.href}>{l.label}</Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </nav>
+      <ul className="site-footer__pay" aria-label="Formas de pagamento">
+        {PAYMENTS.map((p) => (
+          <li key={p.nome} className={p.arquivo === 'pix' ? 'site-footer__pix' : undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/bandeiras/${p.arquivo}.svg`} alt={p.nome} width={78} height={50} loading="lazy" decoding="async" />
+            {p.arquivo === 'pix' ? <span aria-hidden="true">pix</span> : null}
+          </li>
+        ))}
+      </ul>
+      <AssinaturaGrande className="site-footer__wordmark" />
+      <p className="site-footer__est">{BRAND.established}</p>
+      <p className="site-footer__legal">{BRAND.copyright}</p>
     </footer>
   );
 }

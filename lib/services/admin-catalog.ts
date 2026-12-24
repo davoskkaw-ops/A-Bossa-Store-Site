@@ -157,6 +157,21 @@ export interface ProdutoImagemInput {
   art: ArtKind;
   kind: 'frente' | 'corpo';
   placeholder: boolean;
+  /** Fotografia: caminho-base de /fotos ou imagem enviada pelo painel (data:image/...). Ausente = sem foto. */
+  src?: string;
+  /** Cor da peça mostrada na foto. Vazio = vale para todas as cores. */
+  color?: string;
+  /** Recorte com transparência real. */
+  recorte?: boolean;
+}
+
+/** Limite de uma foto enviada pelo painel (texto da imagem já comprimida no navegador). */
+export const FOTO_ENVIADA_MAX_CHARS = 900_000;
+
+/** Uma fotografia aceita: arquivo do conjunto da loja ou imagem enviada pelo painel. */
+export function fotoAceita(src: string): boolean {
+  if (/^\/fotos\/[a-z0-9\-/]+$/.test(src)) return true;
+  return /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(src) && src.length <= FOTO_ENVIADA_MAX_CHARS;
 }
 
 export interface ProdutoInput {
@@ -274,16 +289,25 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
   const id = atual?.id ?? novoId('p');
   const imagens: ProductImage[] = input.images.map((im, i) => {
     if (!im.alt.trim()) erros[`images.${i}.alt`] = 'Descreva a imagem (texto alternativo).';
-    if (!ART_KINDS.includes(im.art)) erros[`images.${i}.art`] = 'Tipo de ilustração inválido.';
+    if (!ART_KINDS.includes(im.art)) erros[`images.${i}.art`] = 'Tipo de peça inválido.';
+    const src = im.src?.trim() || undefined;
+    if (src && !fotoAceita(src)) erros[`images.${i}.src`] = 'Foto inválida ou grande demais. Envie JPG, PNG ou WebP.';
+    const cor = im.color?.trim() || undefined;
     return {
       id: atual?.images[i]?.id ?? `${id}-img-${i + 1}`,
       kind: im.kind === 'corpo' ? 'corpo' : 'frente',
       alt: im.alt.trim(),
       art: im.art,
-      placeholder: !!im.placeholder,
+      // Marcada = foto de exemplo, ainda sem a foto real da peça. Sem fotografia, a linha é só um lugar reservado.
+      placeholder: !src || !!im.placeholder,
+      ...(src ? { src } : {}),
+      ...(cor ? { color: cor } : {}),
+      ...(src && im.recorte ? { recorte: true } : {}),
     };
   });
-  if (input.status === 'publicado' && imagens.length === 0) erros.images = 'Produto publicado precisa de pelo menos uma imagem.';
+  if (input.status === 'publicado' && !imagens.some((im) => im.src)) {
+    erros.images = 'Produto publicado precisa de pelo menos uma fotografia.';
+  }
 
   if (Object.keys(erros).length > 0) {
     return { ok: false, erro: 'Revise os campos destacados.', erros };
@@ -620,13 +644,13 @@ export interface MomentoInput {
 }
 
 export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date): Resultado {
-  if (itens.length !== state.hero.length) return falha('A vitrine precisa dos quatro momentos.');
+  if (itens.length !== state.hero.length) return falha('Envie todos os momentos da abertura.');
   const ids = new Set(state.hero.map((h) => h.id));
   if (new Set(itens.map((i) => i.id)).size !== itens.length || !itens.every((i) => ids.has(i.id))) {
     return falha('Momento desconhecido na vitrine.');
   }
   const ordens = itens.map((i) => i.ordem).sort((a, b) => a - b);
-  if (ordens.some((o, i) => o !== i + 1)) return falha('A ordem deve ser 1, 2, 3 e 4, sem repetir.');
+  if (ordens.some((o, i) => o !== i + 1)) return falha('A ordem deve ser uma sequência a partir de 1, sem repetir.');
   for (const i of itens) {
     if (!i.alt.trim()) return falha('Cada momento precisa de texto alternativo.');
     if ((i.titulo ?? '').trim().length > 120 || (i.subtitulo ?? '').trim().length > 240) {
@@ -645,8 +669,14 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
     .slice()
     .sort((a, b) => a.ordem - b.ordem)
     .map((i) => {
-      const foco = i.enquadramento ? structuredClone(i.enquadramento) : salvoPorId.get(i.id)?.objectPosition;
+      const salvo = salvoPorId.get(i.id);
+      const foco = i.enquadramento ? structuredClone(i.enquadramento) : salvo?.objectPosition;
+      // O recorte próprio do momento só vale enquanto o produto for o mesmo.
+      const mesmoProduto = salvo?.productId === i.productId;
       return {
+        ...(mesmoProduto && salvo?.src ? { src: salvo.src } : {}),
+        ...(mesmoProduto && salvo?.escala ? { escala: salvo.escala } : {}),
+        ...(mesmoProduto && salvo?.fundeBase ? { fundeBase: true } : {}),
         id: i.id,
         productId: i.productId,
         order: i.ordem,
@@ -723,13 +753,17 @@ export function salvarLook(state: StoreState, input: LookInput, actor: string, n
     numeros.add(h.n);
   });
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
-  const hs: LookHotspot[] = input.hotspots.map((h) => ({
-    n: h.n,
-    productId: h.productId,
-    x: round4(h.x),
-    y: round4(h.y),
-    ...(h.mobile ? { mobile: { x: round4(h.mobile.x), y: round4(h.mobile.y) } } : {}),
-  }));
+  const hs: LookHotspot[] = input.hotspots.map((h) => {
+    const salvo = atual.hotspots.find((x) => x.n === h.n && x.productId === h.productId);
+    return {
+      n: h.n,
+      productId: h.productId,
+      x: round4(h.x),
+      y: round4(h.y),
+      ...(h.mobile ? { mobile: { x: round4(h.mobile.x), y: round4(h.mobile.y) } } : {}),
+      ...(salvo?.thumb ? { thumb: salvo.thumb } : {}),
+    };
+  });
   if (input.published) {
     const avisos = avisosLook(hs, state.products);
     if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);

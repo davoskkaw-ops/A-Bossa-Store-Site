@@ -2,6 +2,7 @@
 import 'server-only';
 import { read } from '@/lib/data/repository';
 import type { Address, ArtKind, Order, Product } from '@/lib/data/types';
+import { srcPrincipal } from '@/lib/domain/fotos';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
@@ -44,6 +45,8 @@ export interface LookLink {
   id: string;
   title: string;
   art: ArtKind;
+  /** Fotografia do look (caminho-base, recorte). */
+  src?: string;
   alt: string;
   hotspotNumber: number;
 }
@@ -57,6 +60,7 @@ export async function loadLooksWithProduct(productId: string): Promise<LookLink[
         id: l.id,
         title: l.title,
         art: l.art,
+        src: l.src,
         alt: l.alt,
         hotspotNumber: l.hotspots.find((h) => h.productId === productId)?.n ?? 1,
       })),
@@ -76,7 +80,8 @@ export interface OrderView {
   fulfillment: Order['fulfillment'];
   fulfillmentLabel: string;
   isOpen: boolean;
-  items: { name: string; optionsLabel: string; qty: number; unitPriceCents: number }[];
+  /** src = foto da peça na cor comprada (caminho-base); slug = página da peça. Ausentes se a peça saiu do catálogo. */
+  items: { name: string; optionsLabel: string; qty: number; unitPriceCents: number; src?: string; slug?: string }[];
   subtotalCents: number;
   discountCents: number;
   shippingCents: number;
@@ -87,7 +92,15 @@ export interface OrderView {
   events: { at: string; text: string }[];
 }
 
-export function toOrderView(o: Order): OrderView {
+/** Foto e página de cada item: lidas do catálogo atual, pela cor da variação comprada. */
+function fotoDoItem(i: Order['items'][number], produtos: readonly Product[]): { src?: string; slug?: string } {
+  const p = produtos.find((x) => x.id === i.productId);
+  if (!p) return {};
+  const cor = p.variants.find((v) => v.sku === i.sku || v.sku === i.variantId)?.color;
+  return { src: srcPrincipal(p.images, cor), slug: p.status === 'publicado' ? p.slug : undefined };
+}
+
+export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderView {
   return {
     id: o.id,
     number: o.number,
@@ -101,7 +114,13 @@ export function toOrderView(o: Order): OrderView {
     fulfillment: o.fulfillment,
     fulfillmentLabel: FULFILLMENT_LABEL[o.fulfillment],
     isOpen: isOpenForCustomer(o),
-    items: o.items.map((i) => ({ name: i.name, optionsLabel: i.optionsLabel, qty: i.qty, unitPriceCents: i.unitPriceCents })),
+    items: o.items.map((i) => ({
+      name: i.name,
+      optionsLabel: i.optionsLabel,
+      qty: i.qty,
+      unitPriceCents: i.unitPriceCents,
+      ...fotoDoItem(i, produtos),
+    })),
     subtotalCents: o.subtotalCents,
     discountCents: o.discountCents,
     shippingCents: o.shippingCents,
@@ -128,7 +147,7 @@ export async function loadOwnOrders(userId: string): Promise<OrderView[]> {
     s.orders
       .filter((o) => o.customerId === userId)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .map(toOrderView),
+      .map((o) => toOrderView(o, s.products)),
   );
 }
 
@@ -136,6 +155,6 @@ export async function loadOwnOrders(userId: string): Promise<OrderView[]> {
 export async function loadOwnOrder(userId: string, orderId: string): Promise<OrderView | null> {
   return read((s) => {
     const o = s.orders.find((x) => x.id === orderId && x.customerId === userId);
-    return o ? toOrderView(o) : null;
+    return o ? toOrderView(o, s.products) : null;
   });
 }

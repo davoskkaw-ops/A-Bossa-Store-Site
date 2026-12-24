@@ -1,133 +1,194 @@
 'use client';
 
-// Abertura: "BOSSA" ao fundo e um produto por vez, trocado pela rolagem nativa (sem temporizador,
-// setas, miniaturas ou indicadores). Com movimento reduzido, a troca é direta, sem deslocamento.
+// Abertura (prompt, seções 05 e 06): BOSSA em café ao fundo, de uma borda à outra, e um recorte transparente por vez
+// no mesmo eixo. A rolagem nativa troca os momentos: o atual sobe e perde presença, o próximo entra por baixo.
+// Sem temporizador, setas, miniaturas ou textos sobre a cena. A foto é o link para a peça.
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ProductArt } from '@/components/ui/ProductArt';
-import { objectPositionCss } from '@/lib/domain/framing';
-import type { ArtKind, PosicaoFoto } from '@/lib/data/types';
-import styles from './store.module.css';
+import { PalavraMonumental } from '@/components/site/Wordmark';
+import { Foto } from '@/components/ui/Foto';
+import styles from './home.module.css';
 
 export interface HeroItem {
   id: string;
   name: string;
   slug: string;
-  priceCents: number;
-  category: string;
-  art: ArtKind;
   alt: string;
-  /** Foco da foto por tela (object-position), em percentual. */
-  objectPosition: PosicaoFoto;
+  /** Recorte transparente da peça (caminho-base). */
+  src: string;
+  /** Largura dividida pela altura do recorte: reserva o espaço antes do carregamento. */
+  proporcao: number;
+  /** Altura em relação à do blazer (1 = mesma altura). */
+  escala: number;
+  /** A foto de origem corta a peça na base: a borda inferior se dissolve e a peça não projeta sombra. */
+  fundeBase: boolean;
 }
 
-/** Altura do cabeçalho fixo (globals.css: .site-header__inner, min-height 84px). */
-const HEADER_PX = 84;
+/** A troca ocupa a metade central de cada trecho de rolagem; antes e depois dela a peça fica parada. */
+const TROCA_INICIO = 0.25;
+const TROCA_FIM = 0.75;
+/** Deslocamento vertical da troca, em fração da altura do palco. */
+const DESLOCA = 0.14;
 
-/** Variáveis de foco da foto: uma para o computador e outra para o celular (consumidas em store.module.css). */
-function fotoStyle(p: PosicaoFoto): CSSProperties {
-  return {
-    ['--foto-desktop' as string]: objectPositionCss(p.desktop),
-    ['--foto-movel' as string]: objectPositionCss(p.mobile),
-  } as CSSProperties;
+function limite(x: number): number {
+  return Math.min(1, Math.max(0, x));
 }
 
-/** Índice do item atual para um progresso fracionário (0 a n-1). */
-function indexFor(progress: number, n: number): number {
-  return Math.min(n - 1, Math.max(0, Math.floor(progress + 0.0001)));
+function suave(x: number): number {
+  const t = limite(x);
+  return t * t * (3 - 2 * t);
+}
+
+/** Momento com mais presença para um progresso fracionário (0 a n-1). */
+export function momentoAtual(progresso: number, n: number): number {
+  return Math.min(n - 1, Math.max(0, Math.floor(progresso + 0.5)));
 }
 
 /**
- * Estilo de um item conforme o progresso da rolagem (palcos, fracionário).
- * d = progresso - índice: d >= 0 o item sai (sobe e perde opacidade);
- * d < 0 o item entra por baixo e se acomoda no centro.
+ * Presença de um momento conforme o progresso (em momentos, fracionário).
+ * d >= 0: a peça já foi vista e sai (sobe e desaparece antes de a próxima dominar);
+ * d < 0: a peça ainda vai entrar (vem de baixo e se acomoda no eixo).
  */
-function itemStyle(i: number, progress: number, current: boolean, reduced: boolean): CSSProperties {
-  if (reduced) {
-    return { opacity: current ? 1 : 0, transform: 'none', zIndex: current ? 2 : 1 };
-  }
-  const d = progress - i;
+export function presenca(i: number, progresso: number, reduzido: boolean): { opacidade: number; y: number } {
+  const d = progresso - i;
+  if (reduzido) return { opacidade: d >= -0.5 && d < 0.5 ? 1 : 0, y: 0 };
   if (d >= 0) {
-    const out = Math.min(1, d);
-    return { opacity: 1 - out, transform: `translateY(${-8 * out}vh)`, zIndex: current ? 2 : 1 };
+    const t = limite((d - TROCA_INICIO) / (TROCA_FIM - TROCA_INICIO));
+    // A saída perde presença cedo: a 50% da troca resta só um vestígio dela.
+    return { opacidade: 1 - suave(t / 0.7), y: -DESLOCA * suave(t) };
   }
-  const enter = Math.max(0, 1 + d);
-  return { opacity: enter, transform: `translateY(${8 * (1 - enter)}vh)`, zIndex: current ? 2 : 1 };
+  const t = limite((d + 1 - TROCA_INICIO) / (TROCA_FIM - TROCA_INICIO));
+  // A entrada só domina depois disso e chega inteira a 75% da troca.
+  return { opacidade: suave((t - 0.15) / 0.6), y: DESLOCA * (1 - suave(t)) };
+}
+
+function varsDoItem(item: HeroItem): CSSProperties {
+  return { ['--escala' as string]: item.escala, ['--prop' as string]: item.proporcao } as CSSProperties;
 }
 
 export function HeroSequence({ items }: { items: HeroItem[] }) {
   const n = Math.max(1, items.length);
-  const sectionRef = useRef<HTMLElement>(null);
-  const [progress, setProgress] = useState(0);
-  const [reduced, setReduced] = useState(false);
-  const index = indexFor(progress, n);
+  const secao = useRef<HTMLElement>(null);
+  const pecas = useRef<(HTMLDivElement | null)[]>([]);
+  const sombras = useRef<(HTMLSpanElement | null)[]>([]);
+  const [atual, setAtual] = useState(0);
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const syncMotion = () => setReduced(mq.matches);
-    syncMotion();
-    mq.addEventListener('change', syncMotion);
+    let quadro = 0;
+    let indice = -1;
+    // Medidas lidas fora da rolagem (carga, redimensionamento, rotação). Na rolagem só entram contas e
+    // mudanças de opacidade e transform: o layout não é recalculado a cada quadro.
+    let topoDaSecao = 0;
+    let topoFixo = 0;
+    let alturaPalco = 1;
+    let percurso = 1;
 
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const el = sectionRef.current;
-      if (!el) return;
-      const stage = Math.max(1, window.innerHeight - HEADER_PX);
-      const scrolled = HEADER_PX - el.getBoundingClientRect().top;
-      const next = Math.min(n, Math.max(0, scrolled / stage));
-      setProgress(Math.round(next * 1000) / 1000);
-    };
-    const onScroll = () => {
-      if (!frame) frame = window.requestAnimationFrame(update);
+    const medir = () => {
+      const el = secao.current;
+      const palco = el?.firstElementChild as HTMLElement | null | undefined;
+      if (!el || !palco) return;
+      alturaPalco = palco.offsetHeight || 1;
+      percurso = Math.max(1, el.offsetHeight - alturaPalco);
+      topoFixo = parseFloat(window.getComputedStyle(palco).top) || 0;
+      topoDaSecao = el.getBoundingClientRect().top + window.scrollY;
     };
 
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
+    const desenhar = () => {
+      quadro = 0;
+      // Progresso pela posição real da seção: 0 no primeiro momento, n-1 no último.
+      const rolado = window.scrollY + topoFixo - topoDaSecao;
+      const progresso = n > 1 ? limite(rolado / percurso) * (n - 1) : 0;
+      for (let i = 0; i < n; i++) {
+        const { opacidade, y } = presenca(i, progresso, mq.matches);
+        const peca = pecas.current[i];
+        if (peca) {
+          peca.style.opacity = opacidade.toFixed(3);
+          peca.style.transform = y === 0 ? 'none' : `translate3d(0, ${(y * alturaPalco).toFixed(1)}px, 0)`;
+          peca.style.visibility = opacidade < 0.005 ? 'hidden' : 'visible';
+        }
+        const sombra = sombras.current[i];
+        if (sombra) sombra.style.opacity = opacidade.toFixed(3);
+      }
+      const proximo = momentoAtual(progresso, n);
+      if (proximo !== indice) {
+        indice = proximo;
+        setAtual(proximo);
+      }
+    };
+    const pedir = () => {
+      if (!quadro) quadro = window.requestAnimationFrame(desenhar);
+    };
+    const remedir = () => {
+      medir();
+      pedir();
+    };
+
+    medir();
+    desenhar();
+    window.addEventListener('scroll', pedir, { passive: true });
+    window.addEventListener('resize', remedir);
+    window.addEventListener('orientationchange', remedir);
+    window.addEventListener('pageshow', remedir);
+    mq.addEventListener('change', pedir);
+    const observador = 'ResizeObserver' in window ? new ResizeObserver(remedir) : null;
+    if (observador && secao.current) observador.observe(secao.current);
     return () => {
-      mq.removeEventListener('change', syncMotion);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', pedir);
+      window.removeEventListener('resize', remedir);
+      window.removeEventListener('orientationchange', remedir);
+      window.removeEventListener('pageshow', remedir);
+      mq.removeEventListener('change', pedir);
+      observador?.disconnect();
+      if (quadro) window.cancelAnimationFrame(quadro);
     };
   }, [n]);
 
   return (
-    <section
-      ref={sectionRef}
-      className={styles.hero}
-      style={{ height: `calc((100vh - ${HEADER_PX}px) * ${n + 1})` }}
-      aria-label="Abertura"
-    >
-      <div className={styles.heroStage} style={{ height: `calc(100vh - ${HEADER_PX}px)` }}>
-        <p className={styles.heroMonument} aria-hidden="true">
-          BOSSA
-        </p>
+    <section ref={secao} className={styles.abertura} style={{ ['--n' as string]: n } as CSSProperties} aria-label="Abertura">
+      <div className={styles.palco}>
+        <a href="#a-bossa" className={styles.pular}>
+          Pular a abertura
+        </a>
 
-        {items.length === 0 ? (
-          <p className={styles.heroEmpty}>Peças em destaque em breve.</p>
-        ) : null}
+        <PalavraMonumental className={styles.palavra} />
+
+        {items.length === 0 ? <p className={styles.aberturaVazia}>Peças em destaque em breve.</p> : null}
+
+        {items.map((item, i) =>
+          item.fundeBase ? null : (
+            <span
+              key={`sombra-${item.id}`}
+              ref={(el) => {
+                sombras.current[i] = el;
+              }}
+              className={styles.sombra}
+              style={{ ...varsDoItem(item), opacity: i === 0 ? 1 : 0 }}
+              aria-hidden="true"
+            />
+          ),
+        )}
 
         {items.map((item, i) => {
-          const current = i === index;
+          const ativo = i === atual;
           return (
             <div
               key={item.id}
-              className={styles.heroItem}
-              style={itemStyle(i, progress, current, reduced)}
-              aria-hidden={current ? undefined : true}
-              inert={!current}
+              ref={(el) => {
+                pecas.current[i] = el;
+              }}
+              className={`${styles.momento} ${item.fundeBase ? styles.momentoFlutua : ''}`}
+              style={{ ...varsDoItem(item), opacity: i === 0 ? 1 : 0, zIndex: ativo ? 2 : 1 }}
+              aria-hidden={ativo ? undefined : true}
+              inert={!ativo}
             >
               <Link
                 href={`/produto/${item.slug}`}
-                className={styles.heroLink}
-                tabIndex={current ? undefined : -1}
-                aria-label={`Ver ${item.name}`}
+                className={`${styles.peca} ${item.fundeBase ? styles.pecaFunde : ''}`}
+                tabIndex={ativo ? undefined : -1}
+                draggable={false}
               >
-                <div className={styles.heroArt} style={fotoStyle(item.objectPosition)}>
-                  <ProductArt art={item.art} alt={item.alt} />
-                </div>
+                <Foto src={item.src} alt={item.alt} sizes="(min-aspect-ratio: 1/1) 40vw, 60vw" priority={i === 0} />
               </Link>
             </div>
           );

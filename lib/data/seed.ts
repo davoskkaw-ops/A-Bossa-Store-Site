@@ -1,6 +1,10 @@
 // Dados de demonstração. Produtos, preços e clientes são FICTÍCIOS e servem para revisar a prévia.
 // Os preços dos exemplos do guia (camisa R$ 189, bolsa R$ 249, calça R$ 229, vestido R$ 259) foram
 // mantidos para conferência com as telas de referência.
+//
+// Fotografias: são as fotos das telas de referência do guia, ampliadas (docs/PENDENCIAS.md, seção 9).
+// Ficam marcadas como foto de exemplo (placeholder: true) até a equipe enviar a foto real pelo painel.
+// Peça sem fotografia correspondente fica em rascunho: a vitrine nunca mostra a foto de outra peça.
 import { hashPassword } from '@/lib/auth/password';
 import { COMMERCIAL_DEFAULTS } from '@/lib/config/brand';
 import type {
@@ -11,6 +15,7 @@ import type {
   Look,
   Order,
   Product,
+  ProductImage,
   Role,
   StoreState,
   UserAccount,
@@ -19,8 +24,20 @@ import type {
 
 const NOW = '2026-12-23T09:00:00.000Z';
 
-function img(id: string, art: ArtKind, alt: string, kind: 'frente' | 'corpo' = 'frente') {
+/** Linha de imagem sem fotografia (peças em rascunho, à espera da foto). */
+function img(id: string, art: ArtKind, alt: string, kind: 'frente' | 'corpo' = 'frente'): ProductImage {
   return { id, kind, alt, art, placeholder: true };
+}
+
+/** Fotografia de exemplo: `arquivo` é o caminho dentro de /fotos, sem tamanho nem extensão. */
+function foto(
+  id: string,
+  art: ArtKind,
+  arquivo: string,
+  alt: string,
+  extra: Partial<Pick<ProductImage, 'kind' | 'color' | 'recorte'>> = {},
+): ProductImage {
+  return { id, kind: 'frente', alt, art, placeholder: true, src: `/fotos/${arquivo}`, ...extra };
 }
 
 function v(sku: string, stock: number, opts: { color?: string; size?: string; volume?: string }): Variant {
@@ -28,10 +45,13 @@ function v(sku: string, stock: number, opts: { color?: string; size?: string; vo
 }
 
 function product(
-  p: Omit<Product, 'createdAt' | 'updatedAt' | 'status' | 'variants'> & { variants: Variant[] },
+  p: Omit<Product, 'createdAt' | 'updatedAt' | 'status' | 'variants'> & { variants: Variant[]; status?: Product['status'] },
 ): Product {
   return { status: 'publicado', createdAt: NOW, updatedAt: NOW, ...p };
 }
+
+/** Peça ainda sem fotografia: fica fora da vitrine até a foto chegar pelo painel. */
+const SEM_FOTO = { status: 'rascunho' } as const;
 
 export const SEED_PRODUCTS: Product[] = [
   product({
@@ -52,8 +72,13 @@ export const SEED_PRODUCTS: Product[] = [
     priceCents: 18900,
     costCents: 7200,
     images: [
-      { ...img('i-camisa-1', 'camisa', 'Camisa de linho marfim, peça em repouso'), color: 'Marfim' },
-      img('i-camisa-2', 'camisa', 'Camisa de linho no modelo', 'corpo'),
+      foto('i-camisa-1', 'camisa', 'camisa-de-linho/repouso', 'Camisa de linho marfim em repouso, mangas dobradas', { color: 'Marfim' }),
+      foto('i-camisa-2', 'camisa', 'camisa-de-linho/corpo', 'Modelo com a camisa de linho marfim e calça de alfaiataria areia', { kind: 'corpo', color: 'Marfim' }),
+      foto('i-camisa-3', 'camisa', 'camisa-de-linho/recorte', 'Camisa de linho marfim, da gola à barra', { color: 'Marfim', recorte: true }),
+      foto('i-camisa-4', 'camisa', 'camisa-de-linho/mangas', 'Camisa de linho marfim com as mangas dobradas', { color: 'Marfim' }),
+      foto('i-camisa-5', 'camisa', 'camisa-de-linho/areia', 'Camisa de linho areia dobrada, etiqueta Bossa na gola', { color: 'Areia' }),
+      foto('i-camisa-6', 'camisa', 'camisa-de-linho/recorte-areia', 'Camisa de linho areia, da gola à barra', { color: 'Areia', recorte: true }),
+      foto('i-camisa-7', 'camisa', 'camisa-de-linho/recorte-cafe', 'Camisa de linho café, da gola à barra', { color: 'Café', recorte: true }),
     ],
     variants: [
       v('CAM-LIN-MAR-PP', 2, { color: 'Marfim', size: 'PP' }),
@@ -61,6 +86,9 @@ export const SEED_PRODUCTS: Product[] = [
       v('CAM-LIN-MAR-M', 8, { color: 'Marfim', size: 'M' }),
       v('CAM-LIN-MAR-G', 5, { color: 'Marfim', size: 'G' }),
       v('CAM-LIN-MAR-GG', 0, { color: 'Marfim', size: 'GG' }),
+      v('CAM-LIN-ARE-P', 3, { color: 'Areia', size: 'P' }),
+      v('CAM-LIN-ARE-M', 4, { color: 'Areia', size: 'M' }),
+      v('CAM-LIN-ARE-G', 2, { color: 'Areia', size: 'G' }),
       v('CAM-LIN-CAF-P', 4, { color: 'Café', size: 'P' }),
       v('CAM-LIN-CAF-M', 3, { color: 'Café', size: 'M' }),
       v('CAM-LIN-CAF-G', 2, { color: 'Café', size: 'G' }),
@@ -83,7 +111,11 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color', 'size'],
     priceCents: 48900,
     costCents: 19800,
-    images: [img('i-blazer-1', 'blazer', 'Blazer de linho linho, peça em repouso'), img('i-blazer-2', 'blazer', 'Blazer de linho no modelo', 'corpo')],
+    images: [
+      foto('i-blazer-1', 'blazer', 'blazer-de-linho/recorte', 'Blazer de linho na cor linho, de um botão, da lapela à barra', { color: 'Linho', recorte: true }),
+      foto('i-blazer-2', 'blazer', 'blazer-de-linho/corpo', 'Modelo com o blazer de linho sobre os ombros', { kind: 'corpo', color: 'Linho' }),
+      foto('i-blazer-3', 'blazer', 'blazer-de-linho/cadeira', 'Blazer de linho apoiado em uma cadeira de palhinha', { color: 'Linho' }),
+    ],
     variants: [
       v('BLZ-LIN-LIN-P', 3, { color: 'Linho', size: 'P' }),
       v('BLZ-LIN-LIN-M', 4, { color: 'Linho', size: 'M' }),
@@ -91,6 +123,7 @@ export const SEED_PRODUCTS: Product[] = [
     ],
   }),
   product({
+    ...SEM_FOTO,
     id: 'p-camiseta-algodao',
     slug: 'camiseta-de-algodao',
     name: 'Camiseta de algodão',
@@ -115,6 +148,7 @@ export const SEED_PRODUCTS: Product[] = [
     ],
   }),
   product({
+    ...SEM_FOTO,
     id: 'p-calca-chino',
     slug: 'calca-chino',
     name: 'Calça chino',
@@ -139,6 +173,7 @@ export const SEED_PRODUCTS: Product[] = [
     ],
   }),
   product({
+    ...SEM_FOTO,
     id: 'p-jaqueta-utilitaria',
     slug: 'jaqueta-utilitaria',
     name: 'Jaqueta utilitária',
@@ -162,6 +197,7 @@ export const SEED_PRODUCTS: Product[] = [
     ],
   }),
   product({
+    ...SEM_FOTO,
     id: 'p-camisa-oxford',
     slug: 'camisa-oxford',
     name: 'Camisa oxford',
@@ -202,7 +238,10 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color', 'size'],
     priceCents: 22900,
     costCents: 9100,
-    images: [img('i-calca-alf-1', 'calca', 'Calça de alfaiataria café, peça em repouso'), img('i-calca-alf-2', 'calca', 'Calça de alfaiataria no modelo', 'corpo')],
+    images: [
+      foto('i-calca-alf-1', 'calca', 'calca-de-alfaiataria/corpo', 'Modelo com a calça de alfaiataria café, de cintura alta e pernas largas', { kind: 'corpo', color: 'Café' }),
+      foto('i-calca-alf-2', 'calca', 'calca-de-alfaiataria/detalhe', 'Calça de alfaiataria café no corpo, da cintura à barra', { kind: 'corpo', color: 'Café' }),
+    ],
     variants: [
       v('CAL-ALF-CAF-PP', 3, { color: 'Café', size: 'PP' }),
       v('CAL-ALF-CAF-P', 4, { color: 'Café', size: 'P' }),
@@ -215,8 +254,8 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'vestido-midi',
     name: 'Vestido midi',
     brand: 'Bossa',
-    description: 'Vestido midi de alças finas, corte princesa e saia fluida.',
-    details: ['Viscose', 'Alças finas', 'Forro interno'],
+    description: 'Vestido midi de alças largas, decote reto, corte princesa e saia fluida.',
+    details: ['Viscose', 'Alças largas', 'Forro interno'],
     care: 'Lavar a seco.',
     fit: 'Caimento solto, comprimento midi',
     category: 'vestido',
@@ -227,7 +266,10 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color', 'size'],
     priceCents: 25900,
     costCents: 10400,
-    images: [img('i-vestido-1', 'vestido', 'Vestido midi café, peça em repouso'), img('i-vestido-2', 'vestido', 'Vestido midi no modelo', 'corpo')],
+    images: [
+      foto('i-vestido-1', 'vestido', 'vestido-midi/repouso', 'Vestido midi café em repouso, alças largas e saia evasê', { color: 'Café' }),
+      foto('i-vestido-2', 'vestido', 'vestido-midi/corpo', 'Modelo com o vestido midi café e sandálias de salto', { kind: 'corpo', color: 'Café' }),
+    ],
     variants: [
       v('VES-MID-CAF-P', 4, { color: 'Café', size: 'P' }),
       v('VES-MID-CAF-M', 3, { color: 'Café', size: 'M' }),
@@ -239,7 +281,7 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'blusa-de-seda',
     name: 'Blusa de seda',
     brand: 'Bossa',
-    description: 'Blusa de seda com decote em V e manga longa de punho fechado.',
+    description: 'Blusa de seda com gola de camisa e botões encapados, de brilho acetinado.',
     details: ['Seda 100%'],
     care: 'Lavar a seco.',
     fit: 'Caimento leve, manga ajustada',
@@ -251,13 +293,39 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color', 'size'],
     priceCents: 17900,
     costCents: 6300,
-    images: [img('i-blusa-1', 'camisa', 'Blusa de seda marfim, peça em repouso')],
+    images: [foto('i-blusa-1', 'camisa', 'blusa-de-seda/dobrada', 'Blusa de seda marfim dobrada, gola de camisa', { color: 'Marfim' })],
     variants: [
       v('BLU-SED-MAR-P', 5, { color: 'Marfim', size: 'P' }),
       v('BLU-SED-MAR-M', 2, { color: 'Marfim', size: 'M' }),
     ],
   }),
   product({
+    id: 'p-polo-algodao',
+    slug: 'polo-de-algodao',
+    name: 'Polo de algodão',
+    brand: 'Bossa',
+    description: 'Polo de algodão piquê com gola canelada e abertura de dois botões.',
+    details: ['Algodão piquê', 'Gola e punhos canelados', 'Dois botões'],
+    care: 'Lavar a frio, secar à sombra.',
+    fit: 'Caimento regular, manga curta',
+    category: 'camiseta',
+    department: 'masculino',
+    unisex: false,
+    isNew: true,
+    tags: ['polo', 'algodão', 'piquê'],
+    optionKeys: ['color', 'size'],
+    priceCents: 14900,
+    costCents: 5400,
+    images: [foto('i-polo-1', 'camiseta', 'polo-de-algodao/dobrada', 'Polo de algodão café dobrada, gola canelada', { color: 'Café' })],
+    variants: [
+      v('POL-ALG-CAF-P', 5, { color: 'Café', size: 'P' }),
+      v('POL-ALG-CAF-M', 7, { color: 'Café', size: 'M' }),
+      v('POL-ALG-CAF-G', 4, { color: 'Café', size: 'G' }),
+      v('POL-ALG-CAF-GG', 2, { color: 'Café', size: 'GG' }),
+    ],
+  }),
+  product({
+    ...SEM_FOTO,
     id: 'p-cardigan-la',
     slug: 'cardigan-de-la',
     name: 'Cardigã de lã',
@@ -286,8 +354,8 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'relogio-aco',
     name: 'Relógio de aço',
     brand: 'Bossa',
-    description: 'Relógio de aço inoxidável com mostrador creme e vidro de safira.',
-    details: ['Aço inoxidável', 'Diâmetro 38 mm', 'Resistente à água 50 m'],
+    description: 'Relógio de aço inoxidável com banho dourado, caixa retangular, mostrador creme e vidro de safira.',
+    details: ['Aço inoxidável com banho dourado', 'Caixa retangular de 38 mm', 'Resistente à água 50 m'],
     care: 'Evitar contato com perfume direto. Trocar a bateria em assistência.',
     category: 'relogio',
     department: 'complementos',
@@ -299,13 +367,11 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color'],
     priceCents: 92900,
     costCents: 38000,
-    images: [img('i-relogio-1', 'relogio', 'Relógio de aço, peça em repouso'), img('i-relogio-2', 'relogio', 'Relógio de aço no pulso', 'corpo')],
-    variants: [
-      v('REL-ACO-PRA', 3, { color: 'Prata' }),
-      v('REL-ACO-OUR', 1, { color: 'Ouro' }),
-    ],
+    images: [foto('i-relogio-1', 'relogio', 'relogio-aco/pedra', 'Relógio de aço dourado, de caixa retangular, apoiado em uma pedra clara', { color: 'Ouro' })],
+    variants: [v('REL-ACO-OUR', 4, { color: 'Ouro' })],
   }),
   product({
+    ...SEM_FOTO,
     id: 'p-relogio-couro',
     slug: 'relogio-couro',
     name: 'Relógio de couro',
@@ -343,7 +409,7 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['volume'],
     priceCents: 45900,
     costCents: 13800,
-    images: [img('i-perfume-1', 'perfume', 'Frasco de perfume café, peça em repouso')],
+    images: [foto('i-perfume-1', 'perfume', 'perfume-cafe-amadeirado/recorte', 'Frasco quadrado do perfume café amadeirado, líquido âmbar e tampa escura', { recorte: true })],
     variants: [
       v('PER-CAF-50', 10, { volume: '50 ml' }),
       v('PER-CAF-100', 4, { volume: '100 ml' }),
@@ -354,8 +420,8 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'perfume-marfim-floral',
     name: 'Perfume marfim floral',
     brand: 'Bossa',
-    description: 'Eau de toilette floral e leve, com notas de linho, pera e flor de laranjeira.',
-    details: ['Eau de toilette', 'Notas de linho, pera e flor de laranjeira'],
+    description: 'Eau de parfum floral e leve, com notas de linho, pera e flor de laranjeira.',
+    details: ['Eau de parfum', 'Notas de linho, pera e flor de laranjeira'],
     care: 'Guardar longe do calor e da luz direta.',
     category: 'perfume',
     department: 'complementos',
@@ -366,7 +432,10 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['volume'],
     priceCents: 39900,
     costCents: 11600,
-    images: [img('i-perfume-2', 'perfume', 'Frasco de perfume marfim, peça em repouso')],
+    images: [
+      foto('i-perfume-2', 'perfume', 'perfume-marfim-floral/pedra', 'Frasco do perfume marfim floral com rótulo Bossa, ao lado de uma pedra clara'),
+      foto('i-perfume-3', 'perfume', 'perfume-marfim-floral/recorte', 'Frasco do perfume marfim floral, rótulo Bossa eau de parfum 100 ml', { recorte: true }),
+    ],
     variants: [
       v('PER-MAR-50', 7, { volume: '50 ml' }),
       v('PER-MAR-100', 0, { volume: '100 ml' }),
@@ -377,8 +446,8 @@ export const SEED_PRODUCTS: Product[] = [
     slug: 'bolsa-de-couro',
     name: 'Bolsa de couro',
     brand: 'Bossa',
-    description: 'Bolsa de couro caramelo com alça de mão e alça transversal removível.',
-    details: ['Couro legítimo', 'Forro em algodão', 'Alça removível'],
+    description: 'Bolsa de couro macio com alça de ombro presa por argolas douradas.',
+    details: ['Couro legítimo', 'Forro em algodão', 'Alça de ombro com argolas'],
     care: 'Limpar com pano seco. Evitar água.',
     category: 'bolsa',
     department: 'complementos',
@@ -388,13 +457,18 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color'],
     priceCents: 24900,
     costCents: 9800,
-    images: [img('i-bolsa-1', 'bolsa', 'Bolsa de couro caramelo, peça em repouso'), img('i-bolsa-2', 'bolsa', 'Bolsa de couro no ombro', 'corpo')],
+    images: [
+      foto('i-bolsa-1', 'bolsa', 'bolsa-de-couro/recorte', 'Bolsa de couro caramelo com alça de ombro, vista de três quartos', { color: 'Caramelo', recorte: true }),
+      foto('i-bolsa-2', 'bolsa', 'bolsa-de-couro/frente', 'Bolsa de couro caramelo, vista de frente', { color: 'Caramelo' }),
+      foto('i-bolsa-3', 'bolsa', 'bolsa-de-couro/recorte-cafe', 'Bolsa de couro café com alça de ombro, vista de três quartos', { color: 'Café', recorte: true }),
+    ],
     variants: [
       v('BOL-COU-CAR', 4, { color: 'Caramelo' }),
       v('BOL-COU-CAF', 2, { color: 'Café' }),
     ],
   }),
   product({
+    ...SEM_FOTO,
     id: 'p-cinto-couro',
     slug: 'cinto-de-couro',
     name: 'Cinto de couro',
@@ -418,41 +492,58 @@ export const SEED_PRODUCTS: Product[] = [
   }),
 ];
 
+// Looks: recortes de corpo inteiro das fotos de referência. As posições dos números foram medidas sobre cada recorte.
 export const SEED_LOOKS: Look[] = [
   {
-    id: 'look-linho',
-    title: 'Linho ao sol',
-    alt: 'Modelo de camisa de linho marfim, calça de alfaiataria café e bolsa de couro',
-    art: 'camisa',
+    id: 'look-vestido',
+    title: 'Vestido midi',
+    alt: 'Modelo de corpo inteiro com o vestido midi café e sandálias de salto',
+    art: 'vestido',
+    src: '/fotos/looks/vestido',
+    corpoInteiro: true,
     published: true,
     mobileChecked: true,
     order: 1,
-    hotspots: [
-      { n: 1, productId: 'p-camisa-linho', x: 0.42, y: 0.3, mobile: { x: 0.46, y: 0.33 } },
-      { n: 2, productId: 'p-calca-alfaiataria', x: 0.44, y: 0.6, mobile: { x: 0.48, y: 0.62 } },
-      { n: 3, productId: 'p-bolsa-couro', x: 0.56, y: 0.68, mobile: { x: 0.6, y: 0.7 } },
-    ],
+    hotspots: [{ n: 1, productId: 'p-vestido-midi', x: 0.5, y: 0.4 }],
   },
   {
-    id: 'look-alfaiataria',
-    title: 'Alfaiataria leve',
-    alt: 'Modelo com blazer de linho e vestido midi',
-    art: 'blazer',
+    id: 'look-linho',
+    title: 'Linho ao sol',
+    alt: 'Modelo de corpo inteiro com camisa de linho marfim, calça de alfaiataria café e bolsa de couro caramelo',
+    art: 'camisa',
+    src: '/fotos/looks/linho',
+    corpoInteiro: true,
     published: true,
     mobileChecked: true,
     order: 2,
     hotspots: [
-      { n: 1, productId: 'p-blazer-linho', x: 0.4, y: 0.3 },
-      { n: 2, productId: 'p-vestido-midi', x: 0.5, y: 0.62 },
+      { n: 1, productId: 'p-camisa-linho', x: 0.455, y: 0.247, thumb: '/fotos/looks/linho-1' },
+      { n: 2, productId: 'p-calca-alfaiataria', x: 0.266, y: 0.6175, thumb: '/fotos/looks/linho-2' },
+      { n: 3, productId: 'p-bolsa-couro', x: 0.832, y: 0.665, thumb: '/fotos/looks/linho-3' },
     ],
+  },
+  {
+    id: 'look-camisa',
+    title: 'Camisa e alfaiataria',
+    alt: 'Modelo com a camisa de linho marfim por dentro de uma calça de alfaiataria areia',
+    art: 'camisa',
+    src: '/fotos/looks/camisa',
+    // A foto de referência mostra a modelo até a coxa: a de corpo inteiro é pendência (docs/PENDENCIAS.md).
+    corpoInteiro: false,
+    published: true,
+    mobileChecked: true,
+    order: 3,
+    hotspots: [{ n: 1, productId: 'p-camisa-linho', x: 0.47, y: 0.52 }],
   },
 ];
 
+// Abertura: um recorte transparente por momento. A foto de referência do relógio corta a pulseira na base;
+// por isso a borda inferior do recorte se dissolve no fundo (fundeBase) até chegar a foto do objeto inteiro.
 export const SEED_HERO = [
-  { id: 'hero-1', productId: 'p-blazer-linho', order: 1, alt: 'Blazer de linho, peça em destaque', published: true },
-  { id: 'hero-2', productId: 'p-relogio-aco', order: 2, alt: 'Relógio de aço', published: true },
-  { id: 'hero-3', productId: 'p-perfume-cafe', order: 3, alt: 'Perfume café amadeirado', published: true },
-  { id: 'hero-4', productId: 'p-bolsa-couro', order: 4, alt: 'Bolsa de couro caramelo', published: true },
+  { id: 'hero-1', productId: 'p-blazer-linho', order: 1, alt: 'Blazer de linho', published: true, src: '/fotos/blazer-de-linho/recorte', escala: 1 },
+  { id: 'hero-2', productId: 'p-relogio-aco', order: 2, alt: 'Relógio de aço dourado', published: true, src: '/fotos/relogio-aco/recorte', escala: 0.86, fundeBase: true },
+  { id: 'hero-3', productId: 'p-perfume-cafe', order: 3, alt: 'Perfume café amadeirado', published: true, src: '/fotos/perfume-cafe-amadeirado/recorte', escala: 0.62 },
+  { id: 'hero-4', productId: 'p-bolsa-couro', order: 4, alt: 'Bolsa de couro caramelo', published: true, src: '/fotos/bolsa-de-couro/recorte', escala: 0.72 },
 ];
 
 interface SeedUserSpec {

@@ -1,27 +1,36 @@
 'use client';
 
-// Look interativo: um look grande com vizinhos menores e desfocados. Arrastar na horizontal (ou setas)
-// troca o look. Números sobre a foto abrem "Neste look" com somente aquela peça. Cada número é um botão nomeado.
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+// Look interativo (prompt, seções 07 e 08). Na chegada a fotografia ocupa a largura toda: figura central nítida,
+// vizinhas menores e desfocadas. Os números abrem "Neste look": a foto cede espaço (56/44) e o painel lista todas
+// as peças. No celular o painel sobe da base da janela. Trocar de look limpa só a seleção temporária.
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { useCart } from '@/components/cart/CartProvider';
-import { BagIcon } from '@/components/site/Icons';
-import { ProductArt } from '@/components/ui/ProductArt';
+import { Foto, fotoInfo } from '@/components/ui/Foto';
 import { formatBRL } from '@/lib/domain/money';
+import { fotoPrincipal } from '@/lib/domain/fotos';
 import { enquadramentoDaTela, pontoNoPalco, transformDoEnquadramento } from '@/lib/domain/framing';
-import type { ArtKind, Enquadramento } from '@/lib/data/types';
+import type { Enquadramento } from '@/lib/data/types';
 import { swatchFor } from './labels';
 import {
   colorsOf,
-  defaultSelection,
   findVariant,
   missingChoice,
+  selecaoComOpcoesUnicas,
   selectionAfterColorChange,
   sizesOf,
   volumesOf,
   type ProductView,
   type Selection,
 } from './product-options';
-import styles from './store.module.css';
+import styles from './home.module.css';
 
 export interface LookHotspotView {
   n: number;
@@ -29,6 +38,8 @@ export interface LookHotspotView {
   y: number;
   /** Posição para celular, quando a foto é enquadrada de outra forma. */
   mobile?: { x: number; y: number };
+  /** Miniatura da peça dentro da própria foto do look. */
+  thumb?: string;
   product: ProductView;
 }
 
@@ -36,392 +47,629 @@ export interface LookView {
   id: string;
   title: string;
   alt: string;
-  art: ArtKind;
-  /** Enquadramento da foto no computador e no celular (22.10). Ausente = original. */
+  /** Fotografia da composição (caminho-base). */
+  src: string;
+  /** Largura dividida pela altura da fotografia. */
+  proporcao: number;
+  /** false = a foto não mostra o corpo inteiro: a base se dissolve e a figura fica menor. */
+  corpoInteiro: boolean;
   frame?: Enquadramento;
   frameMobile?: Enquadramento;
   hotspots: LookHotspotView[];
 }
 
-const CHOICE_TEXT = { cor: 'uma cor', tamanho: 'um tamanho', volume: 'um volume' } as const;
-/** Distância (px) do arrasto que troca de look. */
-const SWIPE_PX = 60;
-/** Passo entre looks, em % da largura do próprio palco (palco de 74% + 6% de espaço). */
-const STEP_PCT = 108;
+type Aviso = { tom: 'ok' | 'erro' | 'alerta'; texto: string } | null;
 
-function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(false);
+const FALTA = { cor: 'a cor', tamanho: 'o tamanho', volume: 'o volume' } as const;
+/** Distância do arrasto horizontal (px) que troca de look. */
+const ARRASTO_TROCA = 56;
+/** Altura da figura quando a foto mostra só parte do corpo, para a escala das pessoas combinar. */
+const ALTURA_PARCIAL = 0.7;
+
+function doisDigitos(n: number): string {
+  return String(n).padStart(2, '0');
+}
+
+function listar(nomes: string[]): string {
+  if (nomes.length <= 1) return nomes.join('');
+  return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
+}
+
+function useEstreita(): boolean {
+  const [estreita, setEstreita] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 899px)');
-    const sync = () => setNarrow(mq.matches);
-    sync();
-    mq.addEventListener('change', sync);
-    return () => mq.removeEventListener('change', sync);
+    const sincronizar = () => setEstreita(mq.matches);
+    sincronizar();
+    mq.addEventListener('change', sincronizar);
+    return () => mq.removeEventListener('change', sincronizar);
   }, []);
-  return narrow;
+  return estreita;
+}
+
+function posicaoDe(d: number): 'centro' | 'esq' | 'dir' | 'fora-esq' | 'fora-dir' {
+  if (d === 0) return 'centro';
+  if (d === -1) return 'esq';
+  if (d === 1) return 'dir';
+  return d < 0 ? 'fora-esq' : 'fora-dir';
+}
+
+function esgotado(p: ProductView): boolean {
+  return p.variants.every((v) => v.available <= 0);
+}
+
+function IconeMais() {
+  return (
+    <svg viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M7 2v10M2 7h10" />
+    </svg>
+  );
+}
+
+function IconeCerto() {
+  return (
+    <svg viewBox="0 0 14 14" aria-hidden="true">
+      <path d="M2.5 7.4l3 3 6-6.6" />
+    </svg>
+  );
 }
 
 export function LookExplorer({ looks }: { looks: LookView[] }) {
-  const { lines, add, remove } = useCart();
-  const [lookIndex, setLookIndex] = useState(0);
-  const [openN, setOpenN] = useState<number | null>(null);
-  /** Celular: painel inferior expansível por botão (HOM-27). No computador o painel fica sempre aberto. */
-  const [painelAberto, setPainelAberto] = useState(false);
-  const [selections, setSelections] = useState<Record<string, Selection>>({});
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'erro' | 'alerta'; text: string } | null>(null);
-  const [dragX, setDragX] = useState(0);
-  const [dragging, setDragging] = useState(false);
-  const narrow = useNarrow();
-  const start = useRef<number | null>(null);
-  const moved = useRef(false);
+  const { lines, add, remove, openDrawer } = useCart();
+  // Com três looks ou mais, a chegada mostra o segundo no centro, com vizinhos dos dois lados (como "02 / 06" no guia).
+  const [indice, setIndice] = useState(() => (looks.length >= 3 ? 1 : 0));
+  const [aberto, setAberto] = useState(false);
+  const [expandido, setExpandido] = useState(false);
+  const [emEdicao, setEmEdicao] = useState<number | null>(null);
+  const [incluidas, setIncluidas] = useState<number[]>([]);
+  const [selecoes, setSelecoes] = useState<Record<number, Selection>>({});
+  const [aviso, setAviso] = useState<Aviso>(null);
+  const estreita = useEstreita();
 
-  const look = looks[lookIndex] ?? looks[0];
-  const keyOf = (n: number) => `${look.id}:${n}`;
-  const open = look.hotspots.find((h) => h.n === openN) ?? null;
-  const sel: Selection = open ? selections[keyOf(open.n)] ?? defaultSelection(open.product) : {};
+  const secao = useRef<HTMLElement>(null);
+  const trilho = useRef<HTMLDivElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const marcas = useRef<Record<number, HTMLButtonElement | null>>({});
+  const linhas = useRef<Record<number, HTMLDivElement | null>>({});
+  const ultimaMarca = useRef<number | null>(null);
+  const gesto = useRef<{ x: number; y: number; ativo: boolean } | null>(null);
+  const arrastou = useRef(false);
 
-  /** Posição do número no palco: coordenada da imagem depois do enquadramento desta tela. */
-  const posicaoDo = (h: LookHotspotView, celular: boolean, enq: Enquadramento) =>
-    pontoNoPalco(celular && h.mobile ? h.mobile : { x: h.x, y: h.y }, enq);
+  const look = looks[Math.min(indice, looks.length - 1)];
+  const selDe = useCallback(
+    (h: LookHotspotView): Selection => selecoes[h.n] ?? selecaoComOpcoesUnicas(h.product),
+    [selecoes],
+  );
+  const naSacola = (h: LookHotspotView): boolean => {
+    const v = findVariant(h.product, selDe(h));
+    return !!v && lines.some((l) => l.productId === h.product.id && l.variantId === v.sku);
+  };
 
-  function goToLook(i: number) {
-    if (i < 0 || i >= looks.length || i === lookIndex) return;
-    setLookIndex(i);
-    // Ao trocar de look, a seleção temporária do look anterior sai; a sacola continua como está.
-    setSelections({});
-    setOpenN(null);
-    setNotice(null);
-  }
-
-  function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
-    start.current = e.clientX;
-    moved.current = false;
-    setDragging(true);
-  }
-
-  function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
-    if (start.current === null) return;
-    const dx = e.clientX - start.current;
-    if (Math.abs(dx) > 6) moved.current = true;
-    setDragX(dx);
-  }
-
-  function onPointerEnd() {
-    if (start.current === null) return;
-    const dx = dragX;
-    start.current = null;
-    setDragging(false);
-    setDragX(0);
-    if (dx <= -SWIPE_PX) goToLook(lookIndex + 1);
-    else if (dx >= SWIPE_PX) goToLook(lookIndex - 1);
-  }
-
-  function onKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'ArrowRight') goToLook(lookIndex + 1);
-    if (e.key === 'ArrowLeft') goToLook(lookIndex - 1);
-  }
-
-  function openHotspot(n: number) {
-    setNotice(null);
-    if (openN === n) {
-      setOpenN(null);
-      return;
+  const fechar = useCallback((devolverFoco: boolean) => {
+    setAberto(false);
+    setExpandido(false);
+    setAviso(null);
+    if (devolverFoco && ultimaMarca.current !== null) {
+      const alvo = marcas.current[ultimaMarca.current];
+      window.requestAnimationFrame(() => alvo?.focus({ preventScroll: true }));
     }
+  }, []);
+
+  function irPara(i: number) {
+    if (i < 0 || i >= looks.length || i === indice) return;
+    setIndice(i);
+    // A seleção temporária do look anterior sai. A sacola continua como está.
+    setSelecoes({});
+    setIncluidas([]);
+    setEmEdicao(null);
+    setAviso(null);
+    setAberto(false);
+    setExpandido(false);
+    ultimaMarca.current = null;
+  }
+
+  /** Abre a peça no painel: ela passa a ser a linha em edição e entra na seleção. As outras não mudam. */
+  function editar(n: number, viaMarca: boolean) {
     const h = look.hotspots.find((x) => x.n === n);
-    if (h && !selections[keyOf(n)]) {
-      setSelections((prev) => ({ ...prev, [keyOf(n)]: defaultSelection(h.product) }));
+    if (!h) return;
+    if (viaMarca) ultimaMarca.current = n;
+    else if (ultimaMarca.current === null) ultimaMarca.current = n;
+    setAviso(null);
+    setEmEdicao(n);
+    if (!esgotado(h.product)) setIncluidas((atual) => (atual.includes(n) ? atual : [...atual, n]));
+    setSelecoes((atual) => (atual[n] ? atual : { ...atual, [n]: selecaoComOpcoesUnicas(h.product) }));
+    if (!aberto) {
+      setAberto(true);
+      if (estreita) {
+        // No celular, o topo do look vai para baixo do cabeçalho: a roupa continua em contexto acima do painel.
+        const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        secao.current?.scrollIntoView({ block: 'start', behavior: reduzido ? 'auto' : 'smooth' });
+      }
+      window.requestAnimationFrame(() => titulo.current?.focus({ preventScroll: true }));
     }
-    setOpenN(n);
-    setPainelAberto(true);
   }
 
-  function update(n: number, next: Selection) {
-    setSelections((prev) => ({ ...prev, [keyOf(n)]: next }));
-  }
-
-  function chooseColor(color: string) {
-    if (!open) return;
-    const r = selectionAfterColorChange(open.product, sel, color);
-    update(open.n, r.selection);
-    setNotice(r.notice ? { tone: 'alerta', text: r.notice } : null);
-  }
-
-  function chooseSize(size: string) {
-    if (!open) return;
-    update(open.n, { ...sel, size });
-    setNotice(null);
-  }
-
-  function chooseVolume(volume: string) {
-    if (!open) return;
-    update(open.n, { ...sel, volume });
-    setNotice(null);
-  }
-
-  function addToBag() {
-    if (!open) return;
-    const missing = missingChoice(open.product, sel);
-    if (missing) {
-      setNotice({ tone: 'alerta', text: `Escolha ${CHOICE_TEXT[missing]} para adicionar.` });
+  function alternarInclusao(n: number) {
+    setAviso(null);
+    if (incluidas.includes(n)) {
+      const restantes = incluidas.filter((x) => x !== n);
+      setIncluidas(restantes);
+      // A linha desmarcada recolhe; a edição volta para a última peça que continua na seleção.
+      if (emEdicao === n) setEmEdicao(restantes.length > 0 ? restantes[restantes.length - 1] : null);
       return;
     }
-    const variant = findVariant(open.product, sel);
-    if (!variant || variant.available <= 0) {
-      setNotice({ tone: 'erro', text: 'Esta combinação está esgotada. Escolha outra cor ou tamanho.' });
+    editar(n, false);
+  }
+
+  function escolher(h: LookHotspotView, proxima: Selection, nota?: string) {
+    setSelecoes((atual) => ({ ...atual, [h.n]: proxima }));
+    setIncluidas((atual) => (atual.includes(h.n) ? atual : [...atual, h.n]));
+    setAviso(nota ? { tom: 'alerta', texto: nota } : null);
+  }
+
+  function adicionar() {
+    const alvo = look.hotspots.filter((h) => incluidas.includes(h.n));
+    if (alvo.length === 0) {
+      setAviso({ tom: 'alerta', texto: 'Inclua ao menos uma peça para adicionar.' });
       return;
     }
-    if (add(open.product.id, variant.sku, 1)) {
-      setNotice({ tone: 'ok', text: `${open.product.name} adicionado à sacola.` });
-    } else {
-      setNotice({ tone: 'erro', text: 'Não há unidades disponíveis agora.' });
+    for (const h of alvo) {
+      const sel = selDe(h);
+      const falta = missingChoice(h.product, sel);
+      if (falta) {
+        setEmEdicao(h.n);
+        setAviso({ tom: 'alerta', texto: `Escolha ${FALTA[falta]} de ${h.product.name}.` });
+        return;
+      }
+      const v = findVariant(h.product, sel);
+      if (!v || v.available <= 0) {
+        setEmEdicao(h.n);
+        setAviso({ tom: 'erro', texto: `${h.product.name}: esta combinação está esgotada. Escolha outra.` });
+        return;
+      }
+    }
+    const feitas: string[] = [];
+    const falhas: string[] = [];
+    for (const h of alvo) {
+      if (naSacola(h)) continue;
+      const v = findVariant(h.product, selDe(h));
+      if (v && add(h.product.id, v.sku, 1)) feitas.push(h.product.name);
+      else falhas.push(h.product.name);
+    }
+    if (falhas.length > 0) {
+      setAviso({ tom: 'erro', texto: `Sem unidades disponíveis agora: ${listar(falhas)}.` });
+    } else if (feitas.length > 0) {
+      setAviso({ tom: 'ok', texto: `Na sacola: ${listar(feitas)}.` });
     }
   }
 
-  function removeFromBag() {
-    if (!open) return;
-    const variant = findVariant(open.product, sel);
-    if (!variant) return;
-    remove(open.product.id, variant.sku);
-    setNotice({ tone: 'ok', text: `${open.product.name} retirado da sacola.` });
+  function retirarDaSacola(h: LookHotspotView) {
+    const v = findVariant(h.product, selDe(h));
+    if (!v) return;
+    remove(h.product.id, v.sku);
+    setAviso({ tom: 'ok', texto: `${h.product.name} saiu da sacola.` });
   }
 
-  const colors = open ? colorsOf(open.product) : [];
-  const sizes = open ? sizesOf(open.product, sel.color) : [];
-  const volumes = open ? volumesOf(open.product) : [];
-  const variant = open ? findVariant(open.product, sel) : undefined;
-  const inCart = !!open && !!variant && lines.some((l) => l.productId === open.product.id && l.variantId === variant.sku);
+  // Gesto horizontal troca o look. A rolagem vertical continua nativa (touch-action: pan-y no palco).
+  function aoPressionar(e: ReactPointerEvent<HTMLDivElement>) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    gesto.current = { x: e.clientX, y: e.clientY, ativo: false };
+    arrastou.current = false;
+  }
 
-  // Foco do modelo: quando uma peça abre, a foto desloca-se suavemente na direção do número tocado.
-  const focusPoint = open ? posicaoDo(open, narrow, enquadramentoDaTela(look, narrow)) : null;
-  const focusX = focusPoint ? (50 - focusPoint.x * 100) * 0.3 : 0;
-  const focusY = focusPoint ? (50 - focusPoint.y * 100) * 0.2 : 0;
+  function aoMover(e: ReactPointerEvent<HTMLDivElement>) {
+    const g = gesto.current;
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    const dy = e.clientY - g.y;
+    if (!g.ativo) {
+      if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
+      g.ativo = true;
+      arrastou.current = true;
+      trilho.current?.classList.add(styles.lookTrilhoSolto);
+    }
+    const noLimite = (dx > 0 && indice === 0) || (dx < 0 && indice === looks.length - 1);
+    trilho.current?.style.setProperty('--arrasto', `${Math.round(dx * (noLimite ? 0.25 : 0.7))}px`);
+  }
 
-  function slideStyle(i: number): CSSProperties {
-    const d = i - lookIndex;
-    const current = d === 0;
-    const offset = `${d * STEP_PCT + (current ? focusX : 0)}%`;
-    const drag = dragging && current ? `${dragX}px` : '0px';
-    return {
-      transform: `translate(calc(${offset} + ${drag}), ${current ? `${focusY}%` : '0%'}) scale(${current && open ? 1.04 : 1})`,
-      opacity: current ? 1 : Math.abs(d) === 1 ? 0.5 : 0,
-      filter: current ? 'none' : 'blur(2px)',
-      transition: dragging ? 'none' : undefined,
-      zIndex: current ? 2 : 1,
-      pointerEvents: current ? 'auto' : 'none',
+  function aoSoltar(e: ReactPointerEvent<HTMLDivElement>) {
+    const g = gesto.current;
+    gesto.current = null;
+    if (!g) return;
+    trilho.current?.classList.remove(styles.lookTrilhoSolto);
+    trilho.current?.style.setProperty('--arrasto', '0px');
+    if (!g.ativo || e.type === 'pointercancel') return;
+    const dx = e.clientX - g.x;
+    if (dx <= -ARRASTO_TROCA) irPara(indice + 1);
+    else if (dx >= ARRASTO_TROCA) irPara(indice - 1);
+  }
+
+  function aoTeclar(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      irPara(indice + 1);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      irPara(indice - 1);
+    }
+  }
+
+  // A linha em edição aparece inteira dentro do painel (só o painel rola, a página não).
+  useEffect(() => {
+    if (!aberto || emEdicao === null) return;
+    const linha = linhas.current[emEdicao];
+    if (!linha) return;
+    let rolavel: HTMLElement | null = linha.parentElement;
+    while (rolavel && rolavel !== secao.current) {
+      const estilo = window.getComputedStyle(rolavel);
+      if (/(auto|scroll)/.test(estilo.overflowY) && rolavel.scrollHeight > rolavel.clientHeight + 1) break;
+      rolavel = rolavel.parentElement;
+    }
+    if (!rolavel || rolavel === secao.current) return;
+    const caixa = rolavel.getBoundingClientRect();
+    const alvo = linha.getBoundingClientRect();
+    const acao = rolavel.querySelector<HTMLElement>(`.${styles.acao}`);
+    const base = caixa.bottom - (acao && window.getComputedStyle(acao).position === 'sticky' ? acao.offsetHeight : 0);
+    if (alvo.top < caixa.top) rolavel.scrollTop += alvo.top - caixa.top;
+    else if (alvo.bottom > base) rolavel.scrollTop += Math.min(alvo.top - caixa.top, alvo.bottom - base);
+  }, [aberto, emEdicao, incluidas]);
+
+  // Esc fecha o painel e devolve o foco ao número.
+  useEffect(() => {
+    if (!aberto) return;
+    const aoTeclarEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') fechar(true);
     };
-  }
+    window.addEventListener('keydown', aoTeclarEsc);
+    return () => window.removeEventListener('keydown', aoTeclarEsc);
+  }, [aberto, fechar]);
+
+  // Com o painel aberto, o Bento sai do caminho. No celular, o painel fecha quando o look sai da tela.
+  useEffect(() => {
+    const raiz = document.documentElement;
+    if (!aberto) {
+      raiz.removeAttribute('data-painel-look');
+      return;
+    }
+    raiz.setAttribute('data-painel-look', 'aberto');
+    const el = secao.current;
+    let observador: IntersectionObserver | null = null;
+    if (el && estreita && 'IntersectionObserver' in window) {
+      observador = new IntersectionObserver(
+        (entradas) => {
+          if (entradas.some((x) => !x.isIntersecting)) fechar(false);
+        },
+        { threshold: 0 },
+      );
+      observador.observe(el);
+    }
+    return () => {
+      observador?.disconnect();
+      raiz.removeAttribute('data-painel-look');
+    };
+  }, [aberto, estreita, fechar]);
+
+  const incluidasNoLook = look.hotspots.filter((h) => incluidas.includes(h.n));
+  const total = incluidasNoLook.reduce((soma, h) => soma + h.product.priceCents, 0);
+  const tudoNaSacola = incluidasNoLook.length > 0 && incluidasNoLook.every((h) => naSacola(h));
+  const linhaDaAcao = emEdicao ?? incluidasNoLook[incluidasNoLook.length - 1]?.n ?? look.hotspots[0]?.n ?? 1;
+  const ordemDaAcao = Math.max(0, look.hotspots.findIndex((h) => h.n === linhaDaAcao)) * 2 + 1;
 
   return (
-    <div className={styles.look}>
-      {looks.length > 1 ? (
-        <div className="chips" role="group" aria-label="Escolher look">
-          {looks.map((l, i) => (
-            <button key={l.id} type="button" className="chip" aria-pressed={i === lookIndex} onClick={() => goToLook(i)}>
-              {l.title}
-            </button>
-          ))}
-        </div>
-      ) : null}
+    <section ref={secao} className={styles.look} aria-labelledby="titulo-looks" data-aberto={aberto ? 'true' : 'false'} id="looks">
+      <h2 id="titulo-looks" className="sr-only">
+        Looks
+      </h2>
 
-      {/* Na chegada o palco ocupa a largura toda e o painel fica fechado (guia, página 7). */}
-      <div className={`${styles.lookGrid} ${!narrow && openN === null ? styles.lookGridFechado : ''}`}>
+      <div className={styles.lookGrade}>
         <div
-          className={styles.lookStage}
-          role="region"
+          className={styles.lookPalco}
+          role="group"
           aria-roledescription="carrossel"
-          aria-label="Looks"
+          aria-label="Looks. Use as setas para trocar de look."
           tabIndex={0}
-          onKeyDown={onKeyDown}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerEnd}
-          onPointerCancel={onPointerEnd}
-          onPointerLeave={onPointerEnd}
+          onKeyDown={aoTeclar}
+          onPointerDown={aoPressionar}
+          onPointerMove={aoMover}
+          onPointerUp={aoSoltar}
+          onPointerCancel={aoSoltar}
         >
-          {looks.map((l, i) => {
-            const isCurrent = i === lookIndex;
-            return (
-              <div key={l.id} className={styles.lookSlide} style={slideStyle(i)} aria-hidden={isCurrent ? undefined : true}>
-                <div className={styles.lookImage} style={{ transform: transformDoEnquadramento(enquadramentoDaTela(l, narrow)) }}>
-                  <ProductArt art={l.art} alt={isCurrent ? l.alt : ''} />
-                </div>
-                {isCurrent
-                  ? look.hotspots.map((h) => {
-                      const selected = openN === h.n;
-                      const label = selected || openN === null ? h.n : '+';
-                      const pos = posicaoDo(h, narrow, enquadramentoDaTela(look, narrow));
+          <div ref={trilho} className={styles.lookTrilho}>
+            {looks.map((l, i) => {
+              const d = i - indice;
+              const pos = posicaoDe(d);
+              const central = d === 0;
+              const enq = enquadramentoDaTela(l, estreita);
+              const estilo = {
+                ['--prop' as string]: l.proporcao,
+                ['--alt' as string]: l.corpoInteiro ? 1 : ALTURA_PARCIAL,
+              } as CSSProperties;
+              return (
+                <div
+                  key={l.id}
+                  className={styles.lookFigura}
+                  data-pos={pos}
+                  style={estilo}
+                  inert={Math.abs(d) > 1}
+                  aria-hidden={Math.abs(d) > 1 ? true : undefined}
+                >
+                  <div
+                    className={`${styles.lookFoto} ${l.corpoInteiro ? '' : styles.lookFotoParcial}`}
+                    style={{ transform: transformDoEnquadramento(enq) }}
+                  >
+                    <Foto
+                      src={l.src}
+                      alt={central ? l.alt : ''}
+                      sizes="(min-width: 900px) 30vw, 50vw"
+                      priority={false}
+                    />
+                  </div>
+
+                  {central ? (
+                    l.hotspots.map((h, k) => {
+                      const ponto = pontoNoPalco(estreita && h.mobile ? h.mobile : { x: h.x, y: h.y }, enq);
+                      const ativa = aberto && emEdicao === h.n;
                       return (
                         <button
                           key={h.n}
+                          ref={(el) => {
+                            marcas.current[h.n] = el;
+                          }}
                           type="button"
-                          className={`${styles.hotspot} ${selected ? styles.hotspotOn : ''}`}
-                          style={{ left: `${pos.x * 100}%`, top: `${pos.y * 100}%`, ['--i' as string]: h.n - 1 }}
-                          aria-pressed={selected}
-                          aria-label={`Peça ${h.n}: ${h.product.name}${selected ? ', selecionada' : ''}`}
+                          className={styles.marca}
+                          style={{ left: `${ponto.x * 100}%`, top: `${ponto.y * 100}%`, ['--i' as string]: k } as CSSProperties}
+                          aria-pressed={ativa}
+                          aria-label={`${h.n}, ${h.product.name}`}
                           onClick={(e) => {
-                            // Arrasto descarta só o clique de ponteiro (detail > 0). Enter/Espaço (detail 0) sempre abrem.
-                            if (e.detail > 0 && moved.current) return;
-                            openHotspot(h.n);
+                            // Depois de um arrasto, o clique do ponteiro não abre a peça. Enter e Espaço (detail 0) sempre abrem.
+                            if (e.detail > 0 && arrastou.current) return;
+                            editar(h.n, true);
                           }}
                         >
-                          <span aria-hidden="true">{label}</span>
+                          <span className={styles.marcaPonto} aria-hidden="true">
+                            {h.n}
+                          </span>
                         </button>
                       );
                     })
-                  : null}
-              </div>
-            );
-          })}
-        </div>
-
-        <section className={styles.lookPanel} aria-labelledby="neste-look" data-expandido={painelAberto ? 'true' : 'false'}>
-          <div className={styles.lookPanelHead}>
-            <h3 id="neste-look" className="h3">
-              Neste look
-            </h3>
-            <button
-              type="button"
-              className={styles.sheetToggle}
-              aria-expanded={painelAberto}
-              aria-controls="look-painel-corpo"
-              onClick={() => setPainelAberto((v) => !v)}
-            >
-              {painelAberto ? 'Recolher painel' : open ? `Ver peça ${open.n}` : 'Abrir painel'}
-            </button>
-          </div>
-
-          <div id="look-painel-corpo" className={styles.lookPanelBody}>
-            {/* Lista das peças do look: a aberta mostra cor, tamanho e compra; as outras ficam recolhidas com "+". */}
-            <ol className={styles.lookLista}>
-              {look.hotspots.map((h) => {
-                const aberta = openN === h.n;
-                return (
-                  <li key={h.n}>
+                  ) : Math.abs(d) === 1 ? (
                     <button
                       type="button"
-                      className={styles.lookLinha}
-                      aria-expanded={aberta}
-                      onClick={() => openHotspot(h.n)}
-                    >
-                      <span className={styles.lookLinhaNum} aria-hidden="true">
-                        {h.n}
-                      </span>
-                      <span className={styles.lookLinhaNome}>{h.product.name}</span>
-                      <span className="price">{formatBRL(h.product.priceCents)}</span>
-                      <span className={styles.lookLinhaSinal} aria-hidden="true">
-                        {aberta ? '−' : '+'}
-                      </span>
-                    </button>
-                    {aberta && open ? (
-              <div className={styles.lookItem}>
-                <div className={styles.lookItemMedia}>
-                  <ProductArt art={open.product.images[0]?.art ?? 'acessorio'} alt={open.product.name} />
+                      className={styles.lookVizinho}
+                      aria-label={`Ver look ${doisDigitos(i + 1)}: ${l.title}`}
+                      onClick={(e) => {
+                        if (e.detail > 0 && arrastou.current) return;
+                        irPara(i);
+                      }}
+                    />
+                  ) : null}
                 </div>
-                <div className={styles.lookItemBody}>
-                  <p className="eyebrow">Peça {open.n}</p>
-                  <p className={styles.lookItemName}>{open.product.name}</p>
-                  <p className="price">{formatBRL(open.product.priceCents)}</p>
+              );
+            })}
+          </div>
 
-                  {colors.length > 0 ? (
-                    <fieldset className={styles.optionGroup}>
-                      <legend className={styles.legend}>Cor{sel.color ? `: ${sel.color}` : ''}</legend>
-                      <div className={styles.swatches}>
-                        {colors.map((c) => (
-                          <button
-                            key={c}
-                            type="button"
-                            className={styles.swatchBtn}
-                            aria-pressed={sel.color === c}
-                            onClick={() => chooseColor(c)}
-                          >
-                            <span className={styles.swatchDot} style={{ background: swatchFor(c) }} aria-hidden="true" />
-                            <span>{c}</span>
+          {looks.length > 1 ? (
+            <p className={styles.lookContador}>
+              <span aria-hidden="true">
+                {doisDigitos(indice + 1)} / {doisDigitos(looks.length)}
+              </span>
+              <span className="sr-only" aria-live="polite">
+                Look {indice + 1} de {looks.length}: {look.title}
+              </span>
+            </p>
+          ) : null}
+        </div>
+
+        <aside
+          className={styles.lookPainel}
+          aria-labelledby="neste-look"
+          aria-hidden={aberto ? undefined : true}
+          inert={!aberto}
+          data-expandido={expandido ? 'true' : 'false'}
+        >
+          <div className={styles.lookPainelDentro}>
+            <button
+              type="button"
+              className={styles.painelPega}
+              aria-expanded={expandido}
+              aria-label={expandido ? 'Recolher painel' : 'Expandir painel'}
+              onClick={() => setExpandido((v) => !v)}
+            />
+            <div className={styles.painelTopo}>
+              <h3 id="neste-look" ref={titulo} tabIndex={-1} className={styles.painelTitulo}>
+                Neste look
+              </h3>
+              <button type="button" className={styles.painelFechar} aria-label="Fechar Neste look" onClick={() => fechar(true)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <div className={styles.painelCorpo}>
+              <div className={styles.painelLista}>
+                {look.hotspots.map((h, k) => {
+                  const p = h.product;
+                  const sel = selDe(h);
+                  const emLinha = emEdicao === h.n;
+                  const incluida = incluidas.includes(h.n);
+                  const semEstoque = esgotado(p);
+                  const cores = colorsOf(p);
+                  const tamanhos = sizesOf(p, sel.color);
+                  const volumes = volumesOf(p);
+                  const corPadrao = cores[0];
+                  const fotoDaCor = sel.color && sel.color !== corPadrao ? fotoPrincipal(p.images, sel.color) : undefined;
+                  const foto = fotoDaCor?.src ?? h.thumb ?? fotoPrincipal(p.images, sel.color)?.src;
+                  const recorte = fotoDaCor ? !!fotoDaCor.recorte : !h.thumb && !!fotoInfo(foto)?.alfa;
+                  const resumo = [sel.color, sel.size, sel.volume].filter(Boolean).join(' · ');
+                  const rotulo = `${h.n}. ${p.name}`;
+                  return (
+                    <div
+                      key={h.n}
+                      ref={(el) => {
+                        linhas.current[h.n] = el;
+                      }}
+                      className={styles.linha}
+                      role="group"
+                      aria-label={`${h.n}, ${p.name}`}
+                      data-edicao={emLinha ? 'true' : 'false'}
+                      data-primeira={k === 0 ? 'true' : 'false'}
+                      style={{ order: k * 2 }}
+                    >
+                      <span className={`${styles.linhaFoto} ${recorte ? styles.linhaFotoRecorte : ''}`}>
+                        {foto ? <Foto src={foto} alt="" sizes="(min-width: 900px) 150px, 27vw" /> : null}
+                      </span>
+
+                      <div className={styles.linhaCorpo}>
+                        {incluida && !emLinha ? (
+                          <button type="button" className={styles.linhaNome} onClick={() => editar(h.n, false)}>
+                            {rotulo}
                           </button>
-                        ))}
-                      </div>
-                    </fieldset>
-                  ) : null}
+                        ) : (
+                          <p className={styles.linhaNome}>{rotulo}</p>
+                        )}
+                        <p className={styles.linhaPreco}>{formatBRL(p.priceCents)}</p>
 
-                  {sizes.length > 0 ? (
-                    <fieldset className={styles.optionGroup}>
-                      <legend className={styles.legend}>Tamanho{sel.size ? `: ${sel.size}` : ''}</legend>
-                      <div className={styles.sizeRow}>
-                        {sizes.map((s) => {
-                          const v = findVariant(open.product, { ...sel, size: s });
-                          const out = !v || v.available <= 0;
-                          return (
-                            <button
-                              key={s}
-                              type="button"
-                              className={styles.sizeBtn}
-                              aria-pressed={sel.size === s}
-                              disabled={out}
-                              aria-label={out ? `Tamanho ${s}, esgotado` : `Tamanho ${s}`}
-                              onClick={() => chooseSize(s)}
-                            >
-                              {s}
+                        {semEstoque ? <p className={styles.linhaAviso}>Esgotado</p> : null}
+
+                        {!emLinha && incluida && resumo ? <p className={styles.linhaResumo}>{resumo}</p> : null}
+
+                        {incluida && naSacola(h) ? (
+                          <p className={styles.linhaResumo}>
+                            Na sacola ·{' '}
+                            <button type="button" className={styles.textoBotao} onClick={() => retirarDaSacola(h)}>
+                              Retirar
                             </button>
-                          );
-                        })}
+                          </p>
+                        ) : null}
                       </div>
-                    </fieldset>
-                  ) : null}
 
-                  {volumes.length > 0 ? (
-                    <fieldset className={styles.optionGroup}>
-                      <legend className={styles.legend}>Volume{sel.volume ? `: ${sel.volume}` : ''}</legend>
-                      <div className={styles.sizeRow}>
-                        {volumes.map((vol) => {
-                          const v = findVariant(open.product, { ...sel, volume: vol });
-                          const out = !v || v.available <= 0;
-                          return (
-                            <button
-                              key={vol}
-                              type="button"
-                              className={styles.sizeBtn}
-                              aria-pressed={sel.volume === vol}
-                              disabled={out}
-                              aria-label={out ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
-                              onClick={() => chooseVolume(vol)}
-                            >
-                              {vol}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </fieldset>
-                  ) : null}
+                      {emLinha && !semEstoque ? (
+                        <div className={styles.linhaOpcoes}>
+                            {cores.length > 1 ? (
+                              <fieldset className={styles.opcoes}>
+                                <legend className={styles.opcoesRotulo}>Cor · {sel.color}</legend>
+                                <div className={styles.cores}>
+                                  {cores.map((c) => (
+                                    <button
+                                      key={c}
+                                      type="button"
+                                      className={styles.cor}
+                                      aria-pressed={sel.color === c}
+                                      aria-label={`Cor ${c}`}
+                                      onClick={() => {
+                                        const r = selectionAfterColorChange(p, sel, c);
+                                        escolher(h, selecaoComOpcoesUnicas(p, r.selection), r.notice);
+                                      }}
+                                    >
+                                      <span className={styles.corPonto} style={{ background: swatchFor(c) }} aria-hidden="true" />
+                                    </button>
+                                  ))}
+                                </div>
+                              </fieldset>
+                            ) : cores.length === 1 ? (
+                              <p className={styles.linhaResumo}>Cor · {cores[0]}</p>
+                            ) : null}
 
-                  {inCart ? (
-                    <button type="button" className="btn btn--block" onClick={removeFromBag}>
-                      Retirar da sacola
+                            {tamanhos.length > 1 ? (
+                              <fieldset className={styles.opcoes}>
+                                <legend className="sr-only">Tamanho de {p.name}</legend>
+                                <div className={styles.tamanhos}>
+                                  {tamanhos.map((t) => {
+                                    const v = findVariant(p, { ...sel, size: t });
+                                    const fora = !v || v.available <= 0;
+                                    return (
+                                      <button
+                                        key={t}
+                                        type="button"
+                                        className={styles.tamanho}
+                                        aria-pressed={sel.size === t}
+                                        disabled={fora}
+                                        aria-label={fora ? `Tamanho ${t}, esgotado` : `Tamanho ${t}`}
+                                        onClick={() => escolher(h, { ...sel, size: t })}
+                                      >
+                                        {t}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </fieldset>
+                            ) : tamanhos.length === 1 ? (
+                              <p className={styles.linhaResumo}>Tamanho · {tamanhos[0]}</p>
+                            ) : null}
+
+                            {volumes.length > 1 ? (
+                              <fieldset className={styles.opcoes}>
+                                <legend className="sr-only">Volume de {p.name}</legend>
+                                <div className={styles.tamanhos}>
+                                  {volumes.map((vol) => {
+                                    const v = findVariant(p, { ...sel, volume: vol });
+                                    const fora = !v || v.available <= 0;
+                                    return (
+                                      <button
+                                        key={vol}
+                                        type="button"
+                                        className={styles.tamanho}
+                                        aria-pressed={sel.volume === vol}
+                                        disabled={fora}
+                                        aria-label={fora ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
+                                        onClick={() => escolher(h, { ...sel, volume: vol })}
+                                      >
+                                        {vol}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </fieldset>
+                            ) : volumes.length === 1 ? (
+                              <p className={styles.linhaResumo}>Volume · {volumes[0]}</p>
+                            ) : null}
+                        </div>
+                      ) : null}
+
+                      <button
+                        type="button"
+                        className={styles.linhaSinal}
+                        aria-pressed={incluida}
+                        aria-label={incluida ? `Retirar ${p.name} da seleção` : `Incluir ${p.name}`}
+                        disabled={semEstoque}
+                        onClick={() => alternarInclusao(h.n)}
+                      >
+                        <span className={styles.sinalCaixa}>{incluida ? <IconeCerto /> : <IconeMais />}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+
+                <div className={styles.acao} style={{ ['--ordem' as string]: ordemDaAcao } as CSSProperties}>
+                  {incluidasNoLook.length > 1 ? (
+                    <p className={styles.total}>
+                      <span>Total · {incluidasNoLook.length} peças</span>
+                      <strong>{formatBRL(total)}</strong>
+                    </p>
+                  ) : null}
+                  {tudoNaSacola ? (
+                    <button type="button" className={`${styles.botao} ${styles.botaoClaro}`} onClick={openDrawer}>
+                      Ver sacola
                     </button>
                   ) : (
-                    <button type="button" className={styles.addBtn} onClick={addToBag}>
-                      <BagIcon />
+                    <button type="button" className={styles.botao} onClick={adicionar}>
                       Adicionar à sacola
                     </button>
                   )}
-
-                  <button type="button" className="btn btn--ghost btn--small" onClick={() => setOpenN(null)}>
-                    Fechar peça
-                  </button>
+                  <p
+                    className={`${styles.aviso} ${aviso?.tom === 'erro' ? styles.avisoErro : ''}`}
+                    role={aviso?.tom === 'erro' ? 'alert' : 'status'}
+                    hidden={!aviso}
+                  >
+                    {aviso?.texto}
+                  </p>
                 </div>
               </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ol>
-
-            {notice ? (
-              <p className={notice.tone === 'erro' ? 'field-error' : 'hint'} role={notice.tone === 'erro' ? 'alert' : 'status'}>
-                {notice.text}
-              </p>
-            ) : null}
+            </div>
           </div>
-        </section>
+        </aside>
       </div>
-    </div>
+    </section>
   );
 }

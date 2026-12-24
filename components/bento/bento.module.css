@@ -269,3 +269,9 @@
     transform: none;
   }
 }
+
+/* O painel "Neste look" aberto pede o canto livre: o Bento sai do caminho e volta quando o painel fecha. */
+:global(html[data-painel-look='aberto']) .root {
+  visibility: hidden;
+  pointer-events: none;
+}

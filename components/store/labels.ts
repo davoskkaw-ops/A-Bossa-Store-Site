@@ -67,7 +67,8 @@ export function sortSizes(sizes: string[]): string[] {
 /** Amostras de cor (apenas apresentação). Cores fora da lista usam um tom neutro. */
 const SWATCH: Record<string, string> = {
   Marfim: '#F8F4EB',
-  Linho: '#EFE7D9',
+  Linho: '#E4D8C6',
+  Areia: '#D8C6A6',
   Café: '#39271F',
   Cacau: '#564036',
   Caramelo: '#A8693A',

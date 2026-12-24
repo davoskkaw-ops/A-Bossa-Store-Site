@@ -6,6 +6,7 @@ import { useCart } from '@/components/cart/CartProvider';
 import { BagIcon, MenuIcon, SearchIcon, UserIcon } from './Icons';
 import { MenuPanel } from './MenuPanel';
 import { SearchPanel } from './SearchPanel';
+import { Assinatura } from './Wordmark';
 
 export interface HeaderUser {
   name: string;
@@ -116,8 +117,10 @@ export function Header({ user }: { user: HeaderUser | null }) {
           </div>
 
           <Link href="/" className="site-brand" aria-label="Bossa, página inicial">
-            <span className="site-brand__name">Bossa</span>
-            <span className="site-brand__est">EST. 2026</span>
+            <Assinatura className="site-brand__name" />
+            <span className="site-brand__est" aria-hidden="true">
+              EST. 2026
+            </span>
           </Link>
 
           <div className="site-header__right">
