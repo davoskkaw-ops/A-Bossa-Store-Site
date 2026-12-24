@@ -1,10 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { addLine, removeLine, setLineQty, totalQty, type CartLine } from '@/lib/domain/cart';
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { addLine, linhasValidas, removeLine, setLineQty, totalQty, type CartLine } from '@/lib/domain/cart';
 import type { SnapshotProduct } from '@/lib/domain/snapshot';
-
-const STORAGE_KEY = 'bossa.sacola.v1';
+import { useSacolaDaConta } from './useSacolaDaConta';
 
 interface CartContextValue {
   lines: CartLine[];
@@ -26,40 +25,13 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-function sanitize(raw: unknown): CartLine[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .filter(
-      (l): l is CartLine =>
-        !!l && typeof l.productId === 'string' && typeof l.variantId === 'string' && Number.isInteger(l.qty) && l.qty > 0 && l.qty <= 10,
-    )
-    .slice(0, 50);
-}
-
-export function CartProvider({ catalog, children }: { catalog: SnapshotProduct[]; children: ReactNode }) {
+export function CartProvider({ catalog, contaId, children }: { catalog: SnapshotProduct[]; contaId: string | null; children: ReactNode }) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [ready, setReady] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
 
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      setLines(raw ? sanitize(JSON.parse(raw)) : []);
-    } catch {
-      setLines([]);
-    }
-    setReady(true);
-  }, []);
-
-  useEffect(() => {
-    if (!ready) return;
-    try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
-    } catch {
-      /* armazenamento cheio ou bloqueado: a sacola segue na sessão */
-    }
-  }, [lines, ready]);
+  useSacolaDaConta(contaId, lines, setLines, ready, setReady);
 
   const availableOf = useCallback(
     (productId: string, variantId: string) => {
@@ -99,7 +71,7 @@ export function CartProvider({ catalog, children }: { catalog: SnapshotProduct[]
   }, []);
 
   const clear = useCallback(() => setLines([]), []);
-  const replaceLines = useCallback((next: CartLine[]) => setLines(sanitize(next)), []);
+  const replaceLines = useCallback((next: CartLine[]) => setLines(linhasValidas(next)), []);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 

@@ -1,5 +1,6 @@
 // Modelo de dados compartilhado por vitrine, compra, gestão e estúdio.
 // Todos os valores monetários ficam em centavos (inteiros). Nunca use float para dinheiro.
+import type { CartLine } from '@/lib/domain/cart';
 
 export type Department = 'feminino' | 'masculino' | 'complementos';
 
@@ -189,6 +190,8 @@ export interface UserAccount {
   passwordHash: string;
   roles: Role[];
   favorites: string[];
+  /** Sacola guardada na conta, a mesma em qualquer navegador. Ausente = vazia. */
+  cart?: CartLine[];
   addresses: Address[];
   /** Preferências de canal e de alerta. Ausente = padrão (ver lib/domain/preferences.ts). */
   preferences?: CustomerPreferences;

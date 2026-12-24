@@ -113,7 +113,7 @@ async function validarEtapa(prev: CadastroState, formData: FormData): Promise<Ca
     return { ...manterVerificacao(prev), error: validacao.error, tentativasRestantes: validacao.tentativasRestantes };
   }
   await writeSessionCookie(validacao.userId, ['cliente']);
-  // Volta para onde a pessoa estava (ex.: o checkout). A sacola fica no navegador e não é refeita.
+  // Volta para onde a pessoa estava (ex.: o checkout). A sacola do navegador se une à da conta.
   redirect(safeNext(formData.get('next')));
 }
 
@@ -179,7 +179,7 @@ export async function recuperarAction(prev: RecuperarState, formData: FormData):
     const resultado = await redefinirSenhaComCodigo(verificacaoId, codigo, password);
     if (!resultado.ok) return { ...manter, error: resultado.error, campo: 'codigo' };
     await writeSessionCookie(resultado.userId, resultado.roles);
-    // Volta para onde a pessoa estava (ex.: o checkout). A sacola fica no navegador e não é refeita.
+    // Volta para onde a pessoa estava (ex.: o checkout). A sacola do navegador se une à da conta.
     redirect(safeNext(formData.get('next')));
   }
 

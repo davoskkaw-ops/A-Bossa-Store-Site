@@ -12,7 +12,7 @@ export const POLICY_PAGES = {
   cookies: {
     title: 'Cookies',
     paragraphs: [
-      'Usamos um cookie de sessão para manter você conectado e um armazenamento local do navegador para guardar a sacola neste aparelho.',
+      'Usamos um cookie de sessão para manter você conectado e o armazenamento local do navegador para guardar a sacola neste aparelho. Depois que você entra, a sacola também fica guardada na sua conta e aparece em outros aparelhos.',
       'Não usamos cookies de publicidade. Se isso mudar, esta página será atualizada antes.',
     ],
   },
