@@ -23,7 +23,7 @@ import type {
 } from '@/lib/data/types';
 import { pendenciasDaAbertura, recorteDaPeca, type PecaDaAbertura } from '@/lib/domain/abertura';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
-import { estimatedProfitCents, movimentoDoPedido, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
+import { custosDoItem, estimatedProfitCents, movimentoDoPedido, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
 import { ENQUADRAMENTO_PADRAO, enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { normalizeText } from '@/lib/domain/catalog';
@@ -1286,7 +1286,7 @@ export function resumoPeriodo(state: StoreState, now: Date, dias: number, taxasP
     let lucroDaVenda = -o.discountCents;
     for (const i of o.items) {
       const prod = state.products.find((p) => p.id === i.productId);
-      const lucroItem = estimatedProfitCents({ priceCents: i.unitPriceCents, costCents: prod?.costCents, feesPercent: taxasPercent });
+      const lucroItem = estimatedProfitCents({ priceCents: i.unitPriceCents, feesPercent: taxasPercent, ...custosDoItem(i, prod) });
       if (lucroItem !== null) lucroDaVenda += lucroItem * i.qty;
       else if (!m.desfeito) semCusto.add(prod?.name ?? i.name);
     }

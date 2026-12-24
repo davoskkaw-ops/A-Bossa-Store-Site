@@ -227,7 +227,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
         <div className={styles.formGrid}>
           <Texto id="price" label="Preço em reais *" value={v.priceText} onChange={(x) => set('priceText', x)} erro={erros.priceText} ajuda="Por exemplo, 189,00." inputMode="decimal" />
           <Texto id="cost" label="Custo unitário em reais" value={v.costText} onChange={(x) => set('costText', x)} erro={erros.costText} ajuda="Sem custo, o lucro fica incompleto." inputMode="decimal" />
-          <Texto id="unit-expense" label="Despesas por unidade em reais" value={v.unitExpenseText ?? ''} onChange={(x) => set('unitExpenseText', x)} erro={erros.unitExpenseText} ajuda="Embalagem e separação. Entram no preço sugerido." inputMode="decimal" />
+          <Texto id="unit-expense" label="Despesas por unidade em reais" value={v.unitExpenseText ?? ''} onChange={(x) => set('unitExpenseText', x)} erro={erros.unitExpenseText} ajuda="Embalagem e separação. Entram no preço sugerido e no lucro." inputMode="decimal" />
         </div>
       </fieldset>
 

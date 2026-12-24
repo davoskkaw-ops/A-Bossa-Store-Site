@@ -213,7 +213,7 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
         <section className={styles.quadro} aria-labelledby="simulacao-titulo">
           <h2 id="simulacao-titulo" style={{ marginBottom: 18 }}>Simulação</h2>
           <TextField id="sim-subtotal" label="Subtotal da compra em reais" inputMode="decimal" value={simSubtotal} onChange={(e) => setSimSubtotal(e.target.value)} />
-          <TextField id="sim-custo" label="Custo das peças em reais" inputMode="decimal" value={simCusto} onChange={(e) => setSimCusto(e.target.value)} />
+          <TextField id="sim-custo" label="Custo das peças em reais" inputMode="decimal" value={simCusto} onChange={(e) => setSimCusto(e.target.value)} hint="Some as despesas por unidade, como a embalagem." />
           <TextField id="sim-frete" label="Frete em reais" inputMode="decimal" value={simFrete} onChange={(e) => setSimFrete(e.target.value)} hint="Vazio usa o valor da entrega local." />
           <Marcar checked={simPix} onChange={(e) => setSimPix(e.target.checked)}>Pagamento por Pix</Marcar>
           {total === null ? (

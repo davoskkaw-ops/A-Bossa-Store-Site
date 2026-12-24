@@ -1,5 +1,5 @@
 // Preço, margem, lançamentos e conciliação. Fórmula do guia (página 17): preço = (custo + despesas) / (1 - taxas - margem).
-import type { FinanceEntry, Order } from '@/lib/data/types';
+import type { FinanceEntry, Order, OrderItem, Product } from '@/lib/data/types';
 import { contestacaoAberta } from './contestacao';
 import { formatBRL } from './money';
 import { restanteADevolver, totalDevolvido } from './reembolso';
@@ -53,6 +53,21 @@ export function estimatedProfitCents(input: ProfitInput): number | null {
 }
 
 /**
+ * Custo e despesa de uma unidade vendida: os do dia da venda, guardados no pedido. Pedido antigo, que não guardou
+ * nenhum dos dois, usa os atuais da peça.
+ */
+export function custosDoItem(
+  item: Pick<OrderItem, 'unitCostCents' | 'unitExpenseCents'>,
+  peca: Pick<Product, 'costCents' | 'unitExpenseCents'> | undefined,
+): { costCents: number | undefined; unitExpenseCents: number } {
+  const guardou = item.unitCostCents !== undefined || item.unitExpenseCents !== undefined;
+  return {
+    costCents: item.unitCostCents ?? peca?.costCents,
+    unitExpenseCents: (guardou ? item.unitExpenseCents : peca?.unitExpenseCents) ?? 0,
+  };
+}
+
+/**
  * Base da margem da simulação (P-43): subtotal menos descontos concedidos. Frete não entra no lucro.
  */
 export function baseMargemCents(input: { subtotalCents: number; descontoCents: number }): number {
@@ -70,7 +85,7 @@ export function margemSimulada(input: { totalCents: number; custoCents: number |
 
 /** Texto da regra do lucro estimado, mostrado nas telas de financeiro, visão geral e relatórios. */
 export function regraLucroTexto(feesPercent: number): string {
-  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra. Devoluções saem das vendas e do lucro no dia em que são registradas; pedido estornado antes do envio sai inteiro da conta.`;
+  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra. Custo e despesas são os do dia da venda; em pedido antigo, os atuais da peça. Devoluções saem das vendas e do lucro no dia em que são registradas; pedido estornado antes do envio sai inteiro da conta.`;
 }
 
 // ---------------------------------------------------------------- Lançamentos (P-49)
