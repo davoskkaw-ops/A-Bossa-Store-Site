@@ -1300,9 +1300,3 @@ export function totaisPorSituacao(state: StoreState) {
   }
   return { porExpedicao, porPagamento, conciliacao: state.orders.filter((o) => o.reconciliationNeeded).length };
 }
-
-/** Histórico recente para a tela de configurações (sem os snapshots). */
-export function historicoRecente(state: StoreState, limite = 40): AuditEntry[] {
-  return state.audit.slice(-limite).reverse().map((e) => ({ ...e, text: textoAuditoria(e.text) }));
-}
-

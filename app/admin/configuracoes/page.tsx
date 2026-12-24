@@ -5,7 +5,8 @@ import { NavConfiguracoes } from '@/components/admin/NavConfiguracoes';
 import { dataHora } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
-import { ART_KINDS, ART_LABEL, historicoRecente } from '@/lib/services/admin-catalog';
+import { ART_KINDS, ART_LABEL } from '@/lib/services/admin-catalog';
+import { historicoRecente } from '@/lib/services/historico';
 
 export const metadata = { title: 'Configurações' };
 
