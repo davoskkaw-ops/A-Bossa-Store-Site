@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FotoPeca } from '@/components/ui/FotoPeca';
 import { EditorDaPeca } from '@/components/studio/EditorDaPeca';
 import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AgendarForm, RejeitarForm } from '@/components/studio/StudioForms';
@@ -9,8 +8,9 @@ import { canEditVersion, canRegenerate } from '@/lib/domain/content';
 import { medidaDaFoto, QUADROS, quadrosDaPeca, textoDoEnquadramento } from '@/lib/domain/enquadramento';
 import { formatBRL } from '@/lib/domain/money';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
-import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao } from '../../dados';
+import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, miniaturaDaVersao, mudancasDaVersao } from '../../dados';
 import { Envios } from '../../Envios';
+import { MiniaturaDaPeca } from '../../MiniaturaDaPeca';
 import styles from '../../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
 
@@ -123,7 +123,7 @@ export default async function RevisaoPage({
               const naTela = v.id === atual?.id;
               return (
                 <li key={v.id} aria-current={naTela ? 'true' : undefined}>
-                  <FotoPeca src={fotoDaVersao(job, v, product)} alt={`Versão ${i + 1} de ${row.productName}`} proporcao="4 / 5" sizes="(min-width: 900px) 140px, 34vw" />
+                  <MiniaturaDaPeca foto={miniaturaDaVersao(job, v, product)} alt={`Versão ${i + 1} de ${row.productName}`} sizes="(min-width: 900px) 140px, 34vw" />
                   <div>
                     <h3>Versão {i + 1}</h3>
                     {v.id === job.approvedVersionId && <p className="badge badge--ok">Versão aprovada</p>}

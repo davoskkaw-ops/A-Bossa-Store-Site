@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { FotoPeca } from '@/components/ui/FotoPeca';
 import { formatDateTime, libraryRows } from '@/lib/services/content';
 import { fotosDasVersoes } from '../dados';
+import { MiniaturaDaPeca } from '../MiniaturaDaPeca';
 import styles from '../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
 
@@ -25,7 +25,7 @@ export default async function BibliotecaPage() {
           {rows.map((r) => (
             <li key={r.versionId}>
               <Link href={`/estudio/aprovacoes/${encodeURIComponent(r.jobId)}?versao=${encodeURIComponent(r.versionId)}`}>
-                <FotoPeca src={fotos.get(r.versionId)?.src} alt="" proporcao="4 / 5" sizes="(min-width: 1200px) 20vw, (min-width: 700px) 30vw, 45vw" />
+                <MiniaturaDaPeca foto={fotos.get(r.versionId)} alt="" sizes="(min-width: 1200px) 20vw, (min-width: 700px) 30vw, 45vw" />
                 <h2>{r.productName}</h2>
                 <p>
                   {r.channelsLabel} · versão {r.versionNumber}

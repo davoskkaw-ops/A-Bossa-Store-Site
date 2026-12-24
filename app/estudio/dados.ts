@@ -1,10 +1,10 @@
 // Leituras do estúdio para as telas: qual fotografia representa cada peça e cada versão.
 // Só lê produtos, tarefas de conteúdo e campanhas. Pedidos, endereços e expedição ficam fora daqui.
 import { read } from '@/lib/data/repository';
-import type { Campaign, ContentJob, ContentVersion, Product, ProductImage } from '@/lib/data/types';
-import { medidaDaFoto } from '@/lib/domain/enquadramento';
+import type { Campaign, ContentJob, ContentVersion, EnquadramentoDaPeca, Product, ProductImage, QuadroDaPeca } from '@/lib/data/types';
+import { medidaDaFoto, quadrosDaPeca } from '@/lib/domain/enquadramento';
 import { fotoNoCorpo, fotoPrincipal } from '@/lib/domain/fotos';
-import { nomeDaCena } from '@/components/studio/PreviaDoCanal';
+import { cenasDaPrevia, nomeDaCena } from '@/components/studio/PreviaDoCanal';
 import type { BaseEditor, ImagemEditor } from '@/components/studio/EditorDaPeca';
 
 export const DURACAO_SUGERIDA = 15;
@@ -87,31 +87,48 @@ export function mudancasDaVersao(job: ContentJob, version: ContentVersion, produ
   return out;
 }
 
-export interface FotoDaTarefa {
+/** Miniatura de uma versão: a foto e o recorte que a revisão mostra. */
+export interface FotoDaPeca {
   src?: string;
-  alt: string;
+  quadro: QuadroDaPeca;
+  enquadramento?: EnquadramentoDaPeca;
+  foco?: string;
+}
+
+/** No vídeo, a miniatura é a primeira cena. Com dois canais de anúncio, vale o quadro do primeiro. */
+export function miniaturaDaVersao(job: ContentJob, version: ContentVersion | undefined, product: Product | null | undefined): FotoDaPeca {
+  const quadro = quadrosDaPeca(job.format, job.channels)[0];
+  let src = fotoDaVersao(job, version, product);
+  if (job.format === 'video_vertical' && version && product) {
+    const imagens = imagensDoEditor(product, src);
+    const base = baseDoEditor(job, version, imagens, src);
+    src = cenasDaPrevia(base.cenas, imagens, base.imagem)[0]?.src ?? src;
+  }
+  // Anúncio sem canal de anúncio usa o recorte do post; os outros têm o recorte padrão do próprio quadro.
+  const foco = quadro === 'quadrado' && !job.channels.includes('meta_ads') ? '50% 10%' : undefined;
+  return { src, quadro, enquadramento: version?.enquadramentos?.[quadro], foco };
 }
 
 /** Miniatura de cada tarefa (versão aprovada ou a mais recente), pelo id da tarefa. */
-export async function fotosDasTarefas(): Promise<Map<string, FotoDaTarefa>> {
+export async function fotosDasTarefas(): Promise<Map<string, FotoDaPeca>> {
   return read((s) => {
-    const m = new Map<string, FotoDaTarefa>();
+    const m = new Map<string, FotoDaPeca>();
     for (const job of s.contentJobs) {
       const product = s.products.find((p) => p.id === job.productId);
       const v = job.versions.find((x) => x.id === job.approvedVersionId) ?? job.versions[job.versions.length - 1];
-      m.set(job.id, { src: fotoDaVersao(job, v, product), alt: product?.name ?? 'Produto removido' });
+      m.set(job.id, miniaturaDaVersao(job, v, product));
     }
     return m;
   });
 }
 
 /** Miniatura de cada versão, pelo id da versão. */
-export async function fotosDasVersoes(): Promise<Map<string, { src?: string; formato: ContentJob['format'] }>> {
+export async function fotosDasVersoes(): Promise<Map<string, FotoDaPeca>> {
   return read((s) => {
-    const m = new Map<string, { src?: string; formato: ContentJob['format'] }>();
+    const m = new Map<string, FotoDaPeca>();
     for (const job of s.contentJobs) {
       const product = s.products.find((p) => p.id === job.productId);
-      for (const v of job.versions) m.set(v.id, { src: fotoDaVersao(job, v, product), formato: job.format });
+      for (const v of job.versions) m.set(v.id, miniaturaDaVersao(job, v, product));
     }
     return m;
   });

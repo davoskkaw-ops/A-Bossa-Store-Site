@@ -39,7 +39,7 @@ export default async function VisaoGeralPage() {
       key={j.id}
       id={j.id}
       nome={j.productName}
-      foto={fotos.get(j.id)?.src}
+      foto={fotos.get(j.id)}
       dados={[j.channelsLabel, j.formatLabel, `Origem: ${j.origemLabel.toLowerCase()}`, versoes(j.versionCount)]}
       situacao={j.statusLabel}
       tom={tom}
@@ -115,7 +115,7 @@ export default async function VisaoGeralPage() {
                 key={j.id}
                 id={j.id}
                 nome={j.productName}
-                foto={fotos.get(j.id)?.src}
+                foto={fotos.get(j.id)}
                 dados={[j.channelsLabel, j.formatLabel]}
                 situacao={j.statusLabel}
                 acao={

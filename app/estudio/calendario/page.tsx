@@ -51,7 +51,7 @@ export default async function CalendarioPage() {
                   key={j.id}
                   id={j.id}
                   nome={j.productName}
-                  foto={fotos.get(j.id)?.src}
+                  foto={fotos.get(j.id)}
                   dados={[j.scheduledLabel, j.channelsLabel, j.formatLabel, j.approvedVersionNumber !== undefined && `versão ${j.approvedVersionNumber}`]}
                   situacao={falhou ? 'Agendado, publicação não concluída' : gate.ok ? j.statusLabel : 'Agendado, publicação pendente'}
                   tom={falhou ? 'erro' : gate.ok ? 'ok' : 'alerta'}
@@ -97,7 +97,7 @@ export default async function CalendarioPage() {
                   key={j.id}
                   id={j.id}
                   nome={j.productName}
-                  foto={fotos.get(j.id)?.src}
+                  foto={fotos.get(j.id)}
                   dados={[j.scheduledLabel, j.channelsLabel]}
                   situacao={passou ? 'Pausado, horário já passou' : j.statusLabel}
                   tom={passou ? 'alerta' : undefined}
@@ -134,7 +134,7 @@ export default async function CalendarioPage() {
                 key={j.id}
                 id={j.id}
                 nome={j.productName}
-                foto={fotos.get(j.id)?.src}
+                foto={fotos.get(j.id)}
                 dados={[j.channelsLabel, j.approvedVersionNumber !== undefined && `versão ${j.approvedVersionNumber}`, `aprovada por ${j.approvedBy ?? 'responsável'}`]}
                 situacao={j.statusLabel}
                 tom="ok"
