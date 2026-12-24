@@ -10,12 +10,12 @@ import {
   iniciarSeparacao,
   liberarExpedicao,
   marcarEnviado,
-  preverEstorno,
   registrarFoto,
   reabrirSeparacao,
   salvarConferencia,
   salvarRastreio,
 } from '@/lib/services/fulfillment';
+import { registrarReembolso } from '@/lib/services/reembolso';
 import { contagensParaResolver } from '@/lib/services/admin-catalog';
 
 // O seed compartilha arrays de módulo (produtos, looks, vitrine). Cada teste parte de uma cópia.
@@ -239,8 +239,9 @@ describe('registro de expedição em 6 passos (guia, página 18)', () => {
 describe('estorno pelo fluxo de pagamento', () => {
   it('só estorna pagamento aprovado e exige motivo', () => {
     const state = estadoLimpo();
-    expect(preverEstorno(state, 'ord-1040', 'Cliente pediu').ok).toBe(false);
-    expect(preverEstorno(state, 'ord-1042', 'x').ok).toBe(false);
-    expect(preverEstorno(state, 'ord-1042', 'Produto com defeito').ok).toBe(true);
+    const estornar = (id: string, motivo: string) => registrarReembolso(state, id, { valorCents: 100, motivo, chave: `${id}-${motivo}` }, ATOR, AGORA);
+    expect(estornar('ord-1040', 'Cliente pediu').ok).toBe(false);
+    expect(estornar('ord-1042', 'x').ok).toBe(false);
+    expect(estornar('ord-1042', 'Produto com defeito').ok).toBe(true);
   });
 });

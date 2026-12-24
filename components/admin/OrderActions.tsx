@@ -4,8 +4,10 @@ import Link from 'next/link';
 import { useState } from 'react';
 import styles from '@/app/admin/admin.module.css';
 import { TextField } from '@/components/store/Field';
+import { parseBRLToCents } from '@/lib/domain/money';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
+import { reais } from './format';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import {
@@ -13,14 +15,15 @@ import {
   iniciarSeparacaoAction,
   marcarEntregueAction,
   marcarEnviadoAction,
-  registrarEstornoAction,
+  registrarReembolsoAction,
   resolverConciliacaoAction,
 } from '@/app/actions/admin';
 
 export interface AcoesPedido {
   orderId: string;
   podeGestao: boolean;
-  pagoAprovado: boolean;
+  /** Quanto do pagamento aprovado ainda pode voltar ao cliente. 0 = sem estorno a registrar. */
+  aDevolverCents: number;
   inicio: { ok: boolean; reason?: string };
   podeCancelar: boolean;
   motivoCancelar?: string;
@@ -38,8 +41,6 @@ export function OrderActions(a: AcoesPedido) {
   const [motivo, setMotivo] = useState('');
   const [codigo, setCodigo] = useState(a.trackingCode ?? '');
   const [postado, setPostado] = useState(false);
-  const [motivoEstorno, setMotivoEstorno] = useState('');
-  const [confirmaEstorno, setConfirmaEstorno] = useState(false);
   const [motivoConciliacao, setMotivoConciliacao] = useState('');
 
   return (
@@ -117,16 +118,41 @@ export function OrderActions(a: AcoesPedido) {
         </section>
       ) : null}
 
-      {a.podeGestao && a.pagoAprovado ? (
+      {a.podeGestao && a.aDevolverCents > 0 ? (
         <section aria-labelledby="acao-estorno" className={cls.stack}>
           <h3 id="acao-estorno">Estorno</h3>
-          <form onSubmit={(e) => { e.preventDefault(); acao.executar(() => registrarEstornoAction(a.orderId, motivoEstorno)); }}>
-            <AreaField id="motivo-estorno" label="Motivo do estorno" value={motivoEstorno} onChange={(e) => setMotivoEstorno(e.target.value)} required minLength={3} maxLength={200} />
-            <Marcar checked={confirmaEstorno} onChange={(e) => setConfirmaEstorno(e.target.checked)}>Confirmo o estorno do pagamento aprovado.</Marcar>
-            <button type="submit" className="btn" style={{ marginTop: 8 }} disabled={acao.pendente || !confirmaEstorno}>Registrar estorno</button>
-          </form>
+          {/* A cada devolução registrada, o formulário recomeça com o que ainda falta. */}
+          <EstornoForm key={a.aDevolverCents} orderId={a.orderId} restanteCents={a.aDevolverCents} acao={acao} />
         </section>
       ) : null}
     </div>
+  );
+}
+
+function EstornoForm({ orderId, restanteCents, acao }: { orderId: string; restanteCents: number; acao: ReturnType<typeof useAcao> }) {
+  const [valor, setValor] = useState((restanteCents / 100).toFixed(2).replace('.', ','));
+  const [motivo, setMotivo] = useState('');
+  const [confirma, setConfirma] = useState(false);
+  const [erros, setErros] = useState<Record<string, string>>({});
+  // Uma chave por formulário aberto: clique repetido ou nova tentativa após queda de conexão não devolve duas vezes.
+  const [chave] = useState(() => crypto.randomUUID());
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        setErros({});
+        acao.executar(
+          () => registrarReembolsoAction(orderId, { valorCents: parseBRLToCents(valor) ?? 0, motivo, chave }),
+          undefined,
+          (r) => setErros(r?.erros ?? {}),
+        );
+      }}
+    >
+      <TextField id="valor-estorno" label="Valor a devolver (R$)" inputMode="decimal" autoComplete="off" value={valor} onChange={(e) => setValor(e.target.value)} error={erros.valor} hint={`Pode devolver até ${reais(restanteCents)}. Devolver tudo encerra o pedido que ainda não saiu.`} required />
+      <AreaField id="motivo-estorno" label="Motivo do estorno" value={motivo} onChange={(e) => setMotivo(e.target.value)} error={erros.motivo} required minLength={3} maxLength={200} />
+      <Marcar checked={confirma} onChange={(e) => setConfirma(e.target.checked)}>Confirmo que este valor já foi devolvido no painel do provedor de pagamento.</Marcar>
+      <button type="submit" className="btn" style={{ marginTop: 8 }} disabled={acao.pendente || !confirma}>Registrar devolução</button>
+    </form>
   );
 }

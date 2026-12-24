@@ -7,6 +7,7 @@ import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
 import { linhasDoPedido, podeTentarDeNovo } from '@/lib/domain/tentativas';
+import { totalDevolvido } from '@/lib/domain/reembolso';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
   return read((s) => s.products.filter((p) => p.status === 'publicado'));
@@ -96,6 +97,8 @@ export interface OrderView {
   discountCents: number;
   shippingCents: number;
   totalCents: number;
+  /** Quanto já voltou ao cliente. 0 = nada foi devolvido. */
+  devolvidoCents: number;
   shippingLabel: string;
   trackingCode?: string;
   address: Omit<Address, 'id'>;
@@ -139,6 +142,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     discountCents: o.discountCents,
     shippingCents: o.shippingCents,
     totalCents: o.totalCents,
+    devolvidoCents: totalDevolvido(o),
     shippingLabel: o.shippingLabel,
     trackingCode: o.trackingCode,
     address: {

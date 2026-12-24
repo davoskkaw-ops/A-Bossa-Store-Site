@@ -10,6 +10,7 @@ import { OrderActions } from '@/components/admin/OrderActions';
 import styles from '@/app/admin/admin.module.css';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { PAYMENT_LABEL } from '@/lib/domain/orders';
+import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
 export const metadata = { title: 'Pedido' };
@@ -41,6 +42,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       discountCents: o.discountCents,
       shippingCents: o.shippingCents,
       totalCents: o.totalCents,
+      devolvidoCents: totalDevolvido(o),
+      restanteCents: restanteADevolver(o),
       couponCode: o.couponCode,
       method: o.payment.method,
       parcelas: o.payment.installments,
@@ -120,6 +123,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                 <dt>Descontos{v.couponCode ? ` (cupom ${v.couponCode})` : ''}</dt><dd>{v.discountCents ? `- ${reais(v.discountCents)}` : reais(0)}</dd>
                 <dt>Entrega</dt><dd>{reais(v.shippingCents)}</dd>
                 <dt>Total</dt><dd><strong style={{ fontWeight: 500, fontSize: 18 }}>{reais(v.totalCents)}</strong></dd>
+                {v.devolvidoCents > 0 ? <><dt>Devolvido ao cliente</dt><dd>{reais(v.devolvidoCents)}</dd></> : null}
               </dl>
             </section>
           ) : null}
@@ -180,7 +184,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
           <OrderActions
             orderId={v.id}
             podeGestao={podeGestao}
-            pagoAprovado={v.payment === 'aprovado'}
+            aDevolverCents={v.payment === 'aprovado' ? v.restanteCents : 0}
             inicio={v.acoes.inicio}
             podeCancelar={v.acoes.podeCancelar}
             motivoCancelar={v.acoes.motivoCancelar}

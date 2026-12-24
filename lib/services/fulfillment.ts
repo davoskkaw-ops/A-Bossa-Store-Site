@@ -15,6 +15,7 @@ import {
   validarFotoDataUrl,
   type RegistroVolume,
 } from '@/lib/domain/packing';
+import { anotarRestante } from '@/lib/domain/reembolso';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 import type {
@@ -122,7 +123,8 @@ function orderOf(state: StoreState, id: string): Order | null {
   return state.orders.find((o) => o.id === id) ?? null;
 }
 
-function log(state: StoreState, o: Order, actor: string, texto: string, now: Date) {
+/** Linha do histórico do pedido e da auditoria, com quem fez e o horário. */
+export function log(state: StoreState, o: Order, actor: string, texto: string, now: Date) {
   const at = now.toISOString();
   o.events.push({ at, actor, text: texto });
   o.updatedAt = at;
@@ -273,26 +275,6 @@ export function cancelarPedido(state: StoreState, orderId: string, motivo: strin
   o.cancelledAt = now.toISOString();
   log(state, o, actor, `cancelado: ${motivo.trim()}. Cobrança encerrada e reserva liberada.`, now);
   return ok('Pedido cancelado.');
-}
-
-/** Pré-verificação do estorno. A escrita do pagamento é feita por applyPaymentEvent (lib/services/payments.ts). */
-export function preverEstorno(state: StoreState, orderId: string, motivo: string): Resultado {
-  const o = orderOf(state, orderId);
-  if (!o) return falha('Pedido não encontrado.');
-  const erroMotivo = motivoValido(motivo);
-  if (erroMotivo) return falha(erroMotivo);
-  if (o.payment.status !== 'aprovado') return falha('Só é possível estornar pagamento aprovado.');
-  return ok('Estorno pode ser registrado.');
-}
-
-export function registrarEstornoNoPedido(state: StoreState, orderId: string, motivo: string, actor: string, now: Date): Resultado {
-  const o = orderOf(state, orderId);
-  if (!o) return falha('Pedido não encontrado.');
-  const aviso = o.fulfillment === 'enviado' || o.fulfillment === 'entregue'
-    ? ' Pedido já enviado: a devolução física é tratada fora do painel.'
-    : '';
-  log(state, o, actor, `estorno registrado: ${motivo.trim()}.${aviso}`, now);
-  return ok('Estorno registrado no pedido.');
 }
 
 /** Reabre a separação de um pedido embalado, ou de um volume liberado e ainda não enviado. */
@@ -603,6 +585,7 @@ export function resolverConciliacao(
     if (reposicao.length) state.products = restock(state.products, reposicao);
     o.stockConsumed = false;
   }
+  anotarRestante(o, { id: `conciliacao-${now.getTime()}`, reason: motivo.trim(), actor, at: now.toISOString() });
   o.payment.status = 'estornado';
   o.fulfillment = 'cancelado';
   o.reconciliationNeeded = false;

@@ -3,6 +3,7 @@ import { read, write } from '@/lib/data/repository';
 import type { Order, OrderAmounts, PaymentAttempt, PaymentStatus, StoreState } from '@/lib/data/types';
 import { arquivarTentativa } from '@/lib/domain/tentativas';
 import { canTransitionPayment, isLateApproval } from '@/lib/domain/orders';
+import { anotarRestante } from '@/lib/domain/reembolso';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 
@@ -66,6 +67,26 @@ function aplicarNaTentativaAnterior(
   order.payment = { method, status, providerRef, idempotencyKey, expiresAt, installments };
   pushEvent(order, 'pagamento', 'Pagamento aprovado em uma tentativa anterior. Enviado para conciliação antes da expedição.', at);
   return feito('Tentativa anterior paga: enviado para conciliação.');
+}
+
+/** Pagamento estornado por inteiro: devolve o estoque do que não saiu e encerra o pedido. Dentro de uma escrita. */
+export function estornarNoEstado(state: StoreState, order: Order, at: string): void {
+  const naoEntregue = order.fulfillment !== 'enviado' && order.fulfillment !== 'entregue';
+  order.payment.status = 'estornado';
+  if (naoEntregue && (order.packages ?? []).some((p) => !!p.shippedAt)) {
+    // Parte do pedido já saiu: as unidades enviadas não voltam ao estoque e o pedido não é cancelado sozinho.
+    // A conciliação manual decide o que repor (resolverConciliacao, com 'estornar').
+    order.reconciliationNeeded = true;
+    pushEvent(order, 'pagamento', 'Estorno após envio parcial: conciliação manual', at);
+    return;
+  }
+  if (order.stockConsumed && naoEntregue) {
+    state.products = restock(state.products, itemsOf(order));
+    // Sem isto, fechar a conciliação do mesmo pedido devolveria as peças ao estoque outra vez.
+    order.stockConsumed = false;
+  }
+  if (naoEntregue) order.fulfillment = 'cancelado';
+  pushEvent(order, 'pagamento', 'Pagamento estornado.', at);
 }
 
 /** Aplica um evento de pagamento dentro de uma única escrita. Retorna o resultado para o log. */
@@ -143,21 +164,8 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
       if (order.fulfillment === 'a_separar') order.fulfillment = 'cancelado';
       pushEvent(order, 'pagamento', event.status === 'recusado' ? 'Pagamento recusado.' : 'Pagamento expirado.', at);
     } else if (event.status === 'estornado') {
-      const naoEntregue = order.fulfillment !== 'enviado' && order.fulfillment !== 'entregue';
-      if (naoEntregue && (order.packages ?? []).some((p) => !!p.shippedAt)) {
-        // Parte do pedido já saiu: as unidades enviadas não voltam ao estoque e o pedido não é cancelado sozinho.
-        // A conciliação manual decide o que repor (resolverConciliacao, com 'estornar').
-        order.payment.status = 'estornado';
-        order.reconciliationNeeded = true;
-        pushEvent(order, 'pagamento', 'Estorno após envio parcial: conciliação manual', at);
-      } else {
-        if (order.stockConsumed && naoEntregue) {
-          state.products = restock(state.products, items);
-        }
-        order.payment.status = 'estornado';
-        if (naoEntregue) order.fulfillment = 'cancelado';
-        pushEvent(order, 'pagamento', 'Pagamento estornado.', at);
-      }
+      anotarRestante(order, { id: event.eventId, reason: 'Estorno avisado pelo provedor de pagamento', actor: 'pagamento', at });
+      estornarNoEstado(state, order, at);
     }
     return { ok: true, duplicate: false, orderId: order.id, note: `Pagamento: ${order.payment.status}.` };
   });

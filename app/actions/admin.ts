@@ -6,7 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import type { Role, StoreState } from '@/lib/data/types';
-import { applyPaymentEvent } from '@/lib/services/payments';
+import { registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
 import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 import * as Catalogo from '@/lib/services/admin-catalog';
 import * as Expedicao from '@/lib/services/fulfillment';
@@ -52,21 +52,9 @@ export async function cancelarPedidoAction(orderId: string, motivo: string): Pro
   return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Expedicao.cancelarPedido(s, orderId, motivo, a, n));
 }
 
-/** Estorno: o estado do pagamento muda pelo applyPaymentEvent (idempotente); depois o pedido recebe o registro. */
-export async function registrarEstornoAction(orderId: string, motivo: string): Promise<Resultado> {
-  const usuario = await requireRole(SO_GESTAO, '/admin/pedidos');
-  try {
-    const pre = await read((s) => Expedicao.preverEstorno(s, orderId, motivo));
-    if (!pre.ok) return pre;
-    const agora = new Date();
-    const pagamento = await applyPaymentEvent({ eventId: `estorno-${orderId}-${agora.getTime()}`, orderId, status: 'estornado' }, agora);
-    if (!pagamento.ok) return { ok: false, erro: pagamento.error };
-    const r = await write((s) => Expedicao.registrarEstornoNoPedido(s, orderId, motivo, usuario.name, agora));
-    revalidatePath('/admin', 'layout');
-    return r;
-  } catch {
-    return { ok: false, erro: 'Não foi possível registrar o estorno agora. Nada foi alterado; tente de novo.' };
-  }
+/** Devolução de parte ou de todo o valor. Ao completar o total, o pagamento fica estornado. */
+export async function registrarReembolsoAction(orderId: string, input: ReembolsoInput): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => registrarReembolso(s, orderId, input, a, n));
 }
 
 export async function reabrirSeparacaoAction(orderId: string, motivo: string, volumeId?: string): Promise<Resultado> {

@@ -309,6 +309,15 @@ export interface PaymentAttempt extends OrderAmounts {
   endedAt: string;
 }
 
+/** Valor devolvido ao cliente, no todo ou em parte. O id vem do envio que o criou e impede registro repetido. */
+export interface Refund {
+  id: string;
+  amountCents: number;
+  reason: string;
+  actor: string;
+  at: string;
+}
+
 export interface Order {
   id: string;
   number: number;
@@ -343,6 +352,8 @@ export interface Order {
   previousPayments?: PaymentAttempt[];
   /** Cupom que a pessoa aplicou, mesmo quando o desconto do Pix foi maior. A nova tentativa parte dele. */
   requestedCoupon?: string;
+  /** Devoluções de dinheiro, da mais antiga para a mais nova. Ausente = nada foi devolvido. */
+  refunds?: Refund[];
   /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
   cancelledAt?: string;
   fulfillment: FulfillmentStatus;

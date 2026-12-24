@@ -86,6 +86,14 @@ export function TotaisDoPedido({ order }: { order: OrderView }) {
         <dt>Total</dt>
         <dd>{formatBRL(order.totalCents)}</dd>
       </dl>
+      {order.devolvidoCents > 0 ? (
+        <dl className={s.linhasTotais}>
+          <div>
+            <dt>Já devolvido a você</dt>
+            <dd>{formatBRL(order.devolvidoCents)}</dd>
+          </div>
+        </dl>
+      ) : null}
       {order.parcelas && order.parcelas > 1 ? (
         <p className={s.pedidoNota}>No cartão, em {textoDaParcela(dividirEmParcelas(order.totalCents, order.parcelas))}.</p>
       ) : null}

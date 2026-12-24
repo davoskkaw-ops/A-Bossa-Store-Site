@@ -1,0 +1,46 @@
+// Registro de devolução de dinheiro pela gestão. O dinheiro em si volta pelo painel do provedor de pagamento:
+// aqui ficam o valor, o motivo, quem registrou e o horário.
+import type { StoreState } from '@/lib/data/types';
+import { formatBRL } from '@/lib/domain/money';
+import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
+import { falha, log as registrarNoPedido, motivoValido, ok, type Resultado } from './fulfillment';
+import { estornarNoEstado } from './payments';
+
+export interface ReembolsoInput {
+  valorCents: number;
+  motivo: string;
+  /** Identifica o envio do formulário: repetido (clique duplo, conexão ruim), não devolve de novo. */
+  chave: string;
+}
+
+export function registrarReembolso(state: StoreState, orderId: string, input: ReembolsoInput, actor: string, now: Date): Resultado {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const chave = String(input.chave ?? '').slice(0, 80);
+  if (!chave) return falha('Não foi possível registrar. Atualize a página e tente de novo.');
+  if (o.refunds?.some((r) => r.id === chave)) return ok('Devolução registrada.');
+  if (o.payment.status !== 'aprovado') return falha('Só é possível devolver valor de pagamento aprovado.');
+
+  const erros: Record<string, string> = {};
+  const restante = restanteADevolver(o);
+  if (!Number.isSafeInteger(input.valorCents) || input.valorCents <= 0) erros.valor = 'Informe o valor em reais, por exemplo 50,00.';
+  else if (input.valorCents > restante) erros.valor = `O valor passa do que ainda pode ser devolvido: ${formatBRL(restante)}.`;
+  const erroMotivo = motivoValido(String(input.motivo ?? ''));
+  if (erroMotivo) erros.motivo = erroMotivo;
+  if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
+
+  const motivo = input.motivo.trim();
+  o.refunds = [...(o.refunds ?? []), { id: chave, amountCents: input.valorCents, reason: motivo, actor, at: now.toISOString() }];
+  const completo = input.valorCents === restante;
+  const soma = completo ? 'Valor total devolvido.' : `Devolvido até agora: ${formatBRL(totalDevolvido(o))} de ${formatBRL(o.totalCents)}.`;
+  const saiu = o.fulfillment === 'enviado' || o.fulfillment === 'entregue';
+  if (completo) estornarNoEstado(state, o, now.toISOString());
+  registrarNoPedido(
+    state,
+    o,
+    actor,
+    `devolução de ${formatBRL(input.valorCents)} registrada: ${motivo}. ${soma}${completo && saiu ? ' Pedido já enviado: a devolução física é tratada fora do painel.' : ''}`,
+    now,
+  );
+  return ok(completo ? 'Devolução registrada. O valor total do pedido foi devolvido.' : 'Devolução registrada.');
+}
