@@ -1,7 +1,9 @@
 // Qualidade e alertas da gestão (P-52, P-54). Função pura sobre o estado: lista achados, sem alterar nada.
 import type { Look, Order, Product, StoreState } from '@/lib/data/types';
+import { campoDosLinks, NOME_DO_CANAL, pendenciasDosLinks } from './textos';
+import { LINKS_PADRAO } from './textos-padrao';
 
-export type AreaQualidade = 'catalogo' | 'vitrine' | 'seo' | 'pedidos';
+export type AreaQualidade = 'catalogo' | 'vitrine' | 'seo' | 'pedidos' | 'textos';
 export type SeveridadeQualidade = 'alta' | 'media' | 'baixa';
 
 export interface AchadoQualidade {
@@ -66,6 +68,28 @@ function lookAchados(look: Look, produtos: Product[]): AchadoQualidade[] {
   return out;
 }
 
+/** Vale o que está publicado: a loja leva ao Fale conosco enquanto falta um endereço, e a pendência só aparece aqui. */
+function textosAchados(textos: StoreState['textos']): AchadoQualidade[] {
+  const { semEndereco, meiosSemConferencia } = pendenciasDosLinks(textos?.links?.publicado ?? LINKS_PADRAO);
+  const out: AchadoQualidade[] = semEndereco.map((c) => ({
+    area: 'textos',
+    severidade: 'media',
+    item: NOME_DO_CANAL[c],
+    detalhe: 'Sem endereço: o link do rodapé leva ao Fale conosco.',
+    href: campoDosLinks(c),
+  }));
+  if (meiosSemConferencia) {
+    out.push({
+      area: 'textos',
+      severidade: 'alta',
+      item: 'Meios de pagamento',
+      detalhe: 'Lista de meios de pagamento ainda não conferida com a conta do Mercado Pago.',
+      href: campoDosLinks('meios-de-pagamento'),
+    });
+  }
+  return out;
+}
+
 export interface OpcoesQualidade {
   /** Dias sem avanço para um pedido pago ser considerado parado. */
   diasPedidoParado?: number;
@@ -73,7 +97,7 @@ export interface OpcoesQualidade {
 
 /** Varredura completa. Cada achado aponta a tela onde a correção acontece. */
 export function auditarQualidade(
-  state: Pick<StoreState, 'products' | 'looks' | 'orders'>,
+  state: Pick<StoreState, 'products' | 'looks' | 'orders' | 'textos'>,
   now: Date,
   opts: OpcoesQualidade = {},
 ): AchadoQualidade[] {
@@ -94,6 +118,8 @@ export function auditarQualidade(
     }
   }
   for (const look of state.looks) achados.push(...lookAchados(look, state.products));
+
+  achados.push(...textosAchados(state.textos));
 
   const limite = now.getTime() - diasParado * DIA_MS;
   for (const o of state.orders) {

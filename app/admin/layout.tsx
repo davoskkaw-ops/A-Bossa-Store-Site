@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
+import { pendenciasDosLinks } from '@/lib/domain/textos';
 import { contagensParaResolver } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
+import { LINKS, publicado } from '@/lib/services/textos';
 import { Assinatura } from '@/components/site/Wordmark';
 import { SearchIcon } from '@/components/site/Icons';
 import { AdminNav, MenuCelular } from '@/components/admin/AdminNav';
@@ -28,7 +30,9 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const avisos = await read((s) => {
     const c = contagensParaResolver(s);
     if (!podeGestao) return c.paraEnviar;
-    return c.conciliacao + c.mensagensSemResposta + verbasAguardando(s) + s.audit.filter((a) => a.area === 'integracoes').length;
+    const links = pendenciasDosLinks(publicado(s, LINKS));
+    return c.conciliacao + c.mensagensSemResposta + verbasAguardando(s) + s.audit.filter((a) => a.area === 'integracoes').length
+      + links.semEndereco.length + (links.meiosSemConferencia ? 1 : 0);
   });
   const marca = (
     <div className={styles.marca}>

@@ -134,12 +134,15 @@ export function mudancasDeLinks(a: LinksDaLoja, b: LinksDaLoja): string[] {
 }
 
 /** O que a gestão ainda precisa informar. Fica no painel; a loja não mostra. */
-export function pendenciasDosLinks(links: LinksDaLoja): { semEndereco: string[]; meiosSemConferencia: boolean } {
+export function pendenciasDosLinks(links: LinksDaLoja): { semEndereco: Canal[]; meiosSemConferencia: boolean } {
   return {
-    semEndereco: (['instagram', 'tiktok', 'whatsapp'] as const).filter((c) => !links[c]).map((c) => NOME_DO_CANAL[c]),
+    semEndereco: (['instagram', 'tiktok', 'whatsapp'] as const).filter((c) => !links[c]),
     meiosSemConferencia: !links.conferencia,
   };
 }
+
+/** Onde a gestão resolve cada pendência: o próprio campo em Textos da loja. */
+export const campoDosLinks = (id: Canal | 'meios-de-pagamento'): string => `/admin/configuracoes/textos?grupo=links#${id}`;
 
 // ---------------------------------------------------------------- Políticas e perguntas frequentes
 
