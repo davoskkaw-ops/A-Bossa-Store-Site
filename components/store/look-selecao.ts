@@ -16,6 +16,8 @@ export interface SelecaoDoLook {
   emEdicao: number | null;
   /** Peças que "Adicionar à sacola" leva, na ordem em que entraram. */
   incluidas: number[];
+  /** Peça incluída só por ter sido aberta, sem variação escolhida nem "+". Sai quando a pessoa abre outra. */
+  consultada?: number;
   /** Cor, tamanho e volume escolhidos em cada peça. */
   selecoes: Record<number, Selection>;
 }
@@ -43,7 +45,7 @@ function comInclusao(incluidas: number[], n: number): number[] {
 }
 
 /** Abre a linha da peça. As outras linhas, e o que já foi incluído, não mudam. */
-function focarPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
+export function focarPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
   const { n } = peca;
   return {
     ...s,
@@ -55,20 +57,35 @@ function focarPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
 /** "+": inclui a peça opcional e abre a linha dela para a escolha da variação. */
 export function incluirPeca(s: SelecaoDoLook, peca: PecaDoLook): SelecaoDoLook {
   const aberta = focarPeca(s, peca);
-  return esgotado(peca.product) ? aberta : { ...aberta, incluidas: comInclusao(s.incluidas, peca.n) };
+  if (esgotado(peca.product)) return aberta;
+  return { ...aberta, incluidas: comInclusao(s.incluidas, peca.n), consultada: s.consultada === peca.n ? undefined : s.consultada };
 }
 
 /**
- * Toque no número ou no nome. Com o painel fechado, a peça abre como escolha ativa;
- * com o painel aberto, só muda a peça em edição.
+ * Toque no número ou no nome. A peça que estava só em consulta sai: olhar uma por uma não vai somando o look.
+ * Com o painel fechado, ou sem nenhuma peça escolhida, a peça tocada abre como escolha ativa;
+ * com o painel aberto e escolhas já feitas, só muda a peça em edição.
  */
 export function tocarPeca(s: SelecaoDoLook, peca: PecaDoLook, painelAberto: boolean): SelecaoDoLook {
-  return painelAberto ? focarPeca(s, peca) : incluirPeca(s, peca);
+  const { n } = peca;
+  const escolhidas = s.incluidas.filter((x) => x !== s.consultada);
+  const consulta = !esgotado(peca.product) && !escolhidas.includes(n) && (!painelAberto || escolhidas.length === 0);
+  return { ...focarPeca(s, peca), incluidas: consulta ? [...escolhidas, n] : escolhidas, consultada: consulta ? n : undefined };
 }
 
 /** Escolher cor, tamanho ou volume inclui a peça. */
 export function escolherNaPeca(s: SelecaoDoLook, n: number, selecao: Selection): SelecaoDoLook {
-  return { ...s, incluidas: comInclusao(s.incluidas, n), selecoes: { ...s.selecoes, [n]: selecao } };
+  return {
+    ...s,
+    incluidas: comInclusao(s.incluidas, n),
+    consultada: s.consultada === n ? undefined : s.consultada,
+    selecoes: { ...s.selecoes, [n]: selecao },
+  };
+}
+
+/** O que foi para a sacola é escolha da pessoa, mesmo a peça de variação única que ela só tinha aberto. */
+export function confirmarPecas(s: SelecaoDoLook): SelecaoDoLook {
+  return { ...s, consultada: undefined };
 }
 
 /** Desmarca a peça. A linha recolhe e a edição volta para a última peça que continua incluída. */

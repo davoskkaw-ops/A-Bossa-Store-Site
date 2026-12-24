@@ -71,8 +71,8 @@ describe('look: peça em edição separada das peças incluídas', () => {
     expect(c.selecoes[1]).toEqual({ color: 'Marfim' });
   });
 
-  it('com o painel aberto, tocar nos outros números só muda a peça em edição', () => {
-    let s = tocarPeca(SELECAO_VAZIA, camisa, false);
+  it('com o painel aberto e uma escolha feita, tocar nos outros números só muda a peça em edição', () => {
+    let s = escolherNaPeca(tocarPeca(SELECAO_VAZIA, camisa, false), 1, { color: 'Marfim', size: 'M' });
     for (const p of [calca, bolsa]) s = tocarPeca(s, p, true);
     expect(s.emEdicao).toBe(3);
     expect(s.incluidas).toEqual([1]);
@@ -87,7 +87,7 @@ describe('look: peça em edição separada das peças incluídas', () => {
   });
 
   it('inclui pelo "+" ou ao escolher a variação', () => {
-    const s = tocarPeca(tocarPeca(SELECAO_VAZIA, camisa, false), calca, true);
+    const s = tocarPeca(escolherNaPeca(SELECAO_VAZIA, 1, { color: 'Marfim', size: 'M' }), calca, true);
     expect(incluirPeca(s, bolsa)).toMatchObject({ emEdicao: 3, incluidas: [1, 3] });
     expect(escolherNaPeca(s, 2, { color: 'Café', size: 'P' }).incluidas).toEqual([1, 2]);
   });
@@ -103,7 +103,7 @@ describe('look: peça em edição separada das peças incluídas', () => {
   });
 
   it('o botão de adicionar acompanha uma peça que será adicionada', () => {
-    const s = tocarPeca(SELECAO_VAZIA, camisa, false);
+    const s = escolherNaPeca(tocarPeca(SELECAO_VAZIA, camisa, false), 1, { color: 'Marfim', size: 'M' });
     expect(pecaDaAcao(s, [1, 2, 3])).toBe(1);
     expect(pecaDaAcao(tocarPeca(s, bolsa, true), [1, 2, 3])).toBe(1);
     expect(pecaDaAcao(incluirPeca(s, bolsa), [1, 2, 3])).toBe(3);

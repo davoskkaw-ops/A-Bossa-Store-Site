@@ -22,10 +22,12 @@ import { swatchFor } from './labels';
 import {
   SELECAO_VAZIA,
   avisoDaTroca,
+  confirmarPecas,
   corInicial,
   diferencaDaVariante,
   escolherNaPeca,
   esgotado,
+  focarPeca,
   incluirPeca,
   linhaParaTrocar,
   pecaDaAcao,
@@ -218,8 +220,8 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
   }
 
   /**
-   * Abre a peça no painel como linha em edição. "+" inclui; o número e o nome só incluem quando abrem o painel.
-   * As outras linhas não mudam.
+   * Abre a peça no painel como linha em edição. "+" inclui; o número e o nome abrem para consulta (tocarPeca).
+   * As escolhas já feitas nas outras linhas não mudam.
    */
   function editar(n: number, via: 'marca' | 'nome' | 'mais') {
     const h = look.hotspots.find((x) => x.n === n);
@@ -267,13 +269,13 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
       const sel = selDe(h);
       const falta = missingChoice(h.product, sel);
       if (falta) {
-        setSelecao((atual) => tocarPeca(atual, h, true));
+        setSelecao((atual) => focarPeca(atual, h));
         setAviso({ tom: 'alerta', texto: `Escolha ${FALTA[falta]} de ${h.product.name}.` });
         return;
       }
       const v = findVariant(h.product, sel);
       if (!v || v.available <= 0) {
-        setSelecao((atual) => tocarPeca(atual, h, true));
+        setSelecao((atual) => focarPeca(atual, h));
         setAviso({ tom: 'erro', texto: `${h.product.name}: esta combinação está esgotada. Escolha outra.` });
         return;
       }
@@ -304,6 +306,7 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
       setAviso({ tom: 'erro', texto: `Sem unidades disponíveis agora: ${listar(falhas)}.` });
       return;
     }
+    setSelecao(confirmarPecas);
     const partes = feitas.length > 0 ? [...trocas, `Na sacola: ${listar(feitas)}.`] : trocas;
     if (partes.length > 0) setAviso({ tom: 'ok', texto: partes.join(' ') });
   }
