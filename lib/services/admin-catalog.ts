@@ -1327,6 +1327,14 @@ export function diaLocal(date: Date): string {
   return fmtDia.format(date);
 }
 
+/**
+ * Meia-noite em que começam os últimos N dias de calendário no Recife, contando hoje. É a janela do indicador, do gráfico,
+ * da tabela, do CSV e da lista de pedidos que o indicador abre. "Últimos 7 dias" são hoje e os seis dias anteriores.
+ */
+export function inicioDoPeriodo(now: Date, dias: number): number {
+  return Date.parse(`${diaLocal(now)}T00:00:00-03:00`) - (dias - 1) * DIA_MS;
+}
+
 export interface ResumoPeriodo {
   pedidos: number;
   pagos: number;
@@ -1338,11 +1346,11 @@ export interface ResumoPeriodo {
 }
 
 /**
- * Vendas, ticket e lucro do período, já sem o que voltou ao cliente. A devolução sai no dia em que foi registrada, mesmo
+ * Vendas, ticket e lucro dos últimos N dias de calendário, já sem o que voltou ao cliente. A devolução sai no dia em que foi registrada, mesmo
  * de compra antiga. O ticket é a média dos pedidos do período, para uma devolução antiga não distorcer o valor.
  */
 export function resumoPeriodo(state: StoreState, now: Date, dias: number, taxasPercent = 0): ResumoPeriodo {
-  const limite = now.getTime() - dias * DIA_MS;
+  const limite = inicioDoPeriodo(now, dias);
   let vendasCents = 0;
   let doPeriodoCents = 0;
   let pagos = 0;
@@ -1388,10 +1396,10 @@ export interface PontoSerie {
 
 /** Série dos últimos N dias civis (padrão 7): a venda no dia da compra, a devolução no dia do registro. */
 export function serieDiaria(state: StoreState, now: Date, dias = 7): PontoSerie[] {
-  const chaves: string[] = [];
-  for (let i = dias - 1; i >= 0; i--) chaves.push(diaLocal(new Date(now.getTime() - i * DIA_MS)));
-  return chaves.map((dia) => {
-    const inicio = Date.parse(`${dia}T00:00:00-03:00`);
+  const primeiro = inicioDoPeriodo(now, dias);
+  return Array.from({ length: dias }, (_, i) => {
+    const inicio = primeiro + i * DIA_MS;
+    const dia = diaLocal(new Date(inicio));
     const doDia = state.orders.map((o) => movimentoDoPedido(o, inicio, inicio + DIA_MS));
     return {
       dia,

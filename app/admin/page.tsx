@@ -24,7 +24,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   const agora = new Date();
 
   const dados = await read((s) => ({
-    resumo: resumoPeriodo(s, agora, diasDoPeriodo(periodo, agora), s.settings.feesPercent ?? 0),
+    resumo: resumoPeriodo(s, agora, diasDoPeriodo(periodo), s.settings.feesPercent ?? 0),
     taxas: s.settings.feesPercent ?? 0,
     serie: serieDiaria(s, agora, 7),
     serieAnterior: serieDiaria(s, new Date(agora.getTime() - 7 * 86_400_000), 7),

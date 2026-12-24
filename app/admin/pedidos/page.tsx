@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
+import { inicioDoPeriodo } from '@/lib/services/admin-catalog';
 import { filtrarPedidos, type FiltroExpedicao, type FiltroPagamento } from '@/lib/services/fulfillment';
 import type { Order } from '@/lib/data/types';
 import { movimentoDoPedido } from '@/lib/domain/finance';
@@ -9,7 +10,7 @@ import { PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
 import { pedidosDaConta } from '@/components/admin/clientes';
 import { Badge, BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
-import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
+import { diasDoPeriodo, janelaDosPedidos, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { SelectField, TextField } from '@/components/store/Field';
 import styles from '@/app/admin/admin.module.css';
 
@@ -22,8 +23,8 @@ const PAG_OPCOES: FiltroPagamento[] = ['todos', 'vendas', 'pendente', 'aprovado'
 const ROTULO_PAG: Record<string, string> = { todos: 'Todos', vendas: 'Vendas e devoluções', conciliacao: 'Em conciliação', contestacao: 'Em contestação', ...PAYMENT_LABEL };
 const EXP_OPCOES: FiltroExpedicao[] = ['todos', 'a_separar', 'em_separacao', 'embalado', 'enviado', 'entregue', 'cancelado'];
 
-function movimentoNoPeriodo(o: Order, dias: number | undefined, agora: Date): number {
-  const m = movimentoDoPedido(o, dias === undefined ? undefined : agora.getTime() - dias * 86_400_000);
+function movimentoNoPeriodo(o: Order, desde: number | undefined): number {
+  const m = movimentoDoPedido(o, desde);
   return m.vendaCents - m.devolvidoCents;
 }
 
@@ -42,10 +43,12 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   const periodo = lerPeriodo(um(sp.periodo));
   const agora = new Date();
 
-  const dias = periodo ? diasDoPeriodo(periodo, agora) : undefined;
+  const dias = periodo ? diasDoPeriodo(periodo) : undefined;
+  const janela = dias === undefined ? {} : janelaDosPedidos(dias, agora);
+  const desde = dias === undefined ? undefined : inicioDoPeriodo(agora, dias);
   const pag = await read((s) => {
     const conta = cliente ? pedidosDaConta(s, cliente) : null;
-    const r = filtrarPedidos(cliente ? conta?.pedidos ?? [] : s.orders, { q, pagamento, expedicao, pagina, dias, agora });
+    const r = filtrarPedidos(cliente ? conta?.pedidos ?? [] : s.orders, { q, pagamento, expedicao, pagina, ...janela });
     return {
       ...r,
       // O e-mail distingue contas com o mesmo nome.
@@ -65,7 +68,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         retirada: !!o.pickup,
         totalCents: podeGestao ? o.totalCents : 0,
         // O que este pedido soma ou tira do indicador que abriu a lista.
-        noPeriodoCents: pagamento === 'vendas' ? movimentoNoPeriodo(o, dias, agora) : null,
+        noPeriodoCents: pagamento === 'vendas' ? movimentoNoPeriodo(o, desde) : null,
       })),
     };
   });
