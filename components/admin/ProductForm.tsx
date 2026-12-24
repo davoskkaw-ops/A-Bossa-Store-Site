@@ -8,6 +8,7 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
 import { comprimirFoto } from './comprimirFoto';
+import { RecorteDaPeca, type RecorteNaLoja } from './RecorteDaPeca';
 import { StatusMsg } from './StatusMsg';
 import type { Aviso } from './useAcao';
 import { salvarProdutoAction } from '@/app/actions/admin';
@@ -41,10 +42,12 @@ export interface ProductFormProps {
   inicial: ProdutoInput;
   /** Muda quando a peça é restaurada ou arquivada fora do formulário: os campos passam a mostrar os valores atuais. */
   reposicao?: string;
+  /** Como a abertura mostra a peça hoje, com os arquivos da loja, e se ela é um dos destaques. */
+  naLoja?: RecorteNaLoja;
 }
 
 /** Formulário de produto. Preço em reais é convertido no servidor (parseBRLToCents). Erros aparecem no campo. */
-export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductFormProps) {
+export function ProductForm({ modo, produtoId, inicial, reposicao, naLoja }: ProductFormProps) {
   const router = useRouter();
   const [v, setV] = useState<ProdutoInput>(inicial);
   const [erros, setErros] = useState<Erros>({});
@@ -201,6 +204,17 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
         {erros.images ? <p className={cls.erro} role="alert">{erros.images}</p> : null}
         <button type="button" className="btn" style={{ marginTop: 8 }} disabled={preparando} onClick={() => escolher()}>{preparando ? 'Preparando…' : 'Adicionar fotos'}</button>
       </fieldset>
+
+      <RecorteDaPeca
+        key={reposicao}
+        valor={v.recorte ?? null}
+        peca={{ nome: v.name, categoria: v.category, cor: v.variants.find((x) => x.color)?.color ?? '' }}
+        naLoja={naLoja}
+        erros={erros}
+        ocupado={preparando}
+        onOcupado={setPreparando}
+        onChange={(recorte) => set('recorte', recorte)}
+      />
 
       <fieldset className={styles.fieldset}>
         <legend>Dados do produto</legend>

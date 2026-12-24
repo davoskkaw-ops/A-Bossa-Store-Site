@@ -1,5 +1,5 @@
 // Abertura da página inicial: recorte de cada peça e o que falta para publicar. Funções puras, sem DOM.
-import type { HeroMoment, Product, ProductStatus, RecorteDaAbertura, StoreState } from '@/lib/data/types';
+import type { HeroMoment, Product, ProductImage, ProductStatus, RecorteDaAbertura, StoreState } from '@/lib/data/types';
 import { fotoRecorte } from './fotos';
 
 /** A abertura apresenta sempre quatro destaques (prompt, seções 06 e 15). */
@@ -8,16 +8,50 @@ export const DESTAQUES_DA_ABERTURA = 4;
 /** Altura em relação à do blazer para as peças pequenas (prompt, seção 06: escala pela forma e pelo peso visual). */
 const ESCALA_POR_CATEGORIA: Record<string, number> = { relogio: 0.86, perfume: 0.62, bolsa: 0.72, acessorio: 0.62, cinto: 0.62 };
 
-/**
- * Recorte transparente que a peça usa na abertura: o preparado para ela, quando existe, ou o do cadastro.
- * Sem recorte, undefined: foto com fundo cobriria o letreiro BOSSA.
- */
-export function recorteDaPeca(state: Pick<StoreState, 'hero' | 'heroDraft' | 'heroCutouts'>, p: Product): RecorteDaAbertura | undefined {
+/** Largura dividida pela altura do blazer, que define a largura máxima de uma peça na abertura (home.module.css). */
+const PROPORCAO_DO_BLAZER = 1200 / 1441;
+
+/** Altura e proporção de uma foto recortada enviada: a altura da categoria, sem passar da largura do blazer. */
+export function medidasNaAbertura(category: string, width: number, height: number): Required<Pick<RecorteDaAbertura, 'escala' | 'proporcao'>> {
+  const proporcao = width / height;
+  return { proporcao, escala: Math.min(ESCALA_POR_CATEGORIA[category] ?? 1, PROPORCAO_DO_BLAZER / proporcao) };
+}
+
+/** Foto recortada que a gestão enviou para a abertura desta peça. */
+export function fotoParaAbertura(p: Pick<Product, 'images'>): ProductImage | undefined {
+  return p.images.find((i) => i.paraAbertura && i.src);
+}
+
+/** A foto enviada sai por um endereço próprio, com um código novo a cada troca: não pesa no HTML da página inicial. */
+function recorteEnviado(p: Product): RecorteDaAbertura | undefined {
+  const foto = fotoParaAbertura(p);
+  if (!foto?.width || !foto.height) return undefined;
+  return { src: `/api/recortes/${encodeURIComponent(foto.id)}`, ...medidasNaAbertura(p.category, foto.width, foto.height) };
+}
+
+type Aberturas = Pick<StoreState, 'hero' | 'heroDraft' | 'heroCutouts'>;
+
+/** Recorte dos arquivos da loja: o preparado para a peça, quando existe, ou o do cadastro. */
+export function recortePreparado(state: Aberturas, p: Product): RecorteDaAbertura | undefined {
   const comRecorte = (h: HeroMoment) => h.productId === p.id && !!h.src;
   const proprio = state.hero.find(comRecorte) ?? state.heroDraft?.find(comRecorte) ?? state.heroCutouts?.[p.id];
   if (proprio?.src) return { src: proprio.src, escala: proprio.escala, fundeBase: proprio.fundeBase };
-  const src = fotoRecorte(p.images)?.src;
+  const src = fotoRecorte(p.images.filter((i) => !i.paraAbertura))?.src;
   return src ? { src, escala: ESCALA_POR_CATEGORIA[p.category] } : undefined;
+}
+
+/**
+ * Recorte transparente que a peça usa na abertura: o enviado pela gestão, quando existe, ou o dos arquivos da loja.
+ * Sem recorte, undefined: foto com fundo cobriria o letreiro BOSSA.
+ */
+export function recorteDaPeca(state: Aberturas, p: Product): RecorteDaAbertura | undefined {
+  return recorteEnviado(p) ?? recortePreparado(state, p);
+}
+
+/** Recorte de um destaque gravado. A foto enviada vale na hora, como as outras fotos da peça: o destaque não guarda cópia. */
+export function recorteDoMomento(state: Aberturas, h: HeroMoment, p: Product): RecorteDaAbertura | undefined {
+  const { src, escala, fundeBase } = h;
+  return recorteEnviado(p) ?? (src ? { src, escala, fundeBase } : recortePreparado(state, p));
 }
 
 export interface PecaDaAbertura {
@@ -39,7 +73,7 @@ export function pendenciasDaAbertura(momentos: Pick<HeroMoment, 'productId'>[], 
     if (!peca) return faltas.push(`${onde} a peça foi removida do catálogo. Escolha outra.`);
     if (momentos.findIndex((x) => x.productId === m.productId) < i) faltas.push(`${onde} ${peca.name} já está em outro destaque. Escolha outra peça.`);
     if (peca.status !== 'publicado') faltas.push(`${onde} ${peca.name} não está publicada na loja. Publique a peça ou escolha outra.`);
-    if (!peca.recorte) faltas.push(`${onde} ${peca.name} não tem foto recortada, sem fundo. Escolha outra peça.`);
+    if (!peca.recorte) faltas.push(`${onde} ${peca.name} não tem foto recortada, sem fundo. Envie a foto na ficha da peça ou escolha outra.`);
   });
   return faltas;
 }

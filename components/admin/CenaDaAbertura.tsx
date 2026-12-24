@@ -22,7 +22,7 @@ export function CenaDaAbertura({ peca, alt, tela, recorte }: { peca?: RecorteDaA
   // A janela da gestão não é a tela representada: as duas posições recebem o valor da tela mostrada.
   const vars = varsDoItem({
     escala: peca?.escala ?? 1,
-    proporcao: info ? info.w / info.h : 0.8,
+    proporcao: peca?.proporcao ?? (info ? info.w / info.h : 0.8),
     recorte: { desktop: recorte[tela], mobile: recorte[tela] },
   });
   const medidas = {

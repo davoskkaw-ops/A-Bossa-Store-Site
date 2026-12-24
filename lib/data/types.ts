@@ -42,6 +42,8 @@ export interface ProductImage {
   src?: string;
   /** Recorte com transparência real (PNG): a peça aparece sem fundo, com sombra própria. */
   recorte?: boolean;
+  /** Foto recortada que a gestão enviou para a abertura. Uma por peça, sempre com `recorte`. */
+  paraAbertura?: boolean;
 }
 
 export interface Variant {
@@ -197,7 +199,11 @@ export interface HeroMoment {
 }
 
 /** Recorte transparente de uma peça na abertura, com o ajuste de peso visual. */
-export type RecorteDaAbertura = Pick<HeroMoment, 'escala' | 'fundeBase'> & { src: string };
+export type RecorteDaAbertura = Pick<HeroMoment, 'escala' | 'fundeBase'> & {
+  src: string;
+  /** Largura dividida pela altura, na foto enviada pelo painel. Ausente = a do conjunto de fotos da loja. */
+  proporcao?: number;
+};
 
 export type Role = 'cliente' | 'gestao' | 'expedicao' | 'estudio';
 

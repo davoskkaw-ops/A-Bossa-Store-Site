@@ -6,6 +6,7 @@ import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import type { Role, StoreState } from '@/lib/data/types';
+import { conferirRecorte } from '@/lib/integrations/transparencia';
 import { cancelarPedidoComCobranca } from '@/lib/services/cancelamento';
 import * as Contestacao from '@/lib/services/contestacao';
 import { aceitarRecebido, devolverRecebido } from '@/lib/services/recebimento';
@@ -138,7 +139,7 @@ export async function registrarConsultaAction(orderId: string): Promise<Resultad
 // ---------------------------------------------------------------- Catálogo
 
 export async function salvarProdutoAction(input: Catalogo.ProdutoInput): Promise<Catalogo.ResultadoProduto> {
-  return executar(SO_GESTAO, '/admin/produtos', (s, a, n) => Catalogo.salvarProduto(s, input, a, n));
+  return executar(SO_GESTAO, '/admin/produtos', (s, a, n) => Catalogo.salvarProduto(s, input, a, n, conferirRecorte));
 }
 
 export async function duplicarProdutoAction(id: string): Promise<Resultado> {
