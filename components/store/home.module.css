@@ -508,11 +508,15 @@
   flex: 1;
 }
 
+/* A área de toque tem 44 px e avança por trás do título: o desenho e a altura do painel não crescem. */
 .painelPega {
+  flex: none;
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-items: start;
   width: 100%;
-  height: 28px;
+  height: 44px;
+  margin-bottom: -28px;
   padding: 0;
   border: 0;
   background: none;
@@ -523,16 +527,19 @@
   content: '';
   width: 40px;
   height: 3px;
+  margin-top: 8px;
   border-radius: 2px;
   background: rgba(57, 39, 31, 0.28);
 }
 
 .painelTopo {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 0 var(--gutter);
+  pointer-events: none;
 }
 
 .painelTitulo {
@@ -551,6 +558,8 @@
 }
 
 .painelFechar {
+  position: relative;
+  pointer-events: auto;
   display: grid;
   place-items: center;
   width: 44px;
@@ -614,9 +623,9 @@
 .linhaOpcoes {
   grid-area: opcoes;
   display: grid;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  padding-top: 12px;
+  padding-top: 8px;
 }
 
 .linha:first-child,
@@ -823,13 +832,16 @@
   cursor: not-allowed;
 }
 
-/* Ação: fica logo abaixo da linha em edição (computador) ou presa à base do painel (celular). */
+/* Ação: fica logo abaixo da linha em edição (computador) ou presa à base do painel (celular).
+   Presa à base, o total e o botão dividem a mesma faixa: a barra não cresce sobre os tamanhos. */
 .acao {
   position: sticky;
   bottom: 0;
   order: 999;
   display: grid;
-  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
   margin: 0 calc(var(--gutter) * -1);
   padding: 12px var(--gutter) max(14px, env(safe-area-inset-bottom));
   background: var(--marfim);
@@ -837,12 +849,22 @@
 }
 
 .total {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  display: grid;
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.35;
   color: var(--cafe);
+}
+
+/* O botão fica à direita do total; sem total, ocupa a faixa inteira. O aviso vem sempre na largura toda. */
+.acao > .botao,
+.acao > .aviso {
+  grid-column: 1 / -1;
+}
+
+.acao > .total + .botao {
+  grid-column: 2;
+  padding-inline: 8px;
 }
 
 .total strong {
@@ -906,6 +928,35 @@
   text-underline-offset: 4px;
   cursor: pointer;
   min-height: 32px;
+}
+
+/* Celular em pé: o nome da cor fica na linha das amostras, para miniatura, nome, preço e tamanhos caberem juntos.
+   (legend com float deixa de ser título de borda e passa a participar do flex.) */
+@media (max-width: 599px) {
+  .opcoesCor {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .opcoesCor > .opcoesRotulo {
+    float: left;
+    order: 2;
+  }
+}
+
+/* Tablet em pé: cor e tamanhos ao lado da miniatura, como no computador. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .linha {
+    grid-template-areas:
+      'foto corpo sinal'
+      'foto opcoes opcoes';
+    grid-template-rows: auto 1fr;
+  }
+
+  .linhaOpcoes {
+    align-content: start;
+  }
 }
 
 @media (min-width: 900px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
@@ -982,6 +1033,7 @@
   }
 
   .linhaOpcoes {
+    gap: 10px;
     padding-top: 6px;
     align-content: start;
   }
@@ -993,6 +1045,19 @@
     padding: 2px 0 clamp(16px, 1.6cqw, 24px);
     border-top: 0;
     background: none;
+  }
+
+  .total {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 15px;
+  }
+
+  .acao > .total + .botao {
+    grid-column: 1 / -1;
+    padding-inline: 20px;
   }
 
   .tamanho {

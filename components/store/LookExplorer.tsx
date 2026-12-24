@@ -312,7 +312,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     }
   }
 
-  // A linha em edição aparece inteira dentro do painel (só o painel rola, a página não).
+  // A linha em edição aparece inteira dentro do painel (só o painel rola, a página não). Quando não cabe inteira,
+  // vale a parte de baixo, com os tamanhos: é a escolha que falta para adicionar.
   useEffect(() => {
     if (!aberto || emEdicao === null) return;
     const linha = linhas.current[emEdicao];
@@ -328,9 +329,9 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     const alvo = linha.getBoundingClientRect();
     const acao = rolavel.querySelector<HTMLElement>(`.${styles.acao}`);
     const base = caixa.bottom - (acao && window.getComputedStyle(acao).position === 'sticky' ? acao.offsetHeight : 0);
-    if (alvo.top < caixa.top) rolavel.scrollTop += alvo.top - caixa.top;
-    else if (alvo.bottom > base) rolavel.scrollTop += Math.min(alvo.top - caixa.top, alvo.bottom - base);
-  }, [aberto, emEdicao, incluidas]);
+    if (alvo.bottom > base || alvo.bottom - alvo.top > base - caixa.top) rolavel.scrollTop += alvo.bottom - base;
+    else if (alvo.top < caixa.top) rolavel.scrollTop += alvo.top - caixa.top;
+  }, [aberto, emEdicao, incluidas, aviso]);
 
   // Esc fecha o painel e devolve o foco ao número.
   useEffect(() => {
@@ -565,7 +566,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                       {emLinha && !semEstoque ? (
                         <div className={styles.linhaOpcoes}>
                             {cores.length > 1 ? (
-                              <fieldset className={styles.opcoes}>
+                              <fieldset className={`${styles.opcoes} ${styles.opcoesCor}`}>
                                 <legend className={styles.opcoesRotulo}>Cor · {sel.color}</legend>
                                 <div className={styles.cores}>
                                   {cores.map((c) => (
