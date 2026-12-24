@@ -37,7 +37,7 @@ export function SimularPagamento({ orderId }: { orderId: string }) {
   return (
     <details className={s.simular}>
       <summary>Prévia: simular pagamento</summary>
-      <p>Ferramenta de teste. Não cobra nada e não existe no site publicado.</p>
+      <p>Ferramenta de teste. Não cobra nada e sai do site quando o pagamento real for ligado.</p>
       <div className={s.simularBotoes}>
         {OPCOES.map((o) => (
           <button key={o.status} type="button" disabled={pending} onClick={() => run(o.status)}>

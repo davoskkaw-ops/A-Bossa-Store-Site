@@ -459,14 +459,59 @@
 .favoritos {
   margin-top: clamp(26px, 1.8vw, 36px);
 }
-/* Três peças lado a lado, na largura do último pedido, como na referência; no celular, duas por fileira. */
+/* Três quadros deitados com a foto ambientada de cada peça, na largura do último pedido, como na referência do
+   guia (página 15). No celular, um abaixo do outro. */
+.favoritosAmbiente {
+  display: grid;
+  gap: clamp(16px, 1.5vw, 24px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 @media (min-width: 700px) {
-  .favoritos .favoritosGrade {
+  .favoritosAmbiente {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .favoritos .favoritosGrade > :nth-child(n + 4) {
-    display: none;
-  }
+}
+.favorito {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+.favoritoFoto {
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--linho);
+  border-radius: var(--raio);
+}
+.favoritoFoto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.favoritoFoto[data-modo='peca'] img {
+  object-fit: contain;
+  padding: 5% 0;
+}
+.favoritoNome {
+  display: block;
+  margin-top: 10px;
+  font-family: var(--serif);
+  font-size: 18px;
+  line-height: 1.25;
+}
+.favoritoPreco {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  color: var(--cacau);
+}
+.favorito:hover .favoritoNome,
+.favorito:focus-visible .favoritoNome {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .cabecalhoSecao {
   display: flex;

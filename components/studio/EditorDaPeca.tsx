@@ -9,7 +9,7 @@ import { useActionState, useEffect, useId, useState, startTransition, type FormE
 import { agendarPeca, aprovarPeca, editarVersao, type StudioState } from '@/app/actions/estudio';
 import { TextField } from '@/components/store/Field';
 import { FotoPeca } from '@/components/ui/FotoPeca';
-import { parseCenas } from '@/lib/domain/content';
+import { LIMITE_LEGENDA, parseCenas } from '@/lib/domain/content';
 import { interpretarAjuste, type Rascunho } from './ajuste';
 import { Icone, MarcaCanal } from './Icones';
 import { Previa, type CenaPrevia } from './Previa';
@@ -29,7 +29,6 @@ export interface BaseEditor extends Rascunho {
 }
 
 const VAZIO: StudioState = {};
-const LIMITE_LEGENDA = 300;
 
 const CANAIS = [
   { value: 'instagram', label: 'Instagram', social: true },
@@ -281,10 +280,10 @@ export function EditorDaPeca({
                 />
                 <span id={`${id}-contador`} className={styles.contador}>
                   <span aria-hidden="true">
-                    {r.legenda.length} / {LIMITE_LEGENDA}
+                    {r.legenda.length} / {LIMITE_LEGENDA.toLocaleString('pt-BR')}
                   </span>
                   <span className="sr-only">
-                    {r.legenda.length} de {LIMITE_LEGENDA} caracteres
+                    {r.legenda.length} de {LIMITE_LEGENDA.toLocaleString('pt-BR')} caracteres
                   </span>
                 </span>
               </span>

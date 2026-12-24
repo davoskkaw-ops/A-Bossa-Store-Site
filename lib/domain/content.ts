@@ -1,6 +1,9 @@
 // Estúdio de conteúdo: tarefas, versões e campanhas. Nada é publicado nem gasta verba sem aprovação.
 import type { Campaign, CampaignStatus, ContentChannel, ContentJob, ContentJobStatus } from '@/lib/data/types';
 
+/** Limite de caracteres da legenda (o mesmo do Instagram; guia, página 19). */
+export const LIMITE_LEGENDA = 2200;
+
 export const JOB_TRANSITIONS: Record<ContentJobStatus, ContentJobStatus[]> = {
   na_fila: ['gerando'],
   gerando: ['pronto_para_revisao', 'falhou'],
@@ -81,7 +84,7 @@ export interface ErroEdicao {
 export function validarEdicaoVersao(e: EdicaoVersao): ErroEdicao | null {
   const legenda = e.legenda.trim();
   if (legenda.length < 3) return { field: 'legenda', message: 'A legenda precisa ter pelo menos 3 caracteres.' };
-  if (legenda.length > 300) return { field: 'legenda', message: 'A legenda tem no máximo 300 caracteres.' };
+  if (legenda.length > LIMITE_LEGENDA) return { field: 'legenda', message: 'A legenda tem no máximo 2.200 caracteres.' };
   if (e.texto.trim().length > 500) return { field: 'texto', message: 'O texto da peça tem no máximo 500 caracteres.' };
   if (e.capa.trim().length > 80) return { field: 'capa', message: 'A capa tem no máximo 80 caracteres.' };
   if (e.formato === 'video_vertical') {

@@ -1,13 +1,13 @@
 import Link from 'next/link';
 import { Footer } from '@/components/site/Footer';
-import { BagIcon, SearchIcon, UserIcon } from '@/components/site/Icons';
+import { BagIcon, MenuIcon, SearchIcon, UserIcon } from '@/components/site/Icons';
 import { Assinatura } from '@/components/site/Wordmark';
 import { NaoEncontrada } from '@/components/store/NaoEncontrada';
 
 export const metadata = { title: 'Página não encontrada' };
 
 // Endereço que não existe em lugar nenhum: fica fora da casca da loja. O cabeçalho tem a mesma aparência, mas só com
-// links (busca, conta e sacola têm página própria). Não usa a casca completa porque o Next envia este arquivo junto de
+// links (o menu abre na página inicial; busca, conta e sacola têm página própria). Não usa a casca completa porque o Next envia este arquivo junto de
 // todas as páginas, e ela levaria a sessão e o catálogo em dobro.
 export default function NotFound() {
   return (
@@ -18,6 +18,9 @@ export default function NotFound() {
       <header className="site-header">
         <div className="site-header__inner">
           <div className="site-header__left">
+            <Link href="/#menu" className="icon-btn" aria-label="Abrir menu">
+              <MenuIcon />
+            </Link>
             <Link href="/busca" className="icon-btn" aria-label="Buscar">
               <SearchIcon />
             </Link>

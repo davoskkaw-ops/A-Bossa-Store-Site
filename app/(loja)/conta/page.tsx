@@ -1,17 +1,41 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
-import { fotoInfo } from '@/components/ui/Foto';
+import type { Product } from '@/lib/data/types';
+import { fotoPrincipal } from '@/lib/domain/fotos';
+import { formatBRL } from '@/lib/domain/money';
+import { Foto, fotoInfo } from '@/components/ui/Foto';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { loadFavoriteProducts, loadOwnOrders, type OrderView } from '@/components/store/data';
-import { GradeDePecas } from '@/components/store/GradeDePecas';
-import { ProductCard } from '@/components/store/ProductCard';
 import { RebuyButton } from '@/components/store/RebuyButton';
 import styles from '@/components/store/conta.module.css';
 import { Andamento, Destaque } from './Andamento';
 import { formatarDia, fotoSolta, situacaoDoPedido } from './situacao';
 
 export const metadata: Metadata = { title: 'Minha conta', robots: { index: false, follow: false } };
+
+/**
+ * Favorito na visão geral: quadro deitado com a foto ambientada da peça, como na referência do guia (página 15).
+ * Peça sem foto ambientada aparece inteira sobre o fundo de estúdio, no mesmo quadro.
+ */
+function Favorito({ p }: { p: Product }) {
+  const ambiente = p.images.find((i) => {
+    const f = fotoInfo(i.src);
+    return !!f && !f.alfa && f.w / f.h >= 1.4;
+  });
+  const foto = ambiente ?? fotoPrincipal(p.images);
+  return (
+    <li>
+      <Link href={`/produto/${p.slug}`} className={styles.favorito}>
+        <span className={styles.favoritoFoto} data-modo={ambiente ? 'ambiente' : 'peca'}>
+          {foto?.src ? <Foto src={foto.src} alt="" sizes="(min-width: 700px) 30vw, 92vw" /> : null}
+        </span>
+        <span className={styles.favoritoNome}>{p.name}</span>
+        <span className={styles.favoritoPreco}>{formatBRL(p.priceCents)}</span>
+      </Link>
+    </li>
+  );
+}
 
 /** Peças do pedido em destaque: as duas primeiras, soltas sobre a superfície, e quantas ficaram de fora. */
 function Pecas({ order }: { order: OrderView }) {
@@ -116,11 +140,11 @@ export default async function ContaPage() {
           ) : null}
         </div>
         {favorites.length > 0 ? (
-          <GradeDePecas className={styles.favoritosGrade}>
-            {favorites.slice(0, 4).map((p) => (
-              <ProductCard key={p.id} product={p} />
+          <ul className={styles.favoritosAmbiente}>
+            {favorites.slice(0, 3).map((p) => (
+              <Favorito key={p.id} p={p} />
             ))}
-          </GradeDePecas>
+          </ul>
         ) : (
           <div className={styles.vazio}>
             <p>Nenhuma peça salva. Toque no coração na página de uma peça para guardar aqui.</p>

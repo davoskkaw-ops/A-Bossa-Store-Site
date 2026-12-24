@@ -1,6 +1,6 @@
 // Ajuste por texto do editor. Lê pedidos simples ("encurte para 10 segundos") e muda o rascunho na tela.
 // Não chama serviço externo e nunca salva: a pessoa confere na prévia e grava uma nova versão.
-import { CHANNEL_LABEL, parseCenas } from '@/lib/domain/content';
+import { CHANNEL_LABEL, LIMITE_LEGENDA, parseCenas } from '@/lib/domain/content';
 import type { ContentChannel } from '@/lib/data/types';
 
 export interface Rascunho {
@@ -38,7 +38,7 @@ export function interpretarAjuste(pedido: string, atual: Rascunho): { rascunho: 
   if (livre && livre[1] && livre[2]) {
     const campo = livre[1].toLowerCase();
     const valor = livre[2].trim();
-    if (campo === 'legenda') r.legenda = valor.slice(0, 300);
+    if (campo === 'legenda') r.legenda = valor.slice(0, LIMITE_LEGENDA);
     else if (campo === 'capa') r.capa = valor.slice(0, 80);
     else r.texto = valor.slice(0, 500);
     mudancas.push(campo === 'legenda' ? 'legenda trocada' : campo === 'capa' ? 'capa trocada' : 'texto na peça trocado');

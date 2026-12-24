@@ -79,6 +79,15 @@ export function Header({ user }: { user: HeaderUser | null }) {
     setMenuOpen(true);
   }
 
+  // A página de endereço não encontrado fica fora desta casca e não tem o painel: lá o ícone do menu é um link
+  // para "/#menu", e a loja abre o menu ao chegar.
+  useEffect(() => {
+    if (window.location.hash !== '#menu') return;
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    opener.current = menuBtn.current;
+    setMenuOpen(true);
+  }, []);
+
   function openSearch() {
     opener.current = searchBtn.current;
     setMenuOpen(false);
