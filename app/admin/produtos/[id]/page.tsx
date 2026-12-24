@@ -6,7 +6,7 @@ import { ProductForm } from '@/components/admin/ProductForm';
 import { ProductActions } from '@/components/admin/ProductActions';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
-import { PRODUCT_STATUS_LABEL, temVersaoAnterior, textoAuditoria, type ProdutoInput } from '@/lib/services/admin-catalog';
+import { PRODUCT_STATUS_LABEL, temVersaoAnterior, textoAuditoria, ultimaReposicao, type ProdutoInput } from '@/lib/services/admin-catalog';
 
 export const metadata = { title: 'Editar produto' };
 
@@ -26,6 +26,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
       priceCents: p.priceCents,
       costCents: p.costCents,
       temVersao: temVersaoAnterior(s, `Produto ${p.id}:`),
+      reposicao: ultimaReposicao(s, `Produto ${p.id}:`),
       temPedidos: s.orders.some((o) => o.items.some((i) => i.productId === p.id)),
       pedidos: s.orders.filter((o) => o.items.some((i) => i.productId === p.id)).length,
       historico: s.audit
@@ -80,7 +81,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
 
       {v.costCents === undefined ? <Aviso titulo="Falta o custo">O lucro desta peça fica incompleto na visão geral e no financeiro.</Aviso> : null}
 
-      <ProductForm modo="editar" produtoId={v.id} inicial={v.inicial} />
+      <ProductForm modo="editar" produtoId={v.id} inicial={v.inicial} reposicao={v.reposicao} />
       <ProductActions id={v.id} status={v.status} temVersao={v.temVersao} temPedidos={v.temPedidos} />
 
       <section className={styles.secao} aria-labelledby="historico-produto">

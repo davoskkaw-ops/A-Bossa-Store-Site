@@ -9,8 +9,8 @@
   --passo: 0.8;
   /* Largura máxima do blazer: em retrato, a largura limita a peça e deixa ar dos dois lados. */
   --larg-max: 60vw;
-  /* Parte do espaço livre que fica acima da peça. */
-  --k: 0.36;
+  /* Parte do espaço livre que fica acima da peça: a gola fica pouco abaixo da assinatura e a sobra vai para a base. */
+  --k: 0.1;
   /* Blazer (recorte 1200 × 1441): 74% da altura útil quando a largura permite. */
   --base-h: min(calc(var(--palco) * 0.74), calc(var(--larg-max) * 1.2008));
   --livre: calc(var(--palco) - var(--base-h));
@@ -60,6 +60,29 @@
   user-select: none;
 }
 
+/* Recorte por tela, vindo da gestão (varsDoRecorte): a peça e a sombra andam juntas a partir do eixo.
+   Limites: 8% da largura da peça para cada lado; 12% da altura do blazer para baixo e, para cima, sem chegar ao
+   cabeçalho. No valor padrão (50) nada se move. */
+.momento,
+.sombra {
+  --recorte-x: var(--x-estreito, 0);
+  --recorte-sobe: var(--sobe-estreito, 0);
+  --recorte-desce: var(--desce-estreito, 0);
+  --desvio-x: calc(var(--base-h) * var(--escala) * var(--prop) * 0.08 * var(--recorte-x));
+  --desvio-y: calc(
+    var(--base-h) * 0.12 * var(--recorte-desce) - min(var(--base-h) * 0.12, var(--topo) * 0.65) * var(--recorte-sobe)
+  );
+}
+
+@media (min-width: 900px), (min-aspect-ratio: 1/1) {
+  .momento,
+  .sombra {
+    --recorte-x: var(--x-amplo, 0);
+    --recorte-sobe: var(--sobe-amplo, 0);
+    --recorte-desce: var(--desce-amplo, 0);
+  }
+}
+
 /* Cada momento ocupa o palco inteiro; a peça se apoia na mesma linha de base e no mesmo eixo. */
 .momento {
   position: absolute;
@@ -80,6 +103,9 @@
 }
 
 .peca {
+  position: relative;
+  left: var(--desvio-x);
+  top: var(--desvio-y);
   display: block;
   height: calc(var(--base-h) * var(--escala));
   aspect-ratio: var(--prop);
@@ -106,8 +132,8 @@
 /* Sombra curta de contato, sempre na mesma linha. Só a opacidade muda entre os momentos. */
 .sombra {
   position: absolute;
-  left: 50%;
-  top: calc(var(--topo) + var(--base-h) * 1.012);
+  left: calc(50% + var(--desvio-x));
+  top: calc(var(--topo) + var(--base-h) * 1.012 + var(--desvio-y));
   width: calc(var(--base-h) * var(--escala) * var(--prop) * 0.92);
   height: calc(var(--base-h) * 0.075);
   transform: translateX(-50%);
@@ -232,7 +258,8 @@
   }
 
   .faixaLink {
-    min-height: 32px;
+    /* Alvo de 44 px que ocupa 32 px na composição: o bloco de texto não muda de lugar. */
+    margin-block: -6px;
     font-size: clamp(13px, 1.05vw, 16px);
   }
 }
@@ -261,25 +288,34 @@
   }
 }
 
+/* Celular baixo em pé: ao abrir o painel, a página para já sem o respiro acima da cabeça da modelo,
+   para a camisa e o número 1 ficarem à vista entre o cabeçalho e o painel. */
+@media (max-width: 899px) and (max-height: 700px) and (orientation: portrait) {
+  .look {
+    scroll-margin-top: calc(var(--header-h) - var(--look-h) * 0.09);
+  }
+}
+
 /* Celular deitado e janelas baixas: o look cabe na janela e o painel abre ao lado, como no computador
    (a mesma condição está em LookExplorer.tsx, em PAINEL_AO_LADO). */
 @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
   .look {
-    --look-h: max(calc(100vh - var(--header-h)), 280px);
+    --look-h: max(calc(100vh - var(--header-h)), 220px);
   }
 }
 
 @supports (height: 100svh) {
   @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
     .look {
-      --look-h: max(calc(100svh - var(--header-h)), 280px);
+      --look-h: max(calc(100svh - var(--header-h)), 220px);
     }
   }
 }
 
 .lookGrade {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+  /* A soma dos fr é a mesma de quando o painel abre (56 + 44): só assim a foto desliza por igual, sem saltar. */
+  grid-template-columns: minmax(0, 100fr) minmax(0, 0fr);
   container-type: inline-size;
 }
 
@@ -410,25 +446,26 @@
   width: clamp(24px, 2.2cqw + 16px, 30px);
   height: clamp(24px, 2.2cqw + 16px, 30px);
   border-radius: 50%;
-  border: 1px solid rgba(248, 244, 235, 0.92);
-  background: rgba(57, 39, 31, 0.5);
-  color: var(--marfim);
+  /* Disco marfim com traço café: legível sobre tecido claro e escuro. O café cheio fica só para a peça ativa. */
+  border: 1px solid var(--cafe);
+  background: var(--marfim);
+  color: var(--cafe);
   font-family: var(--sans);
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
   transition:
     background 200ms var(--ease),
-    transform 200ms var(--ease);
+    color 200ms var(--ease);
 }
 
 .marca:hover .marcaPonto {
-  background: rgba(57, 39, 31, 0.72);
+  background: var(--linho);
 }
 
 .marca[aria-pressed='true'] .marcaPonto {
   background: var(--cafe);
-  border-color: var(--cafe);
+  color: var(--marfim);
   box-shadow: 0 0 0 1px var(--marfim);
 }
 
@@ -497,7 +534,8 @@
 }
 
 .look[data-aberto='true'] .lookPainel[data-expandido='true'] {
-  max-height: 88svh;
+  /* Expandido, ainda deixa parte da roupa à vista. Nunca fica menor que o compacto. */
+  max-height: max(70svh, min(372px, 88svh));
 }
 
 .lookPainelDentro {
@@ -507,11 +545,15 @@
   flex: 1;
 }
 
+/* A área de toque tem 44 px e avança por trás do título: o desenho e a altura do painel não crescem. */
 .painelPega {
+  flex: none;
   display: grid;
-  place-items: center;
+  justify-items: center;
+  align-items: start;
   width: 100%;
-  height: 28px;
+  height: 44px;
+  margin-bottom: -28px;
   padding: 0;
   border: 0;
   background: none;
@@ -522,16 +564,19 @@
   content: '';
   width: 40px;
   height: 3px;
+  margin-top: 8px;
   border-radius: 2px;
   background: rgba(57, 39, 31, 0.28);
 }
 
 .painelTopo {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
   padding: 0 var(--gutter);
+  pointer-events: none;
 }
 
 .painelTitulo {
@@ -550,6 +595,8 @@
 }
 
 .painelFechar {
+  position: relative;
+  pointer-events: auto;
   display: grid;
   place-items: center;
   width: 44px;
@@ -613,9 +660,9 @@
 .linhaOpcoes {
   grid-area: opcoes;
   display: grid;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
-  padding-top: 12px;
+  padding-top: 8px;
 }
 
 .linha:first-child,
@@ -666,6 +713,13 @@
   line-height: 1.2;
   letter-spacing: -0.01em;
   color: var(--cafe);
+}
+
+/* Nome que abre a linha: alvo de 44 px, também sem mudar a altura do texto. */
+button.linhaNome {
+  position: relative;
+  margin-block: -12px;
+  padding-block: 12px;
   cursor: pointer;
 }
 
@@ -753,15 +807,14 @@
 .cores {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-left: -8px;
+  margin-left: -10px;
 }
 
 .cor {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -822,13 +875,16 @@
   cursor: not-allowed;
 }
 
-/* Ação: fica logo abaixo da linha em edição (computador) ou presa à base do painel (celular). */
+/* Ação: fica logo abaixo da linha em edição (computador) ou presa à base do painel (celular).
+   Presa à base, o total e o botão dividem a mesma faixa: a barra não cresce sobre os tamanhos. */
 .acao {
   position: sticky;
   bottom: 0;
   order: 999;
   display: grid;
-  gap: 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
   margin: 0 calc(var(--gutter) * -1);
   padding: 12px var(--gutter) max(14px, env(safe-area-inset-bottom));
   background: var(--marfim);
@@ -836,12 +892,22 @@
 }
 
 .total {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  display: grid;
   margin: 0;
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.35;
   color: var(--cafe);
+}
+
+/* O botão fica à direita do total; sem total, ocupa a faixa inteira. O aviso vem sempre na largura toda. */
+.acao > .botao,
+.acao > .aviso {
+  grid-column: 1 / -1;
+}
+
+.acao > .total + .botao {
+  grid-column: 2;
+  padding-inline: 8px;
 }
 
 .total strong {
@@ -896,7 +962,12 @@
 }
 
 .textoBotao {
+  /* Alvo de 44 x 44 px sem aumentar a linha de texto. */
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -8px;
   padding: 0;
+  text-align: left;
   border: 0;
   background: none;
   font-size: 14px;
@@ -904,7 +975,35 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
-  min-height: 32px;
+}
+
+/* Celular em pé: o nome da cor fica na linha das amostras, para miniatura, nome, preço e tamanhos caberem juntos.
+   (legend com float deixa de ser título de borda e passa a participar do flex.) */
+@media (max-width: 599px) {
+  .opcoesCor {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .opcoesCor > .opcoesRotulo {
+    float: left;
+    order: 2;
+  }
+}
+
+/* Tablet em pé: cor e tamanhos ao lado da miniatura, como no computador. */
+@media (min-width: 600px) and (max-width: 899px) {
+  .linha {
+    grid-template-areas:
+      'foto corpo sinal'
+      'foto opcoes opcoes';
+    grid-template-rows: auto 1fr;
+  }
+
+  .linhaOpcoes {
+    align-content: start;
+  }
 }
 
 @media (min-width: 900px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
@@ -981,6 +1080,7 @@
   }
 
   .linhaOpcoes {
+    gap: 10px;
     padding-top: 6px;
     align-content: start;
   }
@@ -994,8 +1094,102 @@
     background: none;
   }
 
-  .tamanho {
-    height: 40px;
+  .total {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 15px;
+  }
+
+  .acao > .total + .botao {
+    grid-column: 1 / -1;
+    padding-inline: 20px;
+  }
+}
+
+/* Painel ao lado, mas estreito: cor e tamanhos usam a largura toda, para os cinco tamanhos ficarem em uma linha. */
+@media (min-width: 900px) and (max-width: 1023px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
+  .linha {
+    grid-template-areas:
+      'foto corpo sinal'
+      'opcoes opcoes opcoes';
+  }
+}
+
+/* Celular deitado: título, peça, tamanhos e botão cabem na altura da janela; a ação fica presa à base do painel. */
+@media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
+  .lookPainelDentro {
+    padding: 0 clamp(18px, 3.3cqw, 28px);
+  }
+
+  .painelTopo {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    margin-bottom: 0;
+    padding-top: 6px;
+    background: var(--marfim);
+  }
+
+  .painelTitulo {
+    font-size: 30px;
+  }
+
+  .linha {
+    grid-template-columns: 64px minmax(0, 1fr) auto;
+    padding: 10px 0 6px;
+  }
+
+  .linhaCorpo {
+    padding-top: 0;
+  }
+
+  .linhaOpcoes {
+    gap: 4px;
+    padding-top: 4px;
+  }
+
+  .tamanhos {
+    gap: 4px;
+  }
+
+  .opcoesCor {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .opcoesCor > .opcoesRotulo {
+    float: left;
+    order: 2;
+  }
+
+  .acao {
+    position: sticky;
+    bottom: 0;
+    order: 999;
+    gap: 6px 10px;
+    padding: 6px 0 max(6px, env(safe-area-inset-bottom));
+    background: var(--marfim);
+    border-top: 1px solid var(--linha);
+  }
+
+  .total {
+    display: grid;
+    grid-column: auto;
+    font-size: 14px;
+  }
+
+  .acao > .total + .botao {
+    grid-column: 2;
+    padding-inline: 4px;
+    font-size: 17px;
+  }
+
+  .acao > .botao {
+    min-height: 44px;
+    padding-block: 6px;
   }
 }
 

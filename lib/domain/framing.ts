@@ -47,10 +47,28 @@ export function posicaoFotoValida(p: PosicaoFoto): boolean {
   return [p.desktop.x, p.desktop.y, p.mobile.x, p.mobile.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 100);
 }
 
-/** Valor de object-position para uma tela, por exemplo "50% 30%". */
-export function objectPositionCss(p: { x: number; y: number }): string {
-  const limite = (v: number) => Math.min(100, Math.max(0, v));
-  return `${limite(p.x)}% ${limite(p.y)}%`;
+/** Ajuste da peça na abertura: -1 a 1 para os lados, 0 a 1 para subir e para descer. O CSS transforma em medida. */
+function ajusteDaTela(p: { x: number; y: number }) {
+  const fracao = (v: number) => (Math.min(100, Math.max(0, v)) - 50) / 50;
+  const y = fracao(p.y);
+  return { x: fracao(p.x), sobe: Math.max(0, -y), desce: Math.max(0, y) };
+}
+
+/**
+ * Variáveis de CSS com o recorte da peça em cada tela, lidas por .momento e .sombra em home.module.css.
+ * 50 não desloca nada. Os limites do deslocamento ficam no CSS: a peça continua no eixo e BOSSA, legível.
+ */
+export function varsDoRecorte(p: PosicaoFoto): Record<string, number> {
+  const amplo = ajusteDaTela(p.desktop);
+  const estreito = ajusteDaTela(p.mobile);
+  return {
+    '--x-amplo': amplo.x,
+    '--sobe-amplo': amplo.sobe,
+    '--desce-amplo': amplo.desce,
+    '--x-estreito': estreito.x,
+    '--sobe-estreito': estreito.sobe,
+    '--desce-estreito': estreito.desce,
+  };
 }
 
 /** Posição da foto de um momento; sem valor salvo, vale o centro. */

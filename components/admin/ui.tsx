@@ -7,6 +7,7 @@ import { srcPrincipal } from '@/lib/domain/fotos';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL } from '@/lib/domain/orders';
 import type { FulfillmentStatus, PaymentStatus, Product } from '@/lib/data/types';
 import cls from './admin.module.css';
+import { dataHora } from './format';
 import { Icone } from './icones';
 
 export function Voltar({ href, children }: { href: string; children: ReactNode }) {
@@ -35,6 +36,16 @@ export function Aviso({ tipo = 'alerta', titulo, children }: { tipo?: 'alerta' |
       {titulo ? <strong style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>{titulo}</strong> : null}
       {children}
     </div>
+  );
+}
+
+/** Histórico de alterações de um registro: quando, quem e o que mudou. */
+export function Historico({ itens }: { itens: { at: string; actor: string; text: string }[] }) {
+  if (itens.length === 0) return <p style={{ margin: 0 }}>Nenhuma alteração registrada.</p>;
+  return (
+    <ol className={styles.history}>
+      {itens.map((e, i) => <li key={`${e.at}-${i}`}><time dateTime={e.at}>{dataHora(e.at)}, {e.actor}</time>{e.text.charAt(0).toUpperCase() + e.text.slice(1)}</li>)}
+    </ol>
   );
 }
 

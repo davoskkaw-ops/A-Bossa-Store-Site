@@ -116,7 +116,7 @@ export interface Enquadramento {
   offsetY: number;
 }
 
-/** Posição da foto por tela, em percentual de 0 a 100 (equivale ao object-position do CSS). */
+/** Posição da foto por tela, em percentual de 0 a 100: da esquerda para a direita e do alto para a base. 50 é o centro. */
 export interface PosicaoFoto {
   desktop: { x: number; y: number };
   mobile: { x: number; y: number };
@@ -130,6 +130,8 @@ export interface LookHotspot {
   y: number;
   /** Posição relativa à imagem (0 a 1) no celular. Ausente = usa x e y. */
   mobile?: { x: number; y: number };
+  /** Cor da peça que aparece na foto: o painel "Neste look" abre com ela. Ausente = primeira cor da peça. */
+  color?: string;
   /** Miniatura desta peça no painel "Neste look" (caminho-base da foto). Ausente = foto principal do produto. */
   thumb?: string;
 }
@@ -153,7 +155,12 @@ export interface Look {
   src?: string;
   /** A foto mostra o corpo inteiro. false = enquadramento parcial (pendência de fotografia). */
   corpoInteiro?: boolean;
+  /** Edição de um look publicado que ainda não foi à loja. Ausente = sem rascunho pendente. */
+  draft?: LookVersao;
 }
+
+/** O que a gestão edita em um look. */
+export type LookVersao = Pick<Look, 'title' | 'alt' | 'hotspots' | 'frame' | 'frameMobile'>;
 
 export interface HeroMoment {
   id: string;
@@ -162,10 +169,7 @@ export interface HeroMoment {
   order: number;
   alt: string;
   published: boolean;
-  /** Textos editáveis por tela. */
-  title?: string;
-  subtitle?: string;
-  /** Foco da foto por tela. Ausente = centro (50%, 50%). */
+  /** Recorte por tela: desloca a peça a partir do eixo. Ausente = centro (50%, 50%). */
   objectPosition?: PosicaoFoto;
   /** Recorte transparente da peça na abertura (caminho-base). Ausente = usa o recorte principal do produto. */
   src?: string;
@@ -174,6 +178,9 @@ export interface HeroMoment {
   /** A foto de origem corta a peça na base (ex.: pulseira do relógio): a borda inferior se dissolve no fundo. */
   fundeBase?: boolean;
 }
+
+/** Recorte transparente de uma peça na abertura, com o ajuste de peso visual. */
+export type RecorteDaAbertura = Pick<HeroMoment, 'escala' | 'fundeBase'> & { src: string };
 
 export type Role = 'cliente' | 'gestao' | 'expedicao' | 'estudio';
 
@@ -552,6 +559,10 @@ export interface StoreState {
   restockRequests?: RestockRequest[];
   looks: Look[];
   hero: HeroMoment[];
+  /** Abertura em edição, ainda fora da loja. Ausente = sem rascunho pendente. */
+  heroDraft?: HeroMoment[];
+  /** Recorte preparado de cada peça que já esteve na abertura, pelo código da peça. Continua disponível depois da troca. */
+  heroCutouts?: Record<string, RecorteDaAbertura>;
   users: UserAccount[];
   orders: Order[];
   nextOrderNumber: number;

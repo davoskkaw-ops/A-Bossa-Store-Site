@@ -9,8 +9,17 @@ const serif = Bodoni_Moda({
   subsets: ['latin'],
   variable: '--font-serif',
   display: 'swap',
-  style: ['normal', 'italic'],
+  style: 'normal',
   axes: ['opsz'],
+});
+// O itálico só aparece no título da sacola: entra na mesma família, mas não disputa a rede com a primeira tela.
+const serifItalico = Bodoni_Moda({
+  subsets: ['latin'],
+  variable: '--font-serif-italico',
+  display: 'swap',
+  style: 'italic',
+  axes: ['opsz'],
+  preload: false,
 });
 const sans = Jost({ subsets: ['latin'], variable: '--font-sans', display: 'swap' });
 
@@ -40,7 +49,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${serif.variable} ${sans.variable}`}>
+    <html lang="pt-BR" className={`${serif.variable} ${serifItalico.variable} ${sans.variable}`}>
       <body>{children}</body>
     </html>
   );

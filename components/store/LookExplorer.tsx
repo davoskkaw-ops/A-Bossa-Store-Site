@@ -20,6 +20,21 @@ import { enquadramentoDaTela, pontoNoPalco, transformDoEnquadramento } from '@/l
 import type { Enquadramento } from '@/lib/data/types';
 import { swatchFor } from './labels';
 import {
+  SELECAO_VAZIA,
+  avisoDaTroca,
+  corInicial,
+  diferencaDaVariante,
+  escolherNaPeca,
+  esgotado,
+  incluirPeca,
+  linhaParaTrocar,
+  pecaDaAcao,
+  retirarPeca,
+  selecaoInicial,
+  tocarPeca,
+  type SelecaoDoLook,
+} from './look-selecao';
+import {
   colorsOf,
   findVariant,
   missingChoice,
@@ -38,6 +53,8 @@ export interface LookHotspotView {
   y: number;
   /** Posição para celular, quando a foto é enquadrada de outra forma. */
   mobile?: { x: number; y: number };
+  /** Cor da peça na foto, escolhida na gestão. */
+  color?: string;
   /** Miniatura da peça dentro da própria foto do look. */
   thumb?: string;
   product: ProductView;
@@ -81,6 +98,9 @@ function listar(nomes: string[]): string {
  */
 const PAINEL_AO_LADO = '(min-width: 900px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px)';
 
+/** Janela baixa: o look ocupa a janela inteira, e o topo do painel só aparece com o look no topo. */
+const JANELA_BAIXA = '(max-height: 520px)';
+
 /** Tela estreita: o painel sobe da base da janela. */
 function useEstreita(): boolean {
   const [estreita, setEstreita] = useState(false);
@@ -101,10 +121,6 @@ function posicaoDe(d: number): 'centro' | 'esq' | 'dir' | 'fora-esq' | 'fora-dir
   return d < 0 ? 'fora-esq' : 'fora-dir';
 }
 
-function esgotado(p: ProductView): boolean {
-  return p.variants.every((v) => v.available <= 0);
-}
-
 function IconeMais() {
   return (
     <svg viewBox="0 0 14 14" aria-hidden="true">
@@ -121,19 +137,24 @@ function IconeCerto() {
   );
 }
 
-export function LookExplorer({ looks }: { looks: LookView[] }) {
-  const { lines, add, remove, openDrawer } = useCart();
+/** inicial: look que a prévia da gestão abre no centro. */
+export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: string }) {
+  const { lines, catalog, add, remove, openDrawer } = useCart();
   // Com três looks ou mais, a chegada mostra o segundo no centro, com vizinhos dos dois lados (como "02 / 06" no guia).
-  const [indice, setIndice] = useState(() => (looks.length >= 3 ? 1 : 0));
+  const [indice, setIndice] = useState(() => {
+    const pedido = looks.findIndex((l) => l.id === inicial);
+    if (pedido >= 0) return pedido;
+    return looks.length >= 3 ? 1 : 0;
+  });
   const [aberto, setAberto] = useState(false);
   const [expandido, setExpandido] = useState(false);
-  const [emEdicao, setEmEdicao] = useState<number | null>(null);
-  const [incluidas, setIncluidas] = useState<number[]>([]);
-  const [selecoes, setSelecoes] = useState<Record<number, Selection>>({});
+  const [selecao, setSelecao] = useState<SelecaoDoLook>(SELECAO_VAZIA);
+  const { emEdicao, incluidas, selecoes } = selecao;
   const [aviso, setAviso] = useState<Aviso>(null);
   const estreita = useEstreita();
 
   const secao = useRef<HTMLElement>(null);
+  const palco = useRef<HTMLDivElement>(null);
   const trilho = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const marcas = useRef<Record<number, HTMLButtonElement | null>>({});
@@ -141,16 +162,26 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const ultimaMarca = useRef<number | null>(null);
   const gesto = useRef<{ x: number; y: number; ativo: boolean } | null>(null);
   const arrastou = useRef(false);
+  /** Variação de cada produto que este painel pôs na sacola (código do produto: código da variação). */
+  const postas = useRef<Record<string, string>>({});
+
+  // A prévia leva direto ao look pedido. Uma âncora no endereço se perde quando a página chega em partes.
+  useEffect(() => {
+    if (inicial) secao.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [inicial]);
 
   const look = looks[Math.min(indice, looks.length - 1)];
   const selDe = useCallback(
-    (h: LookHotspotView): Selection => selecoes[h.n] ?? selecaoComOpcoesUnicas(h.product),
+    (h: LookHotspotView): Selection => selecoes[h.n] ?? selecaoInicial(h),
     [selecoes],
   );
   const naSacola = (h: LookHotspotView): boolean => {
     const v = findVariant(h.product, selDe(h));
     return !!v && lines.some((l) => l.productId === h.product.id && l.variantId === v.sku);
   };
+  /** Outra variação da mesma peça que está na sacola e que "Adicionar à sacola" vai trocar. */
+  const outraNaSacola = (h: LookHotspotView) =>
+    linhaParaTrocar(lines, h.product.id, findVariant(h.product, selDe(h))?.sku, postas.current[h.product.id]);
 
   const fechar = useCallback((devolverFoco: boolean) => {
     setAberto(false);
@@ -175,53 +206,54 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
 
   function irPara(i: number) {
     if (i < 0 || i >= looks.length || i === indice) return;
+    // O vizinho e os números saem da página na troca. O foco passa para o palco, onde as setas continuam valendo.
+    if (palco.current?.contains(document.activeElement)) palco.current.focus({ preventScroll: true });
     setIndice(i);
     // A seleção temporária do look anterior sai. A sacola continua como está.
-    setSelecoes({});
-    setIncluidas([]);
-    setEmEdicao(null);
+    setSelecao(SELECAO_VAZIA);
     setAviso(null);
     setAberto(false);
     setExpandido(false);
     ultimaMarca.current = null;
   }
 
-  /** Abre a peça no painel: ela passa a ser a linha em edição e entra na seleção. As outras não mudam. */
-  function editar(n: number, viaMarca: boolean) {
+  /**
+   * Abre a peça no painel como linha em edição. "+" inclui; o número e o nome só incluem quando abrem o painel.
+   * As outras linhas não mudam.
+   */
+  function editar(n: number, via: 'marca' | 'nome' | 'mais') {
     const h = look.hotspots.find((x) => x.n === n);
     if (!h) return;
-    if (viaMarca) ultimaMarca.current = n;
+    if (via === 'marca') ultimaMarca.current = n;
     else if (ultimaMarca.current === null) ultimaMarca.current = n;
     setAviso(null);
-    setEmEdicao(n);
-    if (!esgotado(h.product)) setIncluidas((atual) => (atual.includes(n) ? atual : [...atual, n]));
-    setSelecoes((atual) => (atual[n] ? atual : { ...atual, [n]: selecaoComOpcoesUnicas(h.product) }));
+    setSelecao((atual) => (via === 'mais' ? incluirPeca(atual, h) : tocarPeca(atual, h, aberto)));
     if (!aberto) {
       setAberto(true);
-      if (estreita) {
-        // No celular, o topo do look vai para baixo do cabeçalho: a roupa continua em contexto acima do painel.
+      if (estreita || window.matchMedia(JANELA_BAIXA).matches) {
+        // No celular, o topo do look vai para baixo do cabeçalho: a roupa continua em contexto acima do painel e,
+        // com o aparelho deitado, o título do painel não fica sob o cabeçalho.
         const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         secao.current?.scrollIntoView({ block: 'start', behavior: reduzido ? 'auto' : 'smooth' });
       }
       focarTitulo();
+    } else if (via === 'nome') {
+      // O botão do nome dá lugar às opções: o foco fica na linha que abriu.
+      window.requestAnimationFrame(() => linhas.current[n]?.focus({ preventScroll: true }));
     }
   }
 
   function alternarInclusao(n: number) {
     setAviso(null);
     if (incluidas.includes(n)) {
-      const restantes = incluidas.filter((x) => x !== n);
-      setIncluidas(restantes);
-      // A linha desmarcada recolhe; a edição volta para a última peça que continua na seleção.
-      if (emEdicao === n) setEmEdicao(restantes.length > 0 ? restantes[restantes.length - 1] : null);
+      setSelecao((atual) => retirarPeca(atual, n));
       return;
     }
-    editar(n, false);
+    editar(n, 'mais');
   }
 
   function escolher(h: LookHotspotView, proxima: Selection, nota?: string) {
-    setSelecoes((atual) => ({ ...atual, [h.n]: proxima }));
-    setIncluidas((atual) => (atual.includes(h.n) ? atual : [...atual, h.n]));
+    setSelecao((atual) => escolherNaPeca(atual, h.n, proxima));
     setAviso(nota ? { tom: 'alerta', texto: nota } : null);
   }
 
@@ -235,36 +267,49 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
       const sel = selDe(h);
       const falta = missingChoice(h.product, sel);
       if (falta) {
-        setEmEdicao(h.n);
+        setSelecao((atual) => tocarPeca(atual, h, true));
         setAviso({ tom: 'alerta', texto: `Escolha ${FALTA[falta]} de ${h.product.name}.` });
         return;
       }
       const v = findVariant(h.product, sel);
       if (!v || v.available <= 0) {
-        setEmEdicao(h.n);
+        setSelecao((atual) => tocarPeca(atual, h, true));
         setAviso({ tom: 'erro', texto: `${h.product.name}: esta combinação está esgotada. Escolha outra.` });
         return;
       }
     }
     const feitas: string[] = [];
+    const trocas: string[] = [];
     const falhas: string[] = [];
     for (const h of alvo) {
       if (naSacola(h)) continue;
-      const v = findVariant(h.product, selDe(h));
-      if (v && add(h.product.id, v.sku, 1)) feitas.push(h.product.name);
-      else falhas.push(h.product.name);
+      const p = h.product;
+      const v = findVariant(p, selDe(h));
+      // A sacola confere o estoque de novo: sem unidade da variação nova, a que já está lá não sai.
+      const disponivel = catalog.find((x) => x.id === p.id)?.variants.find((x) => x.sku === v?.sku)?.available ?? 0;
+      if (!v || disponivel <= 0) {
+        falhas.push(p.name);
+        continue;
+      }
+      const antiga = outraNaSacola(h);
+      const varianteAntiga = p.variants.find((x) => x.sku === antiga?.variantId);
+      // Na troca, a quantidade que a pessoa deixou na sacola continua valendo.
+      if (antiga) remove(p.id, antiga.variantId);
+      add(p.id, v.sku, antiga?.qty ?? 1);
+      postas.current[p.id] = v.sku;
+      if (antiga && varianteAntiga) trocas.push(avisoDaTroca(p, varianteAntiga, v, antiga.qty));
+      else feitas.push(p.name);
     }
     if (falhas.length > 0) {
       setAviso({ tom: 'erro', texto: `Sem unidades disponíveis agora: ${listar(falhas)}.` });
-    } else if (feitas.length > 0) {
-      setAviso({ tom: 'ok', texto: `Na sacola: ${listar(feitas)}.` });
+      return;
     }
+    const partes = feitas.length > 0 ? [...trocas, `Na sacola: ${listar(feitas)}.`] : trocas;
+    if (partes.length > 0) setAviso({ tom: 'ok', texto: partes.join(' ') });
   }
 
-  function retirarDaSacola(h: LookHotspotView) {
-    const v = findVariant(h.product, selDe(h));
-    if (!v) return;
-    remove(h.product.id, v.sku);
+  function retirarDaSacola(h: LookHotspotView, sku: string) {
+    remove(h.product.id, sku);
     setAviso({ tom: 'ok', texto: `${h.product.name} saiu da sacola.` });
   }
 
@@ -312,7 +357,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     }
   }
 
-  // A linha em edição aparece inteira dentro do painel (só o painel rola, a página não).
+  // A linha em edição aparece inteira dentro do painel (só o painel rola, a página não). Quando não cabe inteira,
+  // vale a parte de baixo, com os tamanhos: é a escolha que falta para adicionar.
   useEffect(() => {
     if (!aberto || emEdicao === null) return;
     const linha = linhas.current[emEdicao];
@@ -326,11 +372,16 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     if (!rolavel || rolavel === secao.current) return;
     const caixa = rolavel.getBoundingClientRect();
     const alvo = linha.getBoundingClientRect();
-    const acao = rolavel.querySelector<HTMLElement>(`.${styles.acao}`);
-    const base = caixa.bottom - (acao && window.getComputedStyle(acao).position === 'sticky' ? acao.offsetHeight : 0);
-    if (alvo.top < caixa.top) rolavel.scrollTop += alvo.top - caixa.top;
-    else if (alvo.bottom > base) rolavel.scrollTop += Math.min(alvo.top - caixa.top, alvo.bottom - base);
-  }, [aberto, emEdicao, incluidas]);
+    // Título e ação presos nas pontas da área que rola ocupam parte dela.
+    const presa = (classe: string) => {
+      const el = rolavel?.querySelector<HTMLElement>(`.${classe}`);
+      return el && window.getComputedStyle(el).position === 'sticky' ? el.offsetHeight : 0;
+    };
+    const topo = caixa.top + presa(styles.painelTopo);
+    const base = caixa.bottom - presa(styles.acao);
+    if (alvo.bottom > base || alvo.bottom - alvo.top > base - topo) rolavel.scrollTop += alvo.bottom - base;
+    else if (alvo.top < topo) rolavel.scrollTop += alvo.top - topo;
+  }, [aberto, emEdicao, incluidas, aviso]);
 
   // Esc fecha o painel e devolve o foco ao número.
   useEffect(() => {
@@ -370,7 +421,10 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const incluidasNoLook = look.hotspots.filter((h) => incluidas.includes(h.n));
   const total = incluidasNoLook.reduce((soma, h) => soma + h.product.priceCents, 0);
   const tudoNaSacola = incluidasNoLook.length > 0 && incluidasNoLook.every((h) => naSacola(h));
-  const linhaDaAcao = emEdicao ?? incluidasNoLook[incluidasNoLook.length - 1]?.n ?? look.hotspots[0]?.n ?? 1;
+  // Com outra peça aberta só para consulta, o total diz o que o botão vai adicionar.
+  const consultando = emEdicao !== null && !incluidas.includes(emEdicao);
+  const mostrarTotal = incluidasNoLook.length > 1 || (consultando && incluidasNoLook.length === 1);
+  const linhaDaAcao = pecaDaAcao(selecao, look.hotspots.map((h) => h.n));
   const ordemDaAcao = Math.max(0, look.hotspots.findIndex((h) => h.n === linhaDaAcao)) * 2 + 1;
 
   return (
@@ -381,6 +435,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
 
       <div className={styles.lookGrade}>
         <div
+          ref={palco}
           className={styles.lookPalco}
           role="group"
           aria-roledescription="carrossel"
@@ -441,7 +496,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                           onClick={(e) => {
                             // Depois de um arrasto, o clique do ponteiro não abre a peça. Enter e Espaço (detail 0) sempre abrem.
                             if (e.detail > 0 && arrastou.current) return;
-                            editar(h.n, true);
+                            editar(h.n, 'marca');
                           }}
                         >
                           <span className={styles.marcaPonto} aria-hidden="true">
@@ -515,12 +570,18 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                   const cores = colorsOf(p);
                   const tamanhos = sizesOf(p, sel.color);
                   const volumes = volumesOf(p);
-                  const corPadrao = cores[0];
+                  const corPadrao = corInicial(h);
                   const fotoDaCor = sel.color && sel.color !== corPadrao ? fotoPrincipal(p.images, sel.color) : undefined;
                   const foto = fotoDaCor?.src ?? h.thumb ?? fotoPrincipal(p.images, sel.color)?.src;
                   const recorte = fotoDaCor ? !!fotoDaCor.recorte : !h.thumb && !!fotoInfo(foto)?.alfa;
                   const resumo = [sel.color, sel.size, sel.volume].filter(Boolean).join(' · ');
                   const rotulo = `${h.n}. ${p.name}`;
+                  const outra = outraNaSacola(h);
+                  const varianteNaSacola = outra
+                    ? p.variants.find((v) => v.sku === outra.variantId)
+                    : naSacola(h)
+                      ? findVariant(p, sel)
+                      : undefined;
                   return (
                     <div
                       key={h.n}
@@ -529,6 +590,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                       }}
                       className={styles.linha}
                       role="group"
+                      tabIndex={-1}
                       aria-label={`${h.n}, ${p.name}`}
                       data-edicao={emLinha ? 'true' : 'false'}
                       data-primeira={k === 0 ? 'true' : 'false'}
@@ -539,8 +601,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                       </span>
 
                       <div className={styles.linhaCorpo}>
-                        {incluida && !emLinha ? (
-                          <button type="button" className={styles.linhaNome} onClick={() => editar(h.n, false)}>
+                        {!emLinha ? (
+                          <button type="button" className={styles.linhaNome} onClick={() => editar(h.n, 'nome')}>
                             {rotulo}
                           </button>
                         ) : (
@@ -552,10 +614,15 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
 
                         {!emLinha && incluida && resumo ? <p className={styles.linhaResumo}>{resumo}</p> : null}
 
-                        {incluida && naSacola(h) ? (
+                        {varianteNaSacola ? (
                           <p className={styles.linhaResumo}>
-                            Na sacola ·{' '}
-                            <button type="button" className={styles.textoBotao} onClick={() => retirarDaSacola(h)}>
+                            Na sacola{outra ? `: ${diferencaDaVariante(varianteNaSacola, sel)}` : ''} ·{' '}
+                            <button
+                              type="button"
+                              className={styles.textoBotao}
+                              aria-label={`Retirar ${p.name} da sacola`}
+                              onClick={() => retirarDaSacola(h, varianteNaSacola.sku)}
+                            >
                               Retirar
                             </button>
                           </p>
@@ -565,7 +632,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                       {emLinha && !semEstoque ? (
                         <div className={styles.linhaOpcoes}>
                             {cores.length > 1 ? (
-                              <fieldset className={styles.opcoes}>
+                              <fieldset className={`${styles.opcoes} ${styles.opcoesCor}`}>
                                 <legend className={styles.opcoesRotulo}>Cor · {sel.color}</legend>
                                 <div className={styles.cores}>
                                   {cores.map((c) => (
@@ -660,9 +727,11 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                 })}
 
                 <div className={styles.acao} style={{ ['--ordem' as string]: ordemDaAcao } as CSSProperties}>
-                  {incluidasNoLook.length > 1 ? (
+                  {mostrarTotal ? (
                     <p className={styles.total}>
-                      <span>Total · {incluidasNoLook.length} peças</span>
+                      <span>
+                        Total · {incluidasNoLook.length} {incluidasNoLook.length === 1 ? 'peça' : 'peças'}
+                      </span>
                       <strong>{formatBRL(total)}</strong>
                     </p>
                   ) : null}

@@ -39,10 +39,12 @@ export interface ProductFormProps {
   modo: 'novo' | 'editar';
   produtoId?: string;
   inicial: ProdutoInput;
+  /** Muda quando a peça é restaurada ou arquivada fora do formulário: os campos passam a mostrar os valores atuais. */
+  reposicao?: string;
 }
 
 /** Formulário de produto. Preço em reais é convertido no servidor (parseBRLToCents). Erros aparecem no campo. */
-export function ProductForm({ modo, produtoId, inicial }: ProductFormProps) {
+export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductFormProps) {
   const router = useRouter();
   const [v, setV] = useState<ProdutoInput>(inicial);
   const [erros, setErros] = useState<Erros>({});
@@ -51,6 +53,14 @@ export function ProductForm({ modo, produtoId, inicial }: ProductFormProps) {
   const [preparando, setPreparando] = useState(false);
   const arquivo = useRef<HTMLInputElement>(null);
   const alvo = useRef<number | undefined>(undefined);
+
+  const [reposto, setReposto] = useState(reposicao);
+  if (reposto !== reposicao) {
+    setReposto(reposicao);
+    setV(inicial);
+    setErros({});
+    setAviso(null);
+  }
 
   const set = <K extends keyof ProdutoInput>(k: K, val: ProdutoInput[K]) => setV((atual) => ({ ...atual, [k]: val }));
   const setVar = (i: number, patch: Partial<Variante>) =>

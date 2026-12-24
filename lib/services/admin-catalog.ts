@@ -8,8 +8,10 @@ import type {
   Coupon,
   Department,
   Enquadramento,
+  HeroMoment,
   Look,
   LookHotspot,
+  LookVersao,
   OptionKey,
   PosicaoFoto,
   Product,
@@ -19,9 +21,10 @@ import type {
   StoreState,
   Variant,
 } from '@/lib/data/types';
+import { pendenciasDaAbertura, recorteDaPeca, type PecaDaAbertura } from '@/lib/domain/abertura';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
 import { estimatedProfitCents, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
-import { enquadramentoValido, pontoDentroDaImagem, posicaoFotoValida } from '@/lib/domain/framing';
+import { ENQUADRAMENTO_PADRAO, enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { normalizeText } from '@/lib/domain/catalog';
 import { availableOf } from '@/lib/domain/stock';
@@ -91,6 +94,30 @@ function ultimaVersao<T>(state: StoreState, prefixo: string): T | null {
 
 export function temVersaoAnterior(state: StoreState, prefixo: string): boolean {
   return ultimaVersao(state, prefixo) !== null;
+}
+
+/** Mudanças feitas fora do formulário aberto, que trocam os valores que ele mostra. */
+const REPOSICOES = ['versão anterior', 'rascunho descartado', 'arquivado ('];
+
+/**
+ * Data da última restauração registrada com o prefixo. O formulário aberto repõe os campos quando ela muda:
+ * sem isso, salvar depois de restaurar devolveria à loja o que foi descartado.
+ */
+export function ultimaReposicao(state: StoreState, prefixo: string): string {
+  for (let i = state.audit.length - 1; i >= 0; i--) {
+    const { at, text } = state.audit[i];
+    if (REPOSICOES.some((r) => text.startsWith(`${prefixo} ${r}`))) return at;
+  }
+  return '';
+}
+
+/** Histórico de um registro, do mais recente ao mais antigo, sem os dados das versões. */
+export function historicoDe(state: StoreState, prefixo: string, limite = 10): Pick<AuditEntry, 'at' | 'actor' | 'text'>[] {
+  return state.audit
+    .filter((e) => e.text.startsWith(prefixo))
+    .slice(-limite)
+    .reverse()
+    .map((e) => ({ at: e.at, actor: e.actor, text: textoAuditoria(e.text).slice(prefixo.length).trim() }));
 }
 
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
@@ -425,7 +452,8 @@ export function excluirRascunho(state: StoreState, id: string, actor: string, no
   if (state.orders.some((o) => o.items.some((i) => i.productId === id))) {
     return falha('Este produto tem pedidos. Arquive-o em vez de apagar.');
   }
-  if (state.looks.some((l) => l.hotspots.some((h) => h.productId === id)) || state.hero.some((h) => h.productId === id)) {
+  const vinculos = [...state.hero, ...(state.heroDraft ?? []), ...state.looks.flatMap((l) => [...l.hotspots, ...(l.draft?.hotspots ?? [])])];
+  if (vinculos.some((v) => v.productId === id)) {
     return falha('Este produto está na vitrine ou em um look. Remova o vínculo antes de apagar.');
   }
   state.products = state.products.filter((x) => x.id !== id);
@@ -632,63 +660,120 @@ export function produtoTemEstoqueBaixo(p: Product, limiar: number): boolean {
 // ---------------------------------------------------------------- Vitrine e looks
 
 export interface MomentoInput {
-  titulo?: string;
-  subtitulo?: string;
   id: string;
   productId: string;
   ordem: number;
   alt: string;
-  publicado: boolean;
-  /** Foco da foto por tela (0 a 100). Ausente = mantém o valor salvo. */
+  /** Recorte por tela (0 a 100). Ausente = mantém o valor salvo. */
   enquadramento?: PosicaoFoto;
 }
 
-export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date): Resultado {
-  if (itens.length !== state.hero.length) return falha('Envie todos os momentos da abertura.');
+const ABERTURA = 'Vitrine:';
+
+/** Peças do catálogo com o recorte que têm nesses momentos. */
+function pecasDaAbertura(state: StoreState, momentos: HeroMoment[]): PecaDaAbertura[] {
+  const base = { ...state, hero: momentos };
+  return state.products.map((p) => ({ id: p.id, name: p.name, status: p.status, recorte: recorteDaPeca(base, p) }));
+}
+
+/** "Blazer de linho, Relógio de aço...": identifica cada versão da abertura no histórico. */
+function nomesDosDestaques(state: StoreState, momentos: HeroMoment[]): string {
+  return momentos.map((h) => state.products.find((p) => p.id === h.productId)?.name ?? 'peça removida').join(', ');
+}
+
+/** Confere o formulário da abertura e monta os momentos, com o recorte de cada peça, sem gravar. */
+function lerAbertura(state: StoreState, itens: MomentoInput[]): { erro: string } | { momentos: HeroMoment[] } {
+  if (itens.length !== state.hero.length) return { erro: 'Envie todos os destaques da abertura.' };
   const ids = new Set(state.hero.map((h) => h.id));
   if (new Set(itens.map((i) => i.id)).size !== itens.length || !itens.every((i) => ids.has(i.id))) {
-    return falha('Momento desconhecido na vitrine.');
+    return { erro: 'Destaque desconhecido na abertura.' };
   }
   const ordens = itens.map((i) => i.ordem).sort((a, b) => a - b);
-  if (ordens.some((o, i) => o !== i + 1)) return falha('A ordem deve ser uma sequência a partir de 1, sem repetir.');
-  for (const i of itens) {
-    if (!i.alt.trim()) return falha('Cada momento precisa de texto alternativo.');
-    if ((i.titulo ?? '').trim().length > 120 || (i.subtitulo ?? '').trim().length > 240) {
-      return falha('Título até 120 caracteres e texto de apoio até 240 caracteres.');
-    }
+  if (ordens.some((o, i) => o !== i + 1)) return { erro: 'A ordem deve ser uma sequência a partir de 1, sem repetir.' };
+  const salvos = state.heroDraft ?? state.hero;
+  const momentos: HeroMoment[] = [];
+  for (const i of [...itens].sort((a, b) => a.ordem - b.ordem)) {
     const p = state.products.find((x) => x.id === i.productId);
-    if (!p) return falha('Produto de um momento não existe.');
-    if (i.publicado && p.status !== 'publicado') return falha(`${p.name} não está publicado. Publique o produto ou despublique o momento.`);
-    if (i.enquadramento && !posicaoFotoValida(i.enquadramento)) {
-      return falha(`Enquadramento de ${p.name} fora de 0 a 100% em computador ou celular.`);
-    }
+    if (!p) return { erro: 'A peça de um destaque não existe mais. Escolha outra.' };
+    if (!i.alt.trim()) return { erro: 'Cada destaque precisa de texto alternativo.' };
+    if (i.enquadramento && !posicaoFotoValida(i.enquadramento)) return { erro: `O recorte de ${p.name} vai de 0 a 100 em cada tela.` };
+    const foco = i.enquadramento ?? salvos.find((h) => h.id === i.id)?.objectPosition;
+    momentos.push({
+      ...recorteDaPeca(state, p),
+      id: i.id,
+      productId: p.id,
+      order: i.ordem,
+      alt: i.alt.trim(),
+      published: true,
+      ...(foco ? { objectPosition: structuredClone(foco) } : {}),
+    });
+  }
+  return { momentos };
+}
+
+function conteudoDaAbertura(momentos: HeroMoment[]): string {
+  return JSON.stringify(momentos.map((h) => [h.id, h.productId, h.alt, h.published, h.src, h.escala ?? 1, !!h.fundeBase, posicaoFotoDe(h.objectPosition)]));
+}
+
+/** Troca a abertura da loja. O recorte das peças que saem fica guardado para quando voltarem a ser escolhidas. */
+function porNaLoja(state: StoreState, momentos: HeroMoment[]) {
+  const recortes = { ...state.heroCutouts };
+  for (const { productId, src, escala, fundeBase } of state.hero) if (src) recortes[productId] = { src, escala, fundeBase };
+  state.heroCutouts = recortes;
+  state.hero = momentos;
+  delete state.heroDraft;
+}
+
+/** Guarda o rascunho da abertura. A loja continua com a versão publicada. */
+export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date): Resultado {
+  const lida = lerAbertura(state, itens);
+  if ('erro' in lida) return falha(lida.erro);
+  state.heroDraft = lida.momentos;
+  auditar(state, 'vitrine', actor, `${ABERTURA} rascunho da abertura salvo (${nomesDosDestaques(state, lida.momentos)}).`, now);
+  return ok('Rascunho salvo. A loja continua com a abertura publicada.');
+}
+
+/** Leva à loja a abertura que está na tela. Exige os quatro destaques publicados e com foto recortada. */
+export function publicarVitrine(state: StoreState, itens: MomentoInput[], actor: string, now: Date): Resultado {
+  const lida = lerAbertura(state, itens);
+  if ('erro' in lida) return falha(lida.erro);
+  const faltas = pendenciasDaAbertura(lida.momentos, pecasDaAbertura(state, lida.momentos));
+  if (faltas.length > 0) return falha(`A abertura não foi publicada. ${faltas.join(' ')}`);
+  if (conteudoDaAbertura(lida.momentos) === conteudoDaAbertura(state.hero)) {
+    // Uma versão igual à atual tomaria o lugar da anterior na restauração.
+    delete state.heroDraft;
+    return ok('A loja já está com esta abertura. Nada mudou.');
   }
   const anterior = structuredClone(state.hero);
-  const salvoPorId = new Map(anterior.map((h) => [h.id, h]));
-  state.hero = itens
-    .slice()
-    .sort((a, b) => a.ordem - b.ordem)
-    .map((i) => {
-      const salvo = salvoPorId.get(i.id);
-      const foco = i.enquadramento ? structuredClone(i.enquadramento) : salvo?.objectPosition;
-      // O recorte próprio do momento só vale enquanto o produto for o mesmo.
-      const mesmoProduto = salvo?.productId === i.productId;
-      return {
-        ...(mesmoProduto && salvo?.src ? { src: salvo.src } : {}),
-        ...(mesmoProduto && salvo?.escala ? { escala: salvo.escala } : {}),
-        ...(mesmoProduto && salvo?.fundeBase ? { fundeBase: true } : {}),
-        id: i.id,
-        productId: i.productId,
-        order: i.ordem,
-        alt: i.alt.trim(),
-        published: i.publicado,
-        title: i.titulo?.trim() || undefined,
-        subtitle: i.subtitulo?.trim() || undefined,
-        ...(foco ? { objectPosition: foco } : {}),
-      };
-    });
-  auditar(state, 'vitrine', actor, 'Vitrine: ordem e publicação dos momentos da abertura alteradas.', now, anterior);
-  return ok('Vitrine salva.');
+  porNaLoja(state, lida.momentos);
+  auditar(state, 'vitrine', actor, `${ABERTURA} abertura publicada (${nomesDosDestaques(state, state.hero)}).`, now, anterior);
+  return ok('Abertura publicada na loja.');
+}
+
+export function descartarRascunhoVitrine(state: StoreState, actor: string, now: Date): Resultado {
+  if (!state.heroDraft) return falha('Não há rascunho da abertura.');
+  delete state.heroDraft;
+  auditar(state, 'vitrine', actor, `${ABERTURA} rascunho descartado.`, now);
+  return ok('Rascunho descartado. A tela mostra a abertura que está na loja.');
+}
+
+/**
+ * Devolve à loja a abertura publicada antes da atual. Se ela não puder mais ser publicada (peça arquivada, por exemplo),
+ * volta como rascunho, e a loja não muda.
+ */
+export function restaurarVersaoVitrine(state: StoreState, actor: string, now: Date): Resultado {
+  const anterior = ultimaVersao<HeroMoment[]>(state, ABERTURA);
+  if (!anterior) return falha('Não há versão anterior registrada para a abertura.');
+  const faltas = pendenciasDaAbertura(anterior, pecasDaAbertura(state, anterior));
+  if (faltas.length > 0) {
+    state.heroDraft = anterior;
+    auditar(state, 'vitrine', actor, `${ABERTURA} versão anterior restaurada como rascunho (${nomesDosDestaques(state, anterior)}).`, now);
+    return ok(`A versão anterior voltou como rascunho, e a loja não mudou. Para publicar, falta: ${faltas.join(' ')}`);
+  }
+  const atual = structuredClone(state.hero);
+  porNaLoja(state, anterior);
+  auditar(state, 'vitrine', actor, `${ABERTURA} versão anterior restaurada (${nomesDosDestaques(state, anterior)}).`, now, atual);
+  return ok('Versão anterior restaurada e publicada na loja.');
 }
 
 export interface MarcadorInput {
@@ -698,13 +783,14 @@ export interface MarcadorInput {
   y: number;
   /** Coordenadas no celular (0 a 1). Ausente = usa x e y. */
   mobile?: { x: number; y: number };
+  /** Cor da peça que aparece na foto. Ausente = primeira cor da peça. */
+  color?: string;
 }
 
 export interface LookInput {
   id: string;
   title: string;
   alt: string;
-  published: boolean;
   hotspots: MarcadorInput[];
   /** Confirmação de que a versão de 390 px foi conferida. Obrigatória para publicar. */
   versaoMovelConferida?: boolean;
@@ -714,8 +800,15 @@ export interface LookInput {
   enquadramentoMovel?: Enquadramento | null;
 }
 
-/** Avisos do look: vínculo inativo, número repetido, marcadores sobrepostos e look sem números. */
-export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id' | 'name' | 'status'>[]): string[] {
+export type PecaDoLookAdmin = Pick<Product, 'id' | 'name' | 'status'> & { variants: { color?: string }[] };
+
+/** Cores da peça, na ordem do cadastro. */
+export function coresDaPeca(p: { variants: { color?: string }[] }): string[] {
+  return [...new Set(p.variants.flatMap((v) => (v.color ? [v.color] : [])))];
+}
+
+/** Avisos do look: vínculo inativo, cor que deixou de existir, número repetido, marcadores sobrepostos e look sem números. */
+export function avisosLook(hotspots: LookHotspot[], products: PecaDoLookAdmin[]): string[] {
   const avisos: string[] = [];
   if (hotspots.length === 0) avisos.push('Look sem números. Toque na imagem para adicionar o primeiro.');
   const contagem = new Map<number, number>();
@@ -725,6 +818,9 @@ export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id'
     const p = products.find((x) => x.id === h.productId);
     if (!p) avisos.push(`Número ${h.n}: o produto vinculado não existe.`);
     else if (p.status !== 'publicado') avisos.push(`Número ${h.n}: ${p.name} não está publicado (vínculo inativo).`);
+    if (p && h.color && !coresDaPeca(p).includes(h.color)) {
+      avisos.push(`Número ${h.n}: a cor ${h.color} não existe mais em ${p.name}. Escolha outra cor.`);
+    }
   }
   for (let i = 0; i < hotspots.length; i++) {
     for (let j = i + 1; j < hotspots.length; j++) {
@@ -736,85 +832,163 @@ export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id'
   return avisos;
 }
 
-export function salvarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
-  const atual = state.looks.find((l) => l.id === input.id);
-  if (!atual) return falha('Look não encontrado.');
+/** Confere o formulário do look e monta a versão editada, sem gravar. */
+function lerLook(state: StoreState, atual: Look, input: LookInput): Extract<Resultado, { ok: false }> | { versao: LookVersao } {
   const erros: Erros = {};
+  const salva = atual.draft ?? atual;
+  const conhecidos = [...salva.hotspots, ...atual.hotspots];
   const titulo = input.title.trim();
   if (!titulo) erros.title = 'Informe o título do look.';
   else if (titulo.length > 120) erros.title = 'O título tem no máximo 120 caracteres.';
   if (!input.alt.trim()) erros.alt = 'Descreva a imagem do look (texto alternativo).';
-  const numeros = new Set<number>();
   input.hotspots.forEach((h, i) => {
     if (!Number.isInteger(h.n) || h.n < 1 || h.n > 99) erros[`hotspots.${i}.n`] = 'Número inteiro de 1 a 99.';
     if (!(h.x >= 0 && h.x <= 1 && h.y >= 0 && h.y <= 1)) erros[`hotspots.${i}.x`] = 'Posição fora da imagem.';
     if (h.mobile && !pontoDentroDaImagem(h.mobile)) erros[`hotspots.${i}.mobile`] = 'Posição do celular fora da imagem.';
-    if (!state.products.some((p) => p.id === h.productId)) erros[`hotspots.${i}.productId`] = 'Escolha um produto.';
-    numeros.add(h.n);
+    const peca = state.products.find((p) => p.id === h.productId);
+    if (!peca) erros[`hotspots.${i}.productId`] = 'Escolha um produto.';
+    else if (h.color && !coresDaPeca(peca).includes(h.color)) {
+      // Cor já gravada que saiu do catálogo ainda pode ser salva no rascunho: vira aviso e impede só a publicação.
+      const gravada = conhecidos.some((x) => x.n === h.n && x.productId === h.productId && x.color === h.color);
+      if (!gravada) erros[`hotspots.${i}.color`] = `Escolha uma cor de ${peca.name}.`;
+    }
   });
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
-  const hs: LookHotspot[] = input.hotspots.map((h) => {
-    const salvo = atual.hotspots.find((x) => x.n === h.n && x.productId === h.productId);
+  if (input.enquadramento && !enquadramentoValido(input.enquadramento)) {
+    return { ok: false, erro: 'Enquadramento fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.' };
+  }
+  if (input.enquadramentoMovel && !enquadramentoValido(input.enquadramentoMovel)) {
+    return { ok: false, erro: 'Enquadramento do celular fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.' };
+  }
+  const hotspots: LookHotspot[] = input.hotspots.map((h) => {
+    const thumb = conhecidos.find((x) => x.n === h.n && x.productId === h.productId)?.thumb;
     return {
       n: h.n,
       productId: h.productId,
       x: round4(h.x),
       y: round4(h.y),
       ...(h.mobile ? { mobile: { x: round4(h.mobile.x), y: round4(h.mobile.y) } } : {}),
-      ...(salvo?.thumb ? { thumb: salvo.thumb } : {}),
+      ...(h.color ? { color: h.color } : {}),
+      ...(thumb ? { thumb } : {}),
     };
   });
-  if (input.published) {
-    const avisos = avisosLook(hs, state.products);
-    if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
-    if (!input.versaoMovelConferida) return falha('Confirme que a versão móvel (390 px) foi conferida antes de publicar.');
-  }
-  if (input.enquadramento && !enquadramentoValido(input.enquadramento)) {
-    return falha('Enquadramento fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
-  }
-  if (input.enquadramentoMovel && !enquadramentoValido(input.enquadramentoMovel)) {
-    return falha('Enquadramento do celular fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
-  }
-  const snapshot = structuredClone(atual);
-  atual.title = titulo;
-  atual.alt = input.alt.trim();
-  atual.published = input.published;
-  atual.hotspots = hs;
-  atual.mobileChecked = !!input.versaoMovelConferida;
-  if (input.enquadramento) atual.frame = { ...input.enquadramento };
-  if (input.enquadramentoMovel === null) delete atual.frameMobile;
-  else if (input.enquadramentoMovel) atual.frameMobile = { ...input.enquadramentoMovel };
-  auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${titulo}).`, now, snapshot);
-  return ok('Look salvo.');
+  const frame = input.enquadramento ?? salva.frame;
+  const frameMobile = input.enquadramentoMovel === null ? undefined : (input.enquadramentoMovel ?? salva.frameMobile);
+  return { versao: { title: titulo, alt: input.alt.trim(), hotspots, frame: frame && { ...frame }, frameMobile: frameMobile && { ...frameMobile } } };
 }
 
+/** O look com a versão editada no lugar da atual. Leva os campos um a um: nada do registro anterior sobra. */
+function aplicarVersao(look: Look, { title, alt, hotspots, frame, frameMobile }: LookVersao) {
+  Object.assign(look, { title, alt, hotspots, frame, frameMobile });
+  delete look.draft;
+}
+
+/** Cópia do look como está na loja, para a restauração. O rascunho pendente não faz parte da versão. */
+function versaoDoLook(look: Look): Look {
+  const copia = structuredClone(look);
+  delete copia.draft;
+  return copia;
+}
+
+function conteudoDoLook({ title, alt, hotspots, frame, frameMobile }: LookVersao): string {
+  const numeros = hotspots.map((h) => [h.n, h.productId, h.x, h.y, h.mobile?.x, h.mobile?.y, h.color, h.thumb]);
+  const quadro = (e?: Enquadramento) => e && [e.scale, e.offsetX, e.offsetY];
+  return JSON.stringify([title, alt, numeros, quadro(frame ?? ENQUADRAMENTO_PADRAO), quadro(frameMobile)]);
+}
+
+/** Salva a edição. Look publicado guarda um rascunho, e a loja não muda; look fora da loja é alterado direto. */
+export function salvarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === input.id);
+  if (!atual) return falha('Look não encontrado.');
+  const lido = lerLook(state, atual, input);
+  if (!('versao' in lido)) return lido;
+  if (atual.published) {
+    atual.draft = lido.versao;
+    auditar(state, 'vitrine', actor, `Look ${atual.id}: rascunho salvo (${lido.versao.title}).`, now);
+    return ok('Rascunho salvo. A loja continua com a versão publicada.');
+  }
+  const anterior = versaoDoLook(atual);
+  aplicarVersao(atual, lido.versao);
+  atual.mobileChecked = false;
+  auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${atual.title}).`, now, anterior);
+  return ok('Rascunho salvo. O look continua fora da loja.');
+}
+
+/** Leva à loja o look como está na tela. Exige vínculos ativos, números separados e a conferência no celular. */
+export function publicarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === input.id);
+  if (!atual) return falha('Look não encontrado.');
+  const lido = lerLook(state, atual, input);
+  if (!('versao' in lido)) return lido;
+  const avisos = avisosLook(lido.versao.hotspots, state.products);
+  if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
+  if (!input.versaoMovelConferida) return falha('Confira a versão do celular e marque a confirmação antes de publicar.');
+  if (atual.published && conteudoDoLook(lido.versao) === conteudoDoLook(atual)) {
+    // Uma versão igual à atual tomaria o lugar da anterior na restauração.
+    delete atual.draft;
+    return ok('A loja já está com esta versão do look. Nada mudou.');
+  }
+  const anterior = versaoDoLook(atual);
+  aplicarVersao(atual, lido.versao);
+  atual.published = true;
+  atual.mobileChecked = true;
+  auditar(state, 'vitrine', actor, `Look ${atual.id}: publicado (${atual.title}).`, now, anterior);
+  return ok('Look publicado na loja.');
+}
+
+/** Tira o look da loja. O rascunho pendente, se houver, passa a ser o conteúdo dele. */
+export function tirarLookDaLoja(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === id);
+  if (!atual) return falha('Look não encontrado.');
+  if (!atual.published) return falha('Este look já está fora da loja.');
+  const anterior = versaoDoLook(atual);
+  if (atual.draft) aplicarVersao(atual, atual.draft);
+  atual.published = false;
+  auditar(state, 'vitrine', actor, `Look ${id}: retirado da loja (${atual.title}).`, now, anterior);
+  return ok('O look saiu da loja e continua aqui como rascunho.');
+}
+
+export function descartarRascunhoLook(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === id);
+  if (!atual) return falha('Look não encontrado.');
+  if (!atual.draft) return falha('Não há rascunho deste look.');
+  delete atual.draft;
+  auditar(state, 'vitrine', actor, `Look ${id}: rascunho descartado.`, now);
+  return ok('Rascunho descartado. A tela mostra a versão que está na loja.');
+}
+
+/**
+ * Devolve a versão anterior, com a situação que ela tinha. Se era publicada e não pode mais ir à loja (vínculo inativo
+ * ou sem conferência no celular), volta como rascunho, e o que está na loja não muda.
+ */
 export function restaurarVersaoLook(state: StoreState, id: string, actor: string, now: Date): Resultado {
   const atual = state.looks.find((l) => l.id === id);
   if (!atual) return falha('Look não encontrado.');
   const anterior = ultimaVersao<Look>(state, `Look ${id}:`);
   if (!anterior) return falha('Não há versão anterior registrada para este look.');
-  const snapshot = structuredClone(atual);
-  const avisos = avisosLook(anterior.hotspots, state.products);
-  // P-34: a versão restaurada só volta publicada com a conferência móvel; sem ela, volta despublicada.
-  const semConferencia = !!anterior.published && !anterior.mobileChecked;
-  atual.title = anterior.title;
-  atual.alt = anterior.alt;
-  atual.hotspots = anterior.hotspots;
+  const faltas = avisosLook(anterior.hotspots, state.products);
+  if (!anterior.mobileChecked) faltas.push('Falta a conferência da versão do celular.');
+  if (anterior.published && faltas.length > 0) {
+    if (atual.published) {
+      const { title, alt, hotspots, frame, frameMobile } = anterior;
+      atual.draft = { title, alt, hotspots, frame, frameMobile };
+      auditar(state, 'vitrine', actor, `Look ${id}: versão anterior restaurada como rascunho.`, now);
+      return ok(`A versão anterior voltou como rascunho, e a loja não mudou. ${faltas.join(' ')}`);
+    }
+    const snapshot = versaoDoLook(atual);
+    aplicarVersao(atual, anterior);
+    atual.mobileChecked = anterior.mobileChecked;
+    auditar(state, 'vitrine', actor, `Look ${id}: versão anterior restaurada, fora da loja.`, now, snapshot);
+    return ok(`Versão anterior restaurada, fora da loja. ${faltas.join(' ')}`);
+  }
+  const snapshot = versaoDoLook(atual);
+  const saiu = atual.published && !anterior.published;
+  aplicarVersao(atual, anterior);
   atual.mobileChecked = anterior.mobileChecked;
-  atual.published = anterior.published && avisos.length === 0 && !semConferencia;
-  auditar(
-    state,
-    'vitrine',
-    actor,
-    `Look ${id}: versão anterior restaurada.${avisos.length && anterior.published ? ' Look ficou despublicado por causa dos avisos.' : ''}${semConferencia ? ' Look ficou despublicado: a versão restaurada não tinha conferência móvel.' : ''}`,
-    now,
-    snapshot,
-  );
-  return ok(
-    semConferencia
-      ? 'Versão anterior restaurada. O look ficou despublicado: a versão não tinha conferência móvel (390 px).'
-      : 'Versão anterior restaurada.',
-  );
+  atual.published = anterior.published;
+  auditar(state, 'vitrine', actor, `Look ${id}: versão anterior restaurada${saiu ? ', fora da loja' : ''}.`, now, snapshot);
+  if (saiu) return ok('Versão anterior restaurada. Ela ainda não era publicada, e o look saiu da loja.');
+  return ok(atual.published ? 'Versão anterior restaurada e publicada na loja.' : 'Versão anterior restaurada.');
 }
 
 // ---------------------------------------------------------------- Promoções

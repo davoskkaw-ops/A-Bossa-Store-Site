@@ -464,6 +464,8 @@
   cursor: pointer;
 }
 .telas {
+  /* Redução da cena da abertura, mostrada no tamanho real da tela e encolhida para caber ao lado dos campos. */
+  --e: 0.142;
   display: flex;
   gap: 14px;
   align-items: flex-end;
@@ -476,11 +478,89 @@
 .tela figcaption {
   margin-top: 6px;
 }
-.tela[data-tela='desktop'] {
-  width: 178px;
+.tela[data-tela='desktop'] .cena {
+  width: calc(1440px * var(--e));
+  height: calc(808px * var(--e));
 }
 .tela[data-tela='mobile'] {
-  width: 74px;
+  --e-cel: calc(var(--e) * 808 / 772);
+}
+.tela[data-tela='mobile'] .cena {
+  width: calc(390px * var(--e-cel));
+  height: calc(772px * var(--e-cel));
+}
+.cena {
+  overflow: hidden;
+  outline: 1px solid var(--traco);
+}
+.cenaReal {
+  transform: scale(var(--e-cel, var(--e)));
+  transform-origin: 0 0;
+}
+@media (min-width: 480px) {
+  .telas {
+    --e: 0.2;
+  }
+}
+/* Prévia da vitrine: aviso acima da página inicial */
+.faixaDaPrevia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 4px var(--gutter);
+  background: var(--cafe);
+  color: var(--marfim);
+  font-size: 15px;
+  text-align: center;
+}
+.faixaDaPrevia a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+/* Abertura da vitrine: situação do rascunho, versão da loja para comparar e publicação */
+.situacao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.situacao p {
+  margin: 0;
+}
+.comparacao {
+  margin-bottom: 28px;
+  padding: 18px 20px 20px;
+  background: var(--linho);
+}
+.comparacao ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 28px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.comparacao li p {
+  margin: 0 0 8px;
+  color: var(--cafe);
+}
+.comparacao .telas {
+  --e: 0.12;
+}
+.publicar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  margin-top: 16px;
 }
 @media (min-width: 760px) {
   .comFoto {

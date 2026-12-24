@@ -6,7 +6,9 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PalavraMonumental } from '@/components/site/Wordmark';
-import { Foto } from '@/components/ui/Foto';
+import { Foto, precarregarFoto } from '@/components/ui/Foto';
+import type { PosicaoFoto } from '@/lib/data/types';
+import { varsDoRecorte } from '@/lib/domain/framing';
 import styles from './home.module.css';
 
 export interface HeroItem {
@@ -22,7 +24,12 @@ export interface HeroItem {
   escala: number;
   /** A foto de origem corta a peça na base: a borda inferior se dissolve e a peça não projeta sombra. */
   fundeBase: boolean;
+  /** Recorte por tela definido pela gestão. */
+  recorte: PosicaoFoto;
 }
+
+/** Largura do blazer na tela, a mesma de --larg-max em home.module.css; em janela baixa quem limita é a altura. */
+const LARGURA_DA_PECA = '(min-width: 900px) min(46vw, 62vh), (min-aspect-ratio: 1/1) min(46vw, 62vh), (min-width: 600px) 52vw, 60vw';
 
 /** A troca ocupa a metade central de cada trecho de rolagem; antes e depois dela a peça fica parada. */
 const TROCA_INICIO = 0.25;
@@ -62,12 +69,14 @@ export function presenca(i: number, progresso: number, reduzido: boolean): { opa
   return { opacidade: suave((t - 0.15) / 0.6), y: DESLOCA * (1 - suave(t)) };
 }
 
-function varsDoItem(item: HeroItem): CSSProperties {
-  return { ['--escala' as string]: item.escala, ['--prop' as string]: item.proporcao } as CSSProperties;
+export function varsDoItem(item: Pick<HeroItem, 'escala' | 'proporcao' | 'recorte'>): CSSProperties {
+  return { '--escala': item.escala, '--prop': item.proporcao, ...varsDoRecorte(item.recorte) } as CSSProperties;
 }
 
 export function HeroSequence({ items }: { items: HeroItem[] }) {
   const n = Math.max(1, items.length);
+  // A primeira peça é a imagem prioritária da página: o pedido sai junto com o estilo, sem esperar o corpo do HTML.
+  if (items.length > 0) precarregarFoto(items[0].src, LARGURA_DA_PECA);
   const secao = useRef<HTMLElement>(null);
   const pecas = useRef<(HTMLDivElement | null)[]>([]);
   const sombras = useRef<(HTMLSpanElement | null)[]>([]);
@@ -188,7 +197,7 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
                 tabIndex={ativo ? undefined : -1}
                 draggable={false}
               >
-                <Foto src={item.src} alt={item.alt} sizes="(min-aspect-ratio: 1/1) 40vw, 60vw" priority={i === 0} />
+                <Foto src={item.src} alt={item.alt} sizes={LARGURA_DA_PECA} priority={i === 0} podeEsperar={i > 0} />
               </Link>
             </div>
           );
