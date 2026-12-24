@@ -2,6 +2,7 @@
 import type { FinanceEntry, Order, OrderItem, Product } from '@/lib/data/types';
 import { contestacaoAberta } from './contestacao';
 import { formatBRL } from './money';
+import { recebimentoEmAberto, valorPago } from './recebimento';
 import { restanteADevolver, totalDevolvido } from './reembolso';
 
 export interface PriceInput {
@@ -126,6 +127,7 @@ export function resumoLancamentos(entries: FinanceEntry[], de?: string, ate?: st
 
 export type TipoDivergencia =
   | 'conciliacao_pendente'
+  | 'valor_recebido_diferente'
   | 'estorno_sem_referencia'
   | 'valor_divergente'
   | 'cancelado_com_pagamento'
@@ -139,7 +141,9 @@ export interface Divergencia {
 }
 
 export const DIVERGENCIA_LABEL: Record<TipoDivergencia, string> = {
-  conciliacao_pendente: 'Pagamento chegou após a liberação do estoque',
+  // Vale para pagamento depois do vencimento, segundo pagamento e aviso com outro valor: o histórico do pedido diz qual.
+  conciliacao_pendente: 'Pagamento a conferir no pedido',
+  valor_recebido_diferente: 'Pagamento com valor diferente do total: aceite ou devolva no pedido',
   estorno_sem_referencia: 'Estornado sem identificador de estorno',
   valor_divergente: 'Total não bate com subtotal, desconto e frete',
   cancelado_com_pagamento: 'Cancelado com pagamento aprovado (falta estorno)',
@@ -153,14 +157,15 @@ function totalPelasPartesCents(o: Pick<Order, 'subtotalCents' | 'discountCents' 
 
 /**
  * Valor de venda do pedido: quanto a loja recebeu por ele, com frete. Vendas, ticket, lucro, conciliação e o total de cada
- * cliente leem daqui; pagamento aceito com valor diferente do total muda só esta função.
+ * cliente leem daqui. Quando entrou um valor diferente do total, vale o que entrou (valorPago): a mais, a diferença
+ * devolvida aparece nas devoluções; a menos e aceito, o total do pedido já foi igualado ao recebido.
  */
-export function valorDaVendaCents(o: Pick<Order, 'totalCents'>): number {
-  return o.totalCents;
+export function valorDaVendaCents(o: Pick<Order, 'totalCents' | 'received'>): number {
+  return valorPago(o);
 }
 
 /** O que foi recebido a mais ou a menos que a soma das partes do pedido. Entra no lucro. */
-export function diferencaRecebidaCents(o: Pick<Order, 'totalCents' | 'subtotalCents' | 'discountCents' | 'shippingCents'>): number {
+export function diferencaRecebidaCents(o: Pick<Order, 'totalCents' | 'received' | 'subtotalCents' | 'discountCents' | 'shippingCents'>): number {
   return valorDaVendaCents(o) - totalPelasPartesCents(o);
 }
 
@@ -169,7 +174,13 @@ export function conciliarPedidos(orders: Order[]): Divergencia[] {
   const achados: Divergencia[] = [];
   for (const o of orders) {
     const base = { orderId: o.id, number: o.number };
-    if (o.reconciliationNeeded) achados.push({ ...base, tipo: 'conciliacao_pendente', texto: DIVERGENCIA_LABEL.conciliacao_pendente });
+    const recebido = recebimentoEmAberto(o);
+    if (recebido) {
+      const texto = `Entraram ${formatBRL(recebido.amountCents)} e o total é ${formatBRL(o.totalCents)}: aceite ou devolva no pedido`;
+      achados.push({ ...base, tipo: 'valor_recebido_diferente', texto });
+    } else if (o.reconciliationNeeded) {
+      achados.push({ ...base, tipo: 'conciliacao_pendente', texto: DIVERGENCIA_LABEL.conciliacao_pendente });
+    }
     if (o.payment.status === 'estornado' && !o.estornoRef) {
       achados.push({ ...base, tipo: 'estorno_sem_referencia', texto: DIVERGENCIA_LABEL.estorno_sem_referencia });
     }

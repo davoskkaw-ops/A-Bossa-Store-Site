@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { autorizarVerbaAction, recusarVerbaAction } from '@/app/actions/admin';
 import styles from '@/app/admin/admin.module.css';
 import { TextField } from '@/components/store/Field';
+import { parseBRLToCents } from '@/lib/domain/money';
 import type { VerbaPedida } from '@/lib/services/campaigns';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
@@ -64,15 +65,25 @@ function Pedido({ v, aoDecidir, aoFalhar }: { v: VerbaNaTela; aoDecidir: (mensag
   const [erros, setErros] = useState<Record<string, string>>({});
   const pedido = reais(v.valorCents);
   const ocupado = autorizar.pendente || recusar.pendente;
+  const dias = v.dias === undefined ? '' : v.dias === 1 ? '1 dia' : `${v.dias} dias`;
   const [valorVisto, setValorVisto] = useState(v.valorCents);
+  const [totalVisto, setTotalVisto] = useState(v.totalCents);
   const [mudanca, setMudanca] = useState('');
-  // O valor novo pede nova conferência: o que foi preenchido valia para o valor antigo.
-  if (valorVisto !== v.valorCents) {
+  // O valor ou o período novo pede nova conferência: o que foi preenchido valia para o pedido antigo.
+  if (valorVisto !== v.valorCents || totalVisto !== v.totalCents) {
     setValorVisto(v.valorCents);
-    setMudanca(`O estúdio mudou o valor pedido de ${reais(valorVisto)} para ${pedido} por dia enquanto esta tela estava aberta. Nada foi decidido. Confira e decida de novo.`);
+    setTotalVisto(v.totalCents);
+    setMudanca(
+      valorVisto !== v.valorCents
+        ? `O estúdio mudou o valor pedido de ${reais(valorVisto)} para ${pedido} por dia enquanto esta tela estava aberta. Nada foi decidido. Confira e decida de novo.`
+        : `O estúdio mudou o período enquanto esta tela estava aberta: agora é ${v.periodo}${dias ? `, ${dias}` : ''}${v.totalCents === undefined ? '' : `, com total de ${reais(v.totalCents)}`}. Nada foi decidido. Confira e decida de novo.`,
+    );
     setForm(FORM_VAZIO);
     setErros({});
   }
+  // O máximo que a campanha pode gastar com o limite digitado: o servidor guarda esse mesmo número na autorização.
+  const limiteDigitado = parseBRLToCents(form.limite);
+  const maximo = v.dias !== undefined && limiteDigitado !== null && limiteDigitado > 0 ? `Com este limite, o máximo no período é ${reais(limiteDigitado * v.dias)} (${dias}).` : '';
   const avisoDaAutorizacao: Aviso = mudanca ? { tipo: 'erro', texto: mudanca } : autorizar.aviso?.tipo === 'erro' && Object.keys(erros).length === 0 ? autorizar.aviso : null;
   const falhou = (r: { erro: string; erros?: Record<string, string> } | null) => {
     setErros(r?.erros ?? {});
@@ -84,7 +95,7 @@ function Pedido({ v, aoDecidir, aoFalhar }: { v: VerbaNaTela; aoDecidir: (mensag
     setErros({});
     setMudanca('');
     autorizar.executar(
-      () => autorizarVerbaAction({ campanha: v.id, ...form }),
+      () => autorizarVerbaAction({ campanha: v.id, ...form, totalPedidoCents: v.totalCents }),
       (r) => aoDecidir(`${v.nome}: ${r.mensagem}`),
       falhou,
     );
@@ -146,7 +157,14 @@ function Pedido({ v, aoDecidir, aoFalhar }: { v: VerbaNaTela; aoDecidir: (mensag
           </div>
           <div>
             <dt>Período</dt>
-            <dd>{v.periodo}</dd>
+            <dd>
+              {v.periodo}
+              {dias ? `, ${dias}` : ''}
+            </dd>
+          </div>
+          <div>
+            <dt>Total máximo do pedido</dt>
+            <dd>{v.totalCents === undefined ? 'Sem total: o estúdio ainda não informou início e término.' : reais(v.totalCents)}</dd>
           </div>
           <div>
             <dt>Objetivo</dt>
@@ -203,7 +221,7 @@ function Pedido({ v, aoDecidir, aoFalhar }: { v: VerbaNaTela; aoDecidir: (mensag
                 label="Limite por dia (R$)"
                 inputMode="decimal"
                 autoComplete="off"
-                hint="O máximo que pode ser gasto por dia. Não pode ser menor que o valor."
+                hint={`O máximo que pode ser gasto por dia. Não pode ser menor que o valor.${maximo ? ` ${maximo}` : ''}`}
                 value={form.limite}
                 onChange={(e) => setForm((f) => ({ ...f, limite: e.target.value }))}
                 error={erros.limite}

@@ -55,7 +55,12 @@ export default async function Verbas({ searchParams }: { searchParams: Promise<{
                   <td data-rotulo="Decisão">
                     <span>
                       <Badge tom={d.decisao === 'autorizada' ? 'ok' : 'erro'}>{d.decisao === 'autorizada' ? 'Autorizada' : 'Recusada'}</Badge>
-                      {d.limiteCents !== undefined ? <span className={styles.sub}>Limite de {reais(d.limiteCents)} por dia</span> : null}
+                      {d.limiteCents !== undefined ? (
+                        <span className={styles.sub}>
+                          Limite de {reais(d.limiteCents)} por dia
+                          {d.totalCents !== undefined ? `, até ${reais(d.totalCents)} no período` : ''}
+                        </span>
+                      ) : null}
                     </span>
                   </td>
                   <td data-rotulo="Responsável">

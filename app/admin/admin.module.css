@@ -350,6 +350,12 @@ a.resolverItem:hover .resolverTexto {
   font-size: 14px;
   color: var(--cacau);
 }
+/* Linha de apoio sob as três pendências do guia: só existe quando há outra pendência */
+.resolverMais {
+  margin: 0;
+  padding-left: 8px;
+  border-top: 1px solid var(--traco);
+}
 .seta {
   width: 20px;
   height: 20px;
@@ -870,6 +876,23 @@ a.resolverItem:hover .resolverTexto {
   .duasPartes {
     grid-template-columns: minmax(0, 1.64fr) minmax(0, 1fr);
     gap: 18px;
+  }
+  /* Lado a lado, o gráfico ocupa a altura do quadro vizinho, sem sobra embaixo */
+  .duasPartes > .quadro {
+    display: flex;
+    flex-direction: column;
+  }
+  .duasPartes > .quadro > figure {
+    flex: 1;
+  }
+  /* As pendências dividem por igual a altura do quadro, como no guia */
+  .duasPartes > .quadro > .resolver {
+    flex: 1;
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .duasPartes > .quadro > .resolver > li {
+    display: grid;
   }
   .grid2 {
     grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);

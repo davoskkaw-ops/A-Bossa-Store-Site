@@ -57,7 +57,7 @@ describe('look: peça ou opção esgotada', () => {
 
 describe('look: dados do aviso de reposição', () => {
   it('sem conta, leva só os textos publicados', () => {
-    expect(reposicaoDosLooks(createSeedState(), ['p-camisa-linho'])).toEqual({ textos: AVISOS_PADRAO, email: '', pedidos: [] });
+    expect(reposicaoDosLooks(createSeedState(), ['p-camisa-linho'])).toEqual({ textos: AVISOS_PADRAO, email: '', pedidos: [], envioConfigurado: false });
   });
 
   it('com conta, leva os pedidos dela para as peças dos looks, e nenhum de outra pessoa', () => {
@@ -75,6 +75,7 @@ describe('look: dados do aviso de reposição', () => {
       textos: AVISOS_PADRAO,
       email: 'a@exemplo.com',
       pedidos: [camisa.variants[0].sku],
+      envioConfigurado: false,
     });
   });
 });

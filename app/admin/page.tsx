@@ -2,18 +2,16 @@ import Link from 'next/link';
 import { read } from '@/lib/data/repository';
 import { exigirGestao } from '@/components/admin/access';
 import { Aviso, Badge, BadgeSituacao, LinhaResolver, METODO_LABEL, PageHead, Vazio } from '@/components/admin/ui';
-import { PendenciasDosLinks } from '@/components/admin/PendenciasDosLinks';
+import { outrasPendencias } from '@/components/admin/outras-pendencias';
 import { SalesChart } from '@/components/admin/SalesChart';
 import { SeletorPeriodo } from '@/components/admin/SeletorPeriodo';
 import { Icone, type NomeIcone } from '@/components/admin/icones';
 import { dataHora, reais } from '@/components/admin/format';
 import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { regraLucroTexto } from '@/lib/domain/finance';
-import { pendenciasDosLinks } from '@/lib/domain/textos';
 import { contagensParaResolver, resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
 import { alertasDeAcesso } from '@/lib/services/limite-de-acesso';
-import { LINKS, publicado } from '@/lib/services/textos';
 import styles from './admin.module.css';
 
 export const metadata = { title: 'Visão geral' };
@@ -32,7 +30,6 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     serieAnterior: serieDiaria(s, new Date(agora.getTime() - 7 * 86_400_000), 7),
     para: contagensParaResolver(s),
     verbas: verbasAguardando(s),
-    links: pendenciasDosLinks(publicado(s, LINKS)),
     acesso: alertasDeAcesso(s, agora).length,
     recentes: [...s.orders]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number - a.number)
@@ -50,6 +47,8 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
       })),
   }));
   const { resumo, serie, para } = dados;
+  // O quadro guarda as três linhas do guia; o que mais pede ação vira uma linha de apoio (ver outras-pendencias).
+  const mais = outrasPendencias({ conciliacao: para.conciliacao, contestacoes: para.contestacoes, verbas: dados.verbas, acesso: dados.acesso }, periodo);
   const fila = (extra = '') => `/admin/pedidos?periodo=${periodo}${extra}`;
   const pagos = fila('&pagamento=vendas');
   const indicadores: { rotulo: string; valor: string; icone: NomeIcone; href: string; incompleto?: boolean }[] = [
@@ -104,20 +103,12 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             <LinhaResolver numero={para.paraEnviar} unidade="pedidos" texto="Pedidos para enviar" href={`/admin/expedicao?periodo=${periodo}`} />
             <LinhaResolver numero={para.estoqueBaixo} unidade="produtos" texto="Produtos com estoque baixo" href={`/admin/produtos?estoque=baixo&periodo=${periodo}`} />
             <LinhaResolver numero={para.mensagensSemResposta} unidade="mensagens" texto="Mensagens sem resposta" href={`/admin/atendimento?status=aberta&periodo=${periodo}`} />
-            {para.conciliacao > 0 ? (
-              <LinhaResolver numero={para.conciliacao} unidade="pedidos" texto="Pagamentos em conciliação" href="/admin/pedidos?pagamento=conciliacao" />
-            ) : null}
-            {para.contestacoes > 0 ? (
-              <LinhaResolver numero={para.contestacoes} unidade="pedidos" texto="Cobranças em contestação" href="/admin/pedidos?pagamento=contestacao" />
-            ) : null}
-            {dados.verbas > 0 ? (
-              <LinhaResolver numero={dados.verbas} unidade="campanhas" texto="Verbas de campanha à espera" href={`/admin/financeiro/verbas?periodo=${periodo}`} />
-            ) : null}
-            <PendenciasDosLinks {...dados.links} />
-            {dados.acesso > 0 ? (
-              <LinhaResolver numero={dados.acesso} unidade="alertas" texto="Alertas de acesso" href="/admin/avisos#avisos-acesso" />
-            ) : null}
           </ul>
+          {mais ? (
+            <p className={styles.resolverMais}>
+              <Link href={mais.href} className={styles.linkAcao}>{mais.texto}</Link>
+            </p>
+          ) : null}
         </section>
       </div>
 

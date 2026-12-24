@@ -257,14 +257,22 @@ async function decidirVerba(fn: (ator: { name: string; roles: Role[] }) => Retur
 }
 
 /** Autorizar a verba pedida pelo estúdio: conta, valor e limite confirmados pela gestão. Não ativa a campanha. */
-export async function autorizarVerbaAction(dados: { campanha: string; contaConfirmada: boolean; valor: string; limite: string }): Promise<Resultado> {
+export async function autorizarVerbaAction(dados: {
+  campanha: string;
+  contaConfirmada: boolean;
+  valor: string;
+  limite: string;
+  /** Total do pedido que a tela mostrou. O servidor recusa se o período ou o valor mudou depois. */
+  totalPedidoCents?: number;
+}): Promise<Resultado> {
   return decidirVerba(async (ator) => {
     if (!dados.contaConfirmada) return { ok: false, error: 'Confirme a conta de anúncios antes de autorizar.', field: 'conta' };
     const valor = parseBRLToCents(String(dados.valor));
     const limite = parseBRLToCents(String(dados.limite));
     if (valor === null) return { ok: false, error: 'Informe o valor por dia em reais.', field: 'valor' };
     if (limite === null) return { ok: false, error: 'Informe o limite por dia em reais.', field: 'limite' };
-    return Campanhas.authorizeCampaignBudget(String(dados.campanha), { by: ator.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true }, ator);
+    const totalPedidoCents = Number.isSafeInteger(dados.totalPedidoCents) ? dados.totalPedidoCents : undefined;
+    return Campanhas.authorizeCampaignBudget(String(dados.campanha), { by: ator.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true, totalPedidoCents }, ator);
   }, 'Verba autorizada. O estúdio já vê a decisão, e nada foi gasto.');
 }
 

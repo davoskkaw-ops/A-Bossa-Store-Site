@@ -9,7 +9,7 @@ import { FotosDaExpedicao } from '@/components/admin/FotosDaExpedicao';
 import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
-import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
+import { faltaDevolver, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { contestacaoAberta, devolvivelAgora, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { diaLocal } from '@/lib/services/admin-catalog';
@@ -33,7 +33,14 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
   const comunicacao = await read((s) => ({
     itens: s.orders.find((o) => o.id === id)?.items ?? [],
     mensagens: s.messages.filter((m) => m.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    trocas: s.exchanges.filter((t) => t.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    trocas: s.exchanges
+      .filter((t) => t.orderId === id)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((t, _i, todas) => {
+        const pedido = s.orders.find((o) => o.id === id);
+        // Quanto falta registrar em Ações para a devolução poder ser concluída: só a gestão trata de dinheiro.
+        return { t, falta: podeGestao && pedido ? faltaDevolver(pedido, t, todas) : undefined };
+      }),
     emails: (podeGestao ? s.orderEmails ?? [] : [])
       .filter((m) => m.orderId === id)
       .map((m) => ({ id: m.id, assunto: m.subject, situacao: SITUACAO_DO_EMAIL[m.status], em: m.createdAt })),
@@ -225,9 +232,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             ) : null}
             {comunicacao.trocas.length > 0 ? (
               <ul className={styles.lista} aria-label="Trocas e devoluções do pedido">
-                {comunicacao.trocas.map((t) => (
+                {comunicacao.trocas.map(({ t, falta }) => (
                   <li key={t.id} className={styles.mensagem}>
-                    <ProtocoloTroca protocolo={t} item={comunicacao.itens.find((i) => i.sku === t.sku)} podeGestao={podeGestao} />
+                    <ProtocoloTroca protocolo={t} item={comunicacao.itens.find((i) => i.sku === t.sku)} faltaCents={falta} podeGestao={podeGestao} />
                   </li>
                 ))}
               </ul>

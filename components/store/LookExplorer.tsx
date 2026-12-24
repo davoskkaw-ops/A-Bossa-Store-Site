@@ -771,6 +771,7 @@ export function LookExplorer({ looks, reposicao, inicial }: { looks: LookView[];
                                 onPedido={(sku, para) => setPedidos((atual) => ({ ...atual, [sku]: para }))}
                                 onFaltaEscolha={() => falta && pedirEscolhaDoAviso(h, falta)}
                                 textos={reposicao.textos}
+                                envioConfigurado={reposicao.envioConfigurado}
                               />
                             ) : null}
                         </div>
