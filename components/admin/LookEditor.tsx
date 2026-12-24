@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import styles from '@/app/admin/admin.module.css';
 import cls from './admin.module.css';
 import { StatusMsg } from './StatusMsg';
@@ -43,9 +42,14 @@ const percentual = (v: number) => Math.round(v * 100);
  * Editor de look sobre a fotografia publicada. Na vista de computador, o toque cria ou move um número;
  * na de celular, ajusta a posição do número selecionado. A versão salva pode ser vista para comparar.
  */
-export function LookEditor({ look, produtos, temVersao }: { look: LookInicial; produtos: ProdutoLook[]; temVersao: boolean }) {
+export function LookEditor({ look, produtos, temVersao, reposicao }: {
+  look: LookInicial;
+  produtos: ProdutoLook[];
+  temVersao: boolean;
+  /** Muda a cada restauração: os campos passam a mostrar a versão restaurada. */
+  reposicao: string;
+}) {
   const acao = useAcao();
-  const router = useRouter();
   const [titulo, setTitulo] = useState(look.title);
   const [alt, setAlt] = useState(look.alt);
   const [publicado, setPublicado] = useState(look.published);
@@ -61,6 +65,24 @@ export function LookEditor({ look, produtos, temVersao }: { look: LookInicial; p
   const [vendoSalva, setVendoSalva] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [dica, setDica] = useState<string | null>(null);
+
+  const [reposto, setReposto] = useState(reposicao);
+  if (reposto !== reposicao) {
+    setReposto(reposicao);
+    setTitulo(look.title);
+    setAlt(look.alt);
+    setPublicado(look.published);
+    setVersaoMovel(false);
+    setMarcadores(look.hotspots);
+    setSelecionado(null);
+    setModo('adicionar');
+    setEnquadramento(look.frame ?? ENQUADRAMENTO_PADRAO);
+    setCelularProprio(!!look.frameMobile);
+    setEnquadramentoCelular(look.frameMobile ?? look.frame ?? ENQUADRAMENTO_PADRAO);
+    setVendoSalva(false);
+    setErros({});
+    setDica(null);
+  }
 
   const avisos = avisosLook(marcadores, produtos.map((p) => ({ id: p.id, name: p.name, status: p.status as 'rascunho' | 'publicado' | 'arquivado' })));
   const nomeDo = (id: string) => produtos.find((p) => p.id === id)?.name ?? 'produto removido';
@@ -285,7 +307,7 @@ export function LookEditor({ look, produtos, temVersao }: { look: LookInicial; p
         <div className={cls.actions}>
           <button type="submit" className="btn btn--primary" disabled={acao.pendente}>{acao.pendente ? 'Salvando…' : 'Salvar look'}</button>
           {temVersao ? (
-            <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => restaurarVersaoLookAction(look.id), () => router.refresh())}>
+            <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => restaurarVersaoLookAction(look.id))}>
               Restaurar versão anterior
             </button>
           ) : null}

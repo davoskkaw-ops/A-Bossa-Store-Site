@@ -6,7 +6,7 @@ import { srcPrincipal } from '@/lib/domain/fotos';
 import styles from '../../../admin.module.css';
 import { LookEditor } from '@/components/admin/LookEditor';
 import { read } from '@/lib/data/repository';
-import { temVersaoAnterior, textoAuditoria } from '@/lib/services/admin-catalog';
+import { temVersaoAnterior, textoAuditoria, ultimaReposicao } from '@/lib/services/admin-catalog';
 
 export const metadata = { title: 'Editor de look' };
 
@@ -34,6 +34,7 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
         .reverse()
         .map((e) => ({ at: e.at, actor: e.actor, text: textoAuditoria(e.text).replace(`Look ${look.id}: `, '') })),
       temVersao: temVersaoAnterior(s, `Look ${look.id}:`),
+      reposicao: ultimaReposicao(s, `Look ${look.id}:`),
     };
   });
   if (!v) notFound();
@@ -44,7 +45,7 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
       <PageHead titulo={v.look.title} texto="Toque na foto para marcar uma peça. As posições também podem ser ajustadas pelos campos.">
         <Badge tom={v.look.published ? 'ok' : 'neutro'}>{v.look.published ? 'Publicado' : 'Rascunho'}</Badge>
       </PageHead>
-      <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} />
+      <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} reposicao={v.reposicao} />
       <section className={styles.secao} aria-labelledby="historico-look">
         <h2 id="historico-look">Histórico</h2>
         {v.historico.length === 0 ? <p style={{ margin: 0 }}>Nenhuma alteração registrada.</p> : (

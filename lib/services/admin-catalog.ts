@@ -93,6 +93,21 @@ export function temVersaoAnterior(state: StoreState, prefixo: string): boolean {
   return ultimaVersao(state, prefixo) !== null;
 }
 
+/** Mudanças feitas fora do formulário aberto, que trocam os valores que ele mostra. */
+const REPOSICOES = ['versão anterior', 'arquivado ('];
+
+/**
+ * Data da última restauração registrada com o prefixo. O formulário aberto repõe os campos quando ela muda:
+ * sem isso, salvar depois de restaurar devolveria à loja o que foi descartado.
+ */
+export function ultimaReposicao(state: StoreState, prefixo: string): string {
+  for (let i = state.audit.length - 1; i >= 0; i--) {
+    const { at, text } = state.audit[i];
+    if (REPOSICOES.some((r) => text.startsWith(`${prefixo} ${r}`))) return at;
+  }
+  return '';
+}
+
 const round4 = (n: number) => Math.round(n * 10000) / 10000;
 
 export function slugify(texto: string): string {
