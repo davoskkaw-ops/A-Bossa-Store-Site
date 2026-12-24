@@ -2,7 +2,7 @@
 // Mesmo modelo da vitrine: salvar não muda a loja, publicar guarda na auditoria a versão que sai, e restaurar a devolve.
 // Funções puras sobre StoreState; o papel é conferido em app/actions/textos.ts.
 import type { LinksDaLoja, PerguntaFrequente, PoliticasEAjuda, StoreState, TextosDaLoja, TextosDoAviso, VersoesDeTexto } from '@/lib/data/types';
-import { lerAvisos, lerLinks, lerPoliticas, listaPorExtenso, mudancasDeAvisos, mudancasDeLinks, mudancasDePoliticas, perguntasDaAjuda, type Leitura } from '@/lib/domain/textos';
+import { formasAceitas, lerAvisos, lerLinks, lerPoliticas, listaPorExtenso, mudancasDeAvisos, mudancasDeLinks, mudancasDePoliticas, perguntasDaAjuda, type Leitura } from '@/lib/domain/textos';
 import { AVISOS_PADRAO, LINKS_PADRAO, PERGUNTAS_PADRAO, POLITICAS_PADRAO } from '@/lib/domain/textos-padrao';
 import { auditar, historicoDe, temVersaoAnterior, ultimaReposicao, ultimaVersao } from './admin-catalog';
 import { falha, ok, type Resultado } from './fulfillment';
@@ -65,6 +65,12 @@ export function textosDaAjuda(state: StoreState, rascunho?: 'links' | 'politicas
   const links = rascunho === 'links' ? emEdicao(state, LINKS) : publicado(state, LINKS);
   const { perguntas } = rascunho === 'politicas' ? emEdicao(state, POLITICAS) : publicado(state, POLITICAS);
   return { links, perguntas: perguntasDaAjuda(perguntas, links.meios, state.settings.installments?.max ?? 1) };
+}
+
+/** Por que a compra não pode usar esta forma de pagamento, ou null quando pode. */
+export function formaRecusada(state: StoreState, forma: 'pix' | 'cartao'): string | null {
+  if (formasAceitas(publicado(state, LINKS).meios)[forma]) return null;
+  return `O pagamento com ${forma === 'pix' ? 'Pix' : 'cartão'} não está disponível agora. Recarregue a página e escolha outra forma.`;
 }
 
 export interface SituacaoDoGrupo<T> {

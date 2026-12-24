@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { getState, resetState } from '@/lib/data/store';
 import { historicoDe, ultimaReposicao } from '@/lib/services/admin-catalog';
-import { AVISOS, descartar, LINKS, operar, publicar, publicado, restaurar, salvar, situacaoDe } from '@/lib/services/textos';
+import { AVISOS, descartar, formaRecusada, LINKS, operar, publicar, publicado, restaurar, salvar, situacaoDe } from '@/lib/services/textos';
 
 const T0 = new Date('2026-12-24T12:00:00.000Z');
 const depois = (min: number) => new Date(T0.getTime() + min * 60_000);
@@ -90,5 +90,28 @@ describe('Textos da loja: o que chega do painel', () => {
     for (const g of ['', 'settings', '__proto__', 'constructor', 'email:x']) expect(operar(s, g, 'publicar', {}, ALGUEM, T0).ok, g).toBe(false);
     expect(operar(s, 'avisos', 'apagar', {}, ALGUEM, T0).ok).toBe(false);
     expect(s.audit).toHaveLength(antes);
+  });
+});
+
+describe('T3: formas de pagamento aceitas na compra', () => {
+  const comMeios = (meios: string[]) => operar(getState(), 'links', 'publicar', { ...LINKS.padrao, meios, conferidaPara: null }, 'Gestão', T0);
+
+  it('com a lista padrão, Pix e cartão passam', () => {
+    expect(formaRecusada(getState(), 'pix')).toBeNull();
+    expect(formaRecusada(getState(), 'cartao')).toBeNull();
+  });
+
+  it('sem nenhuma bandeira, o cartão é recusado; sem Pix, o Pix é recusado', () => {
+    comMeios(['pix']);
+    expect(formaRecusada(getState(), 'cartao')).toMatch(/cartão não está disponível/);
+    expect(formaRecusada(getState(), 'pix')).toBeNull();
+    comMeios(['elo']);
+    expect(formaRecusada(getState(), 'pix')).toMatch(/Pix não está disponível/);
+    expect(formaRecusada(getState(), 'cartao')).toBeNull();
+  });
+
+  it('rascunho não muda a compra', () => {
+    operar(getState(), 'links', 'salvar', { ...LINKS.padrao, meios: ['pix'], conferidaPara: null }, 'Gestão', T0);
+    expect(formaRecusada(getState(), 'cartao')).toBeNull();
   });
 });

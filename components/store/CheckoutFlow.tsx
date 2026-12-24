@@ -80,6 +80,8 @@ interface CheckoutFlowProps {
   addresses: SavedAddressView[];
   paymentMode: 'simulado' | 'mercado_pago';
   pixDiscountPercent: number;
+  /** Formas que a loja aceita agora. O servidor confere de novo ao confirmar. */
+  formas: { pix: boolean; cartao: boolean };
   /** Foto no corpo de cada variação (por SKU, sempre da mesma cor), para as miniaturas do resumo. */
   fotosNoCorpo?: Record<string, string>;
   /** Instruções da retirada combinada. Ausente = a loja só entrega. */
@@ -226,6 +228,7 @@ export function CheckoutFlow({
   addresses,
   paymentMode,
   pixDiscountPercent,
+  formas,
   fotosNoCorpo,
   retirada = null,
   retomada = null,
@@ -243,7 +246,7 @@ export function CheckoutFlow({
   const [novo, setNovo] = useState<NovoEndereco>(inicio.novo);
   const [saveNew, setSaveNew] = useState(false);
   const [retirar, setRetirar] = useState(inicio.retirar);
-  const [method, setMethod] = useState<'pix' | 'cartao'>(inicio.method);
+  const [method, setMethod] = useState<'pix' | 'cartao'>(formas[inicio.method] ? inicio.method : formas.pix ? 'pix' : 'cartao');
   const [numeroDeParcelas, setNumeroDeParcelas] = useState(retomada?.parcelas ?? 1);
   // Cupom: o campo e o código aplicado ao cálculo são separados (só vale depois de "Aplicar").
   const [cupomCampo, setCupomCampo] = useState('');
@@ -298,7 +301,7 @@ export function CheckoutFlow({
       setSaveNew(d.saveNew);
       setRetirar(d.retirada);
       setNumeroDeParcelas(d.parcelas);
-      if (d.method === 'pix' || paymentMode === 'simulado') setMethod(d.method);
+      if (formas[d.method] && (d.method === 'pix' || paymentMode === 'simulado')) setMethod(d.method);
     } else if (!retomada) {
       const match = addresses.find((a) => a.cep === digitos(draft.cep));
       if (match) setChoice(match.id);
@@ -988,6 +991,7 @@ export function CheckoutFlow({
               <fieldset className={s.grupo}>
                 <legend className="sr-only">Forma de pagamento</legend>
                 <div className={s.opcoes}>
+                  {formas.pix ? (
                   <label className={`${s.opcao} ${s.opcaoComIcone} ${method === 'pix' ? s.opcaoAtiva : ''}`}>
                     <input
                       type="radio"
@@ -1009,6 +1013,8 @@ export function CheckoutFlow({
                       </span>
                     </span>
                   </label>
+                  ) : null}
+                  {formas.cartao ? (
                   <label
                     className={`${s.opcao} ${s.opcaoComIcone} ${method === 'cartao' ? s.opcaoAtiva : ''} ${
                       paymentMode !== 'simulado' ? s.opcaoIndisponivel : ''
@@ -1037,6 +1043,7 @@ export function CheckoutFlow({
                       ) : null}
                     </span>
                   </label>
+                  ) : null}
                   {parcela && parcelas.length > 1 ? (
                     <SelectField
                       id="parcelas"
