@@ -7,19 +7,30 @@ import { autorizarVerbaAction, recusarVerbaAction } from '@/app/actions/admin';
 import styles from '@/app/admin/admin.module.css';
 import type { FotoDaPeca } from '@/app/estudio/dados';
 import { MiniaturaDaPeca } from '@/app/estudio/MiniaturaDaPeca';
-import { TextField } from '@/components/store/Field';
+import { SelectField, TextField } from '@/components/store/Field';
+import type { Escolhas, ListaFiltrada } from '@/lib/domain/listas';
 import { parseBRLToCents } from '@/lib/domain/money';
 import type { VerbaPedida } from '@/lib/services/campaigns';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
 import { reais } from './format';
+import { ListaComFiltros } from './Lista';
 import { StatusMsg } from './StatusMsg';
-import { Badge, Miniatura, Vazio } from './ui';
+import { Badge, Miniatura } from './ui';
 import { useAcao, type Aviso } from './useAcao';
 
 export type VerbaNaTela = VerbaPedida & { foto?: string; fotoCriativo?: FotoDaPeca };
 
-export function FilaDeVerbas({ verbas }: { verbas: VerbaNaTela[] }) {
+export interface FilaDeVerbasProps {
+  /** Os pedidos da página, já filtrados pelo servidor. */
+  verbas: VerbaNaTela[];
+  lista: Pick<ListaFiltrada<VerbaNaTela>, 'total' | 'deTotal' | 'pagina' | 'paginas'>;
+  escolhas: Escolhas;
+  contas: string[];
+}
+
+/** Quem usa dá uma chave por filtro e página pedidos: trocar de página não pode parecer que o pedido saiu da lista. */
+export function FilaDeVerbas({ verbas, lista, escolhas, contas }: FilaDeVerbasProps) {
   const [decidida, setDecidida] = useState('');
   const [semEfeito, setSemEfeito] = useState<{ id: string; texto: string } | null>(null);
   const retorno = useRef<HTMLDivElement>(null);
@@ -35,9 +46,25 @@ export function FilaDeVerbas({ verbas }: { verbas: VerbaNaTela[] }) {
       <div ref={retorno} tabIndex={-1} className={cls.verbaRetorno}>
         <StatusMsg aviso={aviso} />
       </div>
-      {verbas.length === 0 ? (
-        <Vazio>Nenhuma verba à espera. Quando o estúdio pedir aprovação de uma campanha, ela aparece aqui.</Vazio>
-      ) : (
+      <ListaComFiltros
+        base="/admin/financeiro/verbas"
+        lista={lista}
+        escolhas={escolhas}
+        filtros={['campanha', 'conta']}
+        unidade={['verba à espera', 'verbas à espera']}
+        campos={
+          <>
+            <TextField id="fila-campanha" name="campanha" type="search" label="Campanha ou peça" defaultValue={escolhas.campanha} />
+            <SelectField id="fila-conta" name="conta" label="Conta de anúncios" defaultValue={escolhas.conta}>
+              <option value="">Todas</option>
+              {contas.map((c) => <option key={c} value={c}>{c}</option>)}
+            </SelectField>
+          </>
+        }
+        semDados="Nenhuma verba à espera. Quando o estúdio pedir aprovação de uma campanha, ela aparece aqui."
+        semResultado="Nenhuma verba à espera com estes filtros."
+        verTodos="Ver todas as verbas à espera"
+      >
         <ul className={`${styles.lista} ${styles.stack}`} aria-label="Verbas à espera da sua decisão">
           {verbas.map((v) => (
             <Pedido
@@ -51,7 +78,7 @@ export function FilaDeVerbas({ verbas }: { verbas: VerbaNaTela[] }) {
             />
           ))}
         </ul>
-      )}
+      </ListaComFiltros>
     </>
   );
 }
