@@ -130,11 +130,14 @@ export interface CartTotalsView {
   totalCents: number;
 }
 
+/** Pagamento sem resposta: Pix no prazo, cartão em processamento ou valor recebido em conferência. */
 export interface PixAbertoView {
   id: string;
   number: number;
   totalCents: number;
-  expiresAt: string;
+  situacao: 'pix' | 'cartao' | 'conferencia';
+  /** Validade do Pix. */
+  expiresAt?: string;
   /** true quando o pedido tem exatamente os itens da sacola: confirmar de novo leva a ele. */
   mesmaSacola: boolean;
 }
@@ -150,7 +153,7 @@ export interface CartQuote {
   /** Parcelas vigentes para o total, só quando a cotação é para cartão. */
   parcelas?: Parcela[];
   canCheckout: boolean;
-  /** Pix ainda no prazo de um pedido desta pessoa. A sacola e o checkout avisam antes de outra confirmação. */
+  /** Pagamento sem resposta de um pedido desta pessoa. A sacola e o checkout avisam antes de outra confirmação. */
   pixAberto?: PixAbertoView;
 }
 

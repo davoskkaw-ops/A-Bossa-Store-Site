@@ -3,10 +3,11 @@ import type { StoreState } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
 import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente } from '@/lib/domain/pricing';
+import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { cotarRetirada } from '@/lib/domain/retirada';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { availableOf } from '@/lib/domain/stock';
-import { linhasDoPedido, pedidoDaMesmaCompra, pixAbertoDoCliente } from '@/lib/domain/tentativas';
+import { linhasDoPedido, pagamentoAbertoDoCliente, pedidoDaMesmaCompra } from '@/lib/domain/tentativas';
 import type { CartQuote, CartQuoteItem, ShippingView } from './checkout-rules';
 
 function shippingFor(rawCep: string, subtotalCents: number, state: StoreState, retirada: boolean): ShippingView {
@@ -37,7 +38,7 @@ export function buildCartQuote(
       : pedidoDaMesmaCompra(state.orders, customerId, sacola, now)
     : null;
   const lines = pedidoId && pedido ? linhasDoPedido(pedido) : sacola;
-  const aviso = customerId ? pixAbertoDoCliente(state.orders, customerId, lines, now) : null;
+  const aviso = customerId ? pagamentoAbertoDoCliente(state.orders, customerId, lines, now) : null;
   const items: CartQuoteItem[] = lines.map((line) => {
     const product = state.products.find((p) => p.id === line.productId && p.status === 'publicado');
     const variant = product?.variants.find((v) => v.sku === line.variantId);
@@ -122,7 +123,8 @@ export function buildCartQuote(
           id: aviso.order.id,
           number: aviso.order.number,
           totalCents: aviso.order.totalCents,
-          expiresAt: aviso.order.payment.expiresAt ?? '',
+          situacao: recebimentoEmAberto(aviso.order) ? 'conferencia' : aviso.order.payment.method,
+          expiresAt: aviso.order.payment.expiresAt,
           mesmaSacola: aviso.mesmaSacola,
         }
       : undefined,

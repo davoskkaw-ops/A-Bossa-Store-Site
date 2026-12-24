@@ -49,14 +49,14 @@ function maisRecente(orders: readonly Order[]): Order | null {
   return orders.reduce<Order | null>((a, b) => (!a || b.createdAt >= a.createdAt ? b : a), null);
 }
 
-/** Pix aberto a avisar na sacola e no checkout. Tem preferência o da mesma sacola. */
-export function pixAbertoDoCliente(
+/** Pagamento sem resposta a avisar na sacola e no checkout. Tem preferência o da mesma sacola. */
+export function pagamentoAbertoDoCliente(
   orders: readonly Order[],
   customerId: string,
   lines: readonly CartLine[],
   now: Date,
 ): { order: Order; mesmaSacola: boolean } | null {
-  const abertos = orders.filter((o) => o.customerId === customerId && pixEmAberto(o, now));
+  const abertos = orders.filter((o) => o.customerId === customerId && (pedidoEmAberto(o, now) || recebimentoEmAberto(o)));
   const igual = maisRecente(abertos.filter((o) => sameLines(linhasDoPedido(o), lines)));
   if (igual) return { order: igual, mesmaSacola: true };
   const outro = maisRecente(abertos);
