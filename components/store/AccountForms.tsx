@@ -4,7 +4,7 @@
 import { useActionState, useState } from 'react';
 import { changePasswordAction, updateNameAction, type AccountState } from '@/app/actions/conta';
 import { TextField } from './Field';
-import { enviarSemLimpar } from './conta-envio';
+import { enviarSemLimpar, primeiroEnvio } from './conta-envio';
 import styles from './conta.module.css';
 
 export function NameForm({ initialName }: { initialName: string }) {
@@ -96,7 +96,7 @@ function PasswordField({
 export function PasswordForm() {
   const [state, formAction, pending] = useActionState<AccountState, FormData>(changePasswordAction, {});
   return (
-    <form action={formAction} className={styles.formulario} aria-labelledby="titulo-senha" noValidate>
+    <form action={formAction} onSubmit={primeiroEnvio} className={styles.formulario} aria-labelledby="titulo-senha" noValidate>
       <h2 id="titulo-senha" className="h3">
         Trocar senha
       </h2>

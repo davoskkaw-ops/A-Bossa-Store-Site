@@ -4,6 +4,7 @@
 import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
 import { rotuloDaExpedicao } from '@/lib/domain/orders';
 import {
+  envioRepetido,
   faltaDevolver,
   gerarProtocolo,
   PROXIMAS_SITUACOES,
@@ -53,6 +54,8 @@ function guardarAnexo(state: StoreState, userId: string, anexo: AnexoInput | und
   return { name, sizeBytes: anexo.conteudo.length, fileId };
 }
 
+const ONDE_LER_A_RESPOSTA = 'A resposta da equipe aparece nesta página, em Suas mensagens.';
+
 export function registrarMensagem(
   state: StoreState,
   userId: string,
@@ -67,6 +70,10 @@ export function registrarMensagem(
   if (value.orderId && !pedidoDoCliente(state, userId, value.orderId)) {
     return falha('Este pedido não está na sua conta.');
   }
+  const igual = state.messages.find(
+    (m) => m.userId === userId && m.tema === value.tema && m.orderId === value.orderId && m.body === value.body && envioRepetido(m, value.attachment, now),
+  );
+  if (igual) return { ok: true, mensagem: `Esta mensagem já foi enviada. Protocolo ${igual.protocolo}. ${ONDE_LER_A_RESPOSTA}`, id: igual.id };
   const semLugar = semLugarParaAnexo(value.attachment);
   if (semLugar) return semLugar;
   const at = now.toISOString();
@@ -86,7 +93,7 @@ export function registrarMensagem(
   };
   state.messages.push(msg);
   state.audit.push({ at, actor: `cliente:${userId}`, area: 'conta', text: `Mensagem de atendimento ${protocolo} (${value.tema}) registrada.` });
-  return { ok: true, mensagem: `Mensagem enviada. Protocolo ${protocolo}. A resposta da equipe aparece nesta página, em Suas mensagens.`, id: msg.id };
+  return { ok: true, mensagem: `Mensagem enviada. Protocolo ${protocolo}. ${ONDE_LER_A_RESPOSTA}`, id: msg.id };
 }
 
 /** Resposta da equipe. Fica no histórico do cliente e no pedido vinculado. */
@@ -111,6 +118,8 @@ export function responderMensagem(state: StoreState, id: string, texto: string, 
   return ok('Resposta registrada.');
 }
 
+const ESPERE_A_RESPOSTA = 'Espere a resposta da equipe antes de enviar a peça.';
+
 /** Pedido de troca ou devolução de parte do pedido, com protocolo. Só depois da entrega e só para o dono. */
 export function solicitarTroca(
   state: StoreState,
@@ -122,6 +131,11 @@ export function solicitarTroca(
   const o = pedidoDoCliente(state, userId, orderId);
   if (!o) return falha('Pedido não encontrado.');
   const doPedido = state.exchanges.filter((t) => t.orderId === o.id);
+  // Antes de conferir a quantidade: o primeiro envio já ocupou a unidade, e a pessoa leria um erro no lugar do protocolo.
+  const igual = doPedido.find(
+    (t) => t.kind === input.kind && t.sku === input.sku && t.qty === input.qty && t.motivo === input.motivo.trim() && envioRepetido(t, input.attachment, now),
+  );
+  if (igual) return { ok: true, mensagem: `Este pedido já foi registrado. Protocolo ${igual.protocolo}. ${ESPERE_A_RESPOSTA}`, id: igual.protocolo };
   const valida = validarTroca(o, input, doPedido);
   if (!valida.ok) return { ok: false, erro: Object.values(valida.erros)[0], erros: valida.erros };
   const kind = input.kind as TipoDeProtocolo;
@@ -155,7 +169,7 @@ export function solicitarTroca(
   state.audit.push({ at, actor: `cliente:${userId}`, area: 'pedidos', text: `Pedido #${o.number}: ${TIPO_PROTOCOLO[kind].toLowerCase()} ${protocolo} solicitada.` });
   return {
     ok: true,
-    mensagem: `${TIPO_PROTOCOLO[kind]} solicitada. Protocolo ${protocolo}. Espere a resposta da equipe antes de enviar a peça.`,
+    mensagem: `${TIPO_PROTOCOLO[kind]} solicitada. Protocolo ${protocolo}. ${ESPERE_A_RESPOSTA}`,
     id: protocolo,
   };
 }

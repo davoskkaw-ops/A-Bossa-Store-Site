@@ -55,7 +55,7 @@ describe('valor da devolução', () => {
   it('duas devoluções de uma unidade somam o mesmo que uma de duas', () => {
     const duas = valorDaDevolucao(o, CAMISA, 2, []);
     expect(pedir().ok).toBe(true);
-    expect(pedir().ok).toBe(true);
+    expect(pedir({}, depois(1)).ok).toBe(true);
     expect(state.exchanges.reduce((s, t) => s + t.refundCents!, 0)).toBe(duas);
   });
 

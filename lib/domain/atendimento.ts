@@ -57,6 +57,14 @@ export function validarAnexo(anexo: AnexoInput | undefined | null): string | nul
   return null;
 }
 
+const REPETIDO_MS = 10_000;
+
+/** Registro igual feito segundos antes, com o mesmo arquivo ou sem nenhum: é o mesmo envio (clique duplo, conexão ruim). */
+export function envioRepetido(anterior: { createdAt: string; attachment?: { sizeBytes: number } }, anexo: AnexoInput | undefined, now: Date): boolean {
+  const passou = now.getTime() - Date.parse(anterior.createdAt);
+  return passou >= 0 && passou < REPETIDO_MS && anterior.attachment?.sizeBytes === anexo?.sizeBytes;
+}
+
 export interface MensagemInput {
   tema: string;
   orderId?: string;
