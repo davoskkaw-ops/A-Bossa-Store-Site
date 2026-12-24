@@ -49,12 +49,15 @@ export default async function VisaoGeralPage() {
         </Link>
       }
     >
-      {j.rejeicao && (
-        <p className="notice notice--alerta">
-          Rejeitada por {j.rejeicao.por}. Motivo: {j.rejeicao.motivo}
-        </p>
+      {j.failureReason ? (
+        <p className="notice notice--erro">{j.failureReason}</p>
+      ) : (
+        j.rejeicao && (
+          <p className="notice notice--alerta">
+            Rejeitada por {j.rejeicao.por}. Motivo: {j.rejeicao.motivo}
+          </p>
+        )
       )}
-      {j.failureReason && <p className="notice notice--erro">{j.failureReason}</p>}
     </Tarefa>
   );
 
