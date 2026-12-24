@@ -8,6 +8,7 @@ import {
   excluirRascunho,
   lerTaxas,
   linhasFinanceiro,
+  publicarLook,
   publicarVitrine,
   restaurarVersaoLook,
   restaurarVersaoProduto,
@@ -210,15 +211,15 @@ describe('vitrine e looks', () => {
       id: look.id,
       title: 'Linho ao sol',
       alt: 'Modelo de linho',
-      published: true,
+      versaoMovelConferida: true,
       hotspots: [
         { n: 1, productId: 'p-camisa-linho', x: 0.4, y: 0.3 },
         { n: 1, productId: 'p-calca-alfaiataria', x: 0.5, y: 0.6 },
       ],
     };
-    const publicado = salvarLook(state, entradaLook, ATOR, AGORA);
+    const publicado = publicarLook(state, entradaLook, ATOR, AGORA);
     expect(publicado.ok).toBe(false);
-    const rascunho = salvarLook(state, { ...entradaLook, published: false }, ATOR, AGORA);
+    const rascunho = salvarLook(state, entradaLook, ATOR, AGORA);
     expect(rascunho.ok).toBe(true);
     expect(avisosLook([{ n: 1, productId: 'p-camisa-linho', x: 0.4, y: 0.3 }, { n: 1, productId: 'p-camisa-linho', x: 0.4, y: 0.3 }], state.products).length).toBeGreaterThan(0);
   });
@@ -227,11 +228,11 @@ describe('vitrine e looks', () => {
     const state = estadoLimpo();
     const look = state.looks.find((l) => l.id === 'look-linho')!;
     const xAntes = look.hotspots[0].x;
-    salvarLook(state, {
+    publicarLook(state, {
       id: look.id,
       title: look.title,
       alt: look.alt,
-      published: false,
+      versaoMovelConferida: true,
       hotspots: look.hotspots.map((h, i) => (i === 0 ? { n: h.n, productId: h.productId, x: 0.2, y: 0.2 } : h)),
     }, ATOR, AGORA);
     const atual = () => state.looks.find((l) => l.id === look.id)!;
@@ -243,7 +244,7 @@ describe('vitrine e looks', () => {
   it('posição fora da imagem é recusada', () => {
     const state = estadoLimpo();
     const look = state.looks.find((l) => l.id === 'look-linho')!;
-    const r = salvarLook(state, { id: look.id, title: 'x', alt: 'x', published: false, hotspots: [{ n: 1, productId: 'p-camisa-linho', x: 1.4, y: 0.2 }] }, ATOR, AGORA);
+    const r = salvarLook(state, { id: look.id, title: 'x', alt: 'x', hotspots: [{ n: 1, productId: 'p-camisa-linho', x: 1.4, y: 0.2 }] }, ATOR, AGORA);
     expect(r.ok).toBe(false);
   });
 });

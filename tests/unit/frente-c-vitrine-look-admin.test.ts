@@ -15,7 +15,7 @@ import {
   transformDoEnquadramento,
   varsDoRecorte,
 } from '@/lib/domain/framing';
-import { publicarVitrine, restaurarVersaoLook, salvarLook, salvarVitrine } from '@/lib/services/admin-catalog';
+import { publicarLook, publicarVitrine, restaurarVersaoLook, salvarLook, salvarVitrine, tirarLookDaLoja } from '@/lib/services/admin-catalog';
 
 // O seed compartilha arrays de módulo. Cada teste parte de uma cópia.
 const estadoLimpo = (): StoreState => structuredClone(createSeedState());
@@ -123,19 +123,19 @@ describe('look: versão móvel e coordenadas por formato (P-34, 22.10)', () => {
 
   it('não publica sem a confirmação da versão móvel, e o rascunho passa', () => {
     const state = estadoLimpo();
-    const semConferencia = salvarLook(state, { ...entradaBase, published: true, versaoMovelConferida: false }, ATOR, AGORA);
+    const semConferencia = publicarLook(state, { ...entradaBase, versaoMovelConferida: false }, ATOR, AGORA);
     expect(semConferencia.ok).toBe(false);
-    expect(semConferencia.ok === false && semConferencia.erro).toContain('versão móvel');
-    expect(salvarLook(state, { ...entradaBase, published: false, versaoMovelConferida: false }, ATOR, AGORA).ok).toBe(true);
-    expect(salvarLook(state, { ...entradaBase, published: true, versaoMovelConferida: true }, ATOR, AGORA).ok).toBe(true);
+    expect(semConferencia.ok === false && semConferencia.erro).toContain('versão do celular');
+    expect(salvarLook(state, { ...entradaBase, versaoMovelConferida: false }, ATOR, AGORA).ok).toBe(true);
+    expect(publicarLook(state, { ...entradaBase, versaoMovelConferida: true }, ATOR, AGORA).ok).toBe(true);
     expect(state.looks.find((l) => l.id === 'look-linho')!.mobileChecked).toBe(true);
   });
 
   it('guarda a posição do número no celular e o enquadramento por tela', () => {
     const state = estadoLimpo();
-    const r = salvarLook(state, {
+    const r = publicarLook(state, {
       ...entradaBase,
-      published: false,
+      versaoMovelConferida: true,
       enquadramento: { scale: 1.5, offsetX: 0.1, offsetY: 0 },
       enquadramentoMovel: { scale: 2, offsetX: 0, offsetY: -0.2 },
     }, ATOR, AGORA);
@@ -149,9 +149,9 @@ describe('look: versão móvel e coordenadas por formato (P-34, 22.10)', () => {
 
   it('enquadramento do celular null remove o próprio e volta a usar o do computador', () => {
     const state = estadoLimpo();
-    salvarLook(state, { ...entradaBase, published: false, enquadramentoMovel: { scale: 2, offsetX: 0, offsetY: 0 } }, ATOR, AGORA);
+    publicarLook(state, { ...entradaBase, versaoMovelConferida: true, enquadramentoMovel: { scale: 2, offsetX: 0, offsetY: 0 } }, ATOR, AGORA);
     expect(state.looks.find((l) => l.id === 'look-linho')!.frameMobile).toBeDefined();
-    salvarLook(state, { ...entradaBase, published: false, enquadramentoMovel: null }, ATOR, AGORA);
+    publicarLook(state, { ...entradaBase, versaoMovelConferida: true, enquadramentoMovel: null }, ATOR, AGORA);
     expect(state.looks.find((l) => l.id === 'look-linho')!.frameMobile).toBeUndefined();
   });
 
@@ -159,20 +159,17 @@ describe('look: versão móvel e coordenadas por formato (P-34, 22.10)', () => {
     const state = estadoLimpo();
     const foraDaImagem = salvarLook(state, {
       ...entradaBase,
-      published: false,
       hotspots: [{ n: 1, productId: 'p-camisa-linho', x: 0.4, y: 0.3, mobile: { x: 1.2, y: 0.3 } }],
     }, ATOR, AGORA);
     expect(foraDaImagem.ok).toBe(false);
-    const foraDoLimite = salvarLook(state, { ...entradaBase, published: false, enquadramentoMovel: { scale: 4, offsetX: 0, offsetY: 0 } }, ATOR, AGORA);
+    const foraDoLimite = salvarLook(state, { ...entradaBase, enquadramentoMovel: { scale: 4, offsetX: 0, offsetY: 0 } }, ATOR, AGORA);
     expect(foraDoLimite.ok).toBe(false);
   });
 
   it('restaurar uma versão publicada e conferida devolve o look publicado e conferido (P-34)', () => {
     const state = estadoLimpo();
     const look = state.looks.find((l) => l.id === 'look-linho')!;
-    const dados = { id: look.id, title: look.title, alt: look.alt, hotspots: look.hotspots };
-    expect(salvarLook(state, { ...dados, published: true, versaoMovelConferida: true }, ATOR, AGORA).ok).toBe(true);
-    expect(salvarLook(state, { ...dados, published: false, versaoMovelConferida: false }, ATOR, AGORA).ok).toBe(true);
+    expect(tirarLookDaLoja(state, look.id, ATOR, AGORA).ok).toBe(true);
     expect(state.looks.find((l) => l.id === look.id)!.published).toBe(false);
     const r = restaurarVersaoLook(state, look.id, ATOR, AGORA);
     expect(r.ok).toBe(true);
@@ -189,10 +186,10 @@ describe('look: versão móvel e coordenadas por formato (P-34, 22.10)', () => {
     look.mobileChecked = false;
     expect(look.published).toBe(true);
     expect(look.mobileChecked).toBeFalsy();
-    expect(salvarLook(state, { id: look.id, title: look.title, alt: look.alt, published: false, hotspots: look.hotspots }, ATOR, AGORA).ok).toBe(true);
+    expect(tirarLookDaLoja(state, look.id, ATOR, AGORA).ok).toBe(true);
     const r = restaurarVersaoLook(state, look.id, ATOR, AGORA);
     expect(r.ok).toBe(true);
-    expect(r.ok && r.mensagem).toContain('conferência móvel');
+    expect(r.ok && r.mensagem).toContain('conferência da versão do celular');
     const restaurado = state.looks.find((l) => l.id === look.id)!;
     expect(restaurado.published).toBe(false);
     expect(restaurado.mobileChecked).toBeFalsy();

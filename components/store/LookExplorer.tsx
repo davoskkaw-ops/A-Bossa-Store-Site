@@ -133,10 +133,15 @@ function IconeCerto() {
   );
 }
 
-export function LookExplorer({ looks }: { looks: LookView[] }) {
+/** inicial: look que a prévia da gestão abre no centro. */
+export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: string }) {
   const { lines, catalog, add, remove, openDrawer } = useCart();
   // Com três looks ou mais, a chegada mostra o segundo no centro, com vizinhos dos dois lados (como "02 / 06" no guia).
-  const [indice, setIndice] = useState(() => (looks.length >= 3 ? 1 : 0));
+  const [indice, setIndice] = useState(() => {
+    const pedido = looks.findIndex((l) => l.id === inicial);
+    if (pedido >= 0) return pedido;
+    return looks.length >= 3 ? 1 : 0;
+  });
   const [aberto, setAberto] = useState(false);
   const [expandido, setExpandido] = useState(false);
   const [selecao, setSelecao] = useState<SelecaoDoLook>(SELECAO_VAZIA);

@@ -1,0 +1,38 @@
+// Página inicial: abertura, faixa "A Bossa" e look interativo. É a mesma na loja e na prévia da gestão.
+import Link from 'next/link';
+import { FotoDirigida } from '@/components/ui/Foto';
+import { BRAND } from '@/lib/config/brand';
+import { HeroSequence, type HeroItem } from './HeroSequence';
+import { LookExplorer, type LookView } from './LookExplorer';
+import styles from './home.module.css';
+
+export function PaginaInicial({ heroes, looks, lookInicial }: { heroes: HeroItem[]; looks: LookView[]; lookInicial?: string }) {
+  return (
+    <>
+      <h1 className="sr-only">Bossa</h1>
+
+      <HeroSequence items={heroes} />
+
+      <section id="a-bossa" className={styles.faixa} aria-labelledby="titulo-a-bossa">
+        <FotoDirigida
+          estreita="/fotos/home/a-bossa-retrato"
+          ampla="/fotos/home/a-bossa"
+          corte={640}
+          alt="Homem de camisa de linho clara, com relógio de pulseira de couro, apoia o rosto na mão"
+          className={styles.faixaFoto}
+        />
+        <div className={styles.faixaTexto}>
+          <h2 id="titulo-a-bossa" className={styles.faixaTitulo}>
+            A Bossa
+          </h2>
+          <p className={styles.faixaLead}>{BRAND.tagline}</p>
+          <Link href="/sobre" className={styles.faixaLink}>
+            Sobre a marca
+          </Link>
+        </div>
+      </section>
+
+      {looks.length > 0 ? <LookExplorer looks={looks} inicial={lookInicial} /> : null}
+    </>
+  );
+}

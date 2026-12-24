@@ -30,6 +30,7 @@ export default async function Vitrine() {
       src: l.src,
       alt: l.alt,
       publicado: l.published,
+      temRascunho: !!l.draft,
       numeros: l.hotspots.length,
       avisos: avisosLook(l.hotspots, s.products).length,
     })),
@@ -66,6 +67,7 @@ export default async function Vitrine() {
                 </span>
                 <span className={styles.selos}>
                   <Badge tom={l.publicado ? 'ok' : 'neutro'}>{l.publicado ? 'Publicado' : 'Rascunho'}</Badge>
+                  {l.temRascunho ? <Badge tom="alerta">Rascunho pendente</Badge> : null}
                   {l.avisos > 0 ? <Badge tom="alerta">{l.avisos} {l.avisos === 1 ? 'aviso' : 'avisos'}</Badge> : null}
                 </span>
               </Link>

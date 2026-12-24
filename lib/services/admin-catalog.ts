@@ -11,6 +11,7 @@ import type {
   HeroMoment,
   Look,
   LookHotspot,
+  LookVersao,
   OptionKey,
   PosicaoFoto,
   Product,
@@ -23,7 +24,7 @@ import type {
 import { pendenciasDaAbertura, recorteDaPeca, type PecaDaAbertura } from '@/lib/domain/abertura';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
 import { estimatedProfitCents, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
-import { enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
+import { ENQUADRAMENTO_PADRAO, enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { normalizeText } from '@/lib/domain/catalog';
 import { availableOf } from '@/lib/domain/stock';
@@ -451,7 +452,7 @@ export function excluirRascunho(state: StoreState, id: string, actor: string, no
   if (state.orders.some((o) => o.items.some((i) => i.productId === id))) {
     return falha('Este produto tem pedidos. Arquive-o em vez de apagar.');
   }
-  const vinculos = [...state.hero, ...(state.heroDraft ?? []), ...state.looks.flatMap((l) => l.hotspots)];
+  const vinculos = [...state.hero, ...(state.heroDraft ?? []), ...state.looks.flatMap((l) => [...l.hotspots, ...(l.draft?.hotspots ?? [])])];
   if (vinculos.some((v) => v.productId === id)) {
     return falha('Este produto está na vitrine ou em um look. Remova o vínculo antes de apagar.');
   }
@@ -788,7 +789,6 @@ export interface LookInput {
   id: string;
   title: string;
   alt: string;
-  published: boolean;
   hotspots: MarcadorInput[];
   /** Confirmação de que a versão de 390 px foi conferida. Obrigatória para publicar. */
   versaoMovelConferida?: boolean;
@@ -820,87 +820,156 @@ export function avisosLook(hotspots: LookHotspot[], products: Pick<Product, 'id'
   return avisos;
 }
 
-export function salvarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
-  const atual = state.looks.find((l) => l.id === input.id);
-  if (!atual) return falha('Look não encontrado.');
+/** Confere o formulário do look e monta a versão editada, sem gravar. */
+function lerLook(state: StoreState, atual: Look, input: LookInput): Extract<Resultado, { ok: false }> | { versao: LookVersao } {
   const erros: Erros = {};
   const titulo = input.title.trim();
   if (!titulo) erros.title = 'Informe o título do look.';
   else if (titulo.length > 120) erros.title = 'O título tem no máximo 120 caracteres.';
   if (!input.alt.trim()) erros.alt = 'Descreva a imagem do look (texto alternativo).';
-  const numeros = new Set<number>();
   input.hotspots.forEach((h, i) => {
     if (!Number.isInteger(h.n) || h.n < 1 || h.n > 99) erros[`hotspots.${i}.n`] = 'Número inteiro de 1 a 99.';
     if (!(h.x >= 0 && h.x <= 1 && h.y >= 0 && h.y <= 1)) erros[`hotspots.${i}.x`] = 'Posição fora da imagem.';
     if (h.mobile && !pontoDentroDaImagem(h.mobile)) erros[`hotspots.${i}.mobile`] = 'Posição do celular fora da imagem.';
     if (!state.products.some((p) => p.id === h.productId)) erros[`hotspots.${i}.productId`] = 'Escolha um produto.';
-    numeros.add(h.n);
   });
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
-  const hs: LookHotspot[] = input.hotspots.map((h) => {
-    const salvo = atual.hotspots.find((x) => x.n === h.n && x.productId === h.productId);
+  if (input.enquadramento && !enquadramentoValido(input.enquadramento)) {
+    return { ok: false, erro: 'Enquadramento fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.' };
+  }
+  if (input.enquadramentoMovel && !enquadramentoValido(input.enquadramentoMovel)) {
+    return { ok: false, erro: 'Enquadramento do celular fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.' };
+  }
+  const salva = atual.draft ?? atual;
+  const conhecidos = [...salva.hotspots, ...atual.hotspots];
+  const hotspots: LookHotspot[] = input.hotspots.map((h) => {
+    const thumb = conhecidos.find((x) => x.n === h.n && x.productId === h.productId)?.thumb;
     return {
       n: h.n,
       productId: h.productId,
       x: round4(h.x),
       y: round4(h.y),
       ...(h.mobile ? { mobile: { x: round4(h.mobile.x), y: round4(h.mobile.y) } } : {}),
-      ...(salvo?.thumb ? { thumb: salvo.thumb } : {}),
+      ...(thumb ? { thumb } : {}),
     };
   });
-  if (input.published) {
-    const avisos = avisosLook(hs, state.products);
-    if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
-    if (!input.versaoMovelConferida) return falha('Confirme que a versão móvel (390 px) foi conferida antes de publicar.');
-  }
-  if (input.enquadramento && !enquadramentoValido(input.enquadramento)) {
-    return falha('Enquadramento fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
-  }
-  if (input.enquadramentoMovel && !enquadramentoValido(input.enquadramentoMovel)) {
-    return falha('Enquadramento do celular fora do limite: escala de 1 a 3 e deslocamento de -0,5 a 0,5.');
-  }
-  const snapshot = structuredClone(atual);
-  atual.title = titulo;
-  atual.alt = input.alt.trim();
-  atual.published = input.published;
-  atual.hotspots = hs;
-  atual.mobileChecked = !!input.versaoMovelConferida;
-  if (input.enquadramento) atual.frame = { ...input.enquadramento };
-  if (input.enquadramentoMovel === null) delete atual.frameMobile;
-  else if (input.enquadramentoMovel) atual.frameMobile = { ...input.enquadramentoMovel };
-  auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${titulo}).`, now, snapshot);
-  return ok('Look salvo.');
+  const frame = input.enquadramento ?? salva.frame;
+  const frameMobile = input.enquadramentoMovel === null ? undefined : (input.enquadramentoMovel ?? salva.frameMobile);
+  return { versao: { title: titulo, alt: input.alt.trim(), hotspots, frame: frame && { ...frame }, frameMobile: frameMobile && { ...frameMobile } } };
 }
 
+/** O look com a versão editada no lugar da atual. Leva os campos um a um: nada do registro anterior sobra. */
+function aplicarVersao(look: Look, { title, alt, hotspots, frame, frameMobile }: LookVersao) {
+  Object.assign(look, { title, alt, hotspots, frame, frameMobile });
+  delete look.draft;
+}
+
+/** Cópia do look como está na loja, para a restauração. O rascunho pendente não faz parte da versão. */
+function versaoDoLook(look: Look): Look {
+  const copia = structuredClone(look);
+  delete copia.draft;
+  return copia;
+}
+
+function conteudoDoLook({ title, alt, hotspots, frame, frameMobile }: LookVersao): string {
+  const numeros = hotspots.map((h) => [h.n, h.productId, h.x, h.y, h.mobile?.x, h.mobile?.y, h.thumb]);
+  const quadro = (e?: Enquadramento) => e && [e.scale, e.offsetX, e.offsetY];
+  return JSON.stringify([title, alt, numeros, quadro(frame ?? ENQUADRAMENTO_PADRAO), quadro(frameMobile)]);
+}
+
+/** Salva a edição. Look publicado guarda um rascunho, e a loja não muda; look fora da loja é alterado direto. */
+export function salvarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === input.id);
+  if (!atual) return falha('Look não encontrado.');
+  const lido = lerLook(state, atual, input);
+  if (!('versao' in lido)) return lido;
+  if (atual.published) {
+    atual.draft = lido.versao;
+    auditar(state, 'vitrine', actor, `Look ${atual.id}: rascunho salvo (${lido.versao.title}).`, now);
+    return ok('Rascunho salvo. A loja continua com a versão publicada.');
+  }
+  const anterior = versaoDoLook(atual);
+  aplicarVersao(atual, lido.versao);
+  atual.mobileChecked = false;
+  auditar(state, 'vitrine', actor, `Look ${atual.id}: editado (${atual.title}).`, now, anterior);
+  return ok('Rascunho salvo. O look continua fora da loja.');
+}
+
+/** Leva à loja o look como está na tela. Exige vínculos ativos, números separados e a conferência no celular. */
+export function publicarLook(state: StoreState, input: LookInput, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === input.id);
+  if (!atual) return falha('Look não encontrado.');
+  const lido = lerLook(state, atual, input);
+  if (!('versao' in lido)) return lido;
+  const avisos = avisosLook(lido.versao.hotspots, state.products);
+  if (avisos.length > 0) return falha(`Corrija antes de publicar: ${avisos.join(' ')}`);
+  if (!input.versaoMovelConferida) return falha('Confira a versão do celular e marque a confirmação antes de publicar.');
+  if (atual.published && conteudoDoLook(lido.versao) === conteudoDoLook(atual)) {
+    // Uma versão igual à atual tomaria o lugar da anterior na restauração.
+    delete atual.draft;
+    return ok('A loja já está com esta versão do look. Nada mudou.');
+  }
+  const anterior = versaoDoLook(atual);
+  aplicarVersao(atual, lido.versao);
+  atual.published = true;
+  atual.mobileChecked = true;
+  auditar(state, 'vitrine', actor, `Look ${atual.id}: publicado (${atual.title}).`, now, anterior);
+  return ok('Look publicado na loja.');
+}
+
+/** Tira o look da loja. O rascunho pendente, se houver, passa a ser o conteúdo dele. */
+export function tirarLookDaLoja(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === id);
+  if (!atual) return falha('Look não encontrado.');
+  if (!atual.published) return falha('Este look já está fora da loja.');
+  const anterior = versaoDoLook(atual);
+  if (atual.draft) aplicarVersao(atual, atual.draft);
+  atual.published = false;
+  auditar(state, 'vitrine', actor, `Look ${id}: retirado da loja (${atual.title}).`, now, anterior);
+  return ok('O look saiu da loja e continua aqui como rascunho.');
+}
+
+export function descartarRascunhoLook(state: StoreState, id: string, actor: string, now: Date): Resultado {
+  const atual = state.looks.find((l) => l.id === id);
+  if (!atual) return falha('Look não encontrado.');
+  if (!atual.draft) return falha('Não há rascunho deste look.');
+  delete atual.draft;
+  auditar(state, 'vitrine', actor, `Look ${id}: rascunho descartado.`, now);
+  return ok('Rascunho descartado. A tela mostra a versão que está na loja.');
+}
+
+/**
+ * Devolve a versão anterior, com a situação que ela tinha. Se era publicada e não pode mais ir à loja (vínculo inativo
+ * ou sem conferência no celular), volta como rascunho, e o que está na loja não muda.
+ */
 export function restaurarVersaoLook(state: StoreState, id: string, actor: string, now: Date): Resultado {
   const atual = state.looks.find((l) => l.id === id);
   if (!atual) return falha('Look não encontrado.');
   const anterior = ultimaVersao<Look>(state, `Look ${id}:`);
   if (!anterior) return falha('Não há versão anterior registrada para este look.');
-  const snapshot = structuredClone(atual);
-  const avisos = avisosLook(anterior.hotspots, state.products);
-  // P-34: a versão restaurada só volta publicada com a conferência móvel; sem ela, volta despublicada.
-  const semConferencia = !!anterior.published && !anterior.mobileChecked;
-  atual.title = anterior.title;
-  atual.alt = anterior.alt;
-  atual.hotspots = anterior.hotspots;
-  atual.frame = anterior.frame;
-  atual.frameMobile = anterior.frameMobile;
+  const faltas = avisosLook(anterior.hotspots, state.products);
+  if (!anterior.mobileChecked) faltas.push('Falta a conferência da versão do celular.');
+  if (anterior.published && faltas.length > 0) {
+    if (atual.published) {
+      const { title, alt, hotspots, frame, frameMobile } = anterior;
+      atual.draft = { title, alt, hotspots, frame, frameMobile };
+      auditar(state, 'vitrine', actor, `Look ${id}: versão anterior restaurada como rascunho.`, now);
+      return ok(`A versão anterior voltou como rascunho, e a loja não mudou. ${faltas.join(' ')}`);
+    }
+    const snapshot = versaoDoLook(atual);
+    aplicarVersao(atual, anterior);
+    atual.mobileChecked = anterior.mobileChecked;
+    auditar(state, 'vitrine', actor, `Look ${id}: versão anterior restaurada, fora da loja.`, now, snapshot);
+    return ok(`Versão anterior restaurada, fora da loja. ${faltas.join(' ')}`);
+  }
+  const snapshot = versaoDoLook(atual);
+  const saiu = atual.published && !anterior.published;
+  aplicarVersao(atual, anterior);
   atual.mobileChecked = anterior.mobileChecked;
-  atual.published = anterior.published && avisos.length === 0 && !semConferencia;
-  auditar(
-    state,
-    'vitrine',
-    actor,
-    `Look ${id}: versão anterior restaurada.${avisos.length && anterior.published ? ' Look ficou despublicado por causa dos avisos.' : ''}${semConferencia ? ' Look ficou despublicado: a versão restaurada não tinha conferência móvel.' : ''}`,
-    now,
-    snapshot,
-  );
-  return ok(
-    semConferencia
-      ? 'Versão anterior restaurada. O look ficou despublicado: a versão não tinha conferência móvel (390 px).'
-      : 'Versão anterior restaurada.',
-  );
+  atual.published = anterior.published;
+  auditar(state, 'vitrine', actor, `Look ${id}: versão anterior restaurada${saiu ? ', fora da loja' : ''}.`, now, snapshot);
+  if (saiu) return ok('Versão anterior restaurada. Ela ainda não era publicada, e o look saiu da loja.');
+  return ok(atual.published ? 'Versão anterior restaurada e publicada na loja.' : 'Versão anterior restaurada.');
 }
 
 // ---------------------------------------------------------------- Promoções

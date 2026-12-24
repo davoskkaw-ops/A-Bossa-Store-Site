@@ -190,6 +190,7 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
         <button type="button" className="btn" disabled={acao.pendente} onClick={() => acao.executar(() => salvarVitrineAction(envio()))}>
           Salvar rascunho
         </button>
+        {temRascunho ? <a className={styles.linkAcao} href="/admin/vitrine/previa" target="_blank" rel="noreferrer">Ver a prévia do rascunho salvo<span className="sr-only"> (abre em outra aba)</span></a> : null}
         {temRascunho ? (
           <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => descartarRascunhoVitrineAction())}>
             Descartar rascunho

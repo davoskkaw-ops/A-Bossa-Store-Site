@@ -139,7 +139,12 @@ export interface Look {
   src?: string;
   /** A foto mostra o corpo inteiro. false = enquadramento parcial (pendência de fotografia). */
   corpoInteiro?: boolean;
+  /** Edição de um look publicado que ainda não foi à loja. Ausente = sem rascunho pendente. */
+  draft?: LookVersao;
 }
+
+/** O que a gestão edita em um look. */
+export type LookVersao = Pick<Look, 'title' | 'alt' | 'hotspots' | 'frame' | 'frameMobile'>;
 
 export interface HeroMoment {
   id: string;

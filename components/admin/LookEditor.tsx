@@ -9,7 +9,13 @@ import { Foto, fotoInfo } from '@/components/ui/Foto';
 import { SelectField, TextField } from '@/components/store/Field';
 import { AreaField, Marcar } from './campos';
 import { Miniatura } from './ui';
-import { restaurarVersaoLookAction, salvarLookAction } from '@/app/actions/admin';
+import {
+  descartarRascunhoLookAction,
+  publicarLookAction,
+  restaurarVersaoLookAction,
+  salvarLookAction,
+  tirarLookDaLojaAction,
+} from '@/app/actions/admin';
 import { avisosLook } from '@/lib/services/admin-catalog';
 import {
   ENQUADRAMENTO_PADRAO,
@@ -18,18 +24,18 @@ import {
   pontoNoPalco,
   transformDoEnquadramento,
 } from '@/lib/domain/framing';
-import type { Enquadramento, LookHotspot } from '@/lib/data/types';
+import type { Enquadramento, LookHotspot, LookVersao } from '@/lib/data/types';
 
-export interface LookInicial {
+export interface LookEditavel {
   id: string;
-  title: string;
-  alt: string;
   /** Fotografia do look (caminho-base). */
   src?: string;
   published: boolean;
-  hotspots: LookHotspot[];
-  frame?: Enquadramento;
-  frameMobile?: Enquadramento;
+  /** Versão em edição: o rascunho, quando existe; senão, a gravada. */
+  edicao: LookVersao;
+  /** Versão gravada: a que está na loja, ou a última salva quando o look está fora dela. */
+  gravada: LookVersao;
+  temRascunho: boolean;
 }
 export interface ProdutoLook { id: string; name: string; status: string; src?: string }
 
@@ -40,46 +46,44 @@ const percentual = (v: number) => Math.round(v * 100);
 
 /**
  * Editor de look sobre a fotografia publicada. Na vista de computador, o toque cria ou move um número;
- * na de celular, ajusta a posição do número selecionado. A versão salva pode ser vista para comparar.
+ * na de celular, ajusta a posição do número selecionado. Salvar guarda um rascunho; a loja só muda ao publicar.
  */
-export function LookEditor({ look, produtos, temVersao, reposicao }: {
-  look: LookInicial;
+export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVersao, reposicao }: {
+  look: LookEditavel;
   produtos: ProdutoLook[];
   temVersao: boolean;
-  /** Muda a cada restauração: os campos passam a mostrar a versão restaurada. */
+  /** Muda a cada restauração ou descarte: os campos passam a mostrar a versão que ficou. */
   reposicao: string;
 }) {
   const acao = useAcao();
-  const [titulo, setTitulo] = useState(look.title);
-  const [alt, setAlt] = useState(look.alt);
-  const [publicado, setPublicado] = useState(look.published);
+  const [titulo, setTitulo] = useState(edicao.title);
+  const [alt, setAlt] = useState(edicao.alt);
   // Começa desmarcada: a conferência vale para a versão que está sendo publicada agora.
   const [versaoMovel, setVersaoMovel] = useState(false);
-  const [marcadores, setMarcadores] = useState<LookHotspot[]>(look.hotspots);
+  const [marcadores, setMarcadores] = useState<LookHotspot[]>(edicao.hotspots);
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [modo, setModo] = useState<'adicionar' | 'mover'>('adicionar');
-  const [enquadramento, setEnquadramento] = useState<Enquadramento>(look.frame ?? ENQUADRAMENTO_PADRAO);
-  const [celularProprio, setCelularProprio] = useState(!!look.frameMobile);
-  const [enquadramentoCelular, setEnquadramentoCelular] = useState<Enquadramento>(look.frameMobile ?? look.frame ?? ENQUADRAMENTO_PADRAO);
+  const [enquadramento, setEnquadramento] = useState<Enquadramento>(edicao.frame ?? ENQUADRAMENTO_PADRAO);
+  const [celularProprio, setCelularProprio] = useState(!!edicao.frameMobile);
+  const [enquadramentoCelular, setEnquadramentoCelular] = useState<Enquadramento>(edicao.frameMobile ?? edicao.frame ?? ENQUADRAMENTO_PADRAO);
   const [tela, setTela] = useState<'computador' | 'celular'>('computador');
-  const [vendoSalva, setVendoSalva] = useState(false);
+  const [vendoGravada, setVendoGravada] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
   const [dica, setDica] = useState<string | null>(null);
 
   const [reposto, setReposto] = useState(reposicao);
   if (reposto !== reposicao) {
     setReposto(reposicao);
-    setTitulo(look.title);
-    setAlt(look.alt);
-    setPublicado(look.published);
+    setTitulo(edicao.title);
+    setAlt(edicao.alt);
     setVersaoMovel(false);
-    setMarcadores(look.hotspots);
+    setMarcadores(edicao.hotspots);
     setSelecionado(null);
     setModo('adicionar');
-    setEnquadramento(look.frame ?? ENQUADRAMENTO_PADRAO);
-    setCelularProprio(!!look.frameMobile);
-    setEnquadramentoCelular(look.frameMobile ?? look.frame ?? ENQUADRAMENTO_PADRAO);
-    setVendoSalva(false);
+    setEnquadramento(edicao.frame ?? ENQUADRAMENTO_PADRAO);
+    setCelularProprio(!!edicao.frameMobile);
+    setEnquadramentoCelular(edicao.frameMobile ?? edicao.frame ?? ENQUADRAMENTO_PADRAO);
+    setVendoGravada(false);
     setErros({});
     setDica(null);
   }
@@ -96,7 +100,7 @@ export function LookEditor({ look, produtos, temVersao, reposicao }: {
   }
 
   function aoTocar(e: React.MouseEvent<HTMLDivElement>) {
-    if (vendoSalva) return;
+    if (vendoGravada) return;
     const r = e.currentTarget.getBoundingClientRect();
     const quadro = tela === 'celular' ? enquadramentoNoCelular : enquadramento;
     const img = pontoNaImagem({ x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }, quadro);
@@ -146,30 +150,29 @@ export function LookEditor({ look, produtos, temVersao, reposicao }: {
     });
   }
 
-  function salvar(e: React.FormEvent) {
-    e.preventDefault();
+  function enviar(acaoDoLook: typeof salvarLookAction) {
     setErros({});
     acao.executar(
-      () => salvarLookAction({
+      () => acaoDoLook({
         id: look.id,
         title: titulo,
         alt,
-        published: publicado,
         versaoMovelConferida: versaoMovel,
         enquadramento,
         enquadramentoMovel: celularProprio ? enquadramentoCelular : null,
         hotspots: marcadores.map((m) => ({ n: m.n, productId: m.productId, x: m.x, y: m.y, ...(m.mobile ? { mobile: m.mobile } : {}) })),
       }),
-      undefined,
+      // A conferência valia para a versão que acabou de ser publicada.
+      () => acaoDoLook === publicarLookAction && setVersaoMovel(false),
       (r) => setErros(r?.erros ?? {}),
     );
   }
 
   const info = fotoInfo(look.src);
   const celular = tela === 'celular';
-  // "Versão salva" mostra números e enquadramento como estão na loja, sem os ajustes desta tela.
-  const vistos = vendoSalva ? look.hotspots : marcadores;
-  const quadro = vendoSalva ? enquadramentoDaTela(look, celular) : celular ? enquadramentoNoCelular : enquadramento;
+  // A comparação mostra números e enquadramento da versão gravada, sem os ajustes desta tela.
+  const vistos = vendoGravada ? gravada.hotspots : marcadores;
+  const quadro = vendoGravada ? enquadramentoDaTela(gravada, celular) : celular ? enquadramentoNoCelular : enquadramento;
 
   function camposEnquadramento(alvo: 'computador' | 'celular', valor: Enquadramento) {
     const p = alvo === 'computador' ? 'enq' : 'enq-cel';
@@ -193,7 +196,7 @@ export function LookEditor({ look, produtos, temVersao, reposicao }: {
           <div
             className={cls.palco}
             data-tela={tela}
-            data-leitura={vendoSalva}
+            data-leitura={vendoGravada}
             style={{ aspectRatio: info ? `${info.w} / ${info.h}` : '3 / 4' }}
             onClick={aoTocar}
             role="group"
@@ -220,20 +223,22 @@ export function LookEditor({ look, produtos, temVersao, reposicao }: {
             })}
           </div>
         </div>
-        {!celular && !vendoSalva ? (
+        {!celular && !vendoGravada ? (
           <div className={cls.alternar} role="group" aria-label="Ao tocar na foto">
             <button type="button" aria-pressed={modo === 'adicionar'} onClick={() => setModo('adicionar')}>Marcar peça</button>
             <button type="button" aria-pressed={modo === 'mover'} disabled={selecionado === null} onClick={() => setModo('mover')}>Mover número {selecionado ?? ''}</button>
           </div>
         ) : null}
         <p className="hint" role="status" style={{ margin: 0 }}>
-          {vendoSalva
-            ? 'Esta é a versão salva. Volte à edição para continuar.'
+          {vendoGravada
+            ? `Esta é a versão ${look.published ? 'que está na loja' : 'salva'}. Volte à edição para continuar.`
             : dica ?? (celular ? 'Selecione um número e toque na foto para posicioná-lo no celular.' : modo === 'adicionar' ? 'Toque na foto para marcar uma peça.' : `Toque na foto para mover o número ${selecionado ?? ''}.`)}
         </p>
         <div className={cls.actions}>
-          <button type="button" className={cls.botaoFoto} aria-pressed={vendoSalva} onClick={() => setVendoSalva((x) => !x)}>{vendoSalva ? 'Voltar à edição' : 'Comparar com a versão salva'}</button>
-          {!vendoSalva ? <button type="button" className={cls.botaoFoto} onClick={() => adicionarEm({ x: 0.5, y: 0.5 })}>Marcar no centro</button> : null}
+          <button type="button" className={cls.botaoFoto} aria-pressed={vendoGravada} onClick={() => setVendoGravada((x) => !x)}>
+            {vendoGravada ? 'Voltar à edição' : look.published ? 'Comparar com a loja' : 'Comparar com a versão salva'}
+          </button>
+          {!vendoGravada ? <button type="button" className={cls.botaoFoto} onClick={() => adicionarEm({ x: 0.5, y: 0.5 })}>Marcar no centro</button> : null}
         </div>
         {avisos.length > 0 ? (
           <ul className="notice notice--alerta" style={{ margin: 0, paddingLeft: 36 }} aria-label="Avisos do look">
@@ -242,9 +247,13 @@ export function LookEditor({ look, produtos, temVersao, reposicao }: {
         ) : null}
       </div>
 
-      <form onSubmit={salvar} noValidate>
-        <StatusMsg aviso={acao.aviso} />
-
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          enviar(salvarLookAction);
+        }}
+      >
         <fieldset className={styles.fieldset}>
           <legend>Peças marcadas</legend>
           {marcadores.length === 0 ? <p style={{ margin: 0 }}>Nenhuma peça marcada ainda.</p> : null}
@@ -299,16 +308,39 @@ export function LookEditor({ look, produtos, temVersao, reposicao }: {
 
         <fieldset className={styles.fieldset}>
           <legend>Publicação</legend>
-          <Marcar checked={publicado} onChange={(e) => setPublicado(e.target.checked)}>Publicado na vitrine</Marcar>
+          <p style={{ margin: '0 0 10px' }}>
+            {!look.published
+              ? 'Este look está fora da loja.'
+              : look.temRascunho
+                ? 'Você está editando um rascunho. A loja continua com a versão publicada.'
+                : 'Esta é a versão que está na loja.'}
+          </p>
           <Marcar checked={versaoMovel} onChange={(e) => setVersaoMovel(e.target.checked)}>Conferi a versão do celular</Marcar>
-          {publicado && !versaoMovel ? <p className={cls.erro} role="alert">Para publicar, confira a versão do celular e marque a opção acima.</p> : null}
+          {!versaoMovel ? <p className="hint" style={{ margin: '4px 0 0' }}>Para publicar, veja a prévia em Celular e marque a opção acima.</p> : null}
         </fieldset>
 
-        <div className={cls.actions}>
-          <button type="submit" className="btn btn--primary" disabled={acao.pendente}>{acao.pendente ? 'Salvando…' : 'Salvar look'}</button>
+        <StatusMsg aviso={acao.aviso} />
+        <div className={cls.publicar}>
+          <button type="button" className="btn btn--primary" disabled={acao.pendente} onClick={() => enviar(publicarLookAction)}>Publicar look</button>
+          <button type="submit" className="btn" disabled={acao.pendente}>Salvar rascunho</button>
+          {look.temRascunho || !look.published ? (
+            <a className={styles.linkAcao} href={`/admin/vitrine/previa?look=${look.id}#looks`} target="_blank" rel="noreferrer">
+              Ver a prévia do rascunho salvo<span className="sr-only"> (abre em outra aba)</span>
+            </a>
+          ) : null}
+          {look.temRascunho ? (
+            <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => descartarRascunhoLookAction(look.id))}>
+              Descartar rascunho
+            </button>
+          ) : null}
           {temVersao ? (
             <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => restaurarVersaoLookAction(look.id))}>
               Restaurar versão anterior
+            </button>
+          ) : null}
+          {look.published ? (
+            <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => tirarLookDaLojaAction(look.id))}>
+              Tirar da loja
             </button>
           ) : null}
         </div>

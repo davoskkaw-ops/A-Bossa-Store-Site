@@ -6,15 +6,18 @@ import { pendenciasDaAbertura, recorteDaPeca } from '@/lib/domain/abertura';
 import { FOTOS } from '@/lib/fotos.gen';
 import {
   arquivarProduto,
+  descartarRascunhoLook,
   descartarRascunhoVitrine,
   excluirRascunho,
   historicoDe,
+  publicarLook,
   publicarVitrine,
   restaurarVersaoLook,
   restaurarVersaoProduto,
   restaurarVersaoVitrine,
   salvarLook,
   salvarVitrine,
+  tirarLookDaLoja,
   ultimaReposicao,
   type MomentoInput,
 } from '@/lib/services/admin-catalog';
@@ -31,15 +34,15 @@ describe('reposição dos formulários depois de restaurar (A4-05)', () => {
   it('a marca do look muda ao restaurar e não muda ao salvar', () => {
     const state = estadoLimpo();
     const look = state.looks.find((l) => l.id === 'look-linho')!;
-    const entrada = { id: look.id, title: 'Peça restaurada', alt: look.alt, published: false, hotspots: look.hotspots };
+    const entrada = { id: look.id, title: 'Peça restaurada', alt: look.alt, versaoMovelConferida: true, hotspots: look.hotspots };
     expect(ultimaReposicao(state, `Look ${look.id}:`)).toBe('');
-    salvarLook(state, entrada, ATOR, em(1));
+    publicarLook(state, entrada, ATOR, em(1));
     expect(ultimaReposicao(state, `Look ${look.id}:`)).toBe('');
     restaurarVersaoLook(state, look.id, ATOR, em(2));
     const primeira = ultimaReposicao(state, `Look ${look.id}:`);
     expect(primeira).toBe(em(2).toISOString());
     expect(ultimaReposicao(state, 'Look look-vestido:')).toBe('');
-    salvarLook(state, entrada, ATOR, em(3));
+    publicarLook(state, entrada, ATOR, em(3));
     expect(ultimaReposicao(state, `Look ${look.id}:`)).toBe(primeira);
     restaurarVersaoLook(state, look.id, ATOR, em(4));
     expect(ultimaReposicao(state, `Look ${look.id}:`)).toBe(em(4).toISOString());
@@ -88,8 +91,8 @@ describe('restaurar um look devolve o enquadramento (A4-EXTRA1)', () => {
   it('volta o enquadramento do computador e o do celular', () => {
     const state = estadoLimpo();
     const look = state.looks.find((l) => l.id === 'look-linho')!;
-    const entrada = { id: look.id, title: look.title, alt: look.alt, published: false, hotspots: look.hotspots };
-    salvarLook(state, {
+    const entrada = { id: look.id, title: look.title, alt: look.alt, versaoMovelConferida: true, hotspots: look.hotspots };
+    publicarLook(state, {
       ...entrada,
       enquadramento: { scale: 1.5, offsetX: 0.1, offsetY: 0 },
       enquadramentoMovel: { scale: 2, offsetX: 0, offsetY: 0 },
@@ -191,5 +194,70 @@ describe('trocar a peça de um destaque não perde o recorte dela (A4-EXTRA2)', 
     publicarVitrine(state, itens(state, { 1: { productId: 'p-perfume-marfim' } }), ATOR, em(2));
     expect(publicarVitrine(state, itens(state, { 1: { productId: 'p-relogio-aco', alt: relogio.alt } }), ATOR, em(3)).ok).toBe(true);
     expect(state.hero[1]).toEqual(relogio);
+  });
+});
+
+describe('looks: rascunho separado da versão publicada (A4-06)', () => {
+  const linho = (state: StoreState) => state.looks.find((l) => l.id === 'look-linho')!;
+  const entrada = (state: StoreState, x: number) => {
+    const { id, title, alt, hotspots } = linho(state);
+    return { id, title, alt, versaoMovelConferida: true, hotspots: hotspots.map((h) => (h.n === 2 ? { ...h, x } : h)) };
+  };
+
+  it('salvar um look publicado guarda rascunho; a loja só muda ao publicar', () => {
+    const state = estadoLimpo();
+    expect(salvarLook(state, entrada(state, 0.8), ATOR, em(1)).ok).toBe(true);
+    expect(linho(state).hotspots[1].x).toBe(0.266);
+    expect(linho(state).published).toBe(true);
+    expect(linho(state).draft?.hotspots[1].x).toBe(0.8);
+    expect(linho(state).draft?.hotspots[1].thumb).toBe('/fotos/looks/linho-2');
+    expect(publicarLook(state, entrada(state, 0.8), ATOR, em(2)).ok).toBe(true);
+    expect(linho(state).hotspots[1].x).toBe(0.8);
+    expect(linho(state).draft).toBeUndefined();
+  });
+
+  it('descartar o rascunho deixa o look como está na loja', () => {
+    const state = estadoLimpo();
+    const antes = structuredClone(linho(state));
+    salvarLook(state, entrada(state, 0.8), ATOR, em(1));
+    expect(descartarRascunhoLook(state, 'look-linho', ATOR, em(2)).ok).toBe(true);
+    expect(linho(state)).toEqual(antes);
+    expect(ultimaReposicao(state, 'Look look-linho:')).toBe(em(2).toISOString());
+  });
+
+  it('restaurar devolve à loja a versão publicada antes e descarta o rascunho pendente', () => {
+    const state = estadoLimpo();
+    publicarLook(state, entrada(state, 0.8), ATOR, em(1));
+    salvarLook(state, entrada(state, 0.9), ATOR, em(2));
+    const r = restaurarVersaoLook(state, 'look-linho', ATOR, em(3));
+    expect(r.ok && r.mensagem).toBe('Versão anterior restaurada e publicada na loja.');
+    expect(linho(state)).toMatchObject({ published: true, mobileChecked: true });
+    expect(linho(state).hotspots[1].x).toBe(0.266);
+    expect(linho(state).draft).toBeUndefined();
+  });
+
+  it('versão anterior com vínculo inativo volta como rascunho, sem tirar da loja o look atual', () => {
+    const state = estadoLimpo();
+    const semBolsa = entrada(state, 0.8);
+    publicarLook(state, { ...semBolsa, hotspots: semBolsa.hotspots.slice(0, 2) }, ATOR, em(1));
+    state.products.find((p) => p.id === 'p-bolsa-couro')!.status = 'arquivado';
+    const r = restaurarVersaoLook(state, 'look-linho', ATOR, em(2));
+    expect(r.ok && r.mensagem).toContain('Bolsa de couro não está publicado');
+    expect(linho(state)).toMatchObject({ published: true });
+    expect(linho(state).hotspots).toHaveLength(2);
+    expect(linho(state).draft?.hotspots).toHaveLength(3);
+  });
+
+  it('tirar da loja guarda o rascunho pendente como conteúdo, e publicar sem mudança não cria versão', () => {
+    const state = estadoLimpo();
+    const registros = state.audit.length;
+    const r = publicarLook(state, entrada(state, 0.266), ATOR, em(1));
+    expect(r.ok && r.mensagem).toContain('Nada mudou');
+    expect(state.audit).toHaveLength(registros);
+    salvarLook(state, entrada(state, 0.8), ATOR, em(2));
+    expect(tirarLookDaLoja(state, 'look-linho', ATOR, em(3)).ok).toBe(true);
+    expect(linho(state)).toMatchObject({ published: false });
+    expect(linho(state).hotspots[1].x).toBe(0.8);
+    expect(linho(state).draft).toBeUndefined();
   });
 });

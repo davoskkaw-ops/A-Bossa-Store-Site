@@ -502,6 +502,28 @@
     --e: 0.2;
   }
 }
+/* Prévia da vitrine: aviso acima da página inicial */
+.faixaDaPrevia {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 4px var(--gutter);
+  background: var(--cafe);
+  color: var(--marfim);
+  font-size: 15px;
+  text-align: center;
+}
+.faixaDaPrevia a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
 /* Abertura da vitrine: situação do rascunho, versão da loja para comparar e publicação */
 .situacao {
   display: flex;

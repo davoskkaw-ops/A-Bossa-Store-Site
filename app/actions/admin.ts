@@ -174,6 +174,18 @@ export async function salvarLookAction(input: Catalogo.LookInput): Promise<Resul
   return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.salvarLook(s, input, a, n));
 }
 
+export async function publicarLookAction(input: Catalogo.LookInput): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.publicarLook(s, input, a, n));
+}
+
+export async function tirarLookDaLojaAction(id: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.tirarLookDaLoja(s, id, a, n));
+}
+
+export async function descartarRascunhoLookAction(id: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.descartarRascunhoLook(s, id, a, n));
+}
+
 export async function restaurarVersaoLookAction(id: string): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.restaurarVersaoLook(s, id, a, n));
 }
