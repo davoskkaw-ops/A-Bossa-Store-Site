@@ -1,11 +1,14 @@
 'use client';
 
 // Prévia da peça. No vídeo vertical, passa as fotos das cenas no tempo de cada uma: é a montagem que a equipe
-// aprova, não um arquivo de vídeo. Por isso não há controle de som. No post e no anúncio, mostra a foto parada.
+// aprova, não um arquivo de vídeo. Por isso não há controle de som. No post e no anúncio, mostra a peça como ela
+// aparece em cada canal, com o mesmo componente dos cartões da criação automática.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Assinatura } from '@/components/site/Wordmark';
+import { CHANNEL_LABEL } from '@/lib/domain/content';
 import { Icone } from './Icones';
+import { PreviaDoCanal, tipoDePrevia } from './PreviaDoCanal';
 import styles from './studio.module.css';
 
 export interface CenaPrevia {
@@ -21,7 +24,10 @@ export function tempo(s: number): string {
 export function Previa({
   cenas,
   duracao,
-  video,
+  formato,
+  canais,
+  titulo,
+  descricao,
   proporcao,
   alt,
   texto,
@@ -33,7 +39,11 @@ export function Previa({
   cenas: CenaPrevia[];
   /** Segundos. Só vale para vídeo. */
   duracao: number;
-  video: boolean;
+  formato: string;
+  canais: string[];
+  /** Título e descrição do anúncio. */
+  titulo: string;
+  descricao?: string;
   proporcao: string;
   alt: string;
   texto?: string;
@@ -43,6 +53,7 @@ export function Previa({
   ativa: number;
   aoEscolher?: (indice: number) => void;
 }) {
+  const video = formato === 'video_vertical';
   const quadro = useRef<HTMLDivElement>(null);
   const [t, setT] = useState(0);
   const [tocando, setTocando] = useState(false);
@@ -90,59 +101,78 @@ export function Previa({
   }
 
   const lista = video ? cenas : miniaturas;
-  const visiveis = video ? cenas : cenas.slice(0, 1);
+  // Um anúncio que vai para o Google e para a Meta tem uma prévia para cada um.
+  const anuncios = formato === 'anuncio' ? (['google_ads', 'meta_ads'] as const).filter((c) => canais.includes(c)) : [];
 
   return (
     <div className={styles.previa}>
-      <div ref={quadro} className={`${styles.quadro} ${video ? styles.quadroVideo : ''}`} style={{ aspectRatio: proporcao }}>
-        {visiveis.length === 0 && <FotoPeca alt={alt} proporcao={proporcao} className={styles.cena} />}
-        {visiveis.map((c, i) => (
-          <div key={`${i}-${c.src}`} className={styles.cena} data-visivel={!video || i === indice || undefined}>
-            <FotoPeca
-              src={c.src}
-              alt={!video || i === indice ? `${alt}. ${c.label}` : ''}
+      {video ? (
+        <div ref={quadro} className={`${styles.quadro} ${styles.quadroVideo}`} style={{ aspectRatio: proporcao }}>
+          {cenas.length === 0 && <FotoPeca alt={alt} proporcao={proporcao} className={styles.cena} />}
+          {cenas.map((c, i) => (
+            <div key={`${i}-${c.src}`} className={styles.cena} data-visivel={i === indice || undefined}>
+              <FotoPeca
+                src={c.src}
+                alt={i === indice ? `${alt}. ${c.label}` : ''}
+                proporcao={proporcao}
+                sizes="(min-width: 1000px) 480px, 92vw"
+                priority={i === 0}
+                style={{ width: '100%', height: '100%', aspectRatio: 'auto' }}
+              />
+            </div>
+          ))}
+          <Assinatura className={styles.marcaPrevia} />
+          {(texto || (capa && indice === 0 && t < passo)) && (
+            <p className={styles.textoPrevia}>{capa && indice === 0 ? capa : texto}</p>
+          )}
+          {cenas.length > 0 && (
+            <div className={styles.controles}>
+              <button type="button" className={styles.controle} onClick={alternar} aria-label={tocando ? 'Pausar prévia' : 'Reproduzir prévia'}>
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
+                  <path d={tocando ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M6 3.500v17l14.500-8.500z'} />
+                </svg>
+              </button>
+              <span className={styles.tempo}>
+                {tempo(t)} / {tempo(total)}
+              </span>
+              <input
+                type="range"
+                className={styles.linhaTempo}
+                min={0}
+                max={total}
+                step={0.5}
+                value={t}
+                aria-label="Posição na prévia"
+                aria-valuetext={`${tempo(t)} de ${tempo(total)}, cena ${indice + 1}`}
+                onChange={(e) => {
+                  setTocando(false);
+                  setT(Number(e.target.value));
+                }}
+              />
+              <button type="button" className={styles.controle} onClick={telaCheia} aria-label="Ver em tela cheia">
+                <Icone nome="tela" />
+              </button>
+            </div>
+          )}
+        </div>
+      ) : (
+        (anuncios.length ? anuncios : [undefined]).map((canal) => (
+          <div key={canal ?? 'foto'} className={styles.previaCanal}>
+            {anuncios.length > 1 && canal && <p>{CHANNEL_LABEL[canal]}</p>}
+            <PreviaDoCanal
+              tipo={tipoDePrevia(canal, formato)}
+              src={cenas[0]?.src}
+              alt={cenas[0] ? `${alt}. ${cenas[0].label}` : alt}
+              titulo={titulo}
+              descricao={descricao}
+              texto={texto || capa}
               proporcao={proporcao}
               sizes="(min-width: 1000px) 480px, 92vw"
-              priority={i === 0}
-              foco={video ? undefined : '50% 10%'}
-              style={{ width: '100%', height: '100%', aspectRatio: 'auto' }}
+              priority
             />
           </div>
-        ))}
-        {video && <Assinatura className={styles.marcaPrevia} />}
-        {(texto || (capa && indice === 0 && t < passo)) && (
-          <p className={styles.textoPrevia}>{video && capa && indice === 0 ? capa : texto || capa}</p>
-        )}
-        {video && cenas.length > 0 && (
-          <div className={styles.controles}>
-            <button type="button" className={styles.controle} onClick={alternar} aria-label={tocando ? 'Pausar prévia' : 'Reproduzir prévia'}>
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true">
-                <path d={tocando ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M6 3.500v17l14.500-8.500z'} />
-              </svg>
-            </button>
-            <span className={styles.tempo}>
-              {tempo(t)} / {tempo(total)}
-            </span>
-            <input
-              type="range"
-              className={styles.linhaTempo}
-              min={0}
-              max={total}
-              step={0.5}
-              value={t}
-              aria-label="Posição na prévia"
-              aria-valuetext={`${tempo(t)} de ${tempo(total)}, cena ${indice + 1}`}
-              onChange={(e) => {
-                setTocando(false);
-                setT(Number(e.target.value));
-              }}
-            />
-            <button type="button" className={styles.controle} onClick={telaCheia} aria-label="Ver em tela cheia">
-              <Icone nome="tela" />
-            </button>
-          </div>
-        )}
-      </div>
+        ))
+      )}
 
       {lista.length > 1 && (
         <ul className={styles.miniaturas} aria-label={video ? 'Cenas' : 'Fotos da peça'} onKeyDown={setas}>

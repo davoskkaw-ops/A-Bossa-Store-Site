@@ -390,6 +390,50 @@ fieldset:disabled .canal {
 .cena[data-visivel] {
   opacity: 1;
 }
+/* Prévia parada de cada canal, igual no cartão e na revisão */
+.quadroCanal {
+  position: relative;
+}
+.detalhePunho > img {
+  transform: scale(1.9);
+  transform-origin: 0 64%;
+}
+.anuncio {
+  display: flex;
+  flex-direction: column;
+  padding: 16px 12px 12px;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: #fffdf8;
+}
+.anuncio > p {
+  margin: 0;
+  padding: 0 6px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.anuncio strong {
+  font-weight: 500;
+  color: var(--cafe);
+}
+.anuncio .anuncioTitulo {
+  margin: 6px 0;
+  font-size: 22px;
+  line-height: 1.25;
+  color: #1c2fa8;
+}
+.fotoDoAnuncio {
+  position: relative;
+  margin-top: 14px;
+}
+.previaCanal + .previaCanal {
+  margin-top: 18px;
+}
+.previaCanal > p:first-child:not(:only-child) {
+  margin: 0 0 8px;
+  color: var(--cafe);
+  font-weight: 500;
+}
 .marcaPrevia {
   position: absolute;
   top: 6%;
@@ -414,7 +458,8 @@ fieldset:disabled .canal {
   line-height: 1.25;
   overflow-wrap: anywhere;
 }
-.quadroVideo .textoPrevia {
+.quadroVideo .textoPrevia,
+.quadroCanal[data-previa='video'] .textoPrevia {
   bottom: 52px;
 }
 .controles {

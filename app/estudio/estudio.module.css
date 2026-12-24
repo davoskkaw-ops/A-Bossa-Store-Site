@@ -374,48 +374,12 @@
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
-.detalhePunho > img {
-  transform: scale(1.9);
-  transform-origin: 0 64%;
-}
-.anuncio {
+.anuncioNoCartao {
   flex: 1;
-  display: flex;
-  flex-direction: column;
   margin: 0 10px;
-  padding: 16px 12px 12px;
-  border: 1px solid var(--linha);
-  border-radius: var(--raio);
-  background: #fffdf8;
-}
-.anuncio p {
-  margin: 0;
-  padding: 0 6px;
-  font-size: 16px;
-  line-height: 1.4;
-}
-.anuncio strong {
-  font-weight: 500;
-  color: var(--cafe);
-}
-.anuncio .anuncioTitulo {
-  margin: 6px 0;
-  font-size: 22px;
-  line-height: 1.25;
-  color: #1c2fa8;
-}
-.anuncio :global(.foto-peca) {
-  margin-top: 14px;
-}
-/* A foto do anúncio ocupa o que sobra: os três cartões terminam na mesma linha. */
-@media (min-width: 1000px) {
-  .anuncio :global(.foto-peca) {
-    flex: 1;
-    min-height: 150px;
-    aspect-ratio: auto !important;
-  }
 }
 .cartao > footer {
+  margin-top: auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
