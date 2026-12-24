@@ -139,6 +139,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const estreita = useEstreita();
 
   const secao = useRef<HTMLElement>(null);
+  const palco = useRef<HTMLDivElement>(null);
   const trilho = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const marcas = useRef<Record<number, HTMLButtonElement | null>>({});
@@ -180,6 +181,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
 
   function irPara(i: number) {
     if (i < 0 || i >= looks.length || i === indice) return;
+    // O vizinho e os números saem da página na troca. O foco passa para o palco, onde as setas continuam valendo.
+    if (palco.current?.contains(document.activeElement)) palco.current.focus({ preventScroll: true });
     setIndice(i);
     // A seleção temporária do look anterior sai. A sacola continua como está.
     setSelecao(SELECAO_VAZIA);
@@ -388,6 +391,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
 
       <div className={styles.lookGrade}>
         <div
+          ref={palco}
           className={styles.lookPalco}
           role="group"
           aria-roledescription="carrossel"
