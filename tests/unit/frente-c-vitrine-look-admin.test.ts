@@ -15,7 +15,7 @@ import {
   transformDoEnquadramento,
   varsDoRecorte,
 } from '@/lib/domain/framing';
-import { restaurarVersaoLook, salvarLook, salvarVitrine } from '@/lib/services/admin-catalog';
+import { publicarVitrine, restaurarVersaoLook, salvarLook, salvarVitrine } from '@/lib/services/admin-catalog';
 
 // O seed compartilha arrays de módulo. Cada teste parte de uma cópia.
 const estadoLimpo = (): StoreState => structuredClone(createSeedState());
@@ -88,7 +88,6 @@ describe('vitrine com foco por tela (HOM-13)', () => {
       productId: h.productId,
       ordem: i + 1,
       alt: h.alt,
-      publicado: true,
       ...(i === 0 && foco ? { enquadramento: foco } : {}),
     }));
   }
@@ -96,10 +95,10 @@ describe('vitrine com foco por tela (HOM-13)', () => {
   it('grava o foco de cada tela no momento e mantém o último valor quando a entrada não traz foco', () => {
     const state = estadoLimpo();
     const foco = { desktop: { x: 40, y: 20 }, mobile: { x: 60, y: 35 } };
-    expect(salvarVitrine(state, itensComFoco(state, foco), ATOR, AGORA).ok).toBe(true);
+    expect(publicarVitrine(state, itensComFoco(state, foco), ATOR, AGORA).ok).toBe(true);
     expect(state.hero[0].objectPosition).toEqual(foco);
 
-    expect(salvarVitrine(state, itensComFoco(state), ATOR, AGORA).ok).toBe(true);
+    expect(publicarVitrine(state, itensComFoco(state), ATOR, AGORA).ok).toBe(true);
     expect(state.hero[0].objectPosition).toEqual(foco);
   });
 

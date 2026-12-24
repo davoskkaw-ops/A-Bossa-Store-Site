@@ -8,6 +8,7 @@ import {
   excluirRascunho,
   lerTaxas,
   linhasFinanceiro,
+  publicarVitrine,
   restaurarVersaoLook,
   restaurarVersaoProduto,
   resumoPeriodo,
@@ -183,19 +184,19 @@ describe('financeiro: custo ausente e denominador inválido', () => {
 describe('vitrine e looks', () => {
   it('a vitrine exige os quatro momentos na ordem 1 a 4, sem repetir', () => {
     const state = estadoLimpo();
-    const itens = state.hero.map((h, i) => ({ id: h.id, productId: h.productId, ordem: i + 1, alt: h.alt, publicado: true }));
+    const itens = state.hero.map((h, i) => ({ id: h.id, productId: h.productId, ordem: i + 1, alt: h.alt }));
     const repetida = itens.map((i) => ({ ...i, ordem: 1 }));
     expect(salvarVitrine(state, repetida, ATOR, AGORA).ok).toBe(false);
     const invertida = itens.map((i, idx) => ({ ...i, ordem: 4 - idx }));
-    expect(salvarVitrine(state, invertida, ATOR, AGORA).ok).toBe(true);
+    expect(publicarVitrine(state, invertida, ATOR, AGORA).ok).toBe(true);
     expect(state.hero[0].id).toBe(itens[3].id);
   });
 
   it('não publica momento com produto despublicado', () => {
     const state = estadoLimpo();
     state.products.find((p) => p.id === 'p-relogio-aco')!.status = 'arquivado';
-    const itens = state.hero.map((h, i) => ({ id: h.id, productId: h.productId, ordem: i + 1, alt: h.alt, publicado: true }));
-    expect(salvarVitrine(state, itens, ATOR, AGORA).ok).toBe(false);
+    const itens = state.hero.map((h, i) => ({ id: h.id, productId: h.productId, ordem: i + 1, alt: h.alt }));
+    expect(publicarVitrine(state, itens, ATOR, AGORA).ok).toBe(false);
   });
 
   it('sinaliza vínculo inativo e número repetido, e impede publicar com aviso', () => {

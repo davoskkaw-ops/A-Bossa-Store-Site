@@ -1,12 +1,11 @@
 import { notFound } from 'next/navigation';
 import { exigirGestao } from '@/components/admin/access';
-import { Badge, PageHead, Voltar } from '@/components/admin/ui';
-import { dataHora } from '@/components/admin/format';
+import { Badge, Historico, PageHead, Voltar } from '@/components/admin/ui';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import styles from '../../../admin.module.css';
 import { LookEditor } from '@/components/admin/LookEditor';
 import { read } from '@/lib/data/repository';
-import { temVersaoAnterior, textoAuditoria, ultimaReposicao } from '@/lib/services/admin-catalog';
+import { historicoDe, temVersaoAnterior, ultimaReposicao } from '@/lib/services/admin-catalog';
 
 export const metadata = { title: 'Editor de look' };
 
@@ -28,11 +27,7 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
         frameMobile: look.frameMobile ? { ...look.frameMobile } : undefined,
       },
       produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status, src: srcPrincipal(p.images) })),
-      historico: s.audit
-        .filter((e) => e.text.startsWith(`Look ${look.id}:`))
-        .slice(-10)
-        .reverse()
-        .map((e) => ({ at: e.at, actor: e.actor, text: textoAuditoria(e.text).replace(`Look ${look.id}: `, '') })),
+      historico: historicoDe(s, `Look ${look.id}:`),
       temVersao: temVersaoAnterior(s, `Look ${look.id}:`),
       reposicao: ultimaReposicao(s, `Look ${look.id}:`),
     };
@@ -48,11 +43,7 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
       <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} reposicao={v.reposicao} />
       <section className={styles.secao} aria-labelledby="historico-look">
         <h2 id="historico-look">Histórico</h2>
-        {v.historico.length === 0 ? <p style={{ margin: 0 }}>Nenhuma alteração registrada.</p> : (
-          <ol className={styles.history}>
-            {v.historico.map((e, i) => <li key={`${e.at}-${i}`}><time dateTime={e.at}>{dataHora(e.at)}, {e.actor}</time>{e.text}</li>)}
-          </ol>
-        )}
+        <Historico itens={v.historico} />
       </section>
     </>
   );

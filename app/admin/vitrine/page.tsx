@@ -1,29 +1,28 @@
 import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
-import { Badge, Miniatura, PageHead } from '@/components/admin/ui';
+import { Badge, Historico, Miniatura, PageHead } from '@/components/admin/ui';
 import { HeroEditor } from '@/components/admin/HeroEditor';
-import { avisosLook } from '@/lib/services/admin-catalog';
+import { avisosLook, historicoDe, temVersaoAnterior, ultimaReposicao } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
 import { recorteDaPeca } from '@/lib/domain/abertura';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { posicaoFotoDe } from '@/lib/domain/framing';
+import type { HeroMoment } from '@/lib/data/types';
 import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Vitrine' };
 
+const editavel = (h: HeroMoment) => ({ id: h.id, productId: h.productId, alt: h.alt, enquadramento: posicaoFotoDe(h.objectPosition) });
+
 export default async function Vitrine() {
   await exigirGestao();
   const dados = await read((s) => ({
-    momentos: [...s.hero]
-      .sort((a, b) => a.order - b.order)
-      .map((h) => ({
-        id: h.id,
-        productId: h.productId,
-        productName: s.products.find((p) => p.id === h.productId)?.name ?? 'Produto removido',
-        alt: h.alt,
-        publicado: h.published,
-        enquadramento: posicaoFotoDe(h.objectPosition),
-      })),
+    momentos: (s.heroDraft ?? s.hero).map(editavel),
+    naLoja: s.hero.map(editavel),
+    temRascunho: !!s.heroDraft,
+    temVersao: temVersaoAnterior(s, 'Vitrine:'),
+    reposicao: ultimaReposicao(s, 'Vitrine:'),
+    historico: historicoDe(s, 'Vitrine:'),
     produtos: s.products.map((p) => ({ id: p.id, name: p.name, status: p.status, recorte: recorteDaPeca(s, p) })),
     looks: s.looks.map((l) => ({
       id: l.id,
@@ -42,7 +41,16 @@ export default async function Vitrine() {
 
       <section aria-labelledby="abertura-titulo" className={styles.secao} style={{ marginTop: 0 }}>
         <h2 id="abertura-titulo">Abertura</h2>
-        <HeroEditor momentos={dados.momentos} produtos={dados.produtos} />
+        <HeroEditor
+          momentos={dados.momentos}
+          naLoja={dados.naLoja}
+          produtos={dados.produtos}
+          temRascunho={dados.temRascunho}
+          temVersao={dados.temVersao}
+          reposicao={dados.reposicao}
+        />
+        <h3 style={{ marginTop: 32 }}>Histórico da abertura</h3>
+        <Historico itens={dados.historico} />
       </section>
 
       <section aria-labelledby="looks-titulo" className={styles.secao}>

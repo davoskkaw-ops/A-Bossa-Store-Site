@@ -158,6 +158,18 @@ export async function salvarVitrineAction(itens: Catalogo.MomentoInput[]): Promi
   return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.salvarVitrine(s, itens, a, n));
 }
 
+export async function publicarVitrineAction(itens: Catalogo.MomentoInput[]): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.publicarVitrine(s, itens, a, n));
+}
+
+export async function descartarRascunhoVitrineAction(): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.descartarRascunhoVitrine(s, a, n));
+}
+
+export async function restaurarVersaoVitrineAction(): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.restaurarVersaoVitrine(s, a, n));
+}
+
 export async function salvarLookAction(input: Catalogo.LookInput): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.salvarLook(s, input, a, n));
 }

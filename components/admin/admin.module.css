@@ -502,6 +502,44 @@
     --e: 0.2;
   }
 }
+/* Abertura da vitrine: situação do rascunho, versão da loja para comparar e publicação */
+.situacao {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+.situacao p {
+  margin: 0;
+}
+.comparacao {
+  margin-bottom: 28px;
+  padding: 18px 20px 20px;
+  background: var(--linho);
+}
+.comparacao ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px 28px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.comparacao li p {
+  margin: 0 0 8px;
+  color: var(--cafe);
+}
+.comparacao .telas {
+  --e: 0.12;
+}
+.publicar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  margin-top: 16px;
+}
 @media (min-width: 760px) {
   .comFoto {
     grid-template-columns: auto minmax(0, 1fr);

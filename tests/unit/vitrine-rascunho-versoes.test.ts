@@ -2,12 +2,17 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedState } from '@/lib/data/seed';
 import type { StoreState } from '@/lib/data/types';
-import { recorteDaPeca } from '@/lib/domain/abertura';
+import { pendenciasDaAbertura, recorteDaPeca } from '@/lib/domain/abertura';
 import { FOTOS } from '@/lib/fotos.gen';
 import {
   arquivarProduto,
+  descartarRascunhoVitrine,
+  excluirRascunho,
+  historicoDe,
+  publicarVitrine,
   restaurarVersaoLook,
   restaurarVersaoProduto,
+  restaurarVersaoVitrine,
   salvarLook,
   salvarVitrine,
   ultimaReposicao,
@@ -20,7 +25,7 @@ const em = (minuto: number) => new Date(Date.UTC(2026, 11, 23, 12, minuto));
 
 /** Os quatro destaques como o editor envia, com as mudanças de cada posição. */
 const itens = (state: StoreState, mudancas: Record<number, Partial<MomentoInput>> = {}): MomentoInput[] =>
-  state.hero.map((h, i) => ({ id: h.id, productId: h.productId, ordem: i + 1, alt: h.alt, publicado: true, ...mudancas[i] }));
+  state.hero.map((h, i) => ({ id: h.id, productId: h.productId, ordem: i + 1, alt: h.alt, ...mudancas[i] }));
 
 describe('reposição dos formulários depois de restaurar (A4-05)', () => {
   it('a marca do look muda ao restaurar e não muda ao salvar', () => {
@@ -56,7 +61,7 @@ describe('abertura só com foto recortada (A4-07)', () => {
   it('recusa peça sem foto recortada e deixa a abertura como estava', () => {
     const state = estadoLimpo();
     const antes = structuredClone(state.hero);
-    const r = salvarVitrine(state, itens(state, { 0: { productId: 'p-vestido-midi' } }), ATOR, em(1));
+    const r = publicarVitrine(state, itens(state, { 0: { productId: 'p-vestido-midi' } }), ATOR, em(1));
     expect(r.ok).toBe(false);
     expect(r.ok === false && r.erro).toContain('Vestido midi não tem foto recortada');
     expect(state.hero).toEqual(antes);
@@ -96,5 +101,95 @@ describe('restaurar um look devolve o enquadramento (A4-EXTRA1)', () => {
     restaurarVersaoLook(state, look.id, ATOR, em(3));
     expect(atual().frame).toEqual({ scale: 1.5, offsetX: 0.1, offsetY: 0 });
     expect(atual().frameMobile).toEqual({ scale: 2, offsetX: 0, offsetY: 0 });
+  });
+});
+
+describe('abertura: rascunho, publicação, histórico e restauração (A4-06)', () => {
+  const pecas = (state: StoreState) => state.hero.map((h) => h.productId);
+
+  it('salvar guarda o rascunho sem mudar a loja, e descartar volta à versão publicada', () => {
+    const state = estadoLimpo();
+    const antes = structuredClone(state.hero);
+    expect(salvarVitrine(state, itens(state, { 2: { productId: 'p-perfume-marfim' } }), ATOR, em(1)).ok).toBe(true);
+    expect(state.hero).toEqual(antes);
+    expect(state.heroDraft?.[2].productId).toBe('p-perfume-marfim');
+    expect(descartarRascunhoVitrine(state, ATOR, em(2)).ok).toBe(true);
+    expect(state.heroDraft).toBeUndefined();
+    expect(ultimaReposicao(state, 'Vitrine:')).toBe(em(2).toISOString());
+  });
+
+  it('publicar leva à loja, e restaurar devolve a versão anterior inteira e descarta o rascunho', () => {
+    const state = estadoLimpo();
+    const antes = structuredClone(state.hero);
+    const nova = itens(state, {
+      0: { enquadramento: { desktop: { x: 60, y: 50 }, mobile: { x: 40, y: 50 } } },
+      1: { productId: 'p-camisa-linho', alt: 'Camisa de linho' },
+    });
+    expect(publicarVitrine(state, nova, ATOR, em(1)).ok).toBe(true);
+    expect(pecas(state)[1]).toBe('p-camisa-linho');
+    salvarVitrine(state, itens(state, { 3: { alt: 'Outro texto' } }), ATOR, em(2));
+    expect(restaurarVersaoVitrine(state, ATOR, em(3)).ok).toBe(true);
+    // O relógio volta com recorte próprio, escala e base dissolvida (A4-EXTRA2).
+    expect(state.hero).toEqual(antes);
+    expect(state.hero[1]).toMatchObject({ src: '/fotos/relogio-aco/recorte', escala: 0.86, fundeBase: true });
+    expect(state.heroDraft).toBeUndefined();
+    const historico = historicoDe(state, 'Vitrine:').map((h) => h.text);
+    expect(historico[0]).toBe('versão anterior restaurada (Blazer de linho, Relógio de aço, Perfume café amadeirado, Bolsa de couro).');
+    expect(historico[1]).toContain('rascunho da abertura salvo');
+    expect(historico[2]).toContain('abertura publicada');
+    expect(historico.join()).not.toContain('##v=');
+  });
+
+  it('só publica com quatro destaques diferentes, publicados e com recorte, e diz o que falta', () => {
+    const state = estadoLimpo();
+    const antes = structuredClone(state.hero);
+    state.products.find((p) => p.id === 'p-bolsa-couro')!.status = 'arquivado';
+    const r = publicarVitrine(state, itens(state, { 1: { productId: 'p-blazer-linho' }, 2: { productId: 'p-vestido-midi' } }), ATOR, em(1));
+    expect(r.ok).toBe(false);
+    const erro = r.ok ? '' : r.erro;
+    expect(erro).toContain('Destaque 2: Blazer de linho já está em outro destaque.');
+    expect(erro).toContain('Destaque 3: Vestido midi não tem foto recortada');
+    expect(erro).toContain('Destaque 4: Bolsa de couro não está publicada na loja.');
+    expect(state.hero).toEqual(antes);
+    expect(pendenciasDaAbertura(state.hero.slice(0, 3), [])[0]).toBe('A abertura tem 4 destaques, e aqui há 3.');
+  });
+
+  it('publicar sem mudança não cria versão: a anterior continua ao alcance da restauração', () => {
+    const state = estadoLimpo();
+    publicarVitrine(state, itens(state, { 1: { productId: 'p-camisa-linho' } }), ATOR, em(1));
+    const registros = state.audit.length;
+    const r = publicarVitrine(state, itens(state), ATOR, em(2));
+    expect(r.ok && r.mensagem).toContain('Nada mudou');
+    expect(state.audit).toHaveLength(registros);
+    restaurarVersaoVitrine(state, ATOR, em(3));
+    expect(pecas(state)[1]).toBe('p-relogio-aco');
+  });
+
+  it('versão anterior que não pode mais ir à loja volta como rascunho', () => {
+    const state = estadoLimpo();
+    publicarVitrine(state, itens(state, { 3: { productId: 'p-perfume-marfim' } }), ATOR, em(1));
+    state.products.find((p) => p.id === 'p-bolsa-couro')!.status = 'arquivado';
+    const r = restaurarVersaoVitrine(state, ATOR, em(2));
+    expect(r.ok && r.mensagem).toContain('Bolsa de couro não está publicada');
+    expect(pecas(state)[3]).toBe('p-perfume-marfim');
+    expect(state.heroDraft?.[3].productId).toBe('p-bolsa-couro');
+    expect(ultimaReposicao(state, 'Vitrine:')).toBe(em(2).toISOString());
+  });
+
+  it('peça usada só no rascunho da abertura não pode ser apagada', () => {
+    const state = estadoLimpo();
+    salvarVitrine(state, itens(state, { 0: { productId: 'p-calca-chino' } }), ATOR, em(1));
+    expect(excluirRascunho(state, 'p-calca-chino', ATOR, em(2)).ok).toBe(false);
+  });
+});
+
+describe('trocar a peça de um destaque não perde o recorte dela (A4-EXTRA2)', () => {
+  it('depois de outras publicações, a peça volta a ser escolhida com recorte, escala e base', () => {
+    const state = estadoLimpo();
+    const relogio = state.hero[1];
+    publicarVitrine(state, itens(state, { 1: { productId: 'p-camisa-linho' } }), ATOR, em(1));
+    publicarVitrine(state, itens(state, { 1: { productId: 'p-perfume-marfim' } }), ATOR, em(2));
+    expect(publicarVitrine(state, itens(state, { 1: { productId: 'p-relogio-aco', alt: relogio.alt } }), ATOR, em(3)).ok).toBe(true);
+    expect(state.hero[1]).toEqual(relogio);
   });
 });

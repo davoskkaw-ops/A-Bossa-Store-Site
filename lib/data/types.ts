@@ -536,6 +536,10 @@ export interface StoreState {
   products: Product[];
   looks: Look[];
   hero: HeroMoment[];
+  /** Abertura em edição, ainda fora da loja. Ausente = sem rascunho pendente. */
+  heroDraft?: HeroMoment[];
+  /** Recorte preparado de cada peça que já esteve na abertura, pelo código da peça. Continua disponível depois da troca. */
+  heroCutouts?: Record<string, RecorteDaAbertura>;
   users: UserAccount[];
   orders: Order[];
   nextOrderNumber: number;
