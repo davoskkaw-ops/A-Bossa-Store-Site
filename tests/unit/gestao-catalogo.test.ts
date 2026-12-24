@@ -92,7 +92,7 @@ describe('produtos: validação e preço em reais', () => {
     const criado = salvarProduto(state, entrada(), ATOR, AGORA);
     if (!criado.ok) throw new Error('deveria criar');
     const id = criado.id!;
-    const mudado = entrada({ id, variants: [{ sku: 'CIN-TST-90', color: 'Café', size: '90', volume: '', stock: 6 }] });
+    const mudado = entrada({ id, variants: [{ sku: 'CIN-TST-90', color: 'Café', size: '90', volume: '', stock: 6, estoqueMostrado: 4 }] });
     const semMotivo = salvarProduto(state, mudado, ATOR, AGORA);
     expect(semMotivo.ok).toBe(false);
     if (!semMotivo.ok) expect(semMotivo.erros?.motivoEstoque).toBeTruthy();
@@ -106,7 +106,7 @@ describe('produtos: validação e preço em reais', () => {
     const criado = salvarProduto(state, entrada(), ATOR, AGORA);
     if (!criado.ok) throw new Error('deveria criar');
     const id = criado.id!;
-    salvarProduto(state, entrada({ id, name: 'Cinto renomeado', variants: [{ sku: 'CIN-TST-90', color: 'Preto', size: '90', volume: '', stock: 4 }] }), ATOR, AGORA);
+    salvarProduto(state, entrada({ id, name: 'Cinto renomeado', variants: [{ sku: 'CIN-TST-90', color: 'Preto', size: '90', volume: '', stock: 4, estoqueMostrado: 4 }] }), ATOR, AGORA);
     expect(state.products.find((p) => p.id === id)!.name).toBe('Cinto renomeado');
     const r = restaurarVersaoProduto(state, id, ATOR, AGORA);
     expect(r.ok).toBe(true);

@@ -67,6 +67,15 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
     setV((atual) => ({ ...atual, variants: atual.variants.map((x, idx) => (idx === i ? { ...x, ...patch } : x)) }));
   const setImg = (i: number, patch: Partial<Imagem>) =>
     setV((atual) => ({ ...atual, images: atual.images.map((x, idx) => (idx === i ? { ...x, ...patch } : x)) }));
+  /** Leva para a tela o estoque de agora onde o que ela mostrava ficou para trás. Quantidade digitada sobre valor atual fica. */
+  const conferirEstoques = (estoques: Record<string, number>) =>
+    setV((atual) => ({
+      ...atual,
+      variants: atual.variants.map((x) => {
+        const agora = estoques[x.sku.trim().toUpperCase()];
+        return agora === undefined || agora === x.estoqueMostrado ? x : { ...x, stock: agora, estoqueMostrado: agora };
+      }),
+    }));
   const alternarOpcao = (k: OptionKey) =>
     set('optionKeys', v.optionKeys.includes(k) ? v.optionKeys.filter((x) => x !== k) : [...v.optionKeys, k]);
 
@@ -118,6 +127,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
     iniciar(async () => {
       try {
         const r = await salvarProdutoAction({ ...v, id: modo === 'editar' ? produtoId : undefined });
+        if (r.estoques) conferirEstoques(r.estoques);
         if (r.ok) {
           setErros({});
           setAviso({ tipo: 'ok', texto: r.mensagem });

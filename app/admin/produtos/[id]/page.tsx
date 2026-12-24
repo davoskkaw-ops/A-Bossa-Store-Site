@@ -61,6 +61,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
           size: x.size ?? '',
           volume: x.volume ?? '',
           stock: x.stock,
+          estoqueMostrado: x.stock,
           weightText: x.weightGrams === undefined ? '' : String(x.weightGrams),
           dimensionsText: x.dimensionsCm ? `${x.dimensionsCm.length}x${x.dimensionsCm.width}x${x.dimensionsCm.height}` : '',
           minStockText: x.minStock === undefined ? '' : String(x.minStock),

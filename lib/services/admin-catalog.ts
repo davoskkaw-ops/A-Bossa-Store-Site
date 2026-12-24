@@ -146,6 +146,8 @@ export interface ProdutoVarianteInput {
   size: string;
   volume: string;
   stock: number;
+  /** Estoque que a tela mostrava ao abrir. Só o valor digitado diferente dele conta como mudança. Ausente = variação nova. */
+  estoqueMostrado?: number;
   /** Peso em gramas (texto do formulário). Ausente = manter o valor atual; vazio = sem peso. */
   weightText?: string;
   /** Dimensões da embalagem em cm, no formato LxCxA (por exemplo 30x20x5). */
@@ -246,7 +248,12 @@ function atributosOpcionais(input: ProdutoInput): Partial<Pick<Product, 'fit' | 
   return out;
 }
 
-export function salvarProduto(state: StoreState, input: ProdutoInput, actor: string, now: Date): Resultado {
+/** Resposta do formulário da peça. `estoques` traz o físico atual de cada código, para a tela não seguir com o antigo. */
+export type ResultadoProduto = Resultado & { estoques?: Record<string, number> };
+
+const estoquesDe = (variantes: Variant[]) => Object.fromEntries(variantes.map((v) => [v.sku, v.stock]));
+
+export function salvarProduto(state: StoreState, input: ProdutoInput, actor: string, now: Date): ResultadoProduto {
   const atual = input.id ? state.products.find((p) => p.id === input.id) : undefined;
   if (input.id && !atual) return falha('Produto não encontrado.');
   const erros: Erros = {};
@@ -278,6 +285,9 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
   const optionKeys = input.optionKeys.filter((k, i, arr) => OPTION_KEYS.includes(k) && arr.indexOf(k) === i);
   const outrosSkus = skusEmUso(state, atual?.id);
   const vistos = new Set<string>();
+  const estoqueAtual = (sku: string) => atual?.variants.find((x) => x.sku === sku)?.stock ?? 0;
+  const mudouNaTela = (v: ProdutoVarianteInput) => v.stock !== (v.estoqueMostrado ?? 0);
+  let telaDesatualizada = false;
   if (input.variants.length === 0) erros.variants = 'Cadastre pelo menos uma variação.';
   input.variants.forEach((v, i) => {
     const sku = v.sku.trim().toUpperCase();
@@ -304,9 +314,20 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
         erros.variants = `A variação ${av.sku} tem estoque ou reservas. Zere o estoque em Estoque antes de remover.`;
       }
     }
-    const mudouEstoque = input.variants.some((v) => {
+    let mudouEstoque = false;
+    input.variants.forEach((v, i) => {
       const av = atual.variants.find((x) => x.sku === v.sku.trim().toUpperCase());
-      return !!av && av.stock !== v.stock;
+      if (!av || !mudouNaTela(v)) return;
+      mudouEstoque = true;
+      const campo = `variants.${i}.stock`;
+      const mostrado = v.estoqueMostrado ?? 0;
+      if (av.stock !== mostrado) {
+        telaDesatualizada = true;
+        const nomeDaVariacao = [av.color, av.size, av.volume].filter(Boolean).join(', ') || av.sku;
+        erros[campo] = `O estoque de ${nomeDaVariacao} mudou de ${mostrado} para ${av.stock} enquanto esta tela estava aberta. Confira e salve de novo.`;
+      } else if (!erros[campo] && v.stock < av.reserved) {
+        erros[campo] = `O estoque não pode ficar abaixo do reservado (${av.reserved}).`;
+      }
     });
     if (mudouEstoque && (input.motivoEstoque ?? '').trim().length < 3) {
       erros.motivoEstoque = 'Houve mudança no estoque físico: informe o motivo.';
@@ -337,13 +358,17 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
   }
 
   if (Object.keys(erros).length > 0) {
-    return { ok: false, erro: 'Revise os campos destacados.', erros };
+    const erro = telaDesatualizada
+      ? 'O estoque mudou enquanto esta tela estava aberta. Nada foi salvo ainda: confira os campos destacados e salve de novo.'
+      : 'Revise os campos destacados.';
+    return { ok: false, erro, erros, ...(atual ? { estoques: estoquesDe(atual.variants) } : {}) };
   }
 
   const variantes: Variant[] = input.variants.map((v) => {
     const sku = v.sku.trim().toUpperCase();
     const av = atual?.variants.find((x) => x.sku === sku);
-    const out: Variant = { sku, stock: v.stock, reserved: av?.reserved ?? 0 };
+    // Sem mudança na tela, vale o estoque de agora: uma venda com o formulário aberto não é desfeita.
+    const out: Variant = { sku, stock: mudouNaTela(v) ? v.stock : estoqueAtual(sku), reserved: av?.reserved ?? 0 };
     const peso = v.weightText !== undefined ? lerPesoGramas(v.weightText) : av?.weightGrams;
     if (typeof peso === 'number') out.weightGrams = peso;
     const dimensoes = v.dimensionsText !== undefined ? lerDimensoesCm(v.dimensionsText) : av?.dimensionsCm;
@@ -381,6 +406,14 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     updatedAt: now.toISOString(),
   };
 
+  const motivoEstoque = input.motivoEstoque?.trim() ?? '';
+  for (const { sku, stock } of variantes) {
+    const delta = stock - estoqueAtual(sku);
+    if (delta === 0) continue;
+    const origem = atual ? 'Edição da peça' : 'Cadastro da peça';
+    registrarMovimento(state, { sku, delta, tipo: 'ajuste', motivo: motivoEstoque ? `${origem}: ${motivoEstoque}` : origem, ator: actor, criadoEm: now.toISOString() });
+  }
+
   if (atual) {
     const snapshot = structuredClone(atual);
     state.products[state.products.indexOf(atual)] = produto;
@@ -392,12 +425,12 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
           state,
           'estoque',
           actor,
-          `Estoque ${nv.sku}: ajuste (${av.stock} → ${nv.stock}). Motivo: ${input.motivoEstoque?.trim() ?? ''}. Responsável: ${actor}.`,
+          `Estoque ${nv.sku}: ajuste (${av.stock} → ${nv.stock}). Motivo: ${motivoEstoque}. Responsável: ${actor}.`,
           now,
         );
       }
     }
-    return { ok: true, mensagem: 'Produto salvo.', id };
+    return { ok: true, mensagem: 'Produto salvo.', id, estoques: estoquesDe(variantes) };
   }
 
   state.products.push(produto);

@@ -118,7 +118,7 @@ export async function registrarConsultaAction(orderId: string): Promise<Resultad
 
 // ---------------------------------------------------------------- Catálogo
 
-export async function salvarProdutoAction(input: Catalogo.ProdutoInput): Promise<Resultado> {
+export async function salvarProdutoAction(input: Catalogo.ProdutoInput): Promise<Catalogo.ResultadoProduto> {
   return executar(SO_GESTAO, '/admin/produtos', (s, a, n) => Catalogo.salvarProduto(s, input, a, n));
 }
 
