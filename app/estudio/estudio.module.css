@@ -223,6 +223,17 @@
 .tarefa:last-child {
   border-bottom: 1px solid var(--linha);
 }
+/* Vaga 4:5 igual em todas as listas; dentro dela, a peça no formato em que será publicada. */
+.miniatura {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  background: var(--linho);
+}
+.miniatura > span {
+  width: var(--largura);
+}
 .tarefaTexto h3,
 .conexoes h2,
 .galeria h2,

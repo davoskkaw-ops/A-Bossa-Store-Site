@@ -6,6 +6,7 @@ import { publishGate } from '@/lib/integrations/status';
 import { cancelarAgendamento, pausarAgendamento, publicarPeca, retomarAgendamento } from '@/app/actions/estudio';
 import { channelSituations, listJobs, toSaoPauloInput } from '@/lib/services/content';
 import { fotosDasTarefas } from '../dados';
+import { Envios } from '../Envios';
 import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
@@ -14,6 +15,7 @@ export default async function CalendarioPage() {
   await requireRole(['estudio'], '/estudio');
   const [jobs, fotos] = await Promise.all([listJobs(), fotosDasTarefas()]);
   const env = process.env;
+  const agora = Date.now();
   const porHorario = (a: { scheduledAt?: string }, b: { scheduledAt?: string }) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? '');
   const agendadas = jobs.filter((j) => j.status === 'agendado' && j.scheduledAt).sort(porHorario);
   const pausadas = jobs.filter((j) => j.status === 'pausado' && j.scheduledAt).sort(porHorario);
@@ -43,15 +45,16 @@ export default async function CalendarioPage() {
               const gate = canPublish(j, publishGate(j.channels, env));
               const canais = channelSituations(j.channels, env);
               const { date, time } = toSaoPauloInput(j.scheduledAt!);
+              const falhou = j.publicacoes.some((p) => p.situacao === 'falhou');
               return (
                 <Tarefa
                   key={j.id}
                   id={j.id}
                   nome={j.productName}
-                  foto={fotos.get(j.id)?.src}
+                  foto={fotos.get(j.id)}
                   dados={[j.scheduledLabel, j.channelsLabel, j.formatLabel, j.approvedVersionNumber !== undefined && `versão ${j.approvedVersionNumber}`]}
-                  situacao={gate.ok ? j.statusLabel : 'Agendado, publicação pendente'}
-                  tom={gate.ok ? 'ok' : 'alerta'}
+                  situacao={falhou ? 'Agendado, publicação não concluída' : gate.ok ? j.statusLabel : 'Agendado, publicação pendente'}
+                  tom={falhou ? 'erro' : gate.ok ? 'ok' : 'alerta'}
                   acao={abrir(j.id, j.productName)}
                 >
                   <ul className={styles.textos}>
@@ -62,8 +65,9 @@ export default async function CalendarioPage() {
                       </li>
                     ))}
                   </ul>
+                  <Envios publicacoes={j.publicacoes} />
                   <div className={styles.acoes}>
-                    <ActionForm action={publicarPeca} hidden={{ job: j.id }} label="Publicar" disabled={!gate.ok} reason={gate.ok ? undefined : gate.reason} />
+                    <ActionForm action={publicarPeca} hidden={{ job: j.id }} label={falhou ? 'Tentar publicar de novo' : 'Publicar'} pendingText="Enviando…" disabled={!gate.ok} reason={gate.ok ? undefined : gate.reason} />
                     <ActionForm action={pausarAgendamento} hidden={{ job: j.id }} label="Pausar" />
                   </div>
                   <details className={styles.abre}>
@@ -85,14 +89,34 @@ export default async function CalendarioPage() {
         <section className={styles.secao} aria-labelledby="pausadas-titulo">
           <h2 id="pausadas-titulo">Pausadas</h2>
           <ul className={styles.lista}>
-            {pausadas.map((j) => (
-              <Tarefa key={j.id} id={j.id} nome={j.productName} foto={fotos.get(j.id)?.src} dados={[j.scheduledLabel, j.channelsLabel]} situacao={j.statusLabel} acao={abrir(j.id, j.productName)}>
-                <div className={styles.acoes}>
-                  <ActionForm action={retomarAgendamento} hidden={{ job: j.id }} label="Retomar" />
-                  <ActionForm action={cancelarAgendamento} hidden={{ job: j.id }} label="Cancelar agendamento" variant="link" />
-                </div>
-              </Tarefa>
-            ))}
+            {pausadas.map((j) => {
+              const passou = new Date(j.scheduledAt!).getTime() <= agora;
+              const { date, time } = toSaoPauloInput(j.scheduledAt!);
+              return (
+                <Tarefa
+                  key={j.id}
+                  id={j.id}
+                  nome={j.productName}
+                  foto={fotos.get(j.id)}
+                  dados={[j.scheduledLabel, j.channelsLabel]}
+                  situacao={passou ? 'Pausado, horário já passou' : j.statusLabel}
+                  tom={passou ? 'alerta' : undefined}
+                  acao={abrir(j.id, j.productName)}
+                >
+                  <div className={styles.acoes}>
+                    {!passou && <ActionForm action={retomarAgendamento} hidden={{ job: j.id }} label="Retomar" />}
+                    <ActionForm action={cancelarAgendamento} hidden={{ job: j.id }} label="Cancelar agendamento" variant="link" />
+                  </div>
+                  <details className={styles.abre} open={passou}>
+                    <summary>
+                      Retomar com novo horário
+                      <Icone nome="baixo" />
+                    </summary>
+                    <AgendarForm jobId={j.id} date={passou ? undefined : date} time={time} label="Retomar neste horário" />
+                  </details>
+                </Tarefa>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -110,7 +134,7 @@ export default async function CalendarioPage() {
                 key={j.id}
                 id={j.id}
                 nome={j.productName}
-                foto={fotos.get(j.id)?.src}
+                foto={fotos.get(j.id)}
                 dados={[j.channelsLabel, j.approvedVersionNumber !== undefined && `versão ${j.approvedVersionNumber}`, `aprovada por ${j.approvedBy ?? 'responsável'}`]}
                 situacao={j.statusLabel}
                 tom="ok"

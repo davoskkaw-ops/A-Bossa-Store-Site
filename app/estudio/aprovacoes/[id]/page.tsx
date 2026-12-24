@@ -1,14 +1,16 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { FotoPeca } from '@/components/ui/FotoPeca';
 import { EditorDaPeca } from '@/components/studio/EditorDaPeca';
 import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AgendarForm, RejeitarForm } from '@/components/studio/StudioForms';
 import { refazerPeca } from '@/app/actions/estudio';
 import { canEditVersion, canRegenerate } from '@/lib/domain/content';
+import { medidaDaFoto, QUADROS, quadrosDaPeca, textoDoEnquadramento } from '@/lib/domain/enquadramento';
 import { formatBRL } from '@/lib/domain/money';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
-import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao } from '../../dados';
+import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, miniaturaDaVersao, mudancasDaVersao } from '../../dados';
+import { Envios } from '../../Envios';
+import { MiniaturaDaPeca } from '../../MiniaturaDaPeca';
 import styles from '../../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
 
@@ -32,6 +34,7 @@ export default async function RevisaoPage({
   const latest = versions[versions.length - 1];
   const approved = versions.find((v) => v.id === job.approvedVersionId);
   const atual = versions.find((v) => v.id === versao) ?? approved ?? latest;
+  const numeroAtual = atual ? versions.indexOf(atual) + 1 : 0;
   // Exportar leva a versão aprovada quando existir; senão, a que está na tela.
   const exportVersion = approved ?? atual;
   const situations = channelSituations(job.channels, env);
@@ -44,7 +47,7 @@ export default async function RevisaoPage({
   const aqui = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
   const editar = `/estudio/pecas/${encodeURIComponent(job.id)}/editar`;
   const src = fotoDaVersao(job, atual, product);
-  const imagens = product ? imagensDoEditor(product, src) : src ? [{ id: 'versao', src, label: atual?.assetAlt ?? row.productName, recorte: false }] : [];
+  const imagens = product ? imagensDoEditor(product, src) : src ? [{ id: 'versao', src, label: atual?.assetAlt ?? row.productName, recorte: false, medida: medidaDaFoto({ src }) }] : [];
 
   return (
     <>
@@ -87,7 +90,14 @@ export default async function RevisaoPage({
               <Link href="/estudio/calendario">Abrir no calendário</Link>
             </p>
           )}
-          {row.rejeicao && (
+          <Envios publicacoes={row.publicacoes} />
+          {atual.rejeicao && (
+            <p role="status" className="notice notice--alerta">
+              Versão {numeroAtual} rejeitada por {atual.rejeicao.por}.{emRevisao && ` A versão ${versions.length} continua em revisão.`} Motivo:{' '}
+              {atual.rejeicao.motivo}
+            </p>
+          )}
+          {row.rejeicao && atual.id !== latest?.id && (
             <p className="notice notice--alerta">
               Versão {versions.length} rejeitada por {row.rejeicao.por}. Motivo: {row.rejeicao.motivo}
             </p>
@@ -113,7 +123,7 @@ export default async function RevisaoPage({
               const naTela = v.id === atual?.id;
               return (
                 <li key={v.id} aria-current={naTela ? 'true' : undefined}>
-                  <FotoPeca src={fotoDaVersao(job, v, product)} alt={`Versão ${i + 1} de ${row.productName}`} proporcao="4 / 5" sizes="(min-width: 900px) 140px, 34vw" />
+                  <MiniaturaDaPeca foto={miniaturaDaVersao(job, v, product)} alt={`Versão ${i + 1} de ${row.productName}`} sizes="(min-width: 900px) 140px, 34vw" />
                   <div>
                     <h3>Versão {i + 1}</h3>
                     {v.id === job.approvedVersionId && <p className="badge badge--ok">Versão aprovada</p>}
@@ -125,6 +135,14 @@ export default async function RevisaoPage({
                     )}
                     {v.texto && <p>Texto na peça: {v.texto}</p>}
                     {v.capa && <p>Capa: {v.capa}</p>}
+                    {quadrosDaPeca(job.format, job.channels).map(
+                      (q) =>
+                        v.enquadramentos?.[q] && (
+                          <p key={q}>
+                            {QUADROS[q].rotulo}: {textoDoEnquadramento(v.enquadramentos[q])}
+                          </p>
+                        ),
+                    )}
                     {v.duracaoSeg !== undefined && (
                       <p>
                         {v.duracaoSeg} segundos{v.ordemCenas?.length ? `, ${v.ordemCenas.length === 1 ? '1 cena' : `${v.ordemCenas.length} cenas`}` : ''}
@@ -168,7 +186,9 @@ export default async function RevisaoPage({
               pendingText="Gerando…"
               reason={regen.ok ? 'Gera outra versão e guarda a atual.' : regen.reason}
             />
-            {emRevisao && <RejeitarForm jobId={job.id} />}
+            {emRevisao && atual && !atual.rejeicao && (
+              <RejeitarForm key={atual.id} jobId={job.id} versaoId={atual.id} numero={numeroAtual} total={versions.length} />
+            )}
           </div>
         </section>
       )}

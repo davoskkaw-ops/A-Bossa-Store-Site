@@ -105,7 +105,7 @@ describe('refazer', () => {
 
   it('peça rejeitada volta para a revisão ao ser refeita', async () => {
     const id = await novaTarefa();
-    expect((await rejectContentJob(id, 'Trocar o enquadramento', 'Ana', NOW)).ok).toBe(true);
+    expect((await rejectContentJob(id, `${id}-v1`, 'Trocar o enquadramento', 'Ana', NOW)).ok).toBe(true);
     expect((await regenerateContentJob(id, 'Ana', NOW)).ok).toBe(true);
     expect((await findJob(id))!.job.status).toBe('pronto_para_revisao');
   });
@@ -139,7 +139,7 @@ describe('gerar novas versões', () => {
 
   it('peça rejeitada ganha a próxima versão e volta para a revisão', async () => {
     await gerar();
-    await rejectContentJob(daPeca()[1].id, 'Trocar a foto', 'Ana', NOW);
+    await rejectContentJob(daPeca()[1].id, daPeca()[1].versions[0].id, 'Trocar a foto', 'Ana', NOW);
     await gerar();
     expect(daPeca()).toHaveLength(3);
     expect(daPeca()[1].status).toBe('pronto_para_revisao');
@@ -206,9 +206,9 @@ describe('aprovação e rejeição', () => {
 
   it('rejeição exige motivo e fica no histórico', async () => {
     const id = await novaTarefa();
-    const semMotivo = await rejectContentJob(id, ' ', 'Ana', NOW);
+    const semMotivo = await rejectContentJob(id, `${id}-v1`, ' ', 'Ana', NOW);
     expect(semMotivo.ok).toBe(false);
-    const ok = await rejectContentJob(id, 'Legenda sem o preço certo', 'Ana', NOW);
+    const ok = await rejectContentJob(id, `${id}-v1`, 'Legenda sem o preço certo', 'Ana', NOW);
     expect(ok.ok).toBe(true);
     expect(getState().audit.some((a) => a.area === 'conteudo' && a.text.includes('Legenda sem o preço certo'))).toBe(true);
   });
@@ -217,7 +217,7 @@ describe('aprovação e rejeição', () => {
     const id = await novaTarefa();
     const linha = async () => (await listJobs()).find((j) => j.id === id)!;
     expect((await linha()).rejeicao).toBeUndefined();
-    await rejectContentJob(id, '  Trocar o enquadramento da gola  ', 'Ana Editora', NOW);
+    await rejectContentJob(id, `${id}-v1`, '  Trocar o enquadramento da gola  ', 'Ana Editora', NOW);
     const rejeicao = { por: 'Ana Editora', motivo: 'Trocar o enquadramento da gola', em: NOW.toISOString() };
     expect((await linha()).rejeicao).toEqual(rejeicao);
     // Refeita, a peça volta para a revisão sem o aviso; a versão antiga continua dizendo por que foi recusada.
@@ -229,7 +229,7 @@ describe('aprovação e rejeição', () => {
 
   it('versão editada a partir de uma rejeitada não herda a rejeição', async () => {
     const id = await novaTarefa();
-    await rejectContentJob(id, 'Legenda curta demais', 'Ana', NOW);
+    await rejectContentJob(id, `${id}-v1`, 'Legenda curta demais', 'Ana', NOW);
     await regenerateContentJob(id, 'Ana', NOW);
     const primeira = (await findJob(id))!.job.versions[0];
     const r = await editContentVersion(

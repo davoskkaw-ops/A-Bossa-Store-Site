@@ -26,6 +26,7 @@ import {
   editCampaign,
   pauseCampaign,
   requestCampaignApproval,
+  withdrawCampaignRequest,
   type CampaignInput,
 } from '@/lib/services/campaigns';
 
@@ -41,6 +42,16 @@ const DEST = '/estudio';
 function text(formData: FormData, key: string): string {
   const v = formData.get(key);
   return typeof v === 'string' ? v.trim() : '';
+}
+
+/** Vazio = campo não enviado. Texto que não é JSON vira nulo, e o serviço recusa. */
+function lerJson(valor: string): unknown {
+  if (!valor) return undefined;
+  try {
+    return JSON.parse(valor);
+  } catch {
+    return null;
+  }
 }
 
 function refreshStudio(): void {
@@ -101,6 +112,7 @@ export async function editarVersao(_prev: StudioState, formData: FormData): Prom
       duracao: text(formData, 'duracao'),
       cenas: text(formData, 'cenas'),
       imagemId: text(formData, 'imagem') || undefined,
+      enquadramentos: lerJson(text(formData, 'enquadramentos')),
     },
     user.name,
   );
@@ -119,10 +131,11 @@ export async function aprovarPeca(_prev: StudioState, formData: FormData): Promi
 
 export async function rejeitarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
-  const result = await rejectContentJob(text(formData, 'job'), text(formData, 'motivo'), user.name);
-  if (!result.ok) return { error: result.error, field: result.field ?? 'motivo' };
+  const result = await rejectContentJob(text(formData, 'job'), text(formData, 'versao'), text(formData, 'motivo'), user.name);
+  if (!result.ok) return { error: result.error, field: result.field };
   refreshStudio();
-  return { message: 'Peça rejeitada. O motivo aparece na peça e na lista de aprovações.' };
+  if (result.versaoEmRevisao) return { message: `Versão ${result.versionNumber} rejeitada. A versão ${result.versaoEmRevisao} continua em revisão.` };
+  return { message: `Versão ${result.versionNumber} rejeitada. O motivo aparece na peça e na lista de aprovações.` };
 }
 
 export async function refazerPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
@@ -165,13 +178,13 @@ export async function cancelarAgendamento(_prev: StudioState, formData: FormData
   return { message: 'Agendamento cancelado. A peça voltou para aprovada.' };
 }
 
-/** Publicar: sempre passa por canPublish. Enquanto a publicação estiver desligada, a peça fica pendente com o motivo. */
+/** Publicar: sempre passa por canPublish e só dá certo com a confirmação do canal. Bloqueio ou falha volta com o motivo. */
 export async function publicarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const result = await publishContentJob(text(formData, 'job'), user.name);
   refreshStudio();
   if (!result.ok) return { error: result.error };
-  return { message: 'Peça publicada.' };
+  return { message: 'Publicação confirmada pelo canal.' };
 }
 
 function lerCampanha(formData: FormData, dailyBudgetCents: number): CampaignInput {
@@ -223,6 +236,15 @@ export async function pedirAprovacaoCampanha(_prev: StudioState, formData: FormD
   return { message: 'Aprovação pedida ao responsável.' };
 }
 
+export async function retirarPedidoDeVerba(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await withdrawCampaignRequest(text(formData, 'campanha'), user.name);
+  // Também quando falha: a gestão pode ter decidido enquanto a tela estava aberta.
+  refreshVerbas();
+  if (!result.ok) return { error: result.error };
+  return { message: 'Pedido de verba retirado. A campanha voltou para rascunho.' };
+}
+
 /** Autorizar verba: só com papel "gestao". O serviço recusa qualquer outro usuário. */
 export async function autorizarVerba(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
@@ -233,7 +255,7 @@ export async function autorizarVerba(_prev: StudioState, formData: FormData): Pr
   if (limite === null) return { error: 'Informe o limite em reais.', field: 'limite' };
   const result = await authorizeCampaignBudget(
     text(formData, 'campanha'),
-    { by: user.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true },
+    { by: user.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true, totalPedidoCents: Number(text(formData, 'totalPedido')) || undefined },
     { name: user.name, roles: user.roles },
   );
   if (!result.ok) return { error: result.error, field: result.field };

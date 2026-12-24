@@ -30,7 +30,7 @@ export default async function AprovacoesPage() {
               key={j.id}
               id={j.id}
               nome={j.productName}
-              foto={fotos.get(j.id)?.src}
+              foto={fotos.get(j.id)}
               dados={[
                 j.channelsLabel,
                 j.formatLabel,

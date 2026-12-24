@@ -1,15 +1,15 @@
 import Link from 'next/link';
 import { criarConteudo } from '@/app/actions/estudio';
 import { Icone, MarcaCanal, type NomeIcone } from '@/components/studio/Icones';
-import { cenasDaPrevia, PreviaDoCanal, tipoDePrevia } from '@/components/studio/PreviaDoCanal';
+import { PreviaDoCanal, tipoDePrevia } from '@/components/studio/PreviaDoCanal';
 import { ActionForm, CriarConteudoForm, OrigemDaPeca } from '@/components/studio/StudioForms';
-import type { ContentChannel, ContentJob, ContentVersion, Product } from '@/lib/data/types';
-import { canEditCampaign } from '@/lib/domain/content';
+import type { ContentChannel, ContentJob, Product } from '@/lib/data/types';
+import { canEditCampaign, pecaDoCartao } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { fotoPrincipal } from '@/lib/domain/fotos';
 import { periodoDaCampanha } from '@/lib/services/campaigns';
 import { isContentFormat, JOB_STATUS_LABEL, listCampaignOrigins, mediaWarnings } from '@/lib/services/content';
-import { baseDoEditor, dadosDaCriacao, DURACAO_SUGERIDA, fotoDaVersao, fotoDeConteudo, fotoDeDetalhe, imagensDoEditor } from '../dados';
+import { dadosDaCriacao, DURACAO_SUGERIDA, fotoDeConteudo, fotoDeDetalhe, miniaturaDaVersao } from '../dados';
 import styles from '../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
 
@@ -27,15 +27,6 @@ const GRUPOS: Grupo[] = [
   { id: 'meta', nome: 'Meta Ads', detalhe: 'Instagram e Facebook', canais: ['meta_ads'], formato: 'anuncio' },
 ];
 
-/** Foto do cartão: a mesma que a revisão mostra. No vídeo, a da primeira cena. */
-function fotoDoCartao(job: ContentJob, versao: ContentVersion, peca: Product): string | undefined {
-  const src = fotoDaVersao(job, versao, peca);
-  if (job.format !== 'video_vertical') return src;
-  const imagens = imagensDoEditor(peca, src);
-  const base = baseDoEditor(job, versao, imagens, src);
-  return cenasDaPrevia(base.cenas, imagens, base.imagem)[0]?.src ?? src;
-}
-
 function Cartao({ grupo, job, peca }: { grupo: Grupo; job?: ContentJob; peca: Product }) {
   const versao = job ? (job.versions.find((v) => v.id === job.approvedVersionId) ?? job.versions[job.versions.length - 1]) : undefined;
   const sugerida = grupo.id === 'meta' ? fotoDeDetalhe(peca)?.src : fotoDeConteudo(peca)?.src;
@@ -47,10 +38,11 @@ function Cartao({ grupo, job, peca }: { grupo: Grupo; job?: ContentJob; peca: Pr
   const previa = (
     <PreviaDoCanal
       tipo={tipo}
-      src={(job && versao ? fotoDoCartao(job, versao, peca) : undefined) ?? sugerida}
+      src={(job && versao ? miniaturaDaVersao(job, versao, peca).src : undefined) ?? sugerida}
       alt={`${grupo.nome}: prévia com ${peca.name}`}
       titulo={versao?.titulo ?? peca.name}
       descricao={versao?.descricao}
+      enquadramentos={versao?.enquadramentos}
       texto={video ? versao?.capa || versao?.texto : versao?.texto || versao?.capa}
       sizes="(min-width: 1000px) 30vw, 90vw"
       priority={video}
@@ -137,7 +129,7 @@ export default async function CriarConteudoPage({ searchParams }: { searchParams
     );
   }
 
-  const daPeca = jobs.filter((j) => j.productId === peca.id && j.versions.length > 0);
+  const daPeca = jobs.filter((j) => j.productId === peca.id);
   const campanha = campanhas.find((c) => c.productId === peca.id);
   const ativas = campanhas.filter((c) => c.status === 'ativa').length;
   const novaCampanha = `/estudio/campanhas?peca=${encodeURIComponent(peca.id)}#nova-campanha`;
@@ -173,7 +165,7 @@ export default async function CriarConteudoPage({ searchParams }: { searchParams
         <h2 id="pronto-titulo">Pronto para revisão</h2>
         <div className={styles.cartoes}>
           {GRUPOS.map((g) => (
-            <Cartao key={g.id} grupo={g} peca={peca} job={daPeca.find((j) => j.channels.some((c) => g.canais.includes(c)))} />
+            <Cartao key={g.id} grupo={g} peca={peca} job={pecaDoCartao(daPeca, g)} />
           ))}
         </div>
       </section>

@@ -115,6 +115,11 @@ export function canRegenerate(job: Pick<ContentJob, 'status'>): { ok: boolean; r
   return { ok: true };
 }
 
+/** A peça mais recente de um cartão da criação automática: a do formato que o cartão anuncia, em um dos canais dele. */
+export function pecaDoCartao(jobs: ContentJob[], cartao: { canais: ContentChannel[]; formato: ContentJob['format'] }): ContentJob | undefined {
+  return jobs.find((j) => j.versions.length > 0 && j.format === cartao.formato && j.channels.some((c) => cartao.canais.includes(c)));
+}
+
 export interface PublishGate {
   publishEnabled: boolean;
   connected: boolean;
@@ -143,16 +148,33 @@ export function canEditCampaign(status: CampaignStatus): { ok: boolean; reason?:
 }
 
 /** Campanhas: aprovação criativa e autorização de verba são coisas diferentes. */
-export function canRequestCampaignApproval(c: Pick<Campaign, 'status' | 'dailyBudgetCents'>): { ok: boolean; reason?: string } {
+export function canRequestCampaignApproval(c: Pick<Campaign, 'status' | 'dailyBudgetCents' | 'startAt' | 'endAt'>): { ok: boolean; reason?: string } {
   if (c.status !== 'rascunho' && c.status !== 'pausada') return { ok: false, reason: 'A campanha não está em rascunho.' };
   if (c.dailyBudgetCents <= 0) return { ok: false, reason: 'Defina o orçamento diário antes de pedir aprovação.' };
+  if (diasDaCampanha(c) === undefined) return { ok: false, reason: 'Defina o início e o término antes de pedir aprovação. Sem eles, não há total máximo.' };
   return { ok: true };
+}
+
+/** Dias do período, contando o primeiro e o último. Sem as duas datas, a campanha não tem total. */
+export function diasDaCampanha(c: Pick<Campaign, 'startAt' | 'endAt'>): number | undefined {
+  if (!c.startAt || !c.endAt) return undefined;
+  const dias = Math.round((Date.parse(c.endAt) - Date.parse(c.startAt)) / 86_400_000) + 1;
+  return dias > 0 ? dias : undefined;
+}
+
+/** A verba autorizada cobre o período de agora? O máximo que a campanha pode gastar é o limite por dia vezes os dias. */
+export function autorizacaoCobreOPeriodo(c: Pick<Campaign, 'startAt' | 'endAt' | 'budgetAuthorization'>): boolean {
+  const dias = diasDaCampanha(c);
+  const auth = c.budgetAuthorization;
+  return dias !== undefined && auth?.totalCents !== undefined && auth.limitCents * dias <= auth.totalCents;
 }
 
 export interface BudgetAuthorization {
   by: string;
   dailyBudgetCents: number;
   limitCents: number;
+  /** Total do pedido que o responsável viu na tela. Quando vem, precisa ser o total de agora. */
+  totalPedidoCents?: number;
 }
 
 /**
@@ -160,24 +182,32 @@ export interface BudgetAuthorization {
  * que o orçamento diário. Alterar a verba depois exige nova autorização.
  */
 export function authorizeBudget(
-  c: Pick<Campaign, 'status' | 'dailyBudgetCents'>,
+  c: Pick<Campaign, 'status' | 'dailyBudgetCents' | 'startAt' | 'endAt'>,
   auth: BudgetAuthorization,
 ): { ok: boolean; reason?: string } {
   if (c.status !== 'aguardando_aprovacao') return { ok: false, reason: 'A campanha precisa estar aguardando aprovação.' };
   if (!auth.by.trim()) return { ok: false, reason: 'Informe quem autorizou a verba.' };
   if (auth.dailyBudgetCents !== c.dailyBudgetCents) return { ok: false, reason: 'O valor autorizado difere do orçamento pedido.' };
   if (auth.limitCents < auth.dailyBudgetCents) return { ok: false, reason: 'O limite precisa ser maior ou igual ao orçamento diário.' };
+  const dias = diasDaCampanha(c);
+  if (dias === undefined) return { ok: false, reason: 'A campanha está sem início ou sem término, e por isso sem total máximo. O estúdio precisa definir o período.' };
+  if (auth.totalPedidoCents !== undefined && auth.totalPedidoCents !== c.dailyBudgetCents * dias) {
+    return { ok: false, reason: 'O período ou o valor do pedido mudou. Confira o novo total antes de autorizar.' };
+  }
   return { ok: true };
 }
 
 /** Ativar campanha só com verba autorizada e integração ligada. Sem integração, fica bloqueada. */
 export function canActivateCampaign(
-  c: Pick<Campaign, 'status' | 'budgetAuthorization' | 'dailyBudgetCents'>,
+  c: Pick<Campaign, 'status' | 'budgetAuthorization' | 'dailyBudgetCents' | 'startAt' | 'endAt'>,
   gate: { adsEnabled: boolean; connected: boolean },
 ): { ok: boolean; reason?: string } {
   if (c.status !== 'aprovada') return { ok: false, reason: 'A campanha precisa estar aprovada.' };
   if (!c.budgetAuthorization || c.budgetAuthorization.dailyBudgetCents !== c.dailyBudgetCents) {
     return { ok: false, reason: 'Falta a autorização de verba.' };
+  }
+  if (!autorizacaoCobreOPeriodo(c)) {
+    return { ok: false, reason: 'O total máximo do período passa do que o responsável autorizou. Peça nova autorização da verba.' };
   }
   if (!gate.adsEnabled || !gate.connected) {
     return { ok: false, reason: 'Integração de anúncios não conectada. A campanha fica bloqueada até a conexão.' };

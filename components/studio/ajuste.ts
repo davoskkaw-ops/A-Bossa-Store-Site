@@ -1,7 +1,8 @@
 // Ajuste por texto do editor. Lê pedidos simples ("encurte para 10 segundos") e muda o rascunho na tela.
 // Não chama serviço externo e nunca salva: a pessoa confere na prévia e grava uma nova versão.
 import { CHANNEL_LABEL, LIMITE_LEGENDA, parseCenas } from '@/lib/domain/content';
-import type { ContentChannel } from '@/lib/data/types';
+import { enquadramentoDeSaida, quadrosDaPeca } from '@/lib/domain/enquadramento';
+import type { ContentChannel, ContentVersion } from '@/lib/data/types';
 
 export interface Rascunho {
   legenda: string;
@@ -12,6 +13,8 @@ export interface Rascunho {
   formato: string;
   canais: string[];
   imagem: string;
+  /** Só os quadros que a pessoa ajustou. Os outros seguem o recorte padrão. */
+  enquadramentos?: ContentVersion['enquadramentos'];
 }
 
 const CANAIS: { canal: ContentChannel; termo: RegExp }[] = [
@@ -83,7 +86,8 @@ function separarTextos(pedido: string): { comandos: string; textos: TextoLivre[]
   return { comandos, textos };
 }
 
-export function interpretarAjuste(pedido: string, atual: Rascunho): { rascunho: Rascunho; mudancas: string[]; aviso?: string } {
+/** `src` é a foto escolhida: o recorte de partida depende dela. */
+export function interpretarAjuste(pedido: string, atual: Rascunho, src?: string): { rascunho: Rascunho; mudancas: string[]; aviso?: string } {
   const r: Rascunho = { ...atual, canais: [...atual.canais] };
   const mudancas: string[] = [];
   const avisos: string[] = [];
@@ -99,6 +103,7 @@ export function interpretarAjuste(pedido: string, atual: Rascunho): { rascunho: 
   const cenas = parseCenas(r.cenas).map((texto, i) => ({ numero: i + 1, texto }));
   let acao: 'tirar' | 'incluir' | undefined;
   let falavaDeCena = false;
+  let centralizar: string | undefined;
 
   const trechos = comandos
     .split(CORTE)
@@ -188,14 +193,25 @@ export function interpretarAjuste(pedido: string, atual: Rascunho): { rascunho: 
       continue;
     }
 
-    // O enquadramento não é um ajuste do editor. O vídeo já parte do centro da foto; os outros têm recorte fixo.
     if (CENTRO.test(t) && !sobra(t.replace(CENTRO, ' '), DO_CENTRO)) {
-      if (video) avisos.push(`“${trecho}” não mudou nada: o vídeo já usa o centro de cada foto.`);
-      else recusar(trecho, 'o recorte desta prévia é fixo. Para mudar, escolha outra foto');
+      centralizar = trecho;
       continue;
     }
 
     recusar(trecho, NAO_ENTENDI);
+  }
+
+  // Só depois dos outros pedidos: incluir ou retirar um canal muda os quadros da peça.
+  if (centralizar) {
+    const fora = quadrosDaPeca(r.formato, r.canais).filter((q) => {
+      const e = r.enquadramentos?.[q] ?? enquadramentoDeSaida(q, src);
+      return e.x !== 50 || e.y !== 50;
+    });
+    if (fora.length === 0) avisos.push(`“${centralizar}” não mudou nada: a peça já está no centro do quadro.`);
+    else {
+      r.enquadramentos = { ...r.enquadramentos, ...Object.fromEntries(fora.map((q) => [q, { x: 50, y: 50, zoom: r.enquadramentos?.[q]?.zoom ?? 100 }])) };
+      mudancas.push('peça no centro do quadro');
+    }
   }
 
   for (const { campo, valor } of textos) {

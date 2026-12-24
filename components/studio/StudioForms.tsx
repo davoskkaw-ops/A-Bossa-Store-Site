@@ -347,17 +347,24 @@ export function AgendarForm({ jobId, date, time, label }: { jobId: string; date?
   );
 }
 
-export function RejeitarForm({ jobId }: { jobId: string }) {
+/** A rejeição vale para a versão que está na tela. Com versão mais nova, o aviso vem antes do campo. */
+export function RejeitarForm({ jobId, versaoId, numero, total }: { jobId: string; versaoId: string; numero: number; total: number }) {
   const { state, pending, erro, form } = useEnvio(rejeitarPeca);
   const id = useId();
   return (
     <form {...form} className={styles.form}>
       <input type="hidden" name="job" value={jobId} />
+      <input type="hidden" name="versao" value={versaoId} />
+      {numero < total && (
+        <p className="notice notice--alerta">
+          Você está vendo a versão {numero} de {total}. A rejeição fica nesta versão, e a versão {total} continua em revisão.
+        </p>
+      )}
       <AreaTexto
         id={`${id}-motivo`}
         name="motivo"
         label="Motivo da rejeição"
-        hint="Conte o que precisa mudar. O motivo aparece na peça e na lista de aprovações."
+        hint={`Conte o que precisa mudar. O motivo aparece ${numero < total ? 'nesta versão.' : 'na peça e na lista de aprovações.'}`}
         rows={3}
         maxLength={300}
         error={erro('motivo')}
@@ -365,7 +372,7 @@ export function RejeitarForm({ jobId }: { jobId: string }) {
       <RetornoGeral state={state} />
       <div className={styles.linhaAcoes}>
         <button type="submit" className="btn" disabled={pending}>
-          {pending ? 'Rejeitando…' : 'Rejeitar peça'}
+          {pending ? 'Rejeitando…' : total > 1 ? `Rejeitar a versão ${numero}` : 'Rejeitar peça'}
         </button>
       </div>
     </form>
@@ -441,8 +448,8 @@ export function CampanhaForm({
           }
           error={erro('orcamento')}
         />
-        <TextField id={`${id}-inicio`} name="inicio" type="date" label="Início (opcional)" defaultValue={campanha?.inicio} error={erro('inicio')} />
-        <TextField id={`${id}-termino`} name="termino" type="date" label="Término (opcional)" defaultValue={campanha?.termino} error={erro('termino')} />
+        <TextField id={`${id}-inicio`} name="inicio" type="date" label="Início" hint="A data só é exigida na hora de pedir a verba." defaultValue={campanha?.inicio} error={erro('inicio')} />
+        <TextField id={`${id}-termino`} name="termino" type="date" label="Término" hint="O total máximo é o orçamento por dia vezes os dias do período." defaultValue={campanha?.termino} error={erro('termino')} />
       </div>
       <TextField
         id={`${id}-pagina`}
@@ -486,12 +493,13 @@ export function CampanhaForm({
   );
 }
 
-export function AutorizarVerbaForm({ campanhaId, pedido, conta }: { campanhaId: string; pedido: string; conta: string }) {
+export function AutorizarVerbaForm({ campanhaId, pedido, conta, dias, totalCents }: { campanhaId: string; pedido: string; conta: string; dias?: string; totalCents?: number }) {
   const { state, pending, erro, form } = useEnvio(autorizarVerba);
   const id = useId();
   return (
     <form {...form} className={styles.form}>
       <input type="hidden" name="campanha" value={campanhaId} />
+      <input type="hidden" name="totalPedido" value={totalCents ?? ''} />
       <div>
         <label className={styles.opcao}>
           <input type="checkbox" name="conta" value="1" aria-invalid={erro('conta') ? true : undefined} aria-describedby={erro('conta') ? `${id}-conta-erro` : undefined} />
@@ -505,7 +513,15 @@ export function AutorizarVerbaForm({ campanhaId, pedido, conta }: { campanhaId: 
       </div>
       <div className={styles.dupla}>
         <TextField id={`${id}-valor`} name="valor" label="Valor por dia (R$)" type="text" inputMode="decimal" hint={`Igual ao pedido: ${pedido}.`} error={erro('valor')} />
-        <TextField id={`${id}-limite`} name="limite" label="Limite por dia (R$)" type="text" inputMode="decimal" error={erro('limite')} />
+        <TextField
+          id={`${id}-limite`}
+          name="limite"
+          label="Limite por dia (R$)"
+          type="text"
+          inputMode="decimal"
+          hint={dias && `O total máximo do período é este limite vezes ${dias}.`}
+          error={erro('limite')}
+        />
       </div>
       <RetornoGeral state={state} />
       <div className={styles.linhaAcoes}>

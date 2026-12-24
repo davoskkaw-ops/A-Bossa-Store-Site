@@ -60,10 +60,11 @@ describe('ajuste por texto do editor', () => {
     const video = interpretarAjuste('encurte para 10 segundos e mantenha o produto centralizado', base);
     expect(video.mudancas).toEqual(['duração de 15 para 10 segundos']);
     expect(video.aviso).toContain('“mantenha o produto centralizado”');
-    expect(video.aviso).toContain('centro de cada foto');
+    expect(video.aviso).toContain('já está no centro do quadro');
     const post = interpretarAjuste('centralize a peça', { ...base, formato: 'post' });
-    expect(post.mudancas).toEqual([]);
-    expect(post.aviso).toMatch(/Não apliquei “centralize a peça”/);
+    // O post parte do alto da foto: aqui o pedido muda o enquadramento de verdade.
+    expect(post.mudancas).toEqual(['peça no centro do quadro']);
+    expect(post.rascunho.enquadramentos).toEqual({ retrato: { x: 50, y: 50, zoom: 100 } });
   });
 
   it('a ação vale para todos os itens da lista, com vírgula ou "e"', () => {

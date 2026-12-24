@@ -3,12 +3,12 @@ import { notFound } from 'next/navigation';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AlterarVerbaForm, AutorizarVerbaForm, CampanhaForm } from '@/components/studio/StudioForms';
-import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha } from '@/app/actions/estudio';
+import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha, retirarPedidoDeVerba } from '@/app/actions/estudio';
 import { getSessionUser, requireRole } from '@/lib/auth/session';
-import { canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL } from '@/lib/domain/content';
+import { canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, diasDaCampanha } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { adsGate } from '@/lib/integrations/status';
-import { canAuthorizeBudget, campaignReport, CHANNEL_NAME, findCampaign } from '@/lib/services/campaigns';
+import { canAuthorizeBudget, campaignReport, CHANNEL_NAME, findCampaign, textoDosDias, totalDoPedido } from '@/lib/services/campaigns';
 import { formatDateTime } from '@/lib/services/content';
 import { dadosDaCriacao, fotoDeConteudo } from '../../dados';
 import styles from '../../estudio.module.css';
@@ -23,6 +23,10 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
   const podeAutorizar = canAuthorizeBudget(user?.roles ?? []);
   const report = campaignReport(c, env);
   const pedido = formatBRL(c.dailyBudgetCents);
+  const dias = diasDaCampanha(c);
+  const total = totalDoPedido(c);
+  // O pedido em uma frase: por dia, por quanto tempo e o máximo no período.
+  const resumo = dias !== undefined && total !== undefined ? `${pedido} por dia, por ${textoDosDias(dias)}, no máximo ${formatBRL(total)}` : undefined;
   const reqGate = canRequestCampaignApproval(c);
   const actGate = canActivateCampaign(c, adsGate(c.channel, env));
   const edicao = canEditCampaign(c.status);
@@ -34,12 +38,13 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
     ['Peça', productName ?? 'Sem peça específica'],
     ['Objetivo', c.objective],
     ['Público', c.audience],
-    ['Período', report.period],
+    ['Período', dias === undefined ? report.period : `${report.period}, ${textoDosDias(dias)}`],
     ['Orçamento pedido', c.dailyBudgetCents > 0 ? `${pedido} por dia` : 'A definir'],
+    ['Total máximo do pedido', total === undefined ? 'A definir. Depende do orçamento, do início e do término.' : formatBRL(total)],
     [
       'Verba',
       auth
-        ? `Autorizada por ${auth.by} em ${formatDateTime(auth.at)}. Limite de ${formatBRL(auth.limitCents)} por dia.`
+        ? `Autorizada por ${auth.by} em ${formatDateTime(auth.at)}. Limite de ${formatBRL(auth.limitCents)} por dia${auth.totalCents === undefined ? '' : `, até ${formatBRL(auth.totalCents)} no período`}.`
         : c.status === 'aguardando_aprovacao'
           ? 'À espera do responsável. Sem autorização, a campanha não ativa.'
           : recusa
@@ -115,7 +120,7 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
         ) : (
           <p className={styles.miudo}>
             {edicao.reason}
-            {c.status === 'aguardando_aprovacao' && ' Se algo precisa mudar agora, peça ao responsável para recusar o pedido: a campanha volta para rascunho.'}
+            {c.status === 'aguardando_aprovacao' && ' Se algo precisa mudar agora, retire o pedido de verba: a campanha volta para rascunho.'}
           </p>
         )}
       </section>
@@ -136,15 +141,24 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
               variant="primary"
               disabled={!reqGate.ok}
               pendingText="Enviando…"
-              reason={reqGate.ok ? 'Envia a campanha ao responsável.' : reqGate.reason}
+              reason={reqGate.ok ? `Envia o pedido ao responsável: ${resumo}.` : reqGate.reason}
             />
           )}
 
           {c.status === 'aguardando_aprovacao' && podeAutorizar && (
-            <AutorizarVerbaForm campanhaId={c.id} pedido={pedido} conta={`${CHANNEL_NAME[c.channel]}${adsGate(c.channel, env).connected ? '' : ', ainda não conectada'}`} />
+            <AutorizarVerbaForm campanhaId={c.id} pedido={pedido} dias={dias === undefined ? undefined : textoDosDias(dias)} totalCents={total} conta={`${CHANNEL_NAME[c.channel]}${adsGate(c.channel, env).connected ? '' : ', ainda não conectada'}`} />
           )}
           {c.status === 'aguardando_aprovacao' && !podeAutorizar && (
-            <p className="notice notice--alerta">À espera do responsável. O pedido já está na fila de verbas da gestão, e só ela autoriza gasto.</p>
+            <p className="notice notice--alerta">À espera do responsável{resumo && `: ${resumo}`}. O pedido já está na fila de verbas da gestão, e só ela autoriza gasto.</p>
+          )}
+          {c.status === 'aguardando_aprovacao' && (
+            <ActionForm
+              action={retirarPedidoDeVerba}
+              hidden={{ campanha: c.id }}
+              label="Retirar o pedido de verba"
+              pendingText="Retirando…"
+              reason="A campanha volta para rascunho e sai da fila da gestão."
+            />
           )}
 
           {c.status === 'aprovada' && (

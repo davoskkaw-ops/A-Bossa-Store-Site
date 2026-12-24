@@ -15,8 +15,8 @@ export const metadata: Metadata = {
 // Estúdio de conteúdo (ADMIN 02). Só papel "estudio". Não usa a casca da vitrine e não lê pedidos nem expedição.
 export default async function EstudioLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRole(['estudio'], '/estudio');
-  const { prontosParaRevisao, falhas } = await studioOverview();
-  const avisos = prontosParaRevisao + falhas;
+  const { prontosParaRevisao, rejeitadas, falhas } = await studioOverview();
+  const avisos = prontosParaRevisao + rejeitadas + falhas;
   return (
     <div className={styles.casca}>
       <a href="#estudio-conteudo" className="skip-link">

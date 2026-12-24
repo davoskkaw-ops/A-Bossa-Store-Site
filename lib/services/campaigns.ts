@@ -3,7 +3,7 @@
 // Nenhuma chamada real de API de anúncios: ativação passa pelos adaptadores, que recusam nesta versão.
 import { newId, read, write } from '@/lib/data/repository';
 import type { AuditEntry, Campaign, CampaignStatus, Role, StoreState } from '@/lib/data/types';
-import { authorizeBudget, canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, isPaginaDestinoValida } from '@/lib/domain/content';
+import { authorizeBudget, autorizacaoCobreOPeriodo, canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, diasDaCampanha, isPaginaDestinoValida } from '@/lib/domain/content';
 import { activateGoogleAdsCampaign, isGoogleAdsConnected } from '@/lib/integrations/google-ads';
 import { activateMetaAdsCampaign, isMetaAdsConnected } from '@/lib/integrations/meta-ads';
 import { formatBRL } from '@/lib/domain/money';
@@ -38,6 +38,12 @@ export interface CampaignInput {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Data do calendário: 31 de fevereiro não passa. */
+function dataValida(dia: string): boolean {
+  const d = new Date(dia);
+  return DATE_RE.test(dia) && !Number.isNaN(d.getTime()) && d.toISOString().startsWith(dia);
+}
+
 export interface FieldError {
   field: string;
   message: string;
@@ -67,8 +73,8 @@ export function validateCampaignInput(input: CampaignInput, opcoes: { semOrcamen
   if (input.paginaDestino && !isPaginaDestinoValida(input.paginaDestino)) {
     return { field: 'paginaDestino', message: 'Página de destino inválida. Use um endereço https:// ou um caminho interno, como /produto/nome.' };
   }
-  if (input.startAt && !DATE_RE.test(input.startAt)) return { field: 'inicio', message: 'Data de início inválida.' };
-  if (input.endAt && !DATE_RE.test(input.endAt)) return { field: 'termino', message: 'Data de término inválida.' };
+  if (input.startAt && !dataValida(input.startAt)) return { field: 'inicio', message: 'Data de início inválida.' };
+  if (input.endAt && !dataValida(input.endAt)) return { field: 'termino', message: 'Data de término inválida.' };
   if (input.startAt && input.endAt && input.endAt < input.startAt) return { field: 'termino', message: 'A data de término é anterior ao início.' };
   if (input.dailyBudgetCents === 0 && opcoes.semOrcamento) return null;
   if (!Number.isSafeInteger(input.dailyBudgetCents) || input.dailyBudgetCents <= 0) {
@@ -135,8 +141,8 @@ const ROTULO_DADO: [string, (keyof ReturnType<typeof dadosDaCampanha>)[]][] = [
 ];
 
 /**
- * Editar um rascunho ou uma campanha pausada, sem criar outra. Trocar a conta ou o orçamento derruba a verba já
- * autorizada: o responsável confirma conta, valor e limite de novo.
+ * Editar um rascunho ou uma campanha pausada, sem criar outra. Trocar a conta ou o orçamento, ou aumentar o período
+ * além do total autorizado, derruba a verba: o responsável confirma conta, valor e limite de novo.
  */
 export async function editCampaign(
   campaignId: string,
@@ -158,7 +164,7 @@ export async function editCampaign(
     const dados = dadosDaCampanha(input);
     const mudou = ROTULO_DADO.filter(([, campos]) => campos.some((k) => c[k] !== dados[k])).map(([rotulo]) => rotulo);
     if (mudou.length === 0) return { ok: true, mudou, pedeNovaAutorizacao: false };
-    const pedeNovaAutorizacao = c.budgetAuthorization !== undefined && (c.dailyBudgetCents !== dados.dailyBudgetCents || c.channel !== dados.channel);
+    const pedeNovaAutorizacao = c.budgetAuthorization !== undefined && (c.dailyBudgetCents !== dados.dailyBudgetCents || c.channel !== dados.channel || !autorizacaoCobreOPeriodo({ ...dados, budgetAuthorization: c.budgetAuthorization }));
     const at = now.toISOString();
     Object.assign(c, dados);
     if (pedeNovaAutorizacao) c.budgetAuthorization = undefined;
@@ -183,10 +189,27 @@ export async function requestCampaignApproval(campaignId: string, actor: string,
   });
 }
 
+/** Quem prepara a campanha desiste do pedido de verba enquanto a gestão não decidiu. Volta para rascunho e sai da fila. */
+export async function withdrawCampaignRequest(campaignId: string, actor: string, now: Date = new Date()): Promise<Result> {
+  return write((s) => {
+    const c = s.campaigns.find((x) => x.id === campaignId);
+    if (!c) return { ok: false, error: 'Campanha não encontrada.' };
+    if (c.status !== 'aguardando_aprovacao') return { ok: false, error: 'Este pedido já foi decidido ou retirado.' };
+    const at = now.toISOString();
+    c.status = 'rascunho';
+    c.budgetAuthorization = undefined;
+    c.updatedAt = at;
+    audit(s, actor, `Campanha ${c.id}: pedido de verba retirado por ${actor}.`, at);
+    return { ok: true };
+  });
+}
+
 export interface BudgetInput {
   by: string;
   dailyBudgetCents: number;
   limitCents: number;
+  /** Total do pedido que estava na tela do responsável: protege de um pedido que mudou com a tela aberta. */
+  totalPedidoCents?: number;
   /** O responsável conferiu em qual conta de anúncios a verba será gasta. */
   accountConfirmed: boolean;
 }
@@ -207,13 +230,15 @@ export async function authorizeCampaignBudget(
   return write((s) => {
     const c = s.campaigns.find((x) => x.id === campaignId);
     if (!c) return { ok: false, error: 'Campanha não encontrada.' };
-    const gate = authorizeBudget(c, { by: input.by, dailyBudgetCents: input.dailyBudgetCents, limitCents: input.limitCents });
+    const gate = authorizeBudget(c, { by: input.by, dailyBudgetCents: input.dailyBudgetCents, limitCents: input.limitCents, totalPedidoCents: input.totalPedidoCents });
     if (!gate.ok) return { ok: false, error: gate.reason ?? 'Autorização recusada.' };
     const at = now.toISOString();
-    c.budgetAuthorization = { by: input.by.trim(), dailyBudgetCents: input.dailyBudgetCents, limitCents: input.limitCents, at };
+    const dias = diasDaCampanha(c)!; // authorizeBudget já recusou campanha sem período
+    const totalCents = input.limitCents * dias;
+    c.budgetAuthorization = { by: input.by.trim(), dailyBudgetCents: input.dailyBudgetCents, limitCents: input.limitCents, totalCents, at };
     c.status = 'aprovada';
     c.updatedAt = at;
-    audit(s, actor.name, `Campanha ${c.id}: verba autorizada por ${input.by.trim()}. ${CHANNEL_NAME[c.channel]}, ${formatBRL(input.dailyBudgetCents)} por dia, limite de ${formatBRL(input.limitCents)} por dia.`, at);
+    audit(s, actor.name, `Campanha ${c.id}: verba autorizada por ${input.by.trim()}. ${CHANNEL_NAME[c.channel]}, ${formatBRL(input.dailyBudgetCents)} por dia, limite de ${formatBRL(input.limitCents)} por dia. Total máximo de ${formatBRL(totalCents)} em ${textoDosDias(dias)}.`, at);
     return { ok: true };
   });
 }
@@ -331,6 +356,16 @@ function dataCurta(dia: string): string {
   return dia.split('-').reverse().join('/');
 }
 
+export function textoDosDias(dias: number): string {
+  return dias === 1 ? '1 dia' : `${dias} dias`;
+}
+
+/** Quanto o pedido soma no período. Sem orçamento ou sem as duas datas, ainda não há total. */
+export function totalDoPedido(c: Pick<Campaign, 'startAt' | 'endAt' | 'dailyBudgetCents'>): number | undefined {
+  const dias = diasDaCampanha(c);
+  return dias !== undefined && c.dailyBudgetCents > 0 ? c.dailyBudgetCents * dias : undefined;
+}
+
 /** Período por extenso. Só o início ou só o término também aparecem. */
 export function periodoDaCampanha(c: Pick<Campaign, 'startAt' | 'endAt'>): string {
   if (c.startAt && c.endAt) return `${dataCurta(c.startAt)} a ${dataCurta(c.endAt)}`;
@@ -355,6 +390,8 @@ export interface CampaignRow {
   status: CampaignStatus;
   statusLabel: string;
   dailyBudgetCents: number;
+  /** Total do pedido no período. Ausente enquanto falta uma data ou o orçamento. */
+  totalCents?: number;
   authorized: boolean;
   /** Situação da verba em palavras, para a lista. */
   verba: string;
@@ -382,6 +419,7 @@ export async function listCampaigns(): Promise<CampaignRow[]> {
         status: c.status,
         statusLabel: CAMPAIGN_STATUS_LABEL[c.status],
         dailyBudgetCents: c.dailyBudgetCents,
+        totalCents: totalDoPedido(c),
         authorized: !!c.budgetAuthorization,
         verba: situacaoDaVerba(c),
         updatedAt: c.updatedAt,
@@ -415,8 +453,12 @@ export interface VerbaPedida {
   /** Conta de anúncios e o estado real da conexão. */
   conta: string;
   contaConectada: boolean;
+  /** Por dia. */
   valorCents: number;
   periodo: string;
+  /** Dias do período e total do pedido (valor por dia vezes dias). Ausentes só em pedido antigo sem as duas datas. */
+  dias?: number;
+  totalCents?: number;
   objetivo: string;
   publico: string;
   paginaDestino?: string;
@@ -433,7 +475,10 @@ export interface VerbaDecidida {
   por: string;
   em: string;
   valorCents: number;
+  /** Por dia. */
   limiteCents?: number;
+  /** Total máximo autorizado para o período. */
+  totalCents?: number;
   motivo?: string;
 }
 
@@ -462,6 +507,8 @@ export async function verbasParaDecidir(env: NodeJS.ProcessEnv): Promise<{ aguar
         contaConectada: isChannelConnected(c.channel, env),
         valorCents: c.dailyBudgetCents,
         periodo: periodoDaCampanha(c),
+        dias: diasDaCampanha(c),
+        totalCents: totalDoPedido(c),
         objetivo: c.objective,
         publico: c.audience,
         paginaDestino: c.paginaDestino,
@@ -472,8 +519,8 @@ export async function verbasParaDecidir(env: NodeJS.ProcessEnv): Promise<{ aguar
       .flatMap((c): VerbaDecidida[] => {
         const base = { id: c.id, nome: c.name, conta: CHANNEL_NAME[c.channel], valorCents: c.dailyBudgetCents };
         if (c.budgetAuthorization) {
-          const { by, at, limitCents } = c.budgetAuthorization;
-          return [{ ...base, decisao: 'autorizada', por: by, em: at, limiteCents: limitCents }];
+          const { by, at, limitCents, totalCents } = c.budgetAuthorization;
+          return [{ ...base, decisao: 'autorizada', por: by, em: at, limiteCents: limitCents, totalCents }];
         }
         if (c.budgetRefusal) return [{ ...base, decisao: 'recusada', por: c.budgetRefusal.by, em: c.budgetRefusal.at, motivo: c.budgetRefusal.reason }];
         return [];

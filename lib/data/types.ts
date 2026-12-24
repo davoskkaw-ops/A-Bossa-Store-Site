@@ -572,6 +572,16 @@ export type ContentJobStatus =
   | 'publicado'
   | 'falhou';
 
+/** Quadro em que a peça aparece: vídeo, post, anúncio da Meta ou anúncio do Google. */
+export type QuadroDaPeca = 'vertical' | 'retrato' | 'quadrado' | 'horizontal';
+
+/** Posição da peça no quadro, de 0 a 100 (50 = no eixo), e aproximação da foto em percentual (100 = sem aproximar). */
+export interface EnquadramentoDaPeca {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 export interface ContentVersion {
   id: string;
   /** Legenda, que é o texto principal da peça. */
@@ -586,6 +596,8 @@ export interface ContentVersion {
   capa?: string;
   duracaoSeg?: number;
   ordemCenas?: string[];
+  /** Enquadramento escolhido no editor para cada quadro. Ausente = recorte padrão do formato. */
+  enquadramentos?: Partial<Record<QuadroDaPeca, EnquadramentoDaPeca>>;
   /** Anúncios: título, descrição, chamada e página de destino, só com dados do produto. */
   titulo?: string;
   descricao?: string;
@@ -601,6 +613,20 @@ export interface ContentVersion {
   editadaPor?: string;
   /** Quem recusou esta versão, por quê e quando. Fica na versão para a próxima não herdar o motivo. */
   rejeicao?: { por: string; motivo: string; em: string };
+}
+
+/** Envio da peça a um canal. Só a confirmação do canal, com identificador e horário, conta como publicada. */
+export interface PublicacaoNoCanal {
+  channel: ContentChannel;
+  situacao: 'enviando' | 'falhou' | 'confirmada';
+  /** Vai em toda tentativa de envio deste canal, para a peça não sair duas vezes. */
+  chave: string;
+  tentativas: number;
+  /** Última tentativa: quem pediu e quando. */
+  por: string;
+  em: string;
+  motivo?: string;
+  confirmacao?: { id: string; em: string };
 }
 
 export interface ContentJob {
@@ -619,6 +645,8 @@ export interface ContentJob {
   /** Versão escolhida na aprovação. Calendário e biblioteca usam esta versão. */
   approvedVersionId?: string;
   scheduledAt?: string;
+  /** Um registro por canal, a partir da primeira tentativa de publicar. */
+  publicacoes?: PublicacaoNoCanal[];
   failureReason?: string;
   createdAt: string;
   updatedAt: string;
@@ -651,6 +679,8 @@ export interface Campaign {
     by: string;
     dailyBudgetCents: number;
     limitCents: number;
+    /** Total máximo do período: limite por dia vezes os dias da campanha no momento da autorização. */
+    totalCents?: number;
     at: string;
   };
   /** Recusa da verba pelo responsável. Some quando a equipe pede a aprovação de novo. */

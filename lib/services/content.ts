@@ -3,7 +3,7 @@
 // Não lê pedidos, endereços nem fotos de expedição: só produtos, tarefas e a situação dos canais.
 import { newId, read, write } from '@/lib/data/repository';
 import { srcPrincipal } from '@/lib/domain/fotos';
-import type { AuditEntry, ContentChannel, ContentJob, ContentJobStatus, ContentVersion, Product, StoreState } from '@/lib/data/types';
+import type { AuditEntry, ContentChannel, ContentJob, ContentJobStatus, ContentVersion, Product, PublicacaoNoCanal, StoreState } from '@/lib/data/types';
 import {
   canEditVersion,
   canPublish,
@@ -18,8 +18,10 @@ import {
   validarEdicaoVersao,
   type Origem,
 } from '@/lib/domain/content';
+import { lerEnquadramentos, medidaDaFoto, QUADROS, quadrosDaPeca, textoDoEnquadramento } from '@/lib/domain/enquadramento';
 import { formatBRL } from '@/lib/domain/money';
 import { availableOf } from '@/lib/domain/stock';
+import { ENVIOS_AO_CANAL, type EnvioAoCanal, type RespostaDoCanal } from '@/lib/integrations/publicacao';
 import { isChannelConnected, publishGate } from '@/lib/integrations/status';
 
 /** Resultado de comando. `field` aponta o campo do formulário quando o erro é de um campo. */
@@ -200,6 +202,7 @@ export function draftText(job: ContentJob, product: Pick<Product, 'name'> & Part
     `Versão: ${job.versions.findIndex((v) => v.id === version.id) + 1}`,
     `Disponibilidade no momento da geração: ${disponibilidade}`,
     `Link do produto: ${link}`,
+    ...quadrosDaPeca(job.format, job.channels).map((q) => `Enquadramento, ${QUADROS[q].rotulo}: ${textoDoEnquadramento(version.enquadramentos?.[q])}`),
     '',
     'Legenda:',
     version.caption,
@@ -228,6 +231,8 @@ export interface JobRow {
   approvedVersionNumber?: number;
   scheduledAt?: string;
   scheduledLabel?: string;
+  /** Tentativas de publicar, uma linha por canal. */
+  publicacoes: PublicacaoNoCanal[];
   failureReason?: string;
   /** Preenchido só enquanto a peça está rejeitada. */
   rejeicao?: ContentVersion['rejeicao'];
@@ -257,6 +262,7 @@ export function toJobRow(job: ContentJob, productName: string): JobRow {
     approvedVersionNumber: approvedIndex >= 0 ? approvedIndex + 1 : undefined,
     scheduledAt: job.scheduledAt,
     scheduledLabel: job.scheduledAt ? formatSchedule(job.scheduledAt) : undefined,
+    publicacoes: job.publicacoes ?? [],
     failureReason: job.failureReason,
     rejeicao: job.status === 'rejeitado' ? job.versions[job.versions.length - 1]?.rejeicao : undefined,
     createdAt: job.createdAt,
@@ -322,6 +328,8 @@ function generate(job: ContentJob, product: Product, at: string): void {
 
 export interface StudioOverview {
   prontosParaRevisao: number;
+  /** Rejeitadas, à espera de quem vai refazer. */
+  rejeitadas: number;
   falhas: number;
   emProducao: number;
   agendadas: number;
@@ -331,6 +339,7 @@ export interface StudioOverview {
 export async function studioOverview(): Promise<StudioOverview> {
   return read((s) => ({
     prontosParaRevisao: s.contentJobs.filter((j) => j.status === 'pronto_para_revisao').length,
+    rejeitadas: s.contentJobs.filter((j) => j.status === 'rejeitado').length,
     falhas: s.contentJobs.filter((j) => j.status === 'falhou').length,
     emProducao: s.contentJobs.filter((j) => j.status === 'na_fila' || j.status === 'gerando').length,
     agendadas: s.contentJobs.filter((j) => j.status === 'agendado').length,
@@ -607,25 +616,51 @@ export async function approveContentJob(
   });
 }
 
-export async function rejectContentJob(jobId: string, reason: string, actor: string, now: Date = new Date()): Promise<Result> {
+/**
+ * Rejeitar a versão que a pessoa estava vendo. Só a rejeição da versão mais nova muda a situação da peça:
+ * a de uma versão antiga fica registrada nela, e a mais nova continua em revisão.
+ */
+export async function rejectContentJob(
+  jobId: string,
+  versionId: string,
+  reason: string,
+  actor: string,
+  now: Date = new Date(),
+): Promise<Result<{ versionNumber: number; versaoEmRevisao?: number }>> {
   const text = reason.trim();
-  if (text.length < 3) return { ok: false, error: 'Informe o motivo da rejeição (pelo menos 3 caracteres).' };
-  if (text.length > 300) return { ok: false, error: 'O motivo tem no máximo 300 caracteres.' };
+  if (text.length < 3) return { ok: false, error: 'Informe o motivo da rejeição (pelo menos 3 caracteres).', field: 'motivo' };
+  if (text.length > 300) return { ok: false, error: 'O motivo tem no máximo 300 caracteres.', field: 'motivo' };
   return write((s) => {
     const job = s.contentJobs.find((j) => j.id === jobId);
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
     if (!canTransitionJob(job.status, 'rejeitado')) return { ok: false, error: 'Só peças prontas para revisão podem ser rejeitadas.' };
+    const index = job.versions.findIndex((v) => v.id === versionId);
+    const versao = job.versions[index];
+    if (!versao) return { ok: false, error: 'Esta versão não existe mais. Abra a peça de novo e escolha a versão.' };
+    if (versao.rejeicao) return { ok: false, error: `A versão ${index + 1} já foi rejeitada.` };
     const at = now.toISOString();
-    job.status = 'rejeitado';
+    const total = job.versions.length;
+    versao.rejeicao = { por: actor, motivo: text, em: at };
     job.updatedAt = at;
-    const versao = job.versions[job.versions.length - 1];
-    if (versao) versao.rejeicao = { por: actor, motivo: text, em: at };
-    audit(s, actor, `Peça ${job.id} rejeitada por ${actor}. Motivo: ${text}`, at);
-    return { ok: true };
+    if (index === total - 1) {
+      job.status = 'rejeitado';
+      audit(s, actor, `Peça ${job.id}, versão ${total}, rejeitada por ${actor}. Motivo: ${text}`, at);
+      return { ok: true, versionNumber: total };
+    }
+    audit(s, actor, `Peça ${job.id}, versão ${index + 1}, rejeitada por ${actor}. A versão ${total} continua em revisão. Motivo: ${text}`, at);
+    return { ok: true, versionNumber: index + 1, versaoEmRevisao: total };
   });
 }
 
-/** Agendar peça aprovada, ou reagendar peça já agendada. Data e horário são de Brasília. */
+/** Depois deste prazo sem resposta do canal, o envio pode ser tentado de novo, com a mesma chave. */
+const ENVIO_SEM_RESPOSTA_MS = 10 * 60_000;
+const ENVIO_EM_CURSO = 'A publicação está em andamento. Espere a resposta do canal.';
+
+function envioEmCurso(job: ContentJob, now: Date): boolean {
+  return (job.publicacoes ?? []).some((p) => p.situacao === 'enviando' && now.getTime() - new Date(p.em).getTime() < ENVIO_SEM_RESPOSTA_MS);
+}
+
+/** Agendar peça aprovada, reagendar peça já agendada ou retomar peça pausada com novo horário. Data e horário são de Brasília. */
 export async function scheduleContentJob(
   jobId: string,
   date: string,
@@ -641,6 +676,7 @@ export async function scheduleContentJob(
   return write((s) => {
     const job = s.contentJobs.find((j) => j.id === jobId);
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
+    if (envioEmCurso(job, now)) return { ok: false, error: ENVIO_EM_CURSO };
     const at = now.toISOString();
     if (job.status === 'aprovado') {
       if (!canTransitionJob(job.status, 'agendado')) return { ok: false, error: 'Esta peça não pode ser agendada agora.' };
@@ -656,6 +692,14 @@ export async function scheduleContentJob(
       audit(s, actor, `Peça ${job.id} reagendada para ${formatSchedule(iso)} por ${actor}.`, at);
       return { ok: true, scheduledAt: iso };
     }
+    // Pausada: o novo horário já retoma, sem voltar para aprovada.
+    if (job.status === 'pausado') {
+      job.status = 'agendado';
+      job.scheduledAt = iso;
+      job.updatedAt = at;
+      audit(s, actor, `Agendamento da peça ${job.id} retomado por ${actor} com novo horário: ${formatSchedule(iso)}.`, at);
+      return { ok: true, scheduledAt: iso };
+    }
     return { ok: false, error: 'Só peças aprovadas podem ser agendadas.' };
   });
 }
@@ -666,39 +710,96 @@ export async function cancelScheduleContentJob(jobId: string, actor: string, now
     const job = s.contentJobs.find((j) => j.id === jobId);
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
     if (!canTransitionJob(job.status, 'aprovado')) return { ok: false, error: 'Só peças agendadas podem ter o agendamento cancelado.' };
+    if (envioEmCurso(job, now)) return { ok: false, error: ENVIO_EM_CURSO };
     const at = now.toISOString();
     job.status = 'aprovado';
     job.scheduledAt = undefined;
+    // As falhas eram do horário cancelado. O que um canal já confirmou continua valendo.
+    job.publicacoes = job.publicacoes?.filter((p) => p.situacao === 'confirmada');
     job.updatedAt = at;
     audit(s, actor, `Agendamento da peça ${job.id} cancelado por ${actor}.`, at);
     return { ok: true };
   });
 }
 
+/** Chama o canal e só aceita como confirmação a resposta com identificador e horário. */
+async function enviarAoCanal(envio: EnvioAoCanal | undefined, pedido: Parameters<EnvioAoCanal>[0]): Promise<RespostaDoCanal> {
+  const canal = CHANNEL_LABEL[pedido.channel];
+  if (!envio) return { ok: false, motivo: `O envio para ${canal} ainda não está disponível.` };
+  try {
+    const r = await envio(pedido);
+    if (r.ok && (!r.id.trim() || Number.isNaN(Date.parse(r.em)))) return { ok: false, motivo: `${canal} não confirmou a publicação.` };
+    return r;
+  } catch {
+    return { ok: false, motivo: `O envio para ${canal} não respondeu. Tente de novo.` };
+  }
+}
+
 /**
  * Publicar: bloqueado por canPublish enquanto PUBLISH_ENABLED estiver desligado ou o canal não estiver conectado.
- * Quando bloqueado, a peça continua agendada e o motivo fica registrado. Nunca marca como publicada sem o canal.
+ * Liberado, envia a cada canal que ainda não confirmou. A peça só vira publicada quando todos confirmam; se um
+ * falhar, continua agendada, com o motivo, e a nova tentativa não repete o que já saiu.
  */
 export async function publishContentJob(
   jobId: string,
   actor: string,
   now: Date = new Date(),
   env: NodeJS.ProcessEnv = process.env,
+  envios: Partial<Record<ContentChannel, EnvioAoCanal>> = ENVIOS_AO_CANAL,
 ): Promise<Result> {
-  return write((s) => {
+  const at = now.toISOString();
+  const inicio = await write((s): Result<{ pedidos: Parameters<EnvioAoCanal>[0][] }> => {
     const job = s.contentJobs.find((j) => j.id === jobId);
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
-    const at = now.toISOString();
     const gate = canPublish(job, publishGate(job.channels, env));
     if (!gate.ok) {
       const reason = gate.reason ?? 'Publicação não realizada.';
       audit(s, actor, `Publicação da peça ${job.id} não realizada: ${reason}`, at);
       return { ok: false, error: reason };
     }
-    job.status = 'publicado';
+    if (envioEmCurso(job, now)) return { ok: false, error: ENVIO_EM_CURSO };
+    const versionId = job.approvedVersionId;
+    if (!versionId) return { ok: false, error: 'A peça não tem versão aprovada para publicar.' };
+    const anteriores = job.publicacoes ?? [];
+    job.publicacoes = job.channels.map((channel) => {
+      const antes = anteriores.find((p) => p.channel === channel);
+      if (antes?.situacao === 'confirmada') return antes;
+      return { channel, situacao: 'enviando', chave: `${versionId}:${channel}`, tentativas: (antes?.tentativas ?? 0) + 1, por: actor, em: at };
+    });
     job.updatedAt = at;
-    audit(s, actor, `Peça ${job.id} publicada por ${actor}.`, at);
-    return { ok: true };
+    return {
+      ok: true,
+      pedidos: job.publicacoes.filter((p) => p.situacao === 'enviando').map((p) => ({ chave: p.chave, channel: p.channel, jobId: job.id, versionId })),
+    };
+  });
+  if (!inicio.ok) return inicio;
+  const respostas = await Promise.all(inicio.pedidos.map(async (p) => ({ channel: p.channel, resposta: await enviarAoCanal(envios[p.channel], p) })));
+  return write((s) => {
+    const job = s.contentJobs.find((j) => j.id === jobId);
+    if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
+    for (const { channel, resposta } of respostas) {
+      const p = job.publicacoes?.find((x) => x.channel === channel);
+      // Outra tentativa pode ter sido confirmada enquanto esta esperava.
+      if (!p || p.situacao === 'confirmada') continue;
+      if (resposta.ok) {
+        p.situacao = 'confirmada';
+        p.confirmacao = { id: resposta.id.trim(), em: resposta.em };
+        p.motivo = undefined;
+      } else {
+        p.situacao = 'falhou';
+        p.motivo = resposta.motivo;
+      }
+    }
+    job.updatedAt = at;
+    const publicacoes = job.publicacoes ?? [];
+    if (publicacoes.length > 0 && publicacoes.every((p) => p.situacao === 'confirmada')) {
+      job.status = 'publicado';
+      audit(s, actor, `Peça ${job.id} publicada por ${actor}. Confirmada por ${publicacoes.map((p) => CHANNEL_LABEL[p.channel]).join(' e ')}.`, at);
+      return { ok: true };
+    }
+    const motivo = publicacoes.flatMap((p) => (p.motivo ? [p.motivo] : [])).join(' ') || ENVIO_EM_CURSO;
+    audit(s, actor, `Publicação da peça ${job.id} não concluída: ${motivo}`, at);
+    return { ok: false, error: motivo };
   });
 }
 
@@ -708,6 +809,7 @@ export async function pauseContentJob(jobId: string, actor: string, now: Date = 
     const job = s.contentJobs.find((j) => j.id === jobId);
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
     if (!canTransitionJob(job.status, 'pausado')) return { ok: false, error: 'Só peças agendadas podem ser pausadas.' };
+    if (envioEmCurso(job, now)) return { ok: false, error: ENVIO_EM_CURSO };
     const at = now.toISOString();
     job.status = 'pausado';
     job.updatedAt = at;
@@ -723,7 +825,7 @@ export async function resumeContentJob(jobId: string, actor: string, now: Date =
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
     if (!canTransitionJob(job.status, 'agendado')) return { ok: false, error: 'Só peças pausadas podem ser retomadas.' };
     if (!job.scheduledAt || new Date(job.scheduledAt).getTime() <= now.getTime()) {
-      return { ok: false, error: 'O horário agendado já passou. Reagende a peça antes de retomar.' };
+      return { ok: false, error: 'O horário agendado já passou. Escolha um novo horário para retomar.' };
     }
     const at = now.toISOString();
     job.status = 'agendado';
@@ -744,6 +846,8 @@ export interface VersionEditInput {
   duracao: string;
   cenas: string;
   imagemId?: string;
+  /** Enquadramento de cada quadro. Ausente = o da versão de partida; vazio = recorte padrão. */
+  enquadramentos?: unknown;
 }
 
 /**
@@ -783,6 +887,15 @@ export async function editContentVersion(
     const at = now.toISOString();
     const number = job.versions.length + 1;
     const imagem = input.imagemId ? product.images.find((i) => i.id === input.imagemId) : undefined;
+    let enquadramentos = base.enquadramentos;
+    if (input.enquadramentos !== undefined) {
+      // No vídeo, qualquer foto da peça pode ser uma cena: o enquadramento precisa servir a todas.
+      const escolhida = imagem ?? product.images.find((i) => i.src === base.src) ?? product.images[0];
+      const fotos = input.format === 'video_vertical' ? product.images.filter((i) => i.src) : escolhida ? [escolhida] : [];
+      const lidos = lerEnquadramentos(input.enquadramentos, quadrosDaPeca(input.format, channels), fotos.map(medidaDaFoto));
+      if (!lidos) return { ok: false, error: 'O enquadramento passou do limite e a peça sairia do quadro. Ajuste a posição ou a aproximação.', field: 'enquadramento' };
+      enquadramentos = Object.keys(lidos).length > 0 ? lidos : undefined;
+    }
     const version: ContentVersion = {
       ...base,
       id: `${job.id}-v${number}`,
@@ -791,6 +904,7 @@ export async function editContentVersion(
       capa: input.capa.trim() || undefined,
       duracaoSeg: duracaoSeg === null || Number.isNaN(duracaoSeg) ? undefined : duracaoSeg,
       ordemCenas: input.format === 'video_vertical' ? ordemCenas : undefined,
+      enquadramentos,
       art: imagem?.art ?? base.art,
       src: imagem?.src ?? base.src,
       createdAt: at,
