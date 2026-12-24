@@ -38,6 +38,24 @@ const RETIRADA: typeof ENTREGA = {
   entregue: { texto: 'Retirado', tom: 'ok', etapas: 4 },
 };
 
+/** Onde está o pedido já pago, em uma frase. */
+export function andamentoDoPago({ fulfillment, retirada }: Pick<OrderView, 'fulfillment' | 'retirada'>): string {
+  switch (fulfillment) {
+    case 'a_separar':
+      return 'Agora ele segue para a separação, e o andamento aparece aqui e em Meus pedidos.';
+    case 'em_separacao':
+      return 'O pedido está em separação, e o andamento aparece aqui e em Meus pedidos.';
+    case 'embalado':
+      return `O pedido já foi separado e embalado. O próximo passo é ${retirada ? 'ficar disponível para retirada' : 'o envio'}.`;
+    case 'enviado':
+      return retirada ? 'O pedido já está disponível para retirada.' : 'O pedido já foi enviado.';
+    case 'entregue':
+      return retirada ? 'O pedido já foi retirado.' : 'O pedido já foi entregue.';
+    case 'cancelado':
+      return 'O pedido foi encerrado.';
+  }
+}
+
 const ENCERRADO: Partial<Record<OrderView['paymentStatus'], { texto: string; tom: Tom }>> = {
   recusado: { texto: 'Recusado', tom: 'erro' },
   expirado: { texto: 'Prazo encerrado', tom: 'neutro' },

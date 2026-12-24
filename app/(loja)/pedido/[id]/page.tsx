@@ -21,7 +21,7 @@ import {
 import { SimularPagamento } from '@/components/store/SimularPagamento';
 import s from '@/components/store/checkout.module.css';
 import { AcompanharPagamento } from './AcompanharPagamento';
-import { situacaoDoPedido } from '../../conta/situacao';
+import { andamentoDoPago, situacaoDoPedido } from '../../conta/situacao';
 
 export const metadata: Metadata = {
   title: 'Pedido',
@@ -166,8 +166,7 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
                 Pagamento aprovado
               </h2>
               <p>
-                Recebemos o pagamento do pedido #{order.number}. Agora ele segue para a separação, e o andamento aparece
-                aqui e em Meus pedidos.
+                Recebemos o pagamento do pedido #{order.number}. {andamentoDoPago(order)}
               </p>
             </>
           ) : order.paymentStatus === 'recusado' ? (
