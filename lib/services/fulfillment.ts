@@ -6,6 +6,7 @@
 import { normalizeText } from '@/lib/domain/catalog';
 import { contestacaoAberta } from '@/lib/domain/contestacao';
 import { movimentoDoPedido } from '@/lib/domain/finance';
+import { acharOriginal, comVersaoAnterior, origemDoAcesso, rotuloDaFoto } from '@/lib/domain/fotos-expedicao';
 import { canTransitionPayment, recusaDaAcao } from '@/lib/domain/orders';
 import {
   canMarkShipped,
@@ -30,6 +31,7 @@ import type {
   PackingPhoto,
   PackingStepKey,
   PaymentStatus,
+  Role,
   StoreState,
 } from '@/lib/data/types';
 
@@ -367,7 +369,7 @@ export interface FotoInput {
 
 /**
  * Registra uma foto no volume indicado. Cada etapa só aceita o que a anterior já permitiu.
- * Uma imagem diferente substitui a anterior e fica no histórico; a mesma imagem de novo não gera registro.
+ * Uma imagem diferente passa a ser a atual e a anterior fica guardada para a gestão; a mesma imagem de novo não gera registro.
  * Fora de produção (ou com BOSSA_PREVIEW=1) a imagem é guardada no estado da prévia. Em produção recusa.
  */
 export function registrarFoto(
@@ -400,7 +402,7 @@ export function registrarFoto(
   if (input.step === 'fotos_produtos') {
     const sku = input.sku ?? '';
     if (!alvo.skus.includes(sku)) return falha('Este produto não faz parte deste volume.', 'fotos_produtos');
-    nova = { id, step: 'fotos_produtos', sku, label: `Produto ${sku}`, takenAt: at, dataUrl: input.dataUrl };
+    nova = { id, step: 'fotos_produtos', sku, label: `Produto ${sku}`, takenAt: at, by: actor, dataUrl: input.dataUrl };
     manter = fotos.filter((p) => !(p.step === 'fotos_produtos' && p.sku === sku));
   } else if (input.step === 'caixa_aberta') {
     const tipo = input.tipo;
@@ -414,7 +416,7 @@ export function registrarFoto(
     } else if (!fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral')) {
       return falha('Tire primeiro a foto geral da caixa aberta.', 'caixa_aberta');
     }
-    nova = { id, step: 'caixa_aberta', label: tipo, takenAt: at, dataUrl: input.dataUrl };
+    nova = { id, step: 'caixa_aberta', label: tipo, takenAt: at, by: actor, dataUrl: input.dataUrl };
     manter = fotos.filter((p) => !(p.step === 'caixa_aberta' && p.label === tipo));
   } else {
     if (!fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral')) {
@@ -423,7 +425,7 @@ export function registrarFoto(
     if (o.needsProtection && !fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'protecao')) {
       return falha('Falta a foto da proteção aplicada.', 'caixa_aberta');
     }
-    nova = { id, step: 'caixa_fechada', label: 'lacre', takenAt: at, dataUrl: input.dataUrl };
+    nova = { id, step: 'caixa_fechada', label: 'lacre', takenAt: at, by: actor, dataUrl: input.dataUrl };
     manter = fotos.filter((p) => p.step !== 'caixa_fechada');
   }
 
@@ -431,9 +433,9 @@ export function registrarFoto(
   const atual = fotos.find((p) => !manter.includes(p));
   if (atual?.dataUrl === nova.dataUrl) return ok('Esta foto já estava registrada.');
 
-  alvo.registro.photos = [...manter, nova];
+  alvo.registro.photos = [...manter, comVersaoAnterior(nova, atual)];
   alvo.registro.lastSavedAt = at;
-  log(state, o, actor, `${alvo.rotulo}foto registrada: ${nova.label}.`, now);
+  log(state, o, actor, `${alvo.rotulo}foto registrada: ${rotuloDaFoto(o, nova)}${atual ? ', nova versão' : ''}.`, now);
   return ok('Foto registrada.');
 }
 
@@ -557,11 +559,40 @@ export function marcarEntregue(state: StoreState, orderId: string, actor: string
   return ok('Pedido marcado como entregue.');
 }
 
-/** Consulta do registro de expedição (etapa 6): só fica registrada, sem alterar o pedido. */
-export function registrarConsultaExpedicao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+/**
+ * Entrega o original de uma foto e registra quem abriu, na mesma escrita: não há abertura sem registro.
+ * A expedição vê só a foto atual; as versões anteriores são da gestão. Sem função ou sem foto, devolve null.
+ */
+export function abrirOriginal(
+  state: StoreState,
+  orderId: string,
+  fotoId: string,
+  usuario: { id: string; name: string; roles: Role[] },
+  de: string | null,
+  now: Date,
+): string | null {
+  const gestao = usuario.roles.includes('gestao');
+  if (!gestao && !usuario.roles.includes('expedicao')) return null;
+  const o = orderOf(state, orderId);
+  const achada = o && acharOriginal(o, fotoId);
+  if (!achada?.dataUrl || (achada.anterior && !gestao)) return null;
+  (state.photoAccesses ??= []).push({
+    orderId,
+    photoId: fotoId,
+    photo: achada.nome,
+    userId: usuario.id,
+    actor: usuario.name,
+    at: now.toISOString(),
+    from: origemDoAcesso(de, achada.anterior),
+  });
+  return achada.dataUrl;
+}
+
+/** Consulta do registro de expedição (etapa 6) ou do relatório: só fica registrada, sem alterar o pedido. */
+export function registrarConsultaExpedicao(state: StoreState, orderId: string, actor: string, now: Date, oQue: 'registro' | 'relatorio' = 'registro'): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  state.audit.push({ at: now.toISOString(), actor, area: 'pedidos', text: `Pedido #${o.number}: registro de expedição consultado.` });
+  state.audit.push({ at: now.toISOString(), actor, area: 'pedidos', text: `Pedido #${o.number}: ${oQue === 'relatorio' ? 'relatório' : 'registro'} de expedição consultado.` });
   return ok('Consulta registrada.');
 }
 

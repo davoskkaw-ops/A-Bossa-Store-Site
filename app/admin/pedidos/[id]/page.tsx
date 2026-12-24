@@ -5,6 +5,7 @@ import { read } from '@/lib/data/repository';
 import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
 import { dataHora, quemRegistrou, reais } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
+import { FotosDaExpedicao } from '@/components/admin/FotosDaExpedicao';
 import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
@@ -14,6 +15,7 @@ import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { diaLocal } from '@/lib/services/admin-catalog';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
+import { acessosDoPedido, fotosDoPedido } from '@/lib/domain/fotos-expedicao';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
@@ -52,6 +54,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       devolvidoCents: totalDevolvido(o),
       contestacoes: podeGestao ? o.disputes ?? [] : [],
       retida: expedicaoRetida(o),
+      fotos: podeGestao ? fotosDoPedido(o) : [],
+      acessos: podeGestao ? acessosDoPedido(s, o) : [],
       couponCode: o.couponCode,
       method: o.payment.method,
       parcelas: o.payment.installments,
@@ -227,6 +231,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
               </ul>
             ) : null}
           </section>
+
+          {v.fotos.length > 0 || v.acessos.length > 0 ? <FotosDaExpedicao orderId={v.id} fotos={v.fotos} acessos={v.acessos} /> : null}
 
           <section className={styles.secao} aria-labelledby="historico-titulo">
             <h2 id="historico-titulo">Histórico</h2>

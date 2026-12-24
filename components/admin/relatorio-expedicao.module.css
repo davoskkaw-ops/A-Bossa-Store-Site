@@ -1,0 +1,103 @@
+/* Relatório da expedição: uma folha na tela e no papel. Na impressão somem o menu, o topo e os botões do painel. */
+.folha {
+  max-width: 980px;
+}
+
+.volume {
+  margin-top: 40px;
+}
+
+.folha .dados {
+  grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr);
+}
+
+.fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 20px 16px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fotos figure {
+  margin: 0;
+}
+
+.fotos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--raio);
+  background: var(--linho);
+}
+
+.fotos figcaption {
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--cafe);
+  overflow-wrap: anywhere;
+}
+
+.fotos figcaption span {
+  display: block;
+  font-size: 13px;
+  color: var(--cacau);
+}
+
+@media print {
+  :global(body):has(.folha) aside,
+  :global(body):has(.folha) header,
+  .folha nav,
+  .folha button,
+  .foraDoPapel {
+    display: none;
+  }
+
+  /* O painel reserva a coluna do menu: sem ele, a folha ocupa a página inteira. */
+  :global(body):has(.folha) div:has(> aside) {
+    display: block;
+    min-height: 0;
+  }
+
+  :global(body):has(.folha) main {
+    padding: 0;
+  }
+
+  /* Papel branco, sem gastar tinta com o fundo da tela. */
+  :global(html):has(.folha),
+  :global(html):has(.folha) body,
+  :global(html):has(.folha) div:has(> main),
+  :global(html):has(.folha) main {
+    background: #fff;
+  }
+
+  .folha ol > li {
+    padding-block: 7px;
+  }
+
+  .folha {
+    max-width: none;
+  }
+
+  .volume {
+    margin-top: 24px;
+  }
+
+  .fotos {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .fotos li,
+  .folha tr,
+  .folha ol > li {
+    break-inside: avoid;
+  }
+
+  .folha h2,
+  .folha h3 {
+    break-after: avoid;
+  }
+}

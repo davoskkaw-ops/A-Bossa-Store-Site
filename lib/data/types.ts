@@ -285,6 +285,27 @@ export type PackingStepKey =
   | 'caixa_aberta'
   | 'caixa_fechada';
 
+/** Foto que já foi a atual e deu lugar a outra. Fica no mesmo lugar privado. */
+export interface PhotoVersion {
+  id: string;
+  takenAt: string;
+  /** Quem enviou. Ausente em fotos anteriores a este registro. */
+  by?: string;
+  dataUrl?: string;
+}
+
+/** Abertura de um original da expedição: quem, qual foto e quando. */
+export interface PhotoAccess {
+  orderId: string;
+  photoId: string;
+  /** Nome da foto na hora do acesso. */
+  photo: string;
+  userId: string;
+  actor: string;
+  at: string;
+  from: 'registro' | 'ampliada' | 'pedido' | 'versao' | 'relatorio';
+}
+
 export interface PackingPhoto {
   id: string;
   step: 'fotos_produtos' | 'caixa_aberta' | 'caixa_fechada';
@@ -297,6 +318,10 @@ export interface PackingPhoto {
    * disponível, ou seja, na prévia (simulação). Fora dela a foto é recusada.
    */
   dataUrl?: string;
+  /** Quem enviou. Ausente em fotos anteriores a este registro. */
+  by?: string;
+  /** Versões anteriores desta foto, da mais nova à mais antiga (no máximo cinco). */
+  previous?: PhotoVersion[];
 }
 
 export interface Packing {
@@ -692,6 +717,8 @@ export interface StoreState {
   /** Arquivos anexados por clientes. Ausente = nenhum. */
   customerFiles?: CustomerFile[];
   nextOrderNumber: number;
+  /** Aberturas dos originais da expedição. Ausente = nenhuma. */
+  photoAccesses?: PhotoAccess[];
   coupons: Coupon[];
   contentJobs: ContentJob[];
   campaigns: Campaign[];

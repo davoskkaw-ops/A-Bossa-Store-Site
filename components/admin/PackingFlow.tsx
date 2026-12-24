@@ -261,11 +261,13 @@ export function PackingFlow(p: PackingFlowProps) {
     const chave = chaveRascunho(p.orderId, pk.id, foto);
     const rascunho = rascunhos.mapa[chave];
     const emEnvio = pendente && enviando === chave;
-    const src = rascunho?.dataUrl ?? (feita?.imagem ? `/admin/expedicao/${p.orderId}/foto/${feita.id}` : undefined);
+    const original = feita?.imagem ? `/admin/expedicao/${p.orderId}/foto/${feita.id}` : undefined;
+    const src = rascunho?.dataUrl ?? original;
     return (
       <div className={cls.photoRow} key={chave}>
+        {/* Ampliar busca o original de novo, com endereço próprio, para esta abertura também ficar registrada. */}
         {src ? (
-          <button type="button" className={cls.registro} aria-label={`Ampliar: ${titulo}`} onClick={() => setAmpliada({ src, titulo })}>
+          <button type="button" className={cls.registro} aria-label={`Ampliar: ${titulo}`} onClick={() => setAmpliada({ src: rascunho?.dataUrl ?? `${original}?de=ampliada&em=${Date.now()}`, titulo })}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={src} alt="" />
           </button>
@@ -496,7 +498,7 @@ export function PackingFlow(p: PackingFlowProps) {
       <section className={cls.step} aria-labelledby="passo-6">
         <h3 id="passo-6">6. Consulta restrita</h3>
         <p>
-          As fotos só aparecem aqui, para gestão e expedição. Cada consulta fica registrada.
+          As fotos só aparecem para a gestão e a expedição. Cada abertura fica registrada.
           {p.fotosEmPrevia ? ' Nesta versão de teste, elas ficam guardadas só até o sistema reiniciar.' : ''}
         </p>
         <button type="button" className={cls.botaoFoto} disabled={pendente} onClick={() => acao.executar(() => registrarConsultaAction(p.orderId))}>
