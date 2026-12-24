@@ -121,6 +121,14 @@ const ESTILOS_AMPLOS = `  .rotulo { font-size: 19px !important; padding-top: 26p
 const LINHA = `background-color:#f8f4eb;color:${EMAIL_CAFE};font-family:${EMAIL_SANS};font-size:15px;line-height:1.45;`;
 const TRACO = 'border-top:1px solid #d5c9ba;';
 
+export function fraseDoEmail(classe: string, texto: string): string {
+  return `<tr><td class="${classe}" style="${EMAIL_CELULA}padding:22px 0 0;font-family:${EMAIL_SANS};font-size:15px;line-height:1.5;">${escaparHtml(texto).replace(/\n/g, '<br>')}</td></tr>\n`;
+}
+
+export function botaoDoEmail(href: string, rotulo: string): string {
+  return `<tr><td class="linha" align="center" style="${EMAIL_CELULA}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:16px;line-height:1.5;"><a href="${href}" style="display:inline-block;padding:13px 28px;border-radius:2px;background-color:${EMAIL_CAFE};color:#f8f4eb;text-decoration:none;">${rotulo}</a></td></tr>\n`;
+}
+
 /** Mensagem pronta de um evento do pedido, em HTML e em texto simples. */
 export function modeloEmailPedido(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail = {}, textos: TextosDeEmail = {}): ModeloEmail {
   const c = conteudoDe(o, kind, detalhe);
@@ -143,9 +151,6 @@ export function modeloEmailPedido(o: Order, kind: OrderEmail['kind'], detalhe: D
       ([rotulo, valor], i) => `<tr><td class="linha" align="left" valign="top" style="${LINHA}${i === 0 ? TRACO : ''}padding:${i === 0 ? 14 : 4}px 12px 4px 0;">${escaparHtml(rotulo)}</td><td class="linha" align="right" valign="top" style="${LINHA}${i === 0 ? TRACO : ''}padding:${i === 0 ? 14 : 4}px 0 4px;">${rotulo === 'Total' ? `<strong style="font-weight:500;">${escaparHtml(valor)}</strong>` : escaparHtml(valor)}</td></tr>\n`,
     )
     .join('');
-  const frase = (classe: string, texto: string) =>
-    `<tr><td class="${classe}" style="${EMAIL_CELULA}padding:22px 0 0;font-family:${EMAIL_SANS};font-size:15px;line-height:1.5;">${escaparHtml(texto).replace(/\n/g, '<br>')}</td></tr>\n`;
-
   // Tabelas separadas: um endereço longo não estreita a coluna das peças.
   const tabela = (filas: string) =>
     filas ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">\n${filas}</table>\n` : '';
@@ -154,14 +159,13 @@ export function modeloEmailPedido(o: Order, kind: OrderEmail['kind'], detalhe: D
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="rotulo" align="center" bgcolor="#efe7d9" style="padding:16px 8px 0;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SANS};font-size:15px;line-height:1.4;">${c.destaque.rotulo}</td></tr>
 <tr><td class="destaque${c.destaque.codigo ? ' rastreio' : ''}" align="center" bgcolor="#efe7d9" style="padding:6px 8px 20px;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SERIFA};font-size:${c.destaque.codigo ? 26 : 46}px;font-weight:500;font-variation-settings:'opsz' 18;line-height:1.15;letter-spacing:${c.destaque.codigo ? '0.04em' : '0'};word-break:break-all;-webkit-user-select:all;user-select:all;">${escaparHtml(c.destaque.valor)}</td></tr></table>
 </td></tr>
-${c.instrucoes ? frase('nota', c.instrucoes) : ''}${
+${c.instrucoes ? fraseDoEmail('nota', c.instrucoes) : ''}${
     itens || linhas
       ? `<tr><td style="padding:26px 0 0;background-color:#f8f4eb;">
 ${tabela(itens)}${tabela(linhas)}</td></tr>
 `
       : ''
-  }${t.fechamento ? frase('nota', t.fechamento) : ''}<tr><td class="linha" align="center" style="${EMAIL_CELULA}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:16px;line-height:1.5;"><a href="${link}" style="display:inline-block;padding:13px 28px;border-radius:2px;background-color:${EMAIL_CAFE};color:#f8f4eb;text-decoration:none;">Ver o pedido</a></td></tr>
-`;
+  }${t.fechamento ? fraseDoEmail('nota', t.fechamento) : ''}${botaoDoEmail(link, 'Ver o pedido')}`;
 
   return montarEmail({
     assunto: t.assunto,

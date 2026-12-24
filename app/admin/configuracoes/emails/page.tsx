@@ -14,13 +14,19 @@ export const metadata = { title: 'E-mails da loja' };
 
 const NA_TELA = 30;
 
-// Modelos de todos os e-mails (com dados de exemplo) e as mensagens preparadas pelos pedidos. Nada é enviado daqui.
+// Modelos de todos os e-mails (com dados de exemplo) e as mensagens preparadas. Nada é enviado daqui.
 export default async function EmailsDaLoja({ searchParams }: { searchParams: Promise<{ modelo?: string; mensagem?: string; tela?: string }> }) {
   await exigirGestao();
   const sp = await searchParams;
   const { mensagens, aberta, textos, comRascunho } = await read((s) => {
     const numero = new Map(s.orders.map((o) => [o.id, o.number]));
-    const caixa = [...(s.orderEmails ?? [])].reverse().map((m) => ({ ...m, pedido: numero.get(m.orderId) }));
+    const peca = new Map(s.products.map((p) => [p.id, p.name]));
+    const caixa = [
+      ...(s.orderEmails ?? []).map((m) => ({ ...m, origem: { href: `/admin/pedidos/${m.orderId}`, rotulo: `pedido #${numero.get(m.orderId)}` } })),
+      ...(s.restockEmails ?? []).map((m) => ({ ...m, id: m.requestId, origem: { href: `/admin/produtos/${m.productId}`, rotulo: `aviso de reposição de ${peca.get(m.productId) ?? 'uma peça'}` } })),
+    ]
+      .reverse()
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return {
       mensagens: caixa.map(({ html: _html, text: _text, ...m }) => m),
       aberta: caixa.find((m) => m.id === sp.mensagem),
@@ -36,7 +42,7 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHead titulo="E-mails da loja" texto="Modelos que o cliente recebe e mensagens preparadas pelos pedidos." />
+      <PageHead titulo="E-mails da loja" texto="Modelos que o cliente recebe e mensagens preparadas pelos pedidos e pelos avisos de reposição." />
       <NavConfiguracoes atual="/admin/configuracoes/emails" />
       <Aviso titulo="Nenhum e-mail é enviado">
         O serviço de e-mail ainda não está configurado. Cada mensagem fica guardada aqui, e o cliente acompanha tudo pela conta.
@@ -58,7 +64,7 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
         <p className={styles.nota}>
           {aberta ? (
             <>
-              Mensagem do <Link href={`/admin/pedidos/${aberta.orderId}`} className={styles.link}>pedido #{aberta.pedido}</Link> para {aberta.to}. {SITUACAO_DO_EMAIL[aberta.status]}.
+              Mensagem do <Link href={aberta.origem.href} className={styles.link}>{aberta.origem.rotulo}</Link> para {aberta.to}. {SITUACAO_DO_EMAIL[aberta.status]}.
             </>
           ) : (
             'Este é o texto em uso. Os números e as peças desta prévia são de exemplo.'
@@ -74,11 +80,11 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
       <section aria-labelledby="preparadas" className={styles.secao}>
         <h2 id="preparadas">Mensagens preparadas</h2>
         {mensagens.length === 0 ? (
-          <Vazio>Nenhuma mensagem ainda. Elas aparecem quando um pedido é feito, pago, enviado, entregue ou devolvido.</Vazio>
+          <Vazio>Nenhuma mensagem ainda. Elas aparecem quando um pedido é feito, pago, enviado, entregue ou devolvido, e quando volta uma peça que alguém pediu para ser avisado.</Vazio>
         ) : (
           <>
             <table className={styles.tabela}>
-              <caption className="sr-only">Mensagens preparadas pelos pedidos</caption>
+              <caption className="sr-only">Mensagens preparadas</caption>
               <thead><tr><th scope="col">Mensagem</th><th scope="col">Para</th><th scope="col">Preparada em</th><th scope="col">Situação</th></tr></thead>
               <tbody>
                 {mensagens.slice(0, NA_TELA).map((m) => (
@@ -91,7 +97,7 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
                 ))}
               </tbody>
             </table>
-            {mensagens.length > NA_TELA ? <p className={styles.nota}>As {NA_TELA} mais recentes de {mensagens.length}. As demais estão na página de cada pedido.</p> : null}
+            {mensagens.length > NA_TELA ? <p className={styles.nota}>As {NA_TELA} mais recentes de {mensagens.length}. As de pedido também estão na página de cada pedido.</p> : null}
           </>
         )}
       </section>

@@ -3,7 +3,7 @@
 import type { ModeloDeEmail, StoreState, TextoDeEmail } from '@/lib/data/types';
 import { erroDoTexto, listaPorExtenso, type Erros, type Leitura } from './textos';
 
-export type Marcador = 'nome' | 'numero_do_pedido' | 'total' | 'codigo_de_rastreio' | 'valor_devolvido' | 'validade_do_codigo';
+export type Marcador = 'nome' | 'numero_do_pedido' | 'total' | 'codigo_de_rastreio' | 'valor_devolvido' | 'validade_do_codigo' | 'peca' | 'opcao';
 
 export const O_QUE_ENTRA: Record<Marcador, string> = {
   nome: 'primeiro nome do cliente',
@@ -12,6 +12,8 @@ export const O_QUE_ENTRA: Record<Marcador, string> = {
   codigo_de_rastreio: 'código de rastreio',
   valor_devolvido: 'valor devolvido',
   validade_do_codigo: 'tempo de validade do código',
+  peca: 'nome da peça',
+  opcao: 'cor, tamanho ou volume pedido',
 };
 
 export interface EmailEditavel {
@@ -87,6 +89,18 @@ export const EMAILS_EDITAVEIS: Record<ModeloDeEmail, EmailEditavel> = {
     marcadores: [...DO_PEDIDO, 'valor_devolvido'],
     noAssunto: 'numero_do_pedido',
     fixo: 'O valor devolvido, o total do pedido e o botão são fixos.',
+  },
+  reposicao: {
+    rotulo: 'Sua peça voltou',
+    padrao: {
+      assunto: 'Sua peça voltou: {peca}',
+      saudacao: 'Sua peça voltou',
+      abertura: 'A opção que você pediu está disponível de novo na Bossa.',
+      fechamento: 'Este aviso não reserva a peça: a disponibilidade é confirmada na compra.',
+    },
+    marcadores: ['peca', 'opcao'],
+    noAssunto: 'peca',
+    fixo: 'A peça, a opção, o preço, o botão e a frase que explica por que a pessoa recebeu a mensagem são fixos.',
   },
 };
 

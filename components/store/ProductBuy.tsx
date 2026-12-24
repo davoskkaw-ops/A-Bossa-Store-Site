@@ -6,6 +6,7 @@ import { useEffect, useRef } from 'react';
 import { BagIcon } from '@/components/site/Icons';
 import { formatBRL } from '@/lib/domain/money';
 import { FavoriteButton } from './FavoriteButton';
+import type { TextosDoAviso } from '@/lib/data/types';
 import { AvisoReposicao } from './AvisoReposicao';
 import { colorsOf, esgotamento, findVariant, missingChoice, sizesOf, volumesOf, type ProductView, type Selection } from './product-options';
 import { swatchFor } from './labels';
@@ -68,6 +69,7 @@ export interface ProductBuyProps {
   onAvisoPedido: (sku: string, email: string) => void;
   /** Tentou pedir o aviso sem escolher o tamanho ou o volume. */
   onAvisoSemEscolha: (campo: CampoDeEscolha) => void;
+  textosDoAviso: TextosDoAviso;
 }
 
 export const TEXTO_DA_ESCOLHA: Record<CampoDeEscolha, string> = { cor: 'uma cor', tamanho: 'um tamanho', volume: 'um volume' };
@@ -91,6 +93,7 @@ export function ProductBuy({
   onEmailDoAviso,
   onAvisoPedido,
   onAvisoSemEscolha,
+  textosDoAviso,
 }: ProductBuyProps) {
   const grupoCor = useRef<HTMLFieldSetElement>(null);
   const grupoTamanho = useRef<HTMLFieldSetElement>(null);
@@ -261,6 +264,7 @@ export function ProductBuy({
           onEmail={onEmailDoAviso}
           pedidoPara={variante ? avisosPedidos[variante.sku] : undefined}
           onPedido={onAvisoPedido}
+          textos={textosDoAviso}
           onFaltaEscolha={() => (escolhaQueFalta ? onAvisoSemEscolha(escolhaQueFalta) : undefined)}
         />
       ) : null}

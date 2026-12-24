@@ -8,9 +8,10 @@ import cls from '@/components/admin/admin.module.css';
 import { CascaDaLoja } from '@/components/site/CascaDaLoja';
 import { PaginaAjuda } from '@/components/store/PaginaAjuda';
 import { PaginaPolitica } from '@/components/store/PaginaPolitica';
+import { PreviaDoAviso } from '@/components/store/PreviaDoAviso';
 import { read } from '@/lib/data/repository';
 import { isPolicySlug } from '@/lib/domain/textos-padrao';
-import { emEdicao, LINKS, POLITICAS, situacaoDe, textosDaAjuda } from '@/lib/services/textos';
+import { AVISOS, emEdicao, LINKS, POLITICAS, situacaoDe, textosDaAjuda } from '@/lib/services/textos';
 
 export const metadata: Metadata = { title: 'Prévia dos textos', robots: { index: false, follow: false } };
 
@@ -38,6 +39,15 @@ export default async function PreviaDosTextos({ params }: { params: Promise<{ pa
       <CascaDaLoja rascunho={rascunho}>
         <Faixa temRascunho={temRascunho} grupo="links" />
         <PaginaAjuda {...textos} />
+      </CascaDaLoja>
+    );
+  }
+  if (pagina === 'avisos') {
+    const { textos, temRascunho } = await read((s) => ({ textos: emEdicao(s, AVISOS), temRascunho: situacaoDe(s, AVISOS).temRascunho }));
+    return (
+      <CascaDaLoja>
+        <Faixa temRascunho={temRascunho} grupo="avisos" />
+        <PreviaDoAviso textos={textos} />
       </CascaDaLoja>
     );
   }

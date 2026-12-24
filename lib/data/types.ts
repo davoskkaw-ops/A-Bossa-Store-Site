@@ -108,6 +108,22 @@ export interface RestockRequest {
   /** Conta de quem pediu, quando havia sessão aberta. */
   userId?: string;
   createdAt: string;
+  /** Quando o e-mail "Sua peça voltou" ficou pronto. Ausente = aguardando estoque. */
+  emailPreparedAt?: string;
+}
+
+/** E-mail "Sua peça voltou", pronto na caixa de saída. Como nos pedidos, nada é enviado daqui. */
+export interface RestockEmail {
+  /** Pedido de aviso que a gerou: um pedido não prepara duas. */
+  requestId: string;
+  productId: string;
+  variantId: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  status: 'nao_enviada';
+  createdAt: string;
 }
 
 /** Enquadramento da foto: escala (1 = original, até 3) e deslocamento relativo à foto (-0,5 a 0,5). */
@@ -603,7 +619,7 @@ export interface TextoDeEmail {
   fechamento: string;
 }
 
-export type ModeloDeEmail = 'cadastro' | 'recuperacao' | 'recebido' | 'pagamento' | 'envio' | 'retirada' | 'entrega' | 'devolucao';
+export type ModeloDeEmail = 'cadastro' | 'recuperacao' | 'recebido' | 'pagamento' | 'envio' | 'retirada' | 'entrega' | 'devolucao' | 'reposicao';
 
 /** Sem versão publicada, vale o texto padrão da loja. O rascunho nunca aparece na loja. */
 export interface VersoesDeTexto<T> {
@@ -736,6 +752,8 @@ export interface StoreState {
   settings: SiteSettings;
   /** Textos editados em Configurações. Ausente = todos no padrão. */
   textos?: TextosDaLoja;
+  /** Caixa de saída dos avisos de reposição. Ausente = nenhum preparado. */
+  restockEmails?: RestockEmail[];
   processedWebhookEvents: string[];
   audit: AuditEntry[];
   /** Sessões de acesso. Ausente em estados antigos da prévia: trate como lista vazia. */

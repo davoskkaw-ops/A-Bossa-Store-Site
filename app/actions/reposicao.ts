@@ -12,6 +12,8 @@ export async function pedirAvisoReposicaoAction(pedido: {
   sku: string;
   email: string;
   autorizado: boolean;
+  /** Frase de autorização que estava na tela. */
+  frase: string;
 }): Promise<RespostaDeAviso> {
   const user = await getSessionUser();
   return write((s) =>
@@ -22,6 +24,7 @@ export async function pedirAvisoReposicaoAction(pedido: {
         sku: texto(pedido?.sku, 80),
         email: texto(pedido?.email, 400),
         autorizado: pedido?.autorizado === true,
+        frase: texto(pedido?.frase, 400),
         userId: user?.id,
       },
       new Date(),

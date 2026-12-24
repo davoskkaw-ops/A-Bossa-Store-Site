@@ -3,6 +3,7 @@ import type { ModeloDeEmail, Order, OrderEmail, TextoDeEmail } from '@/lib/data/
 import { EMAILS_EDITAVEIS } from '@/lib/domain/textos-email';
 import type { ModeloEmail } from '@/lib/services/email-moldura';
 import { modeloEmailPedido } from '@/lib/services/emails-pedido';
+import { modeloEmailReposicao } from '@/lib/services/emails-reposicao';
 import { modeloEmailCodigo } from '@/lib/services/verificacao-email';
 
 const PEDIDO: Order = {
@@ -49,6 +50,7 @@ const GERADORES: Record<ModeloDeEmail, Gerar> = {
   retirada: doPedido('retirada', 'envio', RETIRADA),
   entrega: doPedido('entrega', 'entrega'),
   devolucao: doPedido('devolucao', 'devolucao'),
+  reposicao: (texto) => modeloEmailReposicao({ nome: 'Camisa de linho', opcao: 'Marfim · M', precoCents: 18900, slug: 'exemplo' }, texto),
 };
 
 /** Sem texto, `gerar` mostra o padrão da loja. */

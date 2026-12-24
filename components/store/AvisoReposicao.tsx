@@ -4,7 +4,7 @@
 // Pede e-mail e autorização, guarda o pedido no servidor e confirma na própria tela. Nenhum e-mail sai daqui.
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
 import { pedirAvisoReposicaoAction } from '@/app/actions/reposicao';
-import { TEXTO_AUTORIZACAO_REPOSICAO } from '@/lib/domain/reposicao';
+import type { TextosDoAviso } from '@/lib/data/types';
 import { TextField } from './Field';
 import styles from './produto.module.css';
 
@@ -25,6 +25,8 @@ export interface AvisoReposicaoProps {
   onPedido: (sku: string, email: string) => void;
   /** Tentou pedir sem escolher: a página leva o foco até a escolha. */
   onFaltaEscolha: () => void;
+  /** Frase de autorização e mensagem de confirmação, editadas em Configurações. */
+  textos: TextosDoAviso;
 }
 
 export function AvisoReposicao({
@@ -37,8 +39,10 @@ export function AvisoReposicao({
   pedidoPara,
   onPedido,
   onFaltaEscolha,
+  textos,
 }: AvisoReposicaoProps) {
   const [autorizado, setAutorizado] = useState(false);
+  const [frase, setFrase] = useState(textos.autorizacao);
   const [erro, setErro] = useState<{ sku: string; campo: CampoDoErro; texto: string } | null>(null);
   const [pendente, iniciar] = useTransition();
   const formulario = useRef<HTMLFormElement>(null);
@@ -62,7 +66,7 @@ export function AvisoReposicao({
     setErro(null);
     iniciar(async () => {
       try {
-        const r = await pedirAvisoReposicaoAction({ productId, sku, email, autorizado });
+        const r = await pedirAvisoReposicaoAction({ productId, sku, email, autorizado, frase });
         if (r.ok) {
           acabouDePedir.current = true;
           setAutorizado(false);
@@ -70,6 +74,11 @@ export function AvisoReposicao({
           return;
         }
         setErro({ sku, campo: r.campo, texto: r.erro });
+        // A frase mudou com a página aberta: mostra a nova, desmarcada, para a pessoa ler antes de aceitar.
+        if (r.frase) {
+          setFrase(r.frase);
+          setAutorizado(false);
+        }
         const alvo = r.campo === 'email' ? '#aviso-email' : r.campo === 'autorizacao' ? '#aviso-autorizacao' : null;
         if (alvo) formulario.current?.querySelector<HTMLElement>(alvo)?.focus();
       } catch {
@@ -81,7 +90,7 @@ export function AvisoReposicao({
   if (sku && pedidoPara) {
     return (
       <p ref={confirmacao} tabIndex={-1} className={styles.avisoPedido} role="status">
-        <strong>Pedido de aviso guardado.</strong> {opcao ? `${opcao}, para ` : 'Para '}
+        <strong>{textos.confirmacao}</strong> {opcao ? `${opcao}, para ` : 'Para '}
         <span className={styles.avisoEmail}>{pedidoPara}</span>. Nesta prévia, nenhum e-mail é enviado.
       </p>
     );
@@ -125,7 +134,7 @@ export function AvisoReposicao({
           aria-invalid={erroDe('autorizacao') ? true : undefined}
           aria-describedby={erroDe('autorizacao') ? 'aviso-autorizacao-erro' : undefined}
         />
-        <span>{TEXTO_AUTORIZACAO_REPOSICAO}</span>
+        <span>{frase}</span>
       </label>
       {erroDe('autorizacao') ? (
         <p id="aviso-autorizacao-erro" className="field-error" role="alert">

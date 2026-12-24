@@ -4,6 +4,7 @@
 // cor, fotos e disponibilidade acompanhem o item em foco, venha a troca da coluna ou do arrasto na galeria.
 import { useMemo, useState, type CSSProperties } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
+import type { TextosDoAviso } from '@/lib/data/types';
 import { medidasDaColuna, ProductBuy, TEXTO_DA_ESCOLHA, type AvisoDeCompra, type CampoDeEscolha } from './ProductBuy';
 import { ProductGallery } from './ProductGallery';
 import {
@@ -25,6 +26,7 @@ export function ProductPdp({
   favorited,
   email = '',
   avisosPedidos = [],
+  textosDoAviso,
 }: {
   product: ProductView;
   threshold: number;
@@ -34,6 +36,7 @@ export function ProductPdp({
   email?: string;
   /** Variações (SKU) que a conta já pediu para ser avisada. */
   avisosPedidos?: string[];
+  textosDoAviso: TextosDoAviso;
 }) {
   const { add, lines } = useCart();
   const cores = useMemo(() => colorsOf(product), [product]);
@@ -135,6 +138,7 @@ export function ProductPdp({
         onAdicionar={adicionar}
         emailDoAviso={emailDoAviso}
         avisosPedidos={pedidos}
+        textosDoAviso={textosDoAviso}
         onEmailDoAviso={setEmailDoAviso}
         onAvisoPedido={(sku, para) => setPedidos((p) => ({ ...p, [sku]: para }))}
         onAvisoSemEscolha={(campo) => pedirEscolha(campo, 'receber o aviso')}
