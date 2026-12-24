@@ -92,7 +92,7 @@ describe('estorno após envio parcial (E1)', () => {
     expect(o.stockConsumed).toBe(true);
     expect(estoque(SKU_A)).toBe(antesA);
     expect(estoque(SKU_B)).toBe(antesB);
-    expect(o.events.map((e) => e.text)).toContain('Estorno após envio parcial: conciliação manual');
+    expect(o.events.map((e) => e.text)).toContain('Pagamento estornado depois do envio de parte do pedido. A loja está conferindo.');
     expect(o.events.map((e) => e.text)).not.toContain('Pagamento estornado.');
   });
 

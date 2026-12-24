@@ -139,7 +139,7 @@ export function estornarNoEstado(state: StoreState, order: Order, at: string): v
     // Parte do pedido já saiu: as unidades enviadas não voltam ao estoque e o pedido não é cancelado sozinho.
     // A conciliação manual decide o que repor (resolverConciliacao, com 'estornar').
     order.reconciliationNeeded = true;
-    pushEvent(order, 'pagamento', 'Estorno após envio parcial: conciliação manual', at);
+    pushEvent(order, 'pagamento', 'Pagamento estornado depois do envio de parte do pedido. A loja está conferindo.', at);
     return;
   }
   if (order.stockConsumed && naoEntregue) {

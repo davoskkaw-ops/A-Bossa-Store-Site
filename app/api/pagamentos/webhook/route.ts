@@ -23,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
 
   const parsed = parseNotification(rawBody);
   if (!parsed.ok) {
-    await recordIntegrationAlert(`Aviso de pagamento com formato inválido: ${parsed.error}`, new Date());
+    await recordIntegrationAlert('Um aviso de pagamento chegou ilegível ou incompleto e não foi aplicado.', new Date());
     return reply({ error: parsed.error }, 400);
   }
   const notification = parsed.value;
@@ -39,7 +39,7 @@ export async function POST(request: Request): Promise<Response> {
     try {
       const payment = await fetchMercadoPagoPayment(notification.paymentId, token);
       if (payment.currencyId !== 'BRL') {
-        await recordIntegrationAlert(`Pagamento ${notification.paymentId} com moeda divergente: não aplicado.`, new Date());
+        await recordIntegrationAlert(`O pagamento ${notification.paymentId} não foi feito em reais e não foi aplicado ao pedido. Confira no painel do provedor.`, new Date());
         return reply({ error: 'Moeda divergente do pedido.' }, 422);
       }
       status = payment.status;
@@ -47,7 +47,7 @@ export async function POST(request: Request): Promise<Response> {
       amountCents = payment.transactionAmountCents;
     } catch {
       // 502 faz o provedor reenviar o aviso mais tarde.
-      await recordIntegrationAlert(`Consulta do pagamento ${notification.paymentId} falhou. O provedor vai reenviar o aviso.`, new Date());
+      await recordIntegrationAlert(`Não foi possível consultar o pagamento ${notification.paymentId} no provedor. Ele vai avisar de novo.`, new Date());
       return reply({ error: 'Não foi possível consultar o pagamento agora.' }, 502);
     }
   } else {
@@ -70,7 +70,7 @@ export async function POST(request: Request): Promise<Response> {
       ? await contestacaoDoProvedor(aviso, new Date())
       : await applyPaymentEvent(mapped === 'cancelado' ? { ...aviso, status: 'expirado', cancelada: true } : { ...aviso, status: mapped }, new Date());
   if (!outcome.ok) {
-    await recordIntegrationAlert(`Aviso ${notification.eventId} sem pedido correspondente.`, new Date());
+    await recordIntegrationAlert(`O provedor avisou o pagamento ${notification.paymentId}, mas nenhum pedido da loja corresponde a ele. Confira no painel do provedor.`, new Date());
     return reply({ error: outcome.error }, 404);
   }
   return reply({ received: true, duplicate: outcome.duplicate, note: outcome.note }, 200);
