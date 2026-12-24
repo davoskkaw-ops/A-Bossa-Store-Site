@@ -3,6 +3,7 @@ import 'server-only';
 import { read } from '@/lib/data/repository';
 import type { Address, ArtKind, Order, Product } from '@/lib/data/types';
 import { srcPrincipal } from '@/lib/domain/fotos';
+import { eventosParaCliente } from '@/lib/domain/historico-cliente';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
@@ -137,7 +138,11 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
       city: o.address.city,
       uf: o.address.uf,
     },
-    events: o.events.map((e) => ({ at: e.at, text: e.text })),
+    // Histórico na linguagem de quem compra: sem anotações internas da equipe e com a peça pelo nome.
+    events: eventosParaCliente(
+      o.events.map((e) => ({ at: e.at, text: e.text })),
+      Object.fromEntries(o.items.map((i) => [i.sku, i.name])),
+    ),
   };
 }
 

@@ -125,20 +125,5 @@ export function linhaDoPagamento(
     : 'Pagamento: aguardando o Pix';
 }
 
-/** Anotações da equipe que não dizem nada a quem comprou (conferência, fotos, códigos internos, conciliação). */
-const EVENTO_INTERNO =
-  /conferência salva|foto registrada|código de rastreio registrado|expedição liberada|separação reaberta|conciliação resolvida: liberado|pedido dividido/i;
-
-/** Histórico do pedido para o cliente: só os marcos da compra, com a peça pelo nome e a frase iniciada em maiúscula. */
-export function eventosParaCliente(
-  eventos: OrderView['events'],
-  nomes: Readonly<Record<string, string>>,
-): OrderView['events'] {
-  return eventos
-    .filter((e) => !EVENTO_INTERNO.test(e.text))
-    .map((e) => {
-      let texto = e.text.replace(/^marcado como /i, 'Pedido ').replace(/^conciliação resolvida com estorno\..*$/i, 'Pagamento estornado.');
-      for (const [sku, nome] of Object.entries(nomes)) texto = texto.replaceAll(sku, nome);
-      return { at: e.at, text: texto.charAt(0).toUpperCase() + texto.slice(1) };
-    });
-}
+/** Histórico do pedido para o cliente: a regra vive em lib/domain, e a vitrine inteira usa a mesma. */
+export { eventosParaCliente } from '@/lib/domain/historico-cliente';

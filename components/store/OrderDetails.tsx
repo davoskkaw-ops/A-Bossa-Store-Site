@@ -106,7 +106,9 @@ export function EntregaDoPedido({ order }: { order: OrderView }) {
         <p className={s.suave}>{order.shippingLabel}. Pedido encerrado: nada será enviado.</p>
       ) : (
         <>
-          <p className={s.suave}>{order.shippingLabel}. Prazo confirmado após a aprovação do pagamento.</p>
+          <p className={s.suave}>
+            {order.shippingLabel}.{order.paymentStatus === 'pendente' ? ' Prazo confirmado após a aprovação do pagamento.' : ''}
+          </p>
           {order.trackingCode ? (
             <p>
               Código de rastreio: <strong>{order.trackingCode}</strong>

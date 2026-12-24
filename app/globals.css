@@ -324,6 +324,16 @@ textarea {
     transition: none;
   }
 }
+/* Lista de opções sem o recuo interno do navegador: o valor começa na mesma linha do rótulo, em qualquer aparelho. */
+.select,
+.field--flutua .select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8' fill='none' stroke='%2339271f' stroke-width='1.4'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 15px center;
+}
 .hint {
   font-size: 13px;
   color: var(--texto-suave);
@@ -425,95 +435,8 @@ textarea {
 }
 
 /* Cartões de produto */
-.grid-products {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(18px, 2.4vw, 32px) clamp(12px, 1.6vw, 22px);
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-@media (min-width: 900px) {
-  .grid-products {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-@media (min-width: 1200px) {
-  .grid-products {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.product-card {
-  position: relative;
-  display: block;
-  text-decoration: none;
-}
-.product-card__media {
-  position: relative;
-  aspect-ratio: 3 / 4;
-  background: var(--linho);
-  overflow: hidden;
-}
-.product-card__media > svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  transition: opacity 0.5s var(--ease), transform 0.8s var(--ease);
-}
-.product-card__alt {
-  opacity: 0;
-}
+
 /* Toque (sem mouse): as duas fotos viram uma faixa que se desliza; o toque simples abre a peça. */
-@media (hover: none) {
-  .product-card__media--strip {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    touch-action: pan-x;
-    scrollbar-width: none;
-  }
-  .product-card__media--strip::-webkit-scrollbar {
-    display: none;
-  }
-  .product-card__media--strip > svg {
-    position: relative;
-    inset: auto;
-    flex: 0 0 100%;
-    scroll-snap-align: start;
-  }
-  .product-card__media--strip > .product-card__alt {
-    opacity: 1;
-  }
-}
-.product-card:hover .product-card__alt,
-.product-card:focus-visible .product-card__alt {
-  opacity: 1;
-}
-.product-card__name {
-  margin: 12px 0 2px;
-  /* Duas linhas reservadas: preço e categoria ficam na mesma altura em todo o grid (guia, página 9). */
-  min-height: 2.4em;
-  font-family: var(--serif);
-  font-size: 22px;
-  line-height: 1.2;
-  color: var(--cafe);
-}
-.product-card__price {
-  font-size: 15px;
-  color: var(--cacau);
-}
-.product-card__flag {
-  position: absolute;
-  left: 10px;
-  top: 10px;
-  z-index: 1;
-}
-.product-card__out {
-  position: absolute;
-  inset: auto 10px 10px;
-  z-index: 1;
-}
 
 /* Tabelas e painéis administrativos */
 .table-wrap {
@@ -776,151 +699,10 @@ textarea {
 }
 
 /* Menu em tela cheia (opção B do guia, página 5) */
-.menu-panel {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: var(--marfim);
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  overflow-y: auto;
-}
-.menu-panel__inner {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  min-height: 100%;
-  max-width: var(--max);
-  width: 100%;
-  margin: 0 auto;
-  padding: 24px var(--gutter) 40px;
-  gap: 32px;
-}
-@media (min-width: 900px) {
-  .menu-panel__inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: center;
-  }
-}
-.menu-panel__top {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-.menu-panel__list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-}
-.menu-panel__dest {
-  width: 100%;
-  text-align: left;
-  background: transparent;
-  border: 0;
-  padding: 6px 0;
-  cursor: pointer;
-  font-family: var(--serif);
-  font-size: clamp(34px, 5vw, 64px);
-  color: var(--cafe);
-  line-height: 1.1;
-}
+
 /* Hierarquia do menu (guia, página 5): Novidades pequeno, Feminino e Masculino grandes, Complementos médio. */
-.menu-panel__dest--sm {
-  font-size: clamp(20px, 2.2vw, 28px);
-}
-.menu-panel__dest--md {
-  font-size: clamp(30px, 3.8vw, 50px);
-}
-.menu-panel__dest--lg {
-  font-size: clamp(44px, 6.6vw, 88px);
-}
-.menu-panel__dest[aria-expanded='true'] {
-  font-style: italic;
-}
-.menu-panel__sub {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 18px;
-  margin: 6px 0 12px;
-  padding: 0;
-  list-style: none;
-}
-.menu-panel__sub a {
-  font-size: 16px;
-  text-decoration: none;
-  border-bottom: 1px solid transparent;
-}
-.menu-panel__sub a:hover {
-  border-color: var(--cafe);
-}
-.menu-panel__media {
-  position: relative;
-  aspect-ratio: 4 / 5;
-  max-height: 70vh;
-  width: 100%;
-  overflow: hidden;
-  background: var(--linho);
-}
-.menu-panel__media svg {
-  width: 100%;
-  height: 100%;
-}
-.menu-panel__legal {
-  font-size: 13px;
-  color: var(--texto-suave);
-}
 
 /* Busca */
-.search-panel {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  background: var(--marfim);
-  overflow-y: auto;
-}
-.search-panel__inner {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 24px var(--gutter) 48px;
-}
-.search-panel__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 1px solid var(--cafe);
-  padding-bottom: 6px;
-}
-.search-panel__input {
-  flex: 1;
-  min-height: 56px;
-  border: 0;
-  background: transparent;
-  font-family: var(--serif);
-  font-size: clamp(26px, 3.6vw, 44px);
-  color: var(--cafe);
-}
-.search-panel__input:focus {
-  outline: none;
-}
-.search-panel__results {
-  list-style: none;
-  margin: 24px 0 0;
-  padding: 0;
-  display: grid;
-  gap: 4px;
-}
-.search-panel__results a {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--linha);
-  text-decoration: none;
-}
-.search-panel__results a:hover {
-  color: var(--cacau);
-}
 
 /* Sacola lateral */
 .drawer-backdrop {
@@ -1075,21 +857,25 @@ textarea {
   height: 100%;
   object-fit: contain;
 }
-/* Pix: símbolo oficial e o nome ao lado, como na referência. */
-.site-footer__pix {
-  grid-auto-flow: column;
-  gap: 4px;
-  padding: 0 8%;
+/* Pix: símbolo oficial e o nome ao lado, como na referência. Mesma largura das outras bandeiras. */
+.site-footer__pay li.site-footer__pix {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7%;
 }
-.site-footer__pix img {
-  width: auto;
-  height: 52%;
+.site-footer__pay li.site-footer__pix img {
+  flex: none;
+  width: 27%;
+  height: auto;
+  aspect-ratio: 1 / 1;
 }
 .site-footer__pix span {
-  font-size: clamp(11px, 1.3vw, 16px);
+  font-size: clamp(11px, 1.25vw, 15px);
   font-weight: 500;
   line-height: 1;
-  color: #8a8f93;
+  letter-spacing: 0.01em;
+  color: #4b5157;
 }
 /* A palavra ocupa cerca de 90% da área útil, medida pelas letras visíveis (o desenho não tem margens). */
 .site-footer__wordmark {

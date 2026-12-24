@@ -20,6 +20,7 @@ import {
 import { SimularPagamento } from '@/components/store/SimularPagamento';
 import s from '@/components/store/checkout.module.css';
 import { AcompanharPagamento } from './AcompanharPagamento';
+import { situacaoDoPedido } from '../../conta/situacao';
 
 export const metadata: Metadata = {
   title: 'Pedido',
@@ -44,7 +45,7 @@ export default async function PedidoPage({ params }: { params: Params }) {
   const encerradoSemPagar = order.paymentStatus === 'expirado' || (pendente && order.paymentMethod === 'pix' && pixVencido);
   const podeTentarDeNovo = order.paymentStatus === 'recusado' || order.paymentStatus === 'expirado';
   // Pedido cancelado antes de pagar também fica com o pagamento "expirado": o histórico diz qual foi o caso.
-  const cancelado = order.events.some((e) => e.text.includes('cancelado:'));
+  const cancelado = order.events.some((e) => /cancelado:/i.test(e.text));
 
   // Miniaturas no mesmo desenho do resumo do checkout: a peça na cor comprada.
   const noCorpo = fotosNoCorpoPorSku(produtos);
@@ -54,7 +55,8 @@ export default async function PedidoPage({ params }: { params: Params }) {
     return miniaturaDoResumo(peca ? toSnapshot(peca) : undefined, i.optionsLabel, variante ? noCorpo[variante.sku] : undefined);
   });
 
-  const entrega = pendente && order.fulfillment === 'a_separar' ? 'Começa após o pagamento' : order.fulfillmentLabel;
+  // Mesmos nomes de entrega de Minha conta (Confirmado, Em preparação, Em transporte, Entregue).
+  const entrega = situacaoDoPedido(order, new Date()).entrega.texto;
   const tomDoPagamento = order.paymentStatus === 'aprovado' ? 'ok' : order.paymentStatus === 'recusado' ? 'erro' : undefined;
 
   return (
