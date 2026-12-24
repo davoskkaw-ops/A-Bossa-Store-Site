@@ -23,7 +23,7 @@ export default async function Verbas({ searchParams }: { searchParams: Promise<{
         verbas={aguardando.map((v) => ({
           ...v,
           foto: v.productId ? fotosPecas.get(v.productId) : undefined,
-          fotoCriativo: v.criativo ? fotosCriativos.get(v.criativo.jobId)?.src : undefined,
+          fotoCriativo: v.criativo ? fotosCriativos.get(v.criativo.jobId) : undefined,
         }))}
       />
 

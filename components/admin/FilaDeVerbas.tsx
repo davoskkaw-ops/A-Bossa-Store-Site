@@ -5,6 +5,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { autorizarVerbaAction, recusarVerbaAction } from '@/app/actions/admin';
 import styles from '@/app/admin/admin.module.css';
+import type { FotoDaPeca } from '@/app/estudio/dados';
+import { MiniaturaDaPeca } from '@/app/estudio/MiniaturaDaPeca';
 import { TextField } from '@/components/store/Field';
 import { parseBRLToCents } from '@/lib/domain/money';
 import type { VerbaPedida } from '@/lib/services/campaigns';
@@ -15,7 +17,7 @@ import { StatusMsg } from './StatusMsg';
 import { Badge, Miniatura, Vazio } from './ui';
 import { useAcao, type Aviso } from './useAcao';
 
-export type VerbaNaTela = VerbaPedida & { foto?: string; fotoCriativo?: string };
+export type VerbaNaTela = VerbaPedida & { foto?: string; fotoCriativo?: FotoDaPeca };
 
 export function FilaDeVerbas({ verbas }: { verbas: VerbaNaTela[] }) {
   const [decidida, setDecidida] = useState('');
@@ -130,7 +132,7 @@ function Pedido({ v, aoDecidir, aoFalhar }: { v: VerbaNaTela; aoDecidir: (mensag
             <dt>Criativo aprovado</dt>
             {v.criativo ? (
               <dd className={styles.peca}>
-                <Miniatura src={v.fotoCriativo} alt="Foto do criativo aprovado" />
+                <span className={styles.mini}><MiniaturaDaPeca foto={v.fotoCriativo} alt="Foto do criativo aprovado" sizes="64px" /></span>
                 <span>
                   {v.criativo.titulo ?? v.criativo.legenda}
                   <span className={styles.sub}>
