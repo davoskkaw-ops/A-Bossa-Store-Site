@@ -5,7 +5,7 @@ import { arquivarTentativa } from '@/lib/domain/tentativas';
 import { formatBRL } from '@/lib/domain/money';
 import { canTransitionPayment, isLateApproval, PAYMENT_LABEL } from '@/lib/domain/orders';
 import { recebimentoEmAberto, valorPago } from '@/lib/domain/recebimento';
-import { anotarRestante } from '@/lib/domain/reembolso';
+import { anotarRestante, itensQueNaoSairam, temOutroPagamento } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
 import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';
@@ -131,24 +131,27 @@ function aplicarNaTentativaAnterior(
   return feito('Tentativa anterior paga: enviado para conciliação.');
 }
 
-/** Pagamento estornado por inteiro: devolve o estoque do que não saiu e encerra o pedido. Dentro de uma escrita. */
+/**
+ * Pagamento estornado por inteiro: devolve o estoque do que não saiu, encerra o pedido e a conferência do pagamento.
+ * Dentro de uma escrita. Um segundo pagamento ainda preso ao pedido mantém a conferência aberta.
+ */
 export function estornarNoEstado(state: StoreState, order: Order, at: string): void {
   const naoEntregue = !pecaSaiu(order);
+  const parteEnviada = naoEntregue && (order.packages ?? []).some((p) => !!p.shippedAt);
   order.payment.status = 'estornado';
-  if (naoEntregue && (order.packages ?? []).some((p) => !!p.shippedAt)) {
-    // Parte do pedido já saiu: as unidades enviadas não voltam ao estoque e o pedido não é cancelado sozinho.
-    // A conciliação manual decide o que repor (resolverConciliacao, com 'estornar').
-    order.reconciliationNeeded = true;
-    pushEvent(order, 'pagamento', 'Pagamento estornado depois do envio de parte do pedido. A loja está conferindo.', at);
-    return;
-  }
+  order.reconciliationNeeded = temOutroPagamento(order);
   if (order.stockConsumed && naoEntregue) {
-    state.products = restock(state.products, itemsOf(order));
-    // Sem isto, fechar a conciliação do mesmo pedido devolveria as peças ao estoque outra vez.
+    state.products = restock(state.products, itemsOf({ ...order, items: itensQueNaoSairam(order) }));
+    // Sem isto, outro encerramento do mesmo pedido devolveria as peças ao estoque outra vez.
     order.stockConsumed = false;
   }
   if (naoEntregue) order.fulfillment = 'cancelado';
-  pushEvent(order, 'pagamento', 'Pagamento estornado.', at);
+  pushEvent(
+    order,
+    'pagamento',
+    parteEnviada ? 'Pagamento estornado depois do envio de parte do pedido. O restante não será enviado.' : 'Pagamento estornado.',
+    at,
+  );
 }
 
 export function tentativaDoAviso(o: Order, providerRef: string | undefined): PaymentAttempt | undefined {

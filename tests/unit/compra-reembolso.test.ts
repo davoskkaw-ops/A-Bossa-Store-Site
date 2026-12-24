@@ -81,11 +81,12 @@ describe('T06: devolução de parte do valor', () => {
     expect(devolver(1, 'dev-3').ok).toBe(false);
   });
 
-  it('pedido em conciliação devolvido por inteiro não repõe o estoque duas vezes ao fechar a conciliação', () => {
+  it('pedido em conciliação devolvido por inteiro sai da conciliação e repõe o estoque uma vez só', () => {
     const antes = estoque();
     o.reconciliationNeeded = true;
     devolver(o.totalCents, 'dev-1');
-    expect(resolverConciliacao(getState(), o.id, 'estornar', MOTIVO, ATOR, AGORA).ok).toBe(true);
+    expect(o.reconciliationNeeded).toBe(false);
+    expect(resolverConciliacao(getState(), o.id, 'estornar', MOTIVO, ATOR, AGORA).ok).toBe(false);
     expect(estoque()).toBe(antes + 1);
     expect(totalDevolvido(o)).toBe(o.totalCents);
   });

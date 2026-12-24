@@ -54,3 +54,15 @@ export function registrarReembolso(state: StoreState, orderId: string, input: Re
   prepararEmailsDeDevolucao(state, o, now);
   return ok(completo ? 'Devolução registrada. O valor total do pedido foi devolvido.' : 'Devolução registrada.');
 }
+
+/** Pedido já estornado que ainda tinha dinheiro para conferir (segundo pagamento ou aviso com outro valor): a gestão diz o que fez. */
+export function concluirConferenciaDoEstornado(state: StoreState, orderId: string, motivo: string, actor: string, now: Date): Resultado {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (o.payment.status !== 'estornado' || !o.reconciliationNeeded) return falha('Este pedido não tem valor para conferir depois do estorno.');
+  const erro = motivoValido(String(motivo ?? ''));
+  if (erro) return { ok: false, erro, erros: { motivo: erro } };
+  o.reconciliationNeeded = false;
+  registrarNoPedido(state, o, actor, `conferência concluída depois do estorno. O que foi feito: ${motivo.trim()}.`, now, true);
+  return ok('Conferência concluída.');
+}

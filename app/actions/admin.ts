@@ -9,7 +9,7 @@ import type { Role, StoreState } from '@/lib/data/types';
 import { cancelarPedidoComCobranca } from '@/lib/services/cancelamento';
 import * as Contestacao from '@/lib/services/contestacao';
 import { aceitarRecebido, devolverRecebido } from '@/lib/services/recebimento';
-import { registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
+import { concluirConferenciaDoEstornado, registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
 import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 import * as Catalogo from '@/lib/services/admin-catalog';
 import * as Expedicao from '@/lib/services/fulfillment';
@@ -51,6 +51,11 @@ export async function resolverConciliacaoAction(
   motivo: string,
 ): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Expedicao.resolverConciliacao(s, orderId, decisao, motivo, a, n));
+}
+
+/** Pedido já estornado com outro valor para conferir: a gestão diz o que fez e encerra a conferência. */
+export async function concluirConferenciaAction(orderId: string, motivo: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => concluirConferenciaDoEstornado(s, orderId, motivo, a, n));
 }
 
 /** Pagamento com valor diferente do total: só a gestão decide, uma vez, se aceita ou devolve o que entrou. */

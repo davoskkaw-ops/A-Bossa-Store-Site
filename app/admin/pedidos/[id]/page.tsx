@@ -95,6 +95,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         },
         emVolumes: !!o.packages?.length,
         emSeparacao: o.fulfillment === 'em_separacao',
+        estorno: o.payment.status === 'estornado' ? { em: o.refunds?.at(-1)?.at, por: o.refunds?.at(-1)?.actor } : undefined,
         podeEstornarConciliacao: !pecaSaiu(o),
         aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0,
         valorDiferente: podeGestao && recebido ? { totalCents: o.totalCents, recebidoCents: recebido.amountCents } : undefined,
@@ -119,7 +120,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />
       </PageHead>
 
-      {v.conciliacao ? (
+      {v.conciliacao && v.acoes.estorno ? (
+        <Aviso titulo="Em conciliação">O pagamento foi estornado, e ainda há outro valor deste pedido para conferir{podeGestao ? ', em Ações' : ' pela gestão'}.</Aviso>
+      ) : v.conciliacao ? (
         <Aviso titulo="Em conciliação">{v.emConferencia ? 'O pagamento chegou com valor diferente do total.' : 'O pagamento precisa de conferência.'} A separação fica parada até a decisão{podeGestao ? '' : ' da gestão'}.</Aviso>
       ) : null}
 

@@ -8,12 +8,13 @@ import { parseBRLToCents } from '@/lib/domain/money';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
 import { ContestacaoAcoes, type ContestacaoTela } from './ContestacaoAcoes';
-import { reais } from './format';
+import { dataHora, quemRegistrou, reais } from './format';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { ValorDiferente, type ValorDiferenteTela } from './ValorDiferente';
 import {
   cancelarPedidoAction,
+  concluirConferenciaAction,
   iniciarSeparacaoAction,
   marcarDisponivelAction,
   marcarEntregueAction,
@@ -41,6 +42,8 @@ export interface AcoesPedido {
   valorDiferente?: ValorDiferenteTela;
   /** Ausente para a expedição, que só vê o aviso de retenção. */
   contestacao?: ContestacaoTela;
+  /** Preenchido quando todo o valor voltou ao cliente. */
+  estorno?: { em?: string; por?: string };
   /** Peça que já saiu não se estorna pela conciliação. */
   podeEstornarConciliacao: boolean;
 }
@@ -114,7 +117,25 @@ export function OrderActions(a: AcoesPedido) {
         ) : null}
       </section>
 
-      {a.podeGestao && a.emConciliacao && !a.valorDiferente ? (
+      {a.estorno ? (
+        <section aria-labelledby="acao-estornado" className={cls.stack}>
+          <h3 id="acao-estornado">Estorno</h3>
+          <p style={{ margin: 0 }}>{textoDoEstorno(a.estorno)}</p>
+        </section>
+      ) : null}
+
+      {a.podeGestao && a.emConciliacao && a.estorno ? (
+        <section aria-labelledby="acao-conferencia" className={cls.stack}>
+          <h3 id="acao-conferencia">Valor a conferir</h3>
+          <p style={{ margin: 0 }}>Depois do estorno, ainda há um pagamento deste pedido para conferir no painel do provedor. Veja o histórico, resolva por lá e registre aqui o que foi feito.</p>
+          <form onSubmit={(e) => { e.preventDefault(); acao.executar(() => concluirConferenciaAction(a.orderId, motivoConciliacao)); }}>
+            <AreaField id="motivo-conferencia" label="O que foi feito" value={motivoConciliacao} onChange={(e) => setMotivoConciliacao(e.target.value)} required minLength={3} maxLength={200} />
+            <button type="submit" className="btn btn--primary" disabled={acao.pendente || motivoConciliacao.trim().length < 3}>Concluir a conferência</button>
+          </form>
+        </section>
+      ) : null}
+
+      {a.podeGestao && a.emConciliacao && !a.valorDiferente && !a.estorno ? (
         <section aria-labelledby="acao-conciliacao" className={cls.stack}>
           <h3 id="acao-conciliacao">Conciliação</h3>
           <p style={{ margin: 0 }}>{a.podeEstornarConciliacao ? 'Libere para expedição, se houver estoque, ou registre o estorno.' : 'O pedido já saiu da loja: a devolução do valor é registrada em Estorno.'}</p>
@@ -164,6 +185,11 @@ export function OrderActions(a: AcoesPedido) {
       ) : null}
     </div>
   );
+}
+
+function textoDoEstorno({ em, por }: { em?: string; por?: string }): string {
+  if (!em || !por) return 'O pagamento foi estornado por inteiro.';
+  return `O pagamento foi estornado por inteiro em ${dataHora(em)}, ${por === 'pagamento' ? 'por aviso do provedor de pagamento' : `por ${quemRegistrou(por)}`}.`;
 }
 
 function EstornoForm({ orderId, restanteCents, emContestacao, acao }: { orderId: string; restanteCents: number; emContestacao: boolean; acao: ReturnType<typeof useAcao> }) {
