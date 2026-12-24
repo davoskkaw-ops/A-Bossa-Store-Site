@@ -68,7 +68,8 @@
   text-underline-offset: 5px;
 }
 .nav a[aria-current='page'] {
-  background: var(--bento);
+  background: var(--cafe);
+  color: var(--marfim);
 }
 .nav svg {
   width: 26px;
