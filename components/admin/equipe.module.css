@@ -1,0 +1,34 @@
+/* Equipe e acesso: ações da linha e a janela que confirma. */
+.acoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+.acoes button {
+  text-align: left;
+}
+.resultado:focus {
+  outline: none;
+}
+.janela {
+  width: min(460px, calc(100vw - 32px));
+  padding: 28px 24px 24px;
+  border: 1px solid var(--traco);
+  background: var(--marfim);
+  color: var(--cafe);
+}
+.janela::backdrop {
+  background: rgba(57, 39, 31, 0.36);
+}
+.janela p {
+  margin: 12px 0 22px;
+  line-height: 1.5;
+}
+.botoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.botoes button {
+  flex: 1 1 160px;
+}

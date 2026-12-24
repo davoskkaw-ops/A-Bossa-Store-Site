@@ -8,6 +8,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+/** Por que a pessoa voltou do segundo passo. */
+const AVISOS: Record<string, string> = {
+  tempo: 'O tempo para digitar o código acabou. Entre de novo com a sua senha.',
+  tentativas: 'Foram cinco códigos errados. Entre de novo com a sua senha.',
+};
+
 export default async function EntrarPage({
   searchParams,
 }: {
@@ -15,5 +21,5 @@ export default async function EntrarPage({
 }) {
   const params = await searchParams;
   const raw = Array.isArray(params.next) ? params.next[0] : params.next;
-  return <LoginForm next={safeNext(raw ?? null)} />;
+  return <LoginForm next={safeNext(raw ?? null)} aviso={typeof params.aviso === 'string' ? AVISOS[params.aviso] : undefined} />;
 }

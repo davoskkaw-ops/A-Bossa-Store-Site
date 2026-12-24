@@ -12,6 +12,7 @@ import { regraLucroTexto } from '@/lib/domain/finance';
 import { pendenciasDosLinks } from '@/lib/domain/textos';
 import { contagensParaResolver, resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
+import { alertasDeAcesso } from '@/lib/services/limite-de-acesso';
 import { LINKS, publicado } from '@/lib/services/textos';
 import styles from './admin.module.css';
 
@@ -32,6 +33,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     para: contagensParaResolver(s),
     verbas: verbasAguardando(s),
     links: pendenciasDosLinks(publicado(s, LINKS)),
+    acesso: alertasDeAcesso(s, agora).length,
     recentes: [...s.orders]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number - a.number)
       .slice(0, 3)
@@ -109,6 +111,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
               <LinhaResolver numero={dados.verbas} unidade="campanhas" texto="Verbas de campanha à espera" href={`/admin/financeiro/verbas?periodo=${periodo}`} />
             ) : null}
             <PendenciasDosLinks {...dados.links} />
+            {dados.acesso > 0 ? (
+              <LinhaResolver numero={dados.acesso} unidade="alertas" texto="Alertas de acesso" href="/admin/avisos#avisos-acesso" />
+            ) : null}
           </ul>
         </section>
       </div>

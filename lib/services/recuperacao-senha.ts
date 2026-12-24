@@ -7,7 +7,8 @@ import { hashPassword } from '@/lib/auth/password';
 import { resolveAuthSecret } from '@/lib/auth/session-token';
 import { read, write } from '@/lib/data/repository';
 import type { Role } from '@/lib/data/types';
-import { isAccountActive, revokeAllSessions } from '@/lib/domain/sessions';
+import { isAccountActive } from '@/lib/domain/sessions';
+import { encerrarAcessos } from './acesso';
 import {
   calcularExpiracao,
   conferirCodigo,
@@ -98,7 +99,7 @@ export async function redefinirSenhaComCodigo(
       return { ok: false, error: 'Não foi possível criar uma nova senha para este e-mail. Fale com o atendimento.' };
     }
     user.passwordHash = hashPassword(novaSenha);
-    revokeAllSessions(s.sessions ?? [], user.id, agora);
+    encerrarAcessos(s, user.id, new Date(agora));
     s.audit.push({ at: agora, actor: user.name, area: 'conta', text: 'Senha redefinida com código enviado ao e-mail da conta.' });
     return { ok: true, userId: user.id, roles: user.roles };
   });

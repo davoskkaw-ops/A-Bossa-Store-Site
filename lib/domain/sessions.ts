@@ -7,8 +7,13 @@ export const INTERNAL_SESSION_TTL_SECONDS = 60 * 60 * 8;
 
 const INTERNAL_ROLES: Role[] = ['gestao', 'expedicao', 'estudio'];
 
+/** Conta da equipe: tem pelo menos um papel interno. */
+export function isInternalAccount(roles: Role[]): boolean {
+  return roles.some((r) => INTERNAL_ROLES.includes(r));
+}
+
 export function sessionTtlSeconds(roles: Role[]): number {
-  return roles.some((r) => INTERNAL_ROLES.includes(r)) ? INTERNAL_SESSION_TTL_SECONDS : CLIENT_SESSION_TTL_SECONDS;
+  return isInternalAccount(roles) ? INTERNAL_SESSION_TTL_SECONDS : CLIENT_SESSION_TTL_SECONDS;
 }
 
 export function isAccountActive(user: Pick<UserAccount, 'disabledAt'>): boolean {
@@ -16,8 +21,12 @@ export function isAccountActive(user: Pick<UserAccount, 'disabledAt'>): boolean 
 }
 
 /** Uma sessão vale se existe, é do mesmo usuário e não foi revogada. */
+export function findActiveSession(sessions: SessionRecord[], sid: string, userId: string): SessionRecord | undefined {
+  return sessions.find((s) => s.id === sid && s.userId === userId && !s.revokedAt);
+}
+
 export function isSessionActive(sessions: SessionRecord[], sid: string, userId: string): boolean {
-  return sessions.some((s) => s.id === sid && s.userId === userId && !s.revokedAt);
+  return !!findActiveSession(sessions, sid, userId);
 }
 
 export function openSession(sessions: SessionRecord[], id: string, userId: string, nowIso: string): SessionRecord {
@@ -28,17 +37,17 @@ export function openSession(sessions: SessionRecord[], id: string, userId: strin
 
 /** Revoga uma sessão do próprio usuário. Não revoga sessão de outra conta. Retorna true se revogou. */
 export function revokeSession(sessions: SessionRecord[], sid: string, userId: string, nowIso: string): boolean {
-  const target = sessions.find((s) => s.id === sid && s.userId === userId && !s.revokedAt);
+  const target = findActiveSession(sessions, sid, userId);
   if (!target) return false;
   target.revokedAt = nowIso;
   return true;
 }
 
-/** Revoga todas as sessões ativas do usuário. Retorna quantas foram encerradas. */
-export function revokeAllSessions(sessions: SessionRecord[], userId: string, nowIso: string): number {
+/** Revoga todas as sessões ativas do usuário, menos a indicada em `exceptSid`. Retorna quantas foram encerradas. */
+export function revokeAllSessions(sessions: SessionRecord[], userId: string, nowIso: string, exceptSid?: string): number {
   let count = 0;
   for (const s of sessions) {
-    if (s.userId === userId && !s.revokedAt) {
+    if (s.userId === userId && !s.revokedAt && s.id !== exceptSid) {
       s.revokedAt = nowIso;
       count++;
     }
@@ -51,4 +60,10 @@ export function listActiveSessions(sessions: SessionRecord[], userId: string): S
   return sessions
     .filter((s) => s.userId === userId && !s.revokedAt)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+
+/** Sessões da conta que ainda valem: nem encerradas, nem vencidas pelo prazo do papel. */
+export function sessoesVigentes(sessions: SessionRecord[], user: Pick<UserAccount, 'id' | 'roles'>, agora: Date): SessionRecord[] {
+  const desde = agora.getTime() - sessionTtlSeconds(user.roles) * 1000;
+  return listActiveSessions(sessions, user.id).filter((s) => Date.parse(s.createdAt) > desde);
 }

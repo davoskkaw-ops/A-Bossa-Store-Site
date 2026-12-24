@@ -220,6 +220,17 @@ export interface CustomerPreferences {
   frequencia: 'semanal' | 'mensal';
 }
 
+/** Verificação em duas etapas de uma conta interna. Nada daqui sai do servidor. */
+export interface TwoFactor {
+  /** Segredo do aplicativo autenticador, em Base32. */
+  secret: string;
+  enabledAt: string;
+  /** Passo (30 segundos) do último código aceito: ele não vale de novo. */
+  lastStep: number;
+  /** Hash de cada código de recuperação ainda não usado. */
+  recoveryHashes: string[];
+}
+
 export interface UserAccount {
   id: string;
   name: string;
@@ -232,6 +243,8 @@ export interface UserAccount {
   addresses: Address[];
   /** Preferências de canal e de alerta. Ausente = padrão (ver lib/domain/preferences.ts). */
   preferences?: CustomerPreferences;
+  /** Verificação em duas etapas (contas internas). Ausente = desligada. */
+  twoFactor?: TwoFactor;
   createdAt: string;
   /** Conta desativada: não entra e nenhuma sessão vale, mas os dados são mantidos. */
   disabledAt?: string;
@@ -243,6 +256,27 @@ export interface SessionRecord {
   userId: string;
   createdAt: string;
   revokedAt?: string;
+  /** Quando a sessão passou pela verificação em duas etapas. Ausente = entrou só com a senha. */
+  verifiedAt?: string;
+  /** Segredo mostrado na tela de ligar ou trocar o aplicativo, ainda sem confirmação. Vale só nesta sessão. */
+  twoFactorSetup?: { secret: string; createdAt: string };
+}
+
+/** Entrada à espera do segundo passo: a senha conferiu e ainda não há sessão. */
+export interface PendingEntry {
+  id: string;
+  userId: string;
+  expiresAt: string;
+  /** Códigos errados nesta tentativa. */
+  attempts: number;
+}
+
+/** Tentativa contada no limite por endereço IP. Nunca guarda e-mail, senha ou código. */
+export interface AccessAttempt {
+  ip: string;
+  /** 'entrada' = senha ou código de entrada errado; 'codigo' = pedido de código de cadastro ou de nova senha. */
+  kind: 'entrada' | 'codigo';
+  at: string;
 }
 
 /**
@@ -724,7 +758,7 @@ export interface StockMovement {
 export interface AuditEntry {
   at: string;
   actor: string;
-  area: 'pedidos' | 'estoque' | 'produtos' | 'vitrine' | 'conteudo' | 'campanhas' | 'conta' | 'config' | 'integracoes';
+  area: 'pedidos' | 'estoque' | 'produtos' | 'vitrine' | 'conteudo' | 'campanhas' | 'conta' | 'config' | 'integracoes' | 'acesso';
   text: string;
 }
 
@@ -758,6 +792,10 @@ export interface StoreState {
   audit: AuditEntry[];
   /** Sessões de acesso. Ausente em estados antigos da prévia: trate como lista vazia. */
   sessions: SessionRecord[];
+  /** Entradas à espera do código da verificação em duas etapas. Ausente = nenhuma. */
+  pendingEntries?: PendingEntry[];
+  /** Tentativas recentes por endereço IP. Ausente = nenhuma. */
+  accessAttempts?: AccessAttempt[];
   /** Códigos de verificação do cadastro. Ausente em estados antigos: trate como lista vazia. */
   emailVerifications?: EmailVerificationRecord[];
   messages: SupportMessage[];

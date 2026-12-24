@@ -41,7 +41,7 @@ function IconeOlho({ riscado }: { riscado: boolean }) {
 }
 
 /** Senha com o rótulo dentro do campo e o botão de mostrar ou ocultar à direita, dentro do mesmo campo. */
-function CampoSenha({
+export function CampoSenha({
   id,
   name,
   label,
@@ -149,7 +149,7 @@ function Separador() {
   return <p className={styles.ou}>ou</p>;
 }
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, aviso }: { next: string; aviso?: string }) {
   const [state, formAction, pending] = useActionState<AuthState, FormData>(loginAction, {});
   // Validação no navegador para feedback imediato. O servidor valida de novo ao enviar.
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
@@ -177,9 +177,9 @@ export function LoginForm({ next }: { next: string }) {
           <Separador />
           <form action={formAction} onSubmit={onSubmit} aria-labelledby="entrar-titulo" noValidate>
             <input type="hidden" name="next" value={next} />
-            {state.error ? (
+            {state.error || aviso ? (
               <p className={`notice notice--erro ${styles.erroGeral}`} role="alert">
-                {state.error}
+                {state.error ?? aviso}
               </p>
             ) : null}
             <TextField
@@ -465,7 +465,7 @@ export function RecoverForm({ next }: { next: string }) {
  * Código de seis dígitos. Um único campo de verdade (aceita colagem com espaços ou hífen, teclado numérico e o
  * preenchimento automático do aparelho) fica sobre seis casas que mostram os números e a posição do foco.
  */
-function CampoCodigo({
+export function CampoCodigo({
   id,
   valor,
   aoMudar,

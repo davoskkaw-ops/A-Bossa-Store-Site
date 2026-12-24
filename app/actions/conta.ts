@@ -13,6 +13,7 @@ import {
 } from '@/components/store/checkout-rules';
 import { normalizarPreferencias } from '@/lib/domain/preferences';
 import { ANEXO_LIMITE_BYTES, campoDeArquivoVazio, type AnexoInput } from '@/lib/domain/atendimento';
+import { encerrarAcessos } from '@/lib/services/acesso';
 import { cancelarPeloCliente, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
 
 export interface AccountState {
@@ -148,11 +149,14 @@ export async function changePasswordAction(_prev: AccountState, formData: FormDa
   if (Object.keys(errors).length > 0) return { ok: false, errors };
 
   const hash = hashPassword(next);
-  await write((s) => {
+  const encerradas = await write((s) => {
     const u = s.users.find((x) => x.id === user.id);
     if (u) u.passwordHash = hash;
+    // Quem entrou com a senha antiga em outro navegador precisa entrar de novo.
+    return encerrarAcessos(s, user.id, new Date(), user.sessionId);
   });
-  return { ok: true, message: 'Senha alterada com sucesso.' };
+  revalidatePath('/conta/dados');
+  return { ok: true, message: encerradas > 0 ? 'Senha alterada. As outras sessões da conta foram encerradas.' : 'Senha alterada.' };
 }
 
 // ---------------------------------------------------------------- Atendimento, trocas, cancelamento e preferências

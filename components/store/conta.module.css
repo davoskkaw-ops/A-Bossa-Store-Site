@@ -811,6 +811,11 @@
   line-height: 1.4;
   color: var(--cafe);
 }
+.comoEntrou {
+  display: block;
+  font-size: 14px;
+  color: var(--cacau);
+}
 .esteNavegador {
   display: block;
   font-size: 14px;

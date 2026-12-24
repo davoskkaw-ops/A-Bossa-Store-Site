@@ -1,11 +1,13 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { redirect, RedirectType } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
-import { read, write } from '@/lib/data/repository';
-import { hashPassword, verifyPassword } from '@/lib/auth/password';
+import { write } from '@/lib/data/repository';
+import { concluirEntradaPendente, seguirDepoisDaSenha } from '@/lib/auth/entrada';
+import { ipDoPedido, pedirCodigoComLimite } from '@/lib/auth/limite';
+import { hashPassword } from '@/lib/auth/password';
 import { clearSessionCookie, endCurrentSession, getSessionUser, writeSessionCookie } from '@/lib/auth/session';
-import { isAccountActive, revokeAllSessions, revokeSession } from '@/lib/domain/sessions';
+import { revokeSession } from '@/lib/domain/sessions';
 import { checkPasswordPolicy, isValidEmail, normalizeEmail, requireText } from '@/lib/domain/validation';
 import { codigoTemFormato, normalizarCodigo } from '@/lib/domain/verificacao-email';
 import {
@@ -15,8 +17,11 @@ import {
   reenviarCodigoCadastro,
   validarCodigoCadastro,
 } from '@/lib/services/verificacao-email';
+import { conferirSenha, encerrarAcessos } from '@/lib/services/acesso';
+import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 import { emitirCodigoRecuperacao, redefinirSenhaComCodigo, reenviarCodigoRecuperacao } from '@/lib/services/recuperacao-senha';
 import { safeNext } from '@/lib/auth/safe-next';
+import { lerSegundoFator } from '@/lib/domain/segundo-fator';
 
 export interface AuthState {
   error?: string;
@@ -44,16 +49,24 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   if (!isValidEmail(email)) return { error: 'Informe um e-mail válido.', fields: { email } };
   if (!password) return { error: 'Informe sua senha.', fields: { email } };
 
-  const user = await read((s) => s.users.find((u) => u.email === email));
-  // Mensagem genérica: não revela se o e-mail existe.
-  if (!user || !verifyPassword(password, user.passwordHash)) {
-    return { error: 'E-mail ou senha incorretos.', fields: { email } };
-  }
-  if (!isAccountActive(user)) {
-    return { error: 'Esta conta está desativada. Fale com a Bossa para reativá-la.', fields: { email } };
-  }
-  await writeSessionCookie(user.id, user.roles);
-  redirect(safeNext(formData.get('next')));
+  const ip = await ipDoPedido();
+  const r = await write((s) => comLimiteDeEntrada(s, ip, new Date(), () => conferirSenha(s, email, password)));
+  if (!r.ok) return { error: r.error, fields: { email } };
+  return seguirDepoisDaSenha(r.userId, safeNext(formData.get('next')));
+}
+
+export interface SegundoPassoState {
+  error?: string;
+}
+
+/** Segundo passo da entrada: o código do aplicativo ou um código de recuperação. Só aqui a sessão é aberta. */
+export async function segundoPassoAction(_prev: SegundoPassoState, formData: FormData): Promise<SegundoPassoState> {
+  const next = safeNext(formData.get('next'));
+  const r = await concluirEntradaPendente(lerSegundoFator(formData));
+  // Troca o endereço no histórico: voltar do navegador não reabre um segundo passo que já acabou.
+  if (r.ok) redirect(next, RedirectType.replace);
+  if (r.encerrada) redirect(`/entrar?${new URLSearchParams({ next, aviso: r.encerrada })}`, RedirectType.replace);
+  return { error: r.error };
 }
 
 /**
@@ -80,7 +93,7 @@ async function enviarCadastro(formData: FormData): Promise<CadastroState> {
   const policy = checkPasswordPolicy(password);
   if (!policy.ok) return { etapa: 'cadastro', error: policy.message, fields };
 
-  const emissao = await emitirCodigoCadastro({ name, email, passwordHash: hashPassword(password) });
+  const emissao = await pedirCodigoComLimite(() => emitirCodigoCadastro({ name, email, passwordHash: hashPassword(password) }));
   if (!emissao.ok) {
     return { etapa: 'cadastro', error: emissao.error, fields, reenvioEmSegundos: emissao.reenvioEmSegundos };
   }
@@ -124,7 +137,7 @@ async function validarEtapa(prev: CadastroState, formData: FormData): Promise<Ca
 
 async function reenviarEtapa(prev: CadastroState, formData: FormData): Promise<CadastroState> {
   const verificacaoId = String(formData.get('verificacaoId') ?? '');
-  const emissao = await reenviarCodigoCadastro(verificacaoId);
+  const emissao = await pedirCodigoComLimite(() => reenviarCodigoCadastro(verificacaoId));
   if (!emissao.ok) {
     return { ...manterVerificacao(prev), error: emissao.error, reenvioEmSegundos: emissao.reenvioEmSegundos };
   }
@@ -185,13 +198,12 @@ export async function recuperarAction(prev: RecuperarState, formData: FormData):
     if (!resultado.ok) {
       return { ...manter, error: resultado.error, campo: 'codigo', reenvioEmSegundos: resultado.reenvioEmSegundos };
     }
-    await writeSessionCookie(resultado.userId, resultado.roles);
     // Volta para onde a pessoa estava (ex.: o checkout). A sacola do navegador se une à da conta.
-    redirect(safeNext(formData.get('next')));
+    return seguirDepoisDaSenha(resultado.userId, safeNext(formData.get('next')));
   }
 
   if (acao === 'reenviar') {
-    const emissao = await reenviarCodigoRecuperacao(verificacaoId);
+    const emissao = await pedirCodigoComLimite(() => reenviarCodigoRecuperacao(verificacaoId));
     if (!emissao.ok) return { ...manter, error: emissao.error, reenvioEmSegundos: emissao.reenvioEmSegundos };
     return {
       etapa: 'redefinir',
@@ -210,7 +222,7 @@ export async function recuperarAction(prev: RecuperarState, formData: FormData):
 
   const email = normalizeEmail(String(formData.get('email') ?? ''));
   if (!isValidEmail(email)) return { etapa: 'pedir', error: 'Informe um e-mail válido.', campo: 'email', email };
-  const emissao = await emitirCodigoRecuperacao(email);
+  const emissao = await pedirCodigoComLimite(() => emitirCodigoRecuperacao(email));
   if (!emissao.ok) return { etapa: 'pedir', error: emissao.error, email, reenvioEmSegundos: emissao.reenvioEmSegundos };
   return {
     etapa: 'redefinir',
@@ -248,9 +260,7 @@ export async function revokeSessionAction(sid: string): Promise<{ ok: true } | {
 export async function revokeAllSessionsAction(): Promise<void> {
   const user = await getSessionUser();
   if (!user) redirect('/entrar?next=/conta/dados');
-  await write((s) => {
-    revokeAllSessions(s.sessions ?? [], user.id, new Date().toISOString());
-  });
+  await write((s) => encerrarAcessos(s, user.id, new Date()));
   await clearSessionCookie();
   redirect('/entrar');
 }

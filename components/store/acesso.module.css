@@ -357,3 +357,78 @@ div.senha .senhaEntrada {
   color: var(--cafe);
   overflow-wrap: anywhere;
 }
+
+/* ------------------------------ Verificação em duas etapas (contas internas) ------------------------------ */
+
+/* O título recebe o foco quando a etapa muda sem trocar de página; não é um controle. */
+.tituloFoco:focus {
+  outline: none;
+}
+
+.qr {
+  display: block;
+  width: 200px;
+  height: 200px;
+  margin: 24px auto 0;
+  border-radius: var(--raio);
+}
+
+.chave {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  line-height: 1.6;
+  color: var(--cafe);
+  user-select: all;
+}
+
+.copiar {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 12px;
+}
+
+/* A linha existe sempre: o aviso não empurra o que vem abaixo. */
+.copiarAviso {
+  min-height: 20px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--cacau);
+}
+
+.recuperacao {
+  margin-top: 24px;
+}
+
+.listaCodigos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 24px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 17px;
+  letter-spacing: 0.06em;
+  color: var(--cafe);
+}
+
+.listaCodigos li {
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(57, 39, 31, 0.2);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.opcoes {
+  display: grid;
+  gap: 12px;
+}
+
+a.textoBotao {
+  display: inline-flex;
+  align-items: center;
+}
