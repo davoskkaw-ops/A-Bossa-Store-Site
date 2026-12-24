@@ -697,6 +697,7 @@ export function createSeedState(): StoreState {
 
   return {
     products: SEED_PRODUCTS,
+    restockRequests: [],
     looks: SEED_LOOKS,
     hero: SEED_HERO,
     users: accounts,

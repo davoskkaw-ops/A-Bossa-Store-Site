@@ -18,6 +18,7 @@ import { RecentlyViewed, type RecentItem } from '@/components/store/RecentlyView
 import { fotosDoCartao } from '@/components/store/fotos-cartao';
 import { toProductView } from '@/components/store/product-options';
 import {
+  loadAvisosPedidos,
   loadFavoriteIds,
   loadLooksWithProduct,
   loadPublishedProductBySlug,
@@ -111,6 +112,7 @@ export default async function ProdutoPage({ params }: { params: Params }) {
     loadLooksWithProduct(product.id),
   ]);
   const favoriteIds = user ? await loadFavoriteIds(user.id) : [];
+  const avisosPedidos = user ? await loadAvisosPedidos(user.email, product.id) : [];
   const view = toProductView(product);
 
   // Só dados de vitrine vão ao navegador para "Vistos recentemente" (sem custo nem estoque interno).
@@ -175,6 +177,8 @@ export default async function ProdutoPage({ params }: { params: Params }) {
         product={view}
         threshold={settings.lowStockThreshold}
         isLoggedIn={!!user}
+        email={user?.email}
+        avisosPedidos={avisosPedidos}
         favorited={favoriteIds.includes(product.id)}
       />
 

@@ -114,6 +114,19 @@ export function findVariant(p: ProductView, sel: Selection): VariantView | undef
   return p.variants.find((v) => v.color === sel.color && v.size === sel.size && v.volume === sel.volume);
 }
 
+/**
+ * O que está sem estoque na escolha atual: a peça inteira, a cor escolhida ou só a opção escolhida.
+ * null = ainda há o que comprar.
+ */
+export function esgotamento(p: ProductView, sel: Selection): 'peca' | 'cor' | 'opcao' | null {
+  const semEstoque = (lista: VariantView[]) => lista.every((v) => v.available <= 0);
+  if (semEstoque(p.variants)) return 'peca';
+  const daCor = p.variants.filter((v) => v.color === sel.color);
+  if (sel.color && daCor.length > 0 && semEstoque(daCor)) return 'cor';
+  const escolhida = findVariant(p, sel);
+  return escolhida && escolhida.available <= 0 ? 'opcao' : null;
+}
+
 /** Primeira escolha que falta para formar uma variante. Tamanho nunca vem preenchido por padrão. */
 export function missingChoice(p: ProductView, sel: Selection): 'cor' | 'tamanho' | 'volume' | null {
   if (colorsOf(p).length > 0 && !sel.color) return 'cor';

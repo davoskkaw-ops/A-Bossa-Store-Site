@@ -5,6 +5,7 @@ import type { Address, ArtKind, Order, Product, SupportMessage } from '@/lib/dat
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
+import { avisosPedidosPor } from '@/lib/services/reposicao';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
   return read((s) => s.products.filter((p) => p.status === 'publicado'));
@@ -30,6 +31,11 @@ export async function loadAccountAddresses(userId: string): Promise<Address[]> {
 
 export async function loadFavoriteIds(userId: string): Promise<string[]> {
   return read((s) => [...(s.users.find((u) => u.id === userId)?.favorites ?? [])]);
+}
+
+/** Variações desta peça para as quais o e-mail da conta já pediu aviso de reposição. */
+export async function loadAvisosPedidos(email: string, productId: string): Promise<string[]> {
+  return read((s) => avisosPedidosPor(s, email, productId));
 }
 
 export async function loadFavoriteProducts(userId: string): Promise<Product[]> {
