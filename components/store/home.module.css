@@ -1133,7 +1133,9 @@ button.linhaNome {
     padding-block: 6px 0;
   }
 
+  /* No fim da lista, o arrasto não passa para a página: o título, o botão de fechar e a ação continuam à vista. */
   .painelCorpo {
+    overscroll-behavior: contain;
     margin-top: 0;
     padding-block: 0;
   }
