@@ -1345,6 +1345,13 @@ export function inicioDoPeriodo(now: Date, dias: number): number {
   return Date.parse(`${diaLocal(now)}T00:00:00-03:00`) - (dias - 1) * DIA_MS;
 }
 
+/** A data (com hora ou só o dia) cai nos últimos N dias de calendário? Sem período, vale qualquer data. */
+export function dentroDosDias(data: string, dias: number | undefined, now: Date): boolean {
+  if (dias === undefined) return true;
+  const dia = data.length === 10 ? data : diaLocal(new Date(data));
+  return dia >= diaLocal(new Date(inicioDoPeriodo(now, dias))) && dia <= diaLocal(now);
+}
+
 export interface ResumoPeriodo {
   pedidos: number;
   pagos: number;

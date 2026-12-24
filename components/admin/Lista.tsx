@@ -1,19 +1,8 @@
-// Filtro e páginas de uma lista que pode dividir a tela com outras: cada uma tem os seus parâmetros e a sua âncora.
+// Lista com filtro, contagem, páginas e estados vazios. Pode dividir a tela com outras: cada uma tem os seus parâmetros e a sua âncora.
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import styles from '@/app/admin/admin.module.css';
-import { enderecoDaLista, type Escolhas } from '@/lib/domain/listas';
-
-/** Formulário GET. "manter" leva junto o que foi escolhido nas outras listas da mesma tela. */
-export function FiltrosDaLista({ base, ancora, rotulo, manter = {}, children }: { base: string; ancora?: string; rotulo: string; manter?: Escolhas; children: ReactNode }) {
-  return (
-    <form method="get" action={enderecoDaLista(base, {}, ancora)} role="search" className={styles.toolbar} data-colunas="" aria-label={rotulo}>
-      {children}
-      {Object.entries(manter).map(([nome, valor]) => (valor ? <input key={nome} type="hidden" name={nome} value={valor} /> : null))}
-      <button type="submit" className="btn">Filtrar</button>
-    </form>
-  );
-}
+import { enderecoDaLista, semEstas, textoDaContagem, type Escolhas, type ListaFiltrada } from '@/lib/domain/listas';
 
 /** Mesmo desenho de Paginacao. "nome" é o parâmetro da página desta lista; "escolhas" é tudo o que a tela tem escolhido. */
 export function PaginasDaLista({ base, ancora, rotulo, nome = 'pagina', escolhas, pagina, paginas }: { base: string; ancora?: string; rotulo: string; nome?: string; escolhas: Escolhas; pagina: number; paginas: number }) {
@@ -25,5 +14,59 @@ export function PaginasDaLista({ base, ancora, rotulo, nome = 'pagina', escolhas
       <span aria-current="page">Página {pagina} de {paginas}</span>
       {pagina < paginas ? <Link className="btn btn--small" href={href(pagina + 1)}>Próxima página</Link> : <span />}
     </nav>
+  );
+}
+
+export function ListaComFiltros({
+  base,
+  ancora,
+  lista,
+  escolhas,
+  filtros,
+  nomePagina = 'pagina',
+  unidade: [um, varios],
+  campos,
+  semDados,
+  semResultado,
+  verTodos,
+  classeVazio = styles.vazio,
+  children,
+}: {
+  base: string;
+  /** Título da seção: filtrar ou trocar de página volta para ele, e não para o alto da tela. */
+  ancora?: string;
+  lista: Pick<ListaFiltrada<unknown>, 'total' | 'deTotal' | 'pagina' | 'paginas'>;
+  /** Tudo o que a tela tem escolhido, desta lista e das outras. */
+  escolhas: Escolhas;
+  /** Os parâmetros dos campos desta lista: são eles que "ver todos" limpa. */
+  filtros: string[];
+  nomePagina?: string;
+  unidade: [um: string, varios: string];
+  /** Campos do filtro. O primeiro, de texto, ocupa a linha inteira em tela média. */
+  campos: ReactNode;
+  /** Mostrado quando não há nada para listar, com ou sem filtro. */
+  semDados: ReactNode;
+  semResultado: string;
+  verTodos: string;
+  classeVazio?: string;
+  children: ReactNode;
+}) {
+  if (lista.deTotal === 0) return <p className={classeVazio}>{semDados}</p>;
+  const outras = semEstas(escolhas, ...filtros, nomePagina);
+  return (
+    <>
+      <form method="get" action={enderecoDaLista(base, {}, ancora)} role="search" className={styles.toolbar} data-colunas="" aria-label={`Filtrar ${varios}`}>
+        {campos}
+        {Object.entries(outras).map(([nome, valor]) => (valor ? <input key={nome} type="hidden" name={nome} value={valor} /> : null))}
+        <button type="submit" className="btn">Filtrar</button>
+      </form>
+      <p className={styles.contagem} aria-live="polite">{textoDaContagem(lista.total, lista.deTotal, um, varios)}</p>
+      {lista.total === 0 ? (
+        <p className={classeVazio}>{semResultado} <Link href={enderecoDaLista(base, outras, ancora)}>{verTodos}</Link></p>
+      ) : (
+        children
+      )}
+      <PaginasDaLista base={base} ancora={ancora} rotulo={`Páginas de ${varios}`} nome={nomePagina} escolhas={escolhas} pagina={lista.pagina} paginas={lista.paginas} />
+    </>
   );
 }

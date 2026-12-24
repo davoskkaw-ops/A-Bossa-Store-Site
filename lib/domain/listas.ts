@@ -1,4 +1,5 @@
 // Filtros e páginas das listas do painel e do estúdio: tudo fica no endereço, para sobreviver a recarregar, voltar e compartilhar.
+import { paginar, type Pagina } from './paginacao';
 
 export type Parametro = string | string[] | undefined;
 /** O que está escolhido numa tela, pelo nome do parâmetro. Vazio ou ausente = sem escolha. */
@@ -11,6 +12,25 @@ export const textoDoFiltro = (v: Parametro): string => ((Array.isArray(v) ? v[0]
 export function opcaoDoFiltro<T extends string>(v: Parametro, opcoes: readonly T[]): T | '' {
   const lido = textoDoFiltro(v);
   return opcoes.find((o) => o === lido) ?? '';
+}
+
+/** Fatia da tela, com o que a contagem e a planilha precisam: quantas havia antes do filtro e todas as que passaram por ele. */
+export interface ListaFiltrada<T> extends Pagina<T> {
+  deTotal: number;
+  todas: T[];
+}
+
+export function filtrarLista<T>(lista: readonly T[], passa: (item: T) => boolean, pagina: number | undefined, porPagina: number): ListaFiltrada<T> {
+  const todas = lista.filter(passa);
+  return { ...paginar(todas, pagina, porPagina), deTotal: lista.length, todas };
+}
+
+/** A página da lista no endereço. A primeira não precisa aparecer. */
+export const naPagina = ({ pagina }: { pagina: number }): string => (pagina > 1 ? String(pagina) : '');
+
+/** As escolhas das outras listas da tela: o que um filtro leva junto e o que fica quando ele é limpo. */
+export function semEstas(escolhas: Escolhas, ...nomes: string[]): Escolhas {
+  return Object.fromEntries(Object.entries(escolhas).filter(([nome]) => !nomes.includes(nome)));
 }
 
 export const temEscolha = (escolhas: Escolhas): boolean => Object.values(escolhas).some(Boolean);
