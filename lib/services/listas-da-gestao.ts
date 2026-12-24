@@ -1,10 +1,11 @@
 // Listas do painel: o que cada filtro procura, a ordem e o tamanho da página. Funções puras; a tela lê o endereço e mostra a fatia.
-import type { Exchange, FinanceEntry, SupportMessage } from '@/lib/data/types';
+import type { AuditEntry, Exchange, FinanceEntry, SupportMessage } from '@/lib/data/types';
 import { contemPalavras } from '@/lib/domain/busca';
 import { DIVERGENCIA_LABEL, type Divergencia, type TipoDivergencia } from '@/lib/domain/finance';
 import { filtrarLista, type ListaFiltrada } from '@/lib/domain/listas';
 import { ORDEM_SEVERIDADE, type AchadoQualidade, type AreaQualidade, type SeveridadeQualidade } from '@/lib/domain/quality';
 import { dentroDosDias, type LinhaFinanceiro, type PontoSerie } from './admin-catalog';
+import type { VerbaDecidida, VerbaPedida } from './campaigns';
 
 /** Linha que vira cartão alto no celular. */
 const EM_CARTOES = 10;
@@ -115,4 +116,29 @@ export function filtrarAchados(achados: readonly AchadoQualidade[], f: Filtro & 
 /** Os dias do gráfico em linhas, do mais novo para o mais antigo. Dia com movimento: teve pedido, venda ou devolução. */
 export function filtrarDias(serie: readonly PontoSerie[], f: { comMovimento?: boolean; pagina?: number }): ListaFiltrada<PontoSerie> {
   return filtrarLista([...serie].reverse(), (p) => !f.comMovimento || p.pedidos > 0 || p.vendasCents !== 0, f.pagina, EM_TABELA);
+}
+
+// ---------------------------------------------------------------- Verbas de campanha
+
+export function filtrarVerbasPedidas(verbas: readonly VerbaPedida[], f: Filtro & { conta?: string }): ListaFiltrada<VerbaPedida> {
+  return filtrarLista(verbas, (v) => (!f.conta || v.conta === f.conta) && contemPalavras(`${v.nome} ${v.peca ?? ''}`, f.q ?? ''), f.pagina, EM_CARTOES);
+}
+
+export function filtrarVerbasDecididas(verbas: readonly VerbaDecidida[], f: FiltroComPeriodo & { conta?: string; decisao?: VerbaDecidida['decisao'] | '' }): ListaFiltrada<VerbaDecidida> {
+  return filtrarLista(
+    verbas,
+    (v) =>
+      (!f.conta || v.conta === f.conta) &&
+      (!f.decisao || v.decisao === f.decisao) &&
+      dentroDosDias(v.em, f.dias, f.agora) &&
+      contemPalavras(`${v.nome} ${v.por} ${v.motivo ?? ''}`, f.q ?? ''),
+    f.pagina,
+    EM_TABELA,
+  );
+}
+
+// ---------------------------------------------------------------- Histórico de alterações
+
+export function filtrarHistorico(linhas: readonly AuditEntry[], f: FiltroComPeriodo & { area?: string }): ListaFiltrada<AuditEntry> {
+  return filtrarLista(linhas, (e) => (!f.area || e.area === f.area) && dentroDosDias(e.at, f.dias, f.agora) && contemPalavras(`${e.actor} ${e.text}`, f.q ?? ''), f.pagina, EM_CARTOES);
 }
