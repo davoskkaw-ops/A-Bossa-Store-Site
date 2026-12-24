@@ -26,8 +26,8 @@ import {
 export interface AcoesPedido {
   orderId: string;
   podeGestao: boolean;
-  /** Quanto do pagamento aprovado ainda pode voltar ao cliente. 0 = sem estorno a registrar. */
-  aDevolverCents: number;
+  /** Quanto do pagamento aprovado ainda pode voltar ao cliente. 0 = sem estorno a registrar. Ausente para a expedição. */
+  aDevolverCents?: number;
   /** Por que cada passo não cabe agora. Null = cabe, e só então o botão aparece. */
   recusa: Record<'iniciar' | 'enviar' | 'disponivel' | 'entregar' | 'cancelar', string | null>;
   /** Pedido de retirada não tem postagem. */
@@ -176,7 +176,7 @@ export function OrderActions(a: AcoesPedido) {
         </section>
       ) : null}
 
-      {a.podeGestao && a.aDevolverCents > 0 ? (
+      {a.podeGestao && a.aDevolverCents ? (
         <section aria-labelledby="acao-estorno" className={cls.stack}>
           <h3 id="acao-estorno">Estorno</h3>
           {/* A cada devolução registrada, o formulário recomeça com o que ainda falta. */}

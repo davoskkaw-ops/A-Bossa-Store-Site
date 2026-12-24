@@ -1,5 +1,5 @@
-// Histórico recente de Configurações e histórico de cada peça. A auditoria guarda códigos internos; a tela mostra os nomes que a equipe reconhece.
-import type { AuditEntry, StoreState } from '@/lib/data/types';
+// Histórico recente de Configurações, histórico de cada peça e o que cada papel lê de um pedido. A auditoria guarda códigos internos; a tela mostra os nomes que a equipe reconhece.
+import type { AuditEntry, Exchange, Order, OrderEvent, StoreState } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
 import { textoAuditoria } from './admin-catalog';
 import { FORMAT_LABEL } from './content';
@@ -54,4 +54,23 @@ export function historicoDaPeca(state: StoreState, id: string, limite = 15): Aud
   const daPeca = (e: AuditEntry) =>
     e.text.startsWith(`Produto ${id}:`) || (e.area === 'estoque' && skus.some((sku) => ['', 'Estoque ', 'Lote '].some((tipo) => e.text.startsWith(`${tipo}${sku}:`))));
   return state.audit.filter(daPeca).slice(-limite).reverse().map(legivel(state));
+}
+
+/** Troca cada valor em dinheiro de um texto escrito à mão. Quem não é da gestão entende que ali havia um valor. */
+export function semValores(texto: string): string {
+  return texto.replace(/R\$\s*\d[\d.]*(,\d+)?/g, '(valor visto só pela gestão)');
+}
+
+/** Histórico do pedido conforme o papel. A gestão lê tudo; os outros não recebem anotações da gestão, avisos de pagamento nem valores. */
+export function historicoDoPedido(o: Pick<Order, 'events'>, gestao: boolean): Pick<OrderEvent, 'at' | 'actor' | 'text'>[] {
+  return o.events
+    .filter((e) => gestao || (e.actor !== 'pagamento' && !e.soGestao))
+    .map((e) => ({ at: e.at, actor: e.actor, text: gestao ? e.text : e.semValor ?? semValores(e.text) }));
+}
+
+/** Protocolo de troca ou devolução conforme o papel: fora da gestão, sem o valor a devolver. */
+export function protocoloPorPapel(t: Exchange, gestao: boolean): Exchange {
+  if (gestao) return t;
+  const { refundCents: _valor, ...resto } = t;
+  return { ...resto, motivo: semValores(t.motivo), updates: t.updates?.map((u) => ({ ...u, text: u.text && semValores(u.text) })) };
 }

@@ -51,6 +51,7 @@ export function registrarReembolso(state: StoreState, orderId: string, input: Re
     `devolução de ${formatBRL(input.valorCents)} registrada: ${motivo}. ${soma}${completo && saiu ? ' Pedido já entregue ou enviado: a devolução física é tratada fora do painel.' : ''}`,
     now,
   );
+  o.events.at(-1)!.semValor = 'Devolução registrada.';
   prepararEmailsDeDevolucao(state, o, now);
   return ok(completo ? 'Devolução registrada. O valor total do pedido foi devolvido.' : 'Devolução registrada.');
 }

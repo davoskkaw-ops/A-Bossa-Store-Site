@@ -72,6 +72,7 @@ export function devolverRecebidoNoEstado(state: StoreState, order: Order, id: st
   order.fulfillment = 'cancelado';
   order.reconciliationNeeded = false;
   pushEvent(order, actor, `Valor recebido devolvido: ${formatBRL(order.received!.amountCents)}. Pedido cancelado.`, at);
+  order.events.at(-1)!.semValor = 'Valor recebido devolvido. Pedido cancelado.';
   prepararEmailsDeDevolucao(state, order, now);
 }
 

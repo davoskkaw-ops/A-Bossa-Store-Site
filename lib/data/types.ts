@@ -331,6 +331,8 @@ export interface OrderEvent {
   text: string;
   /** Anotação só da gestão: a expedição e o cliente não recebem. */
   soGestao?: true;
+  /** Preenchido quando `text` traz valor em dinheiro, que é da gestão e do próprio cliente. Os outros papéis leem esta frase. */
+  semValor?: string;
 }
 
 export type PackingStepKey =

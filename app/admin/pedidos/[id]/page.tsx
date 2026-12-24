@@ -18,6 +18,7 @@ import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { acessosDoPedido, fotosDoPedido } from '@/lib/domain/fotos-expedicao';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
+import { historicoDoPedido, protocoloPorPapel, semValores } from '@/lib/services/historico';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
 export const metadata = { title: 'Pedido' };
@@ -32,7 +33,10 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
 
   const comunicacao = await read((s) => ({
     itens: s.orders.find((o) => o.id === id)?.items ?? [],
-    mensagens: s.messages.filter((m) => m.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    mensagens: s.messages
+      .filter((m) => m.orderId === id)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((m) => (podeGestao ? m : { ...m, body: semValores(m.body), reply: m.reply && { ...m.reply, text: semValores(m.reply.text) } })),
     trocas: s.exchanges
       .filter((t) => t.orderId === id)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -40,7 +44,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         const pedido = s.orders.find((o) => o.id === id);
         // Quanto falta registrar em Ações para a devolução poder ser concluída: só a gestão trata de dinheiro.
         const opcoes = podeGestao ? opcoesDaPeca(s.products, pedido?.items.find((i) => i.sku === t.sku)?.productId) : [];
-        return { t, opcoes, falta: podeGestao && pedido ? faltaDevolver(pedido, t, todas) : undefined };
+        return { t: protocoloPorPapel(t, podeGestao), opcoes, falta: podeGestao && pedido ? faltaDevolver(pedido, t, todas) : undefined };
       }),
     emails: (podeGestao ? s.orderEmails ?? [] : [])
       .filter((m) => m.orderId === id)
@@ -81,10 +85,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       fulfillment: o.fulfillment,
       trackingCode: o.trackingCode,
       needsProtection: o.needsProtection,
-      events: o.events
-        .filter((e) => podeGestao || (e.actor !== 'pagamento' && !e.soGestao))
-        .map((e) => ({ at: e.at, actor: e.actor, text: e.text }))
-        .reverse(),
+      events: historicoDoPedido(o, podeGestao).reverse(),
       acoes: {
         recusa: {
           iniciar: recusaDaAcao(o, 'iniciar'),
@@ -97,7 +98,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         emSeparacao: o.fulfillment === 'em_separacao',
         estorno: o.payment.status === 'estornado' ? { em: o.refunds?.at(-1)?.at, por: o.refunds?.at(-1)?.actor } : undefined,
         podeEstornarConciliacao: !pecaSaiu(o),
-        aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0,
+        // Fora da gestão o campo nem vai para o navegador.
+        ...(podeGestao ? { aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0 } : {}),
         valorDiferente: podeGestao && recebido ? { totalCents: o.totalCents, recebidoCents: recebido.amountCents } : undefined,
         contestacao: podeGestao
           ? {
