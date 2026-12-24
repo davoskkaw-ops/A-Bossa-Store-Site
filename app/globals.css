@@ -936,5 +936,5 @@ textarea {
   font-size: 11px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgba(86, 64, 54, 0.6);
+  color: var(--cacau);
 }
