@@ -21,7 +21,7 @@ import {
 import { SimularPagamento } from '@/components/store/SimularPagamento';
 import s from '@/components/store/checkout.module.css';
 import { AcompanharPagamento } from './AcompanharPagamento';
-import { andamentoDoPago, situacaoDoPedido } from '../../conta/situacao';
+import { andamentoDoPago, fraseDoCancelado, situacaoDoPedido } from '../../conta/situacao';
 
 export const metadata: Metadata = {
   title: 'Pedido',
@@ -140,7 +140,7 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
               </h2>
               <p>
                 {cancelado
-                  ? 'Este pedido foi encerrado sem cobrança.'
+                  ? fraseDoCancelado(order)
                   : 'Nada foi cobrado. Você pode tentar de novo neste mesmo pedido, com os itens e os dados de entrega já preenchidos.'}
               </p>
             </>

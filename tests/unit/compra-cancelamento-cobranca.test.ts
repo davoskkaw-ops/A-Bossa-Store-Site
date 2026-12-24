@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fraseDoCancelado } from '@/app/(loja)/conta/situacao';
+import { toOrderView } from '@/components/store/data';
 import { getState, resetState } from '@/lib/data/store';
 import type { Address, Order } from '@/lib/data/types';
 import { cancelarPedidoComCobranca } from '@/lib/services/cancelamento';
 import { createCheckout } from '@/lib/services/checkout';
 import { cancelarPedido, iniciarSeparacao } from '@/lib/services/fulfillment';
 import { applyPaymentEvent } from '@/lib/services/payments';
+
+vi.mock('server-only', () => ({}));
 
 const address: Address = { id: 'a1', label: 'Casa', cep: '50050000', street: 'Rua X', number: '1', district: 'D', city: 'Recife', uf: 'PE' };
 const simulado = { NODE_ENV: 'test' } as NodeJS.ProcessEnv;
@@ -51,6 +55,7 @@ describe('P3: cancelar o pedido encerra a cobrança no provedor', () => {
     expect(chamadas.at(-1)).toBe('PUT https://api.mercadopago.com/v1/payments/mp-77');
     expect(pedido(c.orderId)).toMatchObject({ fulfillment: 'cancelado', chargeToClose: undefined });
     expect(historico(c.orderId)).toContain('Cobrança encerrada');
+    expect(fraseDoCancelado(toOrderView(pedido(c.orderId)))).toBe('Este pedido foi encerrado sem cobrança.');
     expect(peca().reserved).toBe(0);
     expect(avisos()).toEqual([]);
   });
@@ -70,6 +75,7 @@ describe('P3: cancelar o pedido encerra a cobrança no provedor', () => {
     expect(o.payment.status).toBe('expirado');
     expect(peca().reserved).toBe(0);
     expect(historico(c.orderId)).not.toContain('Cobrança encerrada');
+    expect(fraseDoCancelado(toOrderView(o))).toBe('Nada foi cobrado até agora, mas a cobrança ainda não foi encerrada. Não pague o código Pix deste pedido.');
     expect(o.events.find((e) => /pode ser paga/.test(e.text))).toMatchObject({ soGestao: true });
     expect(avisos()).toEqual([`Pedido #${o.number} cancelado: o provedor não confirmou o encerramento da cobrança, e ela ainda pode ser paga.`]);
 

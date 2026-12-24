@@ -57,6 +57,14 @@ export function andamentoDoPago({ fulfillment, retirada, emConciliacao }: Pick<O
   }
 }
 
+/** Pedido cancelado antes de pagar: só diz que não há cobrança depois que o provedor confirma o encerramento. */
+export function fraseDoCancelado({ cobrancaAberta, paymentMethod }: Pick<OrderView, 'cobrancaAberta' | 'paymentMethod'>): string {
+  if (!cobrancaAberta) return 'Este pedido foi encerrado sem cobrança.';
+  return `Nada foi cobrado até agora, mas a cobrança ainda não foi encerrada. ${
+    paymentMethod === 'pix' ? 'Não pague o código Pix deste pedido.' : 'Se ela aparecer no cartão, fale com a loja.'
+  }`;
+}
+
 const ENCERRADO: Partial<Record<OrderView['paymentStatus'], { texto: string; tom: Tom }>> = {
   recusado: { texto: 'Recusado', tom: 'erro' },
   expirado: { texto: 'Prazo encerrado', tom: 'neutro' },

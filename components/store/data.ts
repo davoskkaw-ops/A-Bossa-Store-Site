@@ -112,6 +112,8 @@ export interface OrderView {
   /** Pagamento recusado ou vencido, sem cancelamento: a pessoa pode pagar de novo no mesmo pedido. */
   podeTentarDeNovo: boolean;
   cancelado: boolean;
+  /** Cancelado, mas o provedor ainda não confirmou que a cobrança foi encerrada. */
+  cobrancaAberta: boolean;
   /** Itens como linhas da sacola, para saber se ela ainda é a desta compra. */
   linhas: CartLine[];
   /** src = foto da peça na cor comprada (caminho-base); slug = página da peça. Ausentes se a peça saiu do catálogo. */
@@ -160,6 +162,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     isOpen: isOpenForCustomer(o),
     podeTentarDeNovo: podeTentarDeNovo(o),
     cancelado: !!o.cancelledAt,
+    cobrancaAberta: !!o.chargeToClose,
     linhas: linhasDoPedido(o),
     items: o.items.map((i) => ({
       name: i.name,
