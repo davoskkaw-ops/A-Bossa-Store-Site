@@ -13,7 +13,7 @@ export type TelaDaAbertura = 'desktop' | 'mobile';
 /** Janela representada, já sem o cabeçalho, com os limites que a abertura usa em cada tela (home.module.css). */
 const TELAS: Record<TelaDaAbertura, { largura: number; palco: number; larguraDaPeca: number; k: number }> = {
   desktop: { largura: 1440, palco: 808, larguraDaPeca: 662, k: 0.15 },
-  mobile: { largura: 390, palco: 772, larguraDaPeca: 234, k: 0.1 },
+  mobile: { largura: 390, palco: 772, larguraDaPeca: 296, k: 0.1 },
 };
 
 export function CenaDaAbertura({ peca, alt, tela, recorte }: { peca?: RecorteDaAbertura; alt: string; tela: TelaDaAbertura; recorte: PosicaoFoto }) {
