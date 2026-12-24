@@ -303,7 +303,8 @@ export function planejarCompraNovamente(state: StoreState, order: Pick<Order, 'i
       continue;
     }
     if (qty < item.qty) {
-      avisos.push({ sku: item.sku, nome, motivo: 'parcial', detalhe: `Restam ${disponivel} unidade(s) de ${item.qty}.` });
+      const restam = disponivel === 1 ? 'Resta 1 unidade' : `Restam ${disponivel} unidades`;
+      avisos.push({ sku: item.sku, nome, motivo: 'parcial', detalhe: `${restam} das ${item.qty} do pedido.` });
     }
     linhas.push({ productId: produto.id, variantId: variante.sku, qty });
   }
