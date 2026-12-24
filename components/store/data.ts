@@ -1,7 +1,7 @@
 // Leituras da vitrine para páginas do servidor. Nunca devolve custo, rascunho ou dados de outro cliente.
 import 'server-only';
 import { read } from '@/lib/data/repository';
-import type { Address, ArtKind, Order, Product } from '@/lib/data/types';
+import type { Address, ArtKind, Order, Product, SupportMessage } from '@/lib/data/types';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
@@ -162,4 +162,33 @@ export async function loadOwnOrder(userId: string, orderId: string): Promise<Ord
     const o = s.orders.find((x) => x.id === orderId && x.customerId === userId);
     return o ? toOrderView(o, s.products) : null;
   });
+}
+
+/** Mensagem de atendimento como a própria pessoa a vê: protocolo, assunto, texto e a resposta da equipe. */
+export interface MensagemView {
+  id: string;
+  protocolo?: string;
+  tema: SupportMessage['tema'];
+  body: string;
+  status: SupportMessage['status'];
+  createdAt: string;
+  reply?: { text: string; at: string };
+}
+
+/** Mensagens de atendimento da própria conta, da mais recente para a mais antiga. */
+export async function loadOwnMessages(userId: string): Promise<MensagemView[]> {
+  return read((s) =>
+    s.messages
+      .filter((m) => m.userId === userId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .map((m) => ({
+        id: m.id,
+        protocolo: m.protocolo,
+        tema: m.tema,
+        body: m.body,
+        status: m.status,
+        createdAt: m.createdAt,
+        reply: m.reply ? { text: m.reply.text, at: m.reply.at } : undefined,
+      })),
+  );
 }

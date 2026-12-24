@@ -31,8 +31,10 @@ export function registrarMensagem(
     return falha('Este pedido não está na sua conta.');
   }
   const at = now.toISOString();
+  const protocolo = gerarProtocolo('ATE', now, sufixo());
   const msg: SupportMessage = {
     id: novoId('msg'),
+    protocolo,
     userId,
     customerName: cliente.name,
     tema: value.tema,
@@ -44,8 +46,8 @@ export function registrarMensagem(
     updatedAt: at,
   };
   state.messages.push(msg);
-  state.audit.push({ at, actor: `cliente:${userId}`, area: 'conta', text: `Mensagem de atendimento (${value.tema}) registrada.` });
-  return { ok: true, mensagem: 'Mensagem enviada. Nossa equipe responde por aqui.', id: msg.id };
+  state.audit.push({ at, actor: `cliente:${userId}`, area: 'conta', text: `Mensagem de atendimento ${protocolo} (${value.tema}) registrada.` });
+  return { ok: true, mensagem: `Mensagem enviada. Protocolo ${protocolo}. A resposta da equipe aparece nesta página, em Suas mensagens.`, id: msg.id };
 }
 
 /** Resposta da equipe. Fica no histórico do cliente e no pedido vinculado. */

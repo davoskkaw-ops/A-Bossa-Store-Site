@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CHANNELS, FAQ } from '@/components/store/institutional';
 import { SupportForm } from '@/components/store/SupportForm';
-import { loadOwnOrders } from '@/components/store/data';
+import { loadOwnMessages, loadOwnOrders } from '@/components/store/data';
+import { formatDateTime } from '@/components/store/OrderDetails';
 import { getSessionUser } from '@/lib/auth/session';
+import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import styles from '@/components/store/institucional.module.css';
 
 export const metadata: Metadata = {
@@ -15,6 +17,7 @@ export const metadata: Metadata = {
 export default async function AjudaPage() {
   const user = await getSessionUser();
   const pedidos = user ? (await loadOwnOrders(user.id)).map((o) => ({ id: o.id, number: o.number })) : [];
+  const mensagens = user ? await loadOwnMessages(user.id) : [];
   return (
     <div className={styles.pagina}>
       <h1 className="h1">Ajuda</h1>
@@ -73,7 +76,7 @@ export default async function AjudaPage() {
             <SupportForm orders={pedidos} />
           ) : (
             <>
-              <p>Para enviar uma mensagem por aqui, entre na sua conta. A conversa fica guardada no seu atendimento.</p>
+              <p>Para enviar uma mensagem por aqui, entre na sua conta. Cada mensagem recebe um protocolo e a resposta fica guardada nesta página.</p>
               <div>
                 <Link href="/entrar?next=%2Fajuda%23contato" className="btn btn--primary">
                   Entrar e enviar mensagem
@@ -83,6 +86,36 @@ export default async function AjudaPage() {
           )}
         </div>
       </section>
+
+      {mensagens.length > 0 ? (
+        <section className={styles.bloco} aria-labelledby="suas-mensagens">
+          <h2 id="suas-mensagens" className="h3">
+            Suas mensagens
+          </h2>
+          <ul className={styles.mensagens}>
+            {mensagens.map((m) => (
+              <li key={m.id}>
+                <p className={styles.mensagemTopo}>
+                  <strong>{m.protocolo ? `Protocolo ${m.protocolo}` : 'Atendimento'}</strong>
+                  <span>
+                    {TEMAS_ATENDIMENTO[m.tema]} · {formatDateTime(m.createdAt)}
+                  </span>
+                  <span className={`badge ${m.status === 'respondida' ? 'badge--ok' : 'badge--alerta'}`}>
+                    {m.status === 'respondida' ? 'Respondida' : 'Aguardando resposta'}
+                  </span>
+                </p>
+                <p className={styles.mensagemTexto}>{m.body}</p>
+                {m.reply ? (
+                  <p className={styles.mensagemResposta}>
+                    <strong>Resposta da Bossa, {formatDateTime(m.reply.at)}</strong>
+                    {m.reply.text}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }

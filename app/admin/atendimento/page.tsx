@@ -45,6 +45,7 @@ export default async function AtendimentoPage({ searchParams }: { searchParams: 
                 <Badge tom={m.status === 'aberta' ? 'alerta' : 'ok'}>{m.status === 'aberta' ? 'Sem resposta' : 'Respondida'}</Badge>
               </div>
               <span className={styles.sub}>
+                {m.protocolo ? `${m.protocolo}. ` : ''}
                 {TEMAS_ATENDIMENTO[m.tema]}, {dataHora(m.createdAt)}
                 {m.orderId && numeroPedido[m.orderId] ? <>. <Link href={`/admin/pedidos/${m.orderId}`} className={styles.link}>Pedido #{numeroPedido[m.orderId]}</Link></> : null}
               </span>

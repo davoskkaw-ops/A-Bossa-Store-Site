@@ -436,3 +436,50 @@
     transform: scaleX(0.4);
   }
 }
+
+/* Histórico de atendimento da própria pessoa: protocolo, assunto, texto e a resposta da equipe. */
+.mensagens {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--linha);
+}
+.mensagens > li {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--linha);
+}
+.mensagemTopo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--cacau);
+}
+.mensagemTopo strong {
+  font-weight: 500;
+  color: var(--cafe);
+}
+.mensagemTexto {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.mensagemResposta {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  background: var(--linho);
+  border-radius: var(--raio);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.mensagemResposta strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--cacau);
+}

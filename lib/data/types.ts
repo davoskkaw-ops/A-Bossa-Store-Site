@@ -468,6 +468,8 @@ export interface SiteSettings {
 /** Mensagem de atendimento do cliente, com resposta da equipe (C-14, C-16). */
 export interface SupportMessage {
   id: string;
+  /** Protocolo de acompanhamento mostrado ao cliente e à equipe (ATE-AAMMDD-XXXX). */
+  protocolo?: string;
   userId: string;
   customerName: string;
   tema: 'pedido' | 'entrega' | 'troca' | 'pagamento' | 'outro';
