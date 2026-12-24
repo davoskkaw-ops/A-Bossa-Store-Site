@@ -58,21 +58,40 @@ export function matchesPublico(p: Pick<Product, 'department' | 'unisex'>, public
   return p.unisex || p.department === publico;
 }
 
+/** Palavras de ligação: sozinhas não dizem o que a pessoa procura. */
+const LIGACOES = new Set(['a', 'as', 'o', 'os', 'e', 'de', 'da', 'das', 'do', 'dos', 'com', 'sem', 'em', 'no', 'na', 'para', 'por', 'um', 'uma']);
+
+/** Palavras de um texto, sem acentos nem ligações. */
+function palavras(texto: string): string[] {
+  return normalizeText(texto)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w && !LIGACOES.has(w));
+}
+
+/** Palavras procuradas. Se só houver ligações (a pessoa ainda está digitando), valem elas mesmas. */
+function palavrasDaBusca(query: string): string[] {
+  const uteis = palavras(query);
+  return uteis.length > 0 ? uteis : normalizeText(query).split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+/** A palavra procurada é o começo da palavra do texto ("cam" acha "camisa") ou o plural dela ("camisas"). */
+function combina(procurada: string, doTexto: string): boolean {
+  if (doTexto.startsWith(procurada)) return true;
+  return procurada.length > 3 && procurada.endsWith('s') && doTexto.startsWith(procurada.slice(0, -1));
+}
+
 export function searchScore(p: SearchableProduct, query: string): number {
-  const q = normalizeText(query);
-  if (!q) return 0;
-  const name = normalizeText(p.name);
-  const category = normalizeText(p.category);
-  const tags = p.tags.map(normalizeText);
-  const brand = normalizeText(p.brand);
-  const desc = normalizeText(p.description ?? '');
+  const nome = palavras(p.name);
+  const tipo = [p.category, ...p.tags].flatMap(palavras);
+  const marca = palavras(p.brand);
+  const descricao = palavras(p.description ?? '');
   let score = 0;
-  for (const term of q.split(/\s+/)) {
-    if (!term) continue;
-    if (name.includes(term)) score += 4;
-    if (category.includes(term) || tags.some((t) => t.includes(term))) score += 3;
-    if (brand.includes(term)) score += 2;
-    if (desc.includes(term)) score += 1;
+  for (const termo of palavrasDaBusca(query)) {
+    const em = (lista: string[]) => lista.some((w) => combina(termo, w));
+    if (em(nome)) score += 4;
+    if (em(tipo)) score += 3;
+    if (em(marca)) score += 2;
+    if (em(descricao)) score += 1;
   }
   return score;
 }
@@ -110,19 +129,83 @@ export function filterCatalog(products: Product[], f: CatalogFilters): Product[]
   return sorted;
 }
 
-/** Sugestões quando a busca volta vazia: categorias, marcas e tags próximas, sem inventar estoque. */
-export function suggestionsFor(products: SearchableProduct[], query: string): string[] {
-  const q = normalizeText(query);
-  const pool = new Set<string>();
-  for (const p of products.filter((x) => x.status === undefined || x.status === 'publicado')) {
-    pool.add(p.category);
-    pool.add(p.brand);
-    p.tags.forEach((t) => pool.add(t));
+/** Trocas, faltas, sobras e inversões de letras vizinhas entre duas palavras. */
+function distancia(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const troca = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + troca);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
   }
-  return Array.from(pool)
-    .filter((term) => {
-      const n = normalizeText(term);
-      return q.length >= 2 && (n.includes(q.slice(0, 2)) || q.includes(n));
-    })
-    .slice(0, 6);
+  return d[a.length][b.length];
+}
+
+/** Erros de digitação aceitos: nenhum em palavra muito curta, um até seis letras, dois daí em diante. */
+function tolerancia(palavra: string): number {
+  return palavra.length <= 3 ? 0 : palavra.length <= 6 ? 1 : 2;
+}
+
+const naVitrine = (products: readonly SearchableProduct[]) =>
+  products.filter((p) => p.status === undefined || p.status === 'publicado');
+
+/** Termos parecidos com a palavra, do mais próximo ao mais distante. Só há o que corrigir se ela não existir na loja. */
+function parecidos(palavra: string, termos: string[]): string[] {
+  const limite = tolerancia(palavra);
+  return termos
+    .map((termo) => ({ termo, d: distancia(palavra, normalizeText(termo)) }))
+    .filter((x) => x.d <= limite)
+    .sort((a, b) => a.d - b.d)
+    .map((x) => x.termo);
+}
+
+/**
+ * A busca com as palavras erradas corrigidas ("camiza de lino" vira "camisa de linho"), pelas palavras das peças
+ * publicadas. null = nada a corrigir, ou nenhuma palavra parecida.
+ */
+export function correcaoDaBusca(products: readonly SearchableProduct[], query: string): string | null {
+  const pecas = naVitrine(products);
+  // Etiquetas e nomes vêm antes da categoria: guardam os acentos ("calça", não "calca").
+  const termos = pecas.flatMap((p) => [...p.tags, ...p.name.toLowerCase().split(/\s+/), p.category, p.brand]);
+  let corrigiu = false;
+  const frase = query
+    .trim()
+    .split(/\s+/)
+    .map((palavra) => {
+      const n = normalizeText(palavra);
+      if (!n || LIGACOES.has(n) || pecas.some((p) => searchScore(p, n) > 0)) return palavra;
+      const certa = parecidos(n, termos)[0];
+      if (!certa) return palavra;
+      corrigiu = true;
+      return certa;
+    });
+  return corrigiu ? frase.join(' ') : null;
+}
+
+/**
+ * Termos próximos da busca, sem inventar estoque: a frase corrigida; as categorias, marcas e etiquetas que começam
+ * igual (a partir de três letras) ou diferem por um erro de digitação; e a categoria das peças achadas pelo termo.
+ */
+export function suggestionsFor(products: readonly SearchableProduct[], query: string): string[] {
+  const pecas = naVitrine(products);
+  const buscadas = palavras(query);
+  const termos = Array.from(new Set([...pecas.map((p) => p.category), ...pecas.map((p) => p.brand), ...pecas.flatMap((p) => p.tags)]));
+  const sugestoes: string[] = [];
+
+  const frase = buscadas.length > 1 ? correcaoDaBusca(pecas, query) : null;
+  if (frase) sugestoes.push(frase);
+
+  for (const palavra of buscadas) {
+    if (pecas.some((p) => searchScore(p, palavra) > 0)) {
+      if (palavra.length >= 3) sugestoes.push(...termos.filter((t) => combina(palavra, normalizeText(t))));
+    } else sugestoes.push(...parecidos(palavra, termos));
+  }
+
+  // Quem busca pela marca já recebe o grupo de marcas: a categoria só ajuda quando o termo descreve a peça.
+  const daPeca = (p: SearchableProduct, palavra: string) => [p.name, ...p.tags].flatMap(palavras).some((w) => combina(palavra, w));
+  if (buscadas.length > 0) sugestoes.push(...pecas.filter((p) => buscadas.every((w) => daPeca(p, w))).map((p) => p.category));
+
+  return Array.from(new Set(sugestoes)).slice(0, 6);
 }

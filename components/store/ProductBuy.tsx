@@ -1,12 +1,13 @@
 'use client';
 
 // Coluna de compra da peça (prompt, seção 11): nome, preço, "Cor" com o nome e amostras circulares, "Tamanho"
-// em linha e o botão café "Adicionar à sacola". A escolha e os avisos vivem em ProductPdp, que também conduz a galeria.
+// em linha e o botão café "Adicionar à sacola"; com a escolha esgotada, o botão dá lugar ao aviso de reposição. A escolha e os avisos vivem em ProductPdp, que também conduz a galeria.
 import { useEffect, useRef } from 'react';
 import { BagIcon } from '@/components/site/Icons';
 import { formatBRL } from '@/lib/domain/money';
 import { FavoriteButton } from './FavoriteButton';
-import { colorsOf, findVariant, sizesOf, volumesOf, type ProductView, type Selection } from './product-options';
+import { AvisoReposicao } from './AvisoReposicao';
+import { colorsOf, esgotamento, findVariant, missingChoice, sizesOf, volumesOf, type ProductView, type Selection } from './product-options';
 import { swatchFor } from './labels';
 import styles from './produto.module.css';
 
@@ -57,10 +58,19 @@ export interface ProductBuyProps {
   onCor: (cor: string) => void;
   onTamanho: (tamanho: string) => void;
   onVolume: (volume: string) => void;
-  /** Toque em uma opção indisponível: a página explica o motivo. */
-  onIndisponivel: (campo: 'tamanho' | 'volume', valor: string, motivo: 'esgotado' | 'inexistente') => void;
+  /** Toque em uma opção que não existe na cor escolhida: a página explica o motivo. */
+  onInexistente: (campo: 'tamanho' | 'volume', valor: string) => void;
   onAdicionar: () => void;
+  /** Aviso de reposição: e-mail digitado e e-mail de cada variação já pedida (por SKU). */
+  emailDoAviso: string;
+  avisosPedidos: Record<string, string>;
+  onEmailDoAviso: (email: string) => void;
+  onAvisoPedido: (sku: string, email: string) => void;
+  /** Tentou pedir o aviso sem escolher o tamanho ou o volume. */
+  onAvisoSemEscolha: (campo: CampoDeEscolha) => void;
 }
+
+export const TEXTO_DA_ESCOLHA: Record<CampoDeEscolha, string> = { cor: 'uma cor', tamanho: 'um tamanho', volume: 'um volume' };
 
 export function ProductBuy({
   product,
@@ -74,8 +84,13 @@ export function ProductBuy({
   onCor,
   onTamanho,
   onVolume,
-  onIndisponivel,
+  onInexistente,
   onAdicionar,
+  emailDoAviso,
+  avisosPedidos,
+  onEmailDoAviso,
+  onAvisoPedido,
+  onAvisoSemEscolha,
 }: ProductBuyProps) {
   const grupoCor = useRef<HTMLFieldSetElement>(null);
   const grupoTamanho = useRef<HTMLFieldSetElement>(null);
@@ -95,10 +110,12 @@ export function ProductBuy({
   const volumes = volumesOf(product);
   const variante = findVariant(product, sel);
 
+  const esgotada = esgotamento(product, sel);
+  const escolhaQueFalta = esgotada ? missingChoice(product, sel) : null;
+
   let estoque = '';
-  if (variante) {
-    if (variante.available <= 0) estoque = 'Esgotado nesta combinação.';
-    else if (variante.available <= threshold) {
+  if (variante && variante.available > 0) {
+    if (variante.available <= threshold) {
       estoque = `Restam ${variante.available} ${variante.available === 1 ? 'unidade' : 'unidades'}.`;
     } else estoque = 'Em estoque.';
   }
@@ -119,7 +136,12 @@ export function ProductBuy({
   return (
     <div className={styles.compra}>
       <h1 className={styles.titulo}>{product.name}</h1>
-      <p className={styles.preco}>{formatBRL(product.priceCents)}</p>
+      <p className={styles.preco}>
+        {formatBRL(product.priceCents)}{' '}
+        <span className={styles.precoEstado} role="status">
+          {esgotada === 'peca' ? 'Esgotado' : esgotada === 'cor' ? `Esgotado na cor ${sel.color}` : ''}
+        </span>
+      </p>
 
       {cores.length > 1 ? (
         <fieldset
@@ -174,9 +196,10 @@ export function ProductBuy({
                   type="button"
                   className={styles.tamanho}
                   aria-pressed={sel.size === t}
-                  aria-disabled={motivo ? true : undefined}
+                  data-esgotado={motivo === 'esgotado' ? '' : undefined}
+                  aria-disabled={motivo === 'inexistente' ? true : undefined}
                   aria-label={rotulo}
-                  onClick={() => (motivo ? onIndisponivel('tamanho', t, motivo) : onTamanho(t))}
+                  onClick={() => (motivo === 'inexistente' ? onInexistente('tamanho', t) : onTamanho(t))}
                 >
                   {t}
                 </button>
@@ -207,9 +230,10 @@ export function ProductBuy({
                   type="button"
                   className={styles.tamanho}
                   aria-pressed={sel.volume === vol}
-                  aria-disabled={motivo ? true : undefined}
+                  data-esgotado={motivo === 'esgotado' ? '' : undefined}
+                  aria-disabled={motivo === 'inexistente' ? true : undefined}
                   aria-label={motivo === 'esgotado' ? `Volume ${vol}, esgotado` : motivo ? `Volume ${vol}, indisponível` : `Volume ${vol}`}
-                  onClick={() => (motivo ? onIndisponivel('volume', vol, motivo) : onVolume(vol))}
+                  onClick={() => (motivo === 'inexistente' ? onInexistente('volume', vol) : onVolume(vol))}
                 >
                   {vol}
                 </button>
@@ -222,10 +246,24 @@ export function ProductBuy({
         <p className={styles.unica}>Volume · {volumes[0]}</p>
       ) : null}
 
-      <button type="button" className={`btn btn--primary btn--block ${styles.adicionar}`} onClick={onAdicionar}>
-        <BagIcon />
-        Adicionar à sacola
-      </button>
+      {!esgotada ? (
+        <button type="button" className={`btn btn--primary btn--block ${styles.adicionar}`} onClick={onAdicionar}>
+          <BagIcon />
+          Adicionar à sacola
+        </button>
+      ) : variante || escolhaQueFalta ? (
+        <AvisoReposicao
+          productId={product.id}
+          sku={variante?.sku}
+          opcao={[sel.color, sel.size && `tamanho ${sel.size}`, sel.volume].filter(Boolean).join(', ')}
+          faltaEscolher={escolhaQueFalta ? TEXTO_DA_ESCOLHA[escolhaQueFalta] : undefined}
+          email={emailDoAviso}
+          onEmail={onEmailDoAviso}
+          pedidoPara={variante ? avisosPedidos[variante.sku] : undefined}
+          onPedido={onAvisoPedido}
+          onFaltaEscolha={() => (escolhaQueFalta ? onAvisoSemEscolha(escolhaQueFalta) : undefined)}
+        />
+      ) : null}
 
       <p className={styles.estado} role="status" aria-live="polite">
         {[estoque, naSacola ? 'Esta combinação já está na sacola.' : ''].filter(Boolean).join(' ')}

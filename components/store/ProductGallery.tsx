@@ -336,7 +336,7 @@ export function ProductGallery({ name, images, colors, color, onColorChange }: P
                 aria-hidden={longe ? true : undefined}
               >
                 <span
-                  className={styles.figuraFoto}
+                  className={`${styles.figuraFoto} quadro-foto`}
                   data-fundo={f.funde ? 'funde' : f.propPalco !== f.prop ? 'cena' : undefined}
                   onClick={
                     central
@@ -648,7 +648,7 @@ function Visor({ nome, fotos, inicio, aoFechar }: { nome: string; fotos: FotoDaV
                 aria-hidden={longe ? true : undefined}
               >
                 <span
-                  className={styles.visorFoto}
+                  className={`${styles.visorFoto} quadro-foto`}
                   onClick={
                     noCentro
                       ? (e: ReactMouseEvent<HTMLSpanElement>) => {

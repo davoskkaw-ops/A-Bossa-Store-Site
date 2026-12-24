@@ -268,6 +268,11 @@
   opacity: 0.42;
 }
 
+/* Sem a foto, não há peça para apoiar no chão. */
+.figura:has(img[data-falhou]) .sombra {
+  display: none;
+}
+
 /* A vizinha inteira é o botão que traz aquela cor para o centro. */
 .vizinha {
   position: absolute;
@@ -410,6 +415,15 @@
   line-height: 1.3;
   font-variant-numeric: tabular-nums;
   color: var(--cafe);
+}
+
+/* "Esgotado" fica na linha do preço, como no cartão do catálogo. */
+.precoEstado {
+  font-size: clamp(15px, 1.15vw, 17px);
+  color: var(--cacau);
+}
+.precoEstado:not(:empty) {
+  margin-left: 8px;
 }
 
 .grupo {
@@ -565,13 +579,24 @@
 }
 
 /* Indisponível: tracejado e riscado. Continua no caminho do teclado para ser anunciado. */
-.tamanho[aria-disabled='true'] {
+.tamanho[aria-disabled='true'],
+.tamanho[data-esgotado] {
   background: transparent;
   border: 1px dashed rgba(57, 39, 31, 0.36);
   color: rgba(86, 64, 54, 0.72);
   text-decoration: line-through;
   text-decoration-thickness: 1px;
   cursor: not-allowed;
+}
+
+/* Esgotado pode ser escolhido para o aviso de reposição: continua riscado, com o contorno cheio e café. */
+.tamanho[data-esgotado] {
+  cursor: pointer;
+}
+.tamanho[data-esgotado][aria-pressed='true'] {
+  border: 2px solid var(--cafe);
+  background: var(--linho);
+  color: var(--cafe);
 }
 
 .msgCampo {
@@ -590,6 +615,59 @@
   min-height: clamp(54px, 4.17vw, 70px);
   gap: clamp(8px, 1vw, 18px);
   font-size: clamp(18px, 1.55vw, 26px);
+}
+
+/* Aviso de reposição: ocupa o lugar do botão de compra quando a escolha está esgotada. */
+.reposicao {
+  margin-top: clamp(18px, 1.64vw, 30px);
+}
+.reposicaoTexto {
+  margin: 0 0 14px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--cafe);
+}
+.autorizar {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--cafe);
+  cursor: pointer;
+}
+.autorizar input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--cafe);
+}
+.reposicao .adicionar {
+  margin-top: 14px;
+}
+.avisoPedido {
+  margin: clamp(18px, 1.64vw, 30px) 0 0;
+  padding: 14px 16px;
+  background: var(--linho);
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--cafe);
+}
+.avisoPedido strong {
+  font-weight: 500;
+}
+.avisoPedido:focus {
+  outline: none;
+}
+.avisoPedido:focus-visible {
+  outline: 2px solid var(--cacau);
+  outline-offset: 2px;
+}
+.avisoEmail {
+  overflow-wrap: anywhere;
 }
 
 /* A sacola acompanha o tamanho do texto, como na tela aprovada; o traço continua com 1,4 px. */

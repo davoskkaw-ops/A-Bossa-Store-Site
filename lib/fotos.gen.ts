@@ -9,7 +9,7 @@ export interface FotoInfo {
 
 export const FOTOS: Record<string, FotoInfo> = {
   '/fotos/blazer-de-linho/cadeira': { w: 1600, h: 904, larguras: [480, 960, 1600], alfa: false },
-  '/fotos/blazer-de-linho/corpo': { w: 1600, h: 1645, larguras: [480, 960, 1600], alfa: false },
+  '/fotos/blazer-de-linho/corpo': { w: 1600, h: 1702, larguras: [480, 960, 1600], alfa: false },
   '/fotos/blazer-de-linho/recorte': { w: 1200, h: 1441, larguras: [360, 720, 1200], alfa: true },
   '/fotos/blusa-de-seda/dobrada': { w: 780, h: 688, larguras: [480, 780], alfa: false },
   '/fotos/bolsa-de-couro/frente': { w: 920, h: 900, larguras: [480, 920], alfa: false },

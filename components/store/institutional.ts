@@ -5,6 +5,7 @@ export const POLICY_PAGES = {
     title: 'Privacidade',
     paragraphs: [
       'Guardamos os dados que você informa para criar a conta, entregar pedidos e responder ao atendimento: nome, e-mail, endereços e histórico de compras.',
+      'Quando você pede o aviso de reposição de uma peça esgotada, guardamos o e-mail informado e a peça só para esse aviso.',
       'Sua senha é guardada de forma protegida e ninguém da loja consegue vê-la. Também não guardamos dados de cartão.',
       'Você pode atualizar seus dados e endereços na conta. Pedidos de exclusão e outros direitos são tratados pelo atendimento.',
     ],
@@ -59,7 +60,7 @@ export const FAQ: { question: string; answer: string }[] = [
   },
   {
     question: 'Quais formas de pagamento existem?',
-    answer: 'Você pode pagar com Pix. As opções disponíveis aparecem na etapa de pagamento, antes de confirmar o pedido.',
+    answer: 'Você pode pagar com Pix ou cartão de crédito. As opções disponíveis aparecem na etapa de pagamento, antes de confirmar o pedido.',
   },
   {
     question: 'Como sei o prazo e o valor do frete?',

@@ -95,6 +95,20 @@ export interface Product {
   updatedAt: string;
 }
 
+/** Pedido de aviso de reposição de uma variação esgotada, com a autorização de quem pediu (guia, página 9). */
+export interface RestockRequest {
+  id: string;
+  productId: string;
+  /** Código (SKU) da variação esgotada. */
+  variantId: string;
+  email: string;
+  /** Texto da autorização aceita na tela. */
+  authorization: string;
+  /** Conta de quem pediu, quando havia sessão aberta. */
+  userId?: string;
+  createdAt: string;
+}
+
 /** Enquadramento da foto: escala (1 = original, até 3) e deslocamento relativo à foto (-0,5 a 0,5). */
 export interface Enquadramento {
   scale: number;
@@ -534,6 +548,8 @@ export interface AuditEntry {
 /** Estado completo do armazenamento de demonstração. */
 export interface StoreState {
   products: Product[];
+  /** Pedidos de aviso de reposição. Ausente em estados antigos: trate como lista vazia. */
+  restockRequests?: RestockRequest[];
   looks: Look[];
   hero: HeroMoment[];
   users: UserAccount[];
