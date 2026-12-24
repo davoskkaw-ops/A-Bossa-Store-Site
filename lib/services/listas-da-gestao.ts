@@ -4,7 +4,7 @@ import { contemPalavras } from '@/lib/domain/busca';
 import { DIVERGENCIA_LABEL, type Divergencia, type TipoDivergencia } from '@/lib/domain/finance';
 import { filtrarLista, type ListaFiltrada } from '@/lib/domain/listas';
 import { ORDEM_SEVERIDADE, type AchadoQualidade, type AreaQualidade, type SeveridadeQualidade } from '@/lib/domain/quality';
-import { dentroDosDias, type LinhaFinanceiro } from './admin-catalog';
+import { dentroDosDias, type LinhaFinanceiro, type PontoSerie } from './admin-catalog';
 
 /** Linha que vira cartão alto no celular. */
 const EM_CARTOES = 10;
@@ -108,4 +108,11 @@ export function filtrarCupons<T extends { code: string; percent?: number; active
 export function filtrarAchados(achados: readonly AchadoQualidade[], f: Filtro & { area?: AreaQualidade | ''; prioridade?: SeveridadeQualidade | '' }): ListaFiltrada<AchadoQualidade> {
   const emOrdem = [...achados].sort((a, b) => ORDEM_SEVERIDADE[a.severidade] - ORDEM_SEVERIDADE[b.severidade]);
   return filtrarLista(emOrdem, (a) => (!f.area || a.area === f.area) && (!f.prioridade || a.severidade === f.prioridade) && contemPalavras(`${a.item} ${a.detalhe}`, f.q ?? ''), f.pagina, EM_TABELA);
+}
+
+// ---------------------------------------------------------------- Relatórios
+
+/** Os dias do gráfico em linhas, do mais novo para o mais antigo. Dia com movimento: teve pedido, venda ou devolução. */
+export function filtrarDias(serie: readonly PontoSerie[], f: { comMovimento?: boolean; pagina?: number }): ListaFiltrada<PontoSerie> {
+  return filtrarLista([...serie].reverse(), (p) => !f.comMovimento || p.pedidos > 0 || p.vendasCents !== 0, f.pagina, EM_TABELA);
 }
