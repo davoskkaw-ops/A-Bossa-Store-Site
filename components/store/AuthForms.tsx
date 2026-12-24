@@ -149,7 +149,7 @@ function Separador() {
   return <p className={styles.ou}>ou</p>;
 }
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, aviso }: { next: string; aviso?: string }) {
   const [state, formAction, pending] = useActionState<AuthState, FormData>(loginAction, {});
   // Validação no navegador para feedback imediato. O servidor valida de novo ao enviar.
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
@@ -177,9 +177,9 @@ export function LoginForm({ next }: { next: string }) {
           <Separador />
           <form action={formAction} onSubmit={onSubmit} aria-labelledby="entrar-titulo" noValidate>
             <input type="hidden" name="next" value={next} />
-            {state.error ? (
+            {state.error || aviso ? (
               <p className={`notice notice--erro ${styles.erroGeral}`} role="alert">
-                {state.error}
+                {state.error ?? aviso}
               </p>
             ) : null}
             <TextField

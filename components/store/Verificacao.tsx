@@ -3,8 +3,9 @@
 // Verificação em duas etapas das contas internas, na composição das telas de código de seis dígitos: ligar com o
 // aplicativo autenticador, guardar os códigos de recuperação, trocar de aparelho e desligar (só na demonstração).
 import Link from 'next/link';
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from 'react';
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { verificacaoAction, type VerificacaoState } from '@/app/actions/acesso';
+import { segundoPassoAction, type SegundoPassoState } from '@/app/actions/auth';
 import { TextField } from './Field';
 import { CampoCodigo, CampoSenha } from './AuthForms';
 import styles from './acesso.module.css';
@@ -26,11 +27,14 @@ function CampoSegundoFator({
   resposta,
   descritoPor,
   soAplicativo,
+  children,
 }: {
   id: string;
   resposta: RespostaDoCodigo;
   descritoPor: string;
   soAplicativo?: boolean;
+  /** O que fica entre o campo e a troca de tipo de código: a nota e o botão de enviar. */
+  children: ReactNode;
 }) {
   const [recuperacao, setRecuperacao] = useState(false);
   const [valor, setValor] = useState('');
@@ -78,6 +82,7 @@ function CampoSegundoFator({
       ) : (
         <CampoCodigo id={id} valor={valor} aoMudar={mudar} erro={erro} descritoPor={descritoPor} entradaRef={codigoRef} />
       )}
+      {children}
       {soAplicativo ? null : (
         <div className={styles.acoes}>
           <button type="button" className={styles.textoBotao} onClick={alternar}>
@@ -86,6 +91,51 @@ function CampoSegundoFator({
         </div>
       )}
     </>
+  );
+}
+
+/** Segundo passo da entrada, na composição de "Confirme seu e-mail". A senha já conferiu; a sessão só nasce aqui. */
+export function SegundoPasso({ next }: { next: string }) {
+  const [state, dispatch, pending] = useActionState<SegundoPassoState, FormData>(segundoPassoAction, {});
+
+  function enviar(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget);
+    startTransition(() => dispatch(fd));
+  }
+
+  return (
+    <section className={styles.tela} aria-labelledby="passo2-titulo">
+      <div className={styles.coluna}>
+        <h1 id="passo2-titulo" className={`h1 ${styles.titulo}`}>
+          Confirme a entrada
+        </h1>
+        <p id="passo2-apoio" className={styles.apoio}>
+          Digite o código de seis dígitos do seu aplicativo autenticador.
+        </p>
+        <form onSubmit={enviar} aria-labelledby="passo2-titulo" noValidate>
+          <input type="hidden" name="next" value={next} />
+          <CampoSegundoFator id="passo2-codigo" resposta={state} descritoPor="passo2-apoio passo2-nota">
+            <p id="passo2-nota" className={styles.nota}>
+              O código do aplicativo muda a cada 30 segundos. Não compartilhe com ninguém.
+            </p>
+            <button
+              type="submit"
+              className={`btn btn--primary btn--block ${styles.enviarCodigo}`}
+              disabled={pending}
+              aria-busy={pending || undefined}
+            >
+              {pending ? 'Conferindo…' : 'Entrar'}
+            </button>
+          </CampoSegundoFator>
+        </form>
+        <div className={styles.acoes}>
+          <Link href={`/entrar?next=${encodeURIComponent(next)}`} className={styles.textoBotao}>
+            Entrar com outra conta
+          </Link>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -228,13 +278,14 @@ export function VerificacaoPainel({
             </p>
             <BotaoCopiar texto={cadastro.chave}>Copiar chave</BotaoCopiar>
             <form onSubmit={aoEnviar('confirmar')} aria-labelledby="verif2-titulo" noValidate>
-              <CampoSegundoFator key={cadastro.chave} id="verif2-codigo" resposta={resposta} descritoPor="verif2-nota" soAplicativo />
-              <p id="verif2-nota" className={styles.nota}>
-                Digite os seis números que o aplicativo mostra. Eles mudam a cada 30 segundos.
-              </p>
-              <button type="submit" className={`btn btn--primary btn--block ${styles.enviarCodigo}`} disabled={pending} aria-busy={pending || undefined}>
-                {pending ? 'Conferindo…' : ligadaEm ? 'Confirmar o novo aplicativo' : 'Ligar a verificação'}
-              </button>
+              <CampoSegundoFator key={cadastro.chave} id="verif2-codigo" resposta={resposta} descritoPor="verif2-nota" soAplicativo>
+                <p id="verif2-nota" className={styles.nota}>
+                  Digite os seis números que o aplicativo mostra. Eles mudam a cada 30 segundos.
+                </p>
+                <button type="submit" className={`btn btn--primary btn--block ${styles.enviarCodigo}`} disabled={pending} aria-busy={pending || undefined}>
+                  {pending ? 'Conferindo…' : ligadaEm ? 'Confirmar o novo aplicativo' : 'Ligar a verificação'}
+                </button>
+              </CampoSegundoFator>
             </form>
             <div className={styles.acoes}>
               {ligadaEm ? (
@@ -294,10 +345,11 @@ export function VerificacaoPainel({
                   error={resposta.campo === 'senha' ? resposta.error : undefined}
                 />
               )}
-              <CampoSegundoFator id="verif2-codigo" resposta={resposta} descritoPor="verif2-apoio" soAplicativo={tarefa === 'codigos'} />
-              <button type="submit" className={`btn btn--primary btn--block ${styles.enviarCodigo}`} disabled={pending} aria-busy={pending || undefined}>
-                {pending ? TAREFAS[tarefa].enviando : TAREFAS[tarefa].botao}
-              </button>
+              <CampoSegundoFator id="verif2-codigo" resposta={resposta} descritoPor="verif2-apoio" soAplicativo={tarefa === 'codigos'}>
+                <button type="submit" className={`btn btn--primary btn--block ${styles.enviarCodigo}`} disabled={pending} aria-busy={pending || undefined}>
+                  {pending ? TAREFAS[tarefa].enviando : TAREFAS[tarefa].botao}
+                </button>
+              </CampoSegundoFator>
             </form>
             <div className={styles.acoes}>
               <button type="button" className={styles.textoBotao} onClick={() => abrir(null)}>

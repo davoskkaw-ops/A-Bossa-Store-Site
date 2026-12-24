@@ -246,6 +246,15 @@ export interface SessionRecord {
   twoFactorSetup?: { secret: string; createdAt: string };
 }
 
+/** Entrada à espera do segundo passo: a senha conferiu e ainda não há sessão. */
+export interface PendingEntry {
+  id: string;
+  userId: string;
+  expiresAt: string;
+  /** Códigos errados nesta tentativa. */
+  attempts: number;
+}
+
 /**
  * Código de verificação do cadastro. Guarda só o hash do código, nunca o código.
  * A conta é criada depois de validar: até lá, o nome e o hash da senha ficam aqui.
@@ -693,6 +702,8 @@ export interface StoreState {
   audit: AuditEntry[];
   /** Sessões de acesso. Ausente em estados antigos da prévia: trate como lista vazia. */
   sessions: SessionRecord[];
+  /** Entradas à espera do código da verificação em duas etapas. Ausente = nenhuma. */
+  pendingEntries?: PendingEntry[];
   /** Códigos de verificação do cadastro. Ausente em estados antigos: trate como lista vazia. */
   emailVerifications?: EmailVerificationRecord[];
   messages: SupportMessage[];

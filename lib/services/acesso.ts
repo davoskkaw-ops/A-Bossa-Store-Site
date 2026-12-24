@@ -1,15 +1,22 @@
-// Verificação em duas etapas das contas internas: ligar, trocar de aparelho, códigos de recuperação e desligar.
+// Verificação em duas etapas das contas internas: ligar, trocar de aparelho, códigos de recuperação, desligar e o
+// segundo passo da entrada.
 // Recebe o estado e o relógio; quem chama faz a escrita e confere a sessão. Segredo e código nunca vão para a auditoria.
+import { randomUUID } from 'node:crypto';
 import { conferirCodigoRecuperacao, gerarCodigosRecuperacao } from '@/lib/auth/codigos-recuperacao';
 import { verifyPassword } from '@/lib/auth/password';
 import { conferirTotp, gerarSegredo } from '@/lib/auth/totp';
 import { DEV_ACCOUNTS } from '@/lib/data/seed';
 import { contasDemoHabilitadas } from '@/lib/data/store';
 import type { AuditEntry, SessionRecord, StoreState, TwoFactor, UserAccount } from '@/lib/data/types';
-import { isInternalAccount, revokeAllSessions } from '@/lib/domain/sessions';
+import type { SegundoFator } from '@/lib/domain/segundo-fator';
+import { isAccountActive, isInternalAccount, revokeAllSessions } from '@/lib/domain/sessions';
 
 /** Tempo para ler a chave no aplicativo e confirmar. Depois disso, a tela mostra outra. */
 const CADASTRO_VALIDADE_MS = 30 * 60 * 1000;
+/** Tempo entre a senha e o código. */
+export const SEGUNDO_PASSO_VALIDADE_MS = 5 * 60 * 1000;
+/** Códigos errados que encerram a tentativa: a pessoa recomeça pela senha. */
+const SEGUNDO_PASSO_TENTATIVAS = 5;
 
 export type FalhaDeAcesso = {
   ok: false;
@@ -18,12 +25,6 @@ export type FalhaDeAcesso = {
   /** Senha ou código errado, e não um campo vazio: conta como tentativa malsucedida. */
   falhaDeCodigo?: boolean;
 };
-
-/** O segundo fator digitado: o código do aplicativo ou um código de recuperação. */
-export interface SegundoFator {
-  codigo?: string;
-  recuperacao?: string;
-}
 
 const SEM_ACESSO: FalhaDeAcesso = { ok: false, error: 'Entre de novo para mudar a verificação em duas etapas.' };
 
@@ -200,4 +201,49 @@ export function desligarVerificacao(
   delete sessao.verifiedAt;
   concluirMudanca(s, user, sessao, 'Verificação em duas etapas desligada', agora);
   return { ok: true };
+}
+
+/** Guarda a entrada que espera o código. Só depois de a senha conferir. Devolve o id que vai no bilhete. */
+export function abrirSegundoPasso(s: StoreState, userId: string, agora: Date): string {
+  const id = randomUUID();
+  s.pendingEntries = [
+    ...(s.pendingEntries ?? []).filter((e) => Date.parse(e.expiresAt) > agora.getTime()),
+    { id, userId, expiresAt: new Date(agora.getTime() + SEGUNDO_PASSO_VALIDADE_MS).toISOString(), attempts: 0 },
+  ];
+  return id;
+}
+
+export function segundoPassoAberto(s: StoreState, id: string, agora: Date): boolean {
+  return (s.pendingEntries ?? []).some((e) => e.id === id && Date.parse(e.expiresAt) > agora.getTime());
+}
+
+export type FimDoSegundoPasso = { ok: true; user: UserAccount } | (FalhaDeAcesso & { encerrada?: 'tempo' | 'tentativas' });
+
+/** Confere o código da entrada. Acerto e quinto erro encerram a tentativa: ela não vale outra vez. */
+export function concluirSegundoPasso(s: StoreState, id: string, fator: SegundoFator, agora: Date): FimDoSegundoPasso {
+  const entrada = (s.pendingEntries ?? []).find((e) => e.id === id);
+  const user = s.users.find((u) => u.id === entrada?.userId);
+  const encerrar = () => {
+    s.pendingEntries = (s.pendingEntries ?? []).filter((e) => e.id !== id);
+  };
+  if (!entrada || !segundoPassoAberto(s, id, agora) || !user?.twoFactor || !isAccountActive(user)) {
+    encerrar();
+    return { ok: false, error: 'O tempo para digitar o código acabou.', encerrada: 'tempo' };
+  }
+  const conferido = usarSegundoFator(user.twoFactor, fator, agora);
+  if (conferido.ok) {
+    encerrar();
+    if (conferido.recuperacao) {
+      auditar(s, 'conta', user.name, `Entrada com um código de recuperação. Restam ${user.twoFactor.recoveryHashes.length}.`, agora);
+    }
+    return { ok: true, user };
+  }
+  if (!conferido.falhaDeCodigo) return conferido;
+  entrada.attempts += 1;
+  const restam = SEGUNDO_PASSO_TENTATIVAS - entrada.attempts;
+  if (restam <= 0) {
+    encerrar();
+    return { ...conferido, encerrada: 'tentativas' };
+  }
+  return { ...conferido, error: `${conferido.error} ${restam === 1 ? 'Resta 1 tentativa.' : `Restam ${restam} tentativas.`}` };
 }

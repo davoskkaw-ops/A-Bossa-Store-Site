@@ -1,8 +1,9 @@
 'use server';
 
-import { redirect } from 'next/navigation';
+import { redirect, RedirectType } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { read, write } from '@/lib/data/repository';
+import { concluirEntradaPendente, seguirDepoisDaSenha } from '@/lib/auth/entrada';
 import { hashPassword, verifyPassword } from '@/lib/auth/password';
 import { clearSessionCookie, endCurrentSession, getSessionUser, writeSessionCookie } from '@/lib/auth/session';
 import { isAccountActive, revokeAllSessions, revokeSession } from '@/lib/domain/sessions';
@@ -17,6 +18,7 @@ import {
 } from '@/lib/services/verificacao-email';
 import { emitirCodigoRecuperacao, redefinirSenhaComCodigo, reenviarCodigoRecuperacao } from '@/lib/services/recuperacao-senha';
 import { safeNext } from '@/lib/auth/safe-next';
+import { lerSegundoFator } from '@/lib/domain/segundo-fator';
 
 export interface AuthState {
   error?: string;
@@ -45,15 +47,32 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   if (!password) return { error: 'Informe sua senha.', fields: { email } };
 
   const user = await read((s) => s.users.find((u) => u.email === email));
-  // Mensagem genérica: não revela se o e-mail existe.
-  if (!user || !verifyPassword(password, user.passwordHash)) {
+  // Mensagem genérica: não revela se o e-mail existe. Sem conta, o cálculo é feito do mesmo jeito, para o tempo da
+  // resposta também não revelar.
+  if (!verifyPassword(password, user?.passwordHash ?? SEM_CONTA) || !user) {
     return { error: 'E-mail ou senha incorretos.', fields: { email } };
   }
   if (!isAccountActive(user)) {
     return { error: 'Esta conta está desativada. Fale com a Bossa para reativá-la.', fields: { email } };
   }
-  await writeSessionCookie(user.id, user.roles);
-  redirect(safeNext(formData.get('next')));
+  return seguirDepoisDaSenha(user.id, safeNext(formData.get('next')));
+}
+
+/** Hash que nenhuma senha satisfaz. */
+const SEM_CONTA = `scrypt$${'A'.repeat(22)}$${'A'.repeat(86)}`;
+
+export interface SegundoPassoState {
+  error?: string;
+}
+
+/** Segundo passo da entrada: o código do aplicativo ou um código de recuperação. Só aqui a sessão é aberta. */
+export async function segundoPassoAction(_prev: SegundoPassoState, formData: FormData): Promise<SegundoPassoState> {
+  const next = safeNext(formData.get('next'));
+  const r = await concluirEntradaPendente(lerSegundoFator(formData));
+  // Troca o endereço no histórico: voltar do navegador não reabre um segundo passo que já acabou.
+  if (r.ok) redirect(next, RedirectType.replace);
+  if (r.encerrada) redirect(`/entrar?${new URLSearchParams({ next, aviso: r.encerrada })}`, RedirectType.replace);
+  return { error: r.error };
 }
 
 /**
@@ -185,9 +204,8 @@ export async function recuperarAction(prev: RecuperarState, formData: FormData):
     if (!resultado.ok) {
       return { ...manter, error: resultado.error, campo: 'codigo', reenvioEmSegundos: resultado.reenvioEmSegundos };
     }
-    await writeSessionCookie(resultado.userId, resultado.roles);
     // Volta para onde a pessoa estava (ex.: o checkout). A sacola do navegador se une à da conta.
-    redirect(safeNext(formData.get('next')));
+    return seguirDepoisDaSenha(resultado.userId, safeNext(formData.get('next')));
   }
 
   if (acao === 'reenviar') {

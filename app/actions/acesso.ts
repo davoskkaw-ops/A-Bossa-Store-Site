@@ -5,14 +5,13 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { getSessionUser } from '@/lib/auth/session';
 import { write } from '@/lib/data/repository';
-import { normalizarCodigo } from '@/lib/domain/verificacao-email';
+import { lerSegundoFator } from '@/lib/domain/segundo-fator';
 import {
   autorizarTroca,
   cancelarTroca,
   confirmarAplicativo,
   desligarVerificacao,
   gerarNovosCodigos,
-  type SegundoFator,
 } from '@/lib/services/acesso';
 
 export interface VerificacaoState {
@@ -20,12 +19,6 @@ export interface VerificacaoState {
   campo?: 'senha' | 'codigo';
   /** Códigos de recuperação recém-criados. Só vêm nesta resposta: o servidor guarda os hashes. */
   codigos?: string[];
-}
-
-function lerSegundoFator(formData: FormData): SegundoFator {
-  const recuperacao = formData.get('recuperacao');
-  if (typeof recuperacao === 'string') return { recuperacao: recuperacao.slice(0, 40) };
-  return { codigo: normalizarCodigo(String(formData.get('codigo') ?? '')) };
 }
 
 /** Pelo campo `acao`: 'confirmar' o aplicativo novo, 'trocar' de aparelho, 'cancelar' a troca, novos 'codigos' ou 'desligar'. */
