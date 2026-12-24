@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { CHANNELS, FAQ } from '@/components/store/institutional';
+import { perguntasDaAjuda } from '@/lib/domain/textos';
+import { LINKS_PADRAO, PERGUNTAS_PADRAO } from '@/lib/domain/textos-padrao';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { SupportForm } from '@/components/store/SupportForm';
 import { loadOwnMessages, loadOwnOrders } from '@/components/store/data';
@@ -28,7 +29,7 @@ export default async function AjudaPage() {
           Perguntas frequentes
         </h2>
         <div className={styles.perguntas}>
-          {FAQ.map((item) => (
+          {perguntasDaAjuda(PERGUNTAS_PADRAO, LINKS_PADRAO.meios, 1).map((item) => (
             <details key={item.question}>
               <summary>{item.question}</summary>
               <p>{item.answer}</p>
@@ -63,8 +64,8 @@ export default async function AjudaPage() {
           <ul className={styles.canais}>
             <li>
               E-mail:{' '}
-              <a href={`mailto:${CHANNELS.email}`} className={styles.link}>
-                {CHANNELS.email}
+              <a href={`mailto:${LINKS_PADRAO.email}`} className={styles.link}>
+                {LINKS_PADRAO.email}
               </a>
             </li>
             <li>

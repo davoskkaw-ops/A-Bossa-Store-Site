@@ -2,7 +2,8 @@ import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
 import { MODELOS_DE_EMAIL } from '@/components/admin/emails-exemplo';
 import { dataHora } from '@/components/admin/format';
-import { Aviso, Badge, PageHead, Vazio, Voltar } from '@/components/admin/ui';
+import { NavConfiguracoes } from '@/components/admin/NavConfiguracoes';
+import { Aviso, Badge, PageHead, Vazio } from '@/components/admin/ui';
 import { read } from '@/lib/data/repository';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
 import styles from '../../admin.module.css';
@@ -29,8 +30,8 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <Voltar href="/admin/configuracoes">Configurações</Voltar>
       <PageHead titulo="E-mails da loja" texto="Modelos que o cliente recebe e mensagens preparadas pelos pedidos." />
+      <NavConfiguracoes atual="/admin/configuracoes/emails" />
       <Aviso titulo="Nenhum e-mail é enviado">
         O serviço de e-mail ainda não está configurado. Cada mensagem fica guardada aqui, e o cliente acompanha tudo pela conta.
       </Aviso>

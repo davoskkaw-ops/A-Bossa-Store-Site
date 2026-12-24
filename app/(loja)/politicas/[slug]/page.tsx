@@ -1,19 +1,19 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { isPolicySlug, POLICY_PAGES, type PolicySlug } from '@/components/store/institutional';
+import { isPolicySlug, POLITICAS_PADRAO, type PolicySlug } from '@/lib/domain/textos-padrao';
 import styles from '@/components/store/institucional.module.css';
 
 type Params = Promise<{ slug: string }>;
 
 export function generateStaticParams() {
-  return Object.keys(POLICY_PAGES).map((slug) => ({ slug }));
+  return Object.keys(POLITICAS_PADRAO).map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   if (!isPolicySlug(slug)) return { title: 'Página não encontrada', robots: { index: false } };
-  const page = POLICY_PAGES[slug];
+  const page = POLITICAS_PADRAO[slug];
   return {
     title: page.title,
     description: page.paragraphs[0].slice(0, 160),
@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
 export default async function PoliticaPage({ params }: { params: Params }) {
   const { slug } = await params;
   if (!isPolicySlug(slug)) notFound();
-  const page = POLICY_PAGES[slug];
+  const page = POLITICAS_PADRAO[slug];
 
   return (
     <div className={`${styles.pagina} ${styles.politica}`}>
@@ -50,7 +50,7 @@ export default async function PoliticaPage({ params }: { params: Params }) {
           {(['entregas', 'trocas', 'privacidade', 'cookies', 'termos', 'reembolsos'] satisfies PolicySlug[]).map((s) => (
             <li key={s}>
               <Link href={`/politicas/${s}`} aria-current={s === slug ? 'page' : undefined}>
-                {POLICY_PAGES[s].title}
+                {POLITICAS_PADRAO[s].title}
               </Link>
             </li>
           ))}

@@ -1,7 +1,7 @@
-import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
 import { Badge, PageHead } from '@/components/admin/ui';
 import { ConfigForm } from '@/components/admin/ConfigForm';
+import { NavConfiguracoes } from '@/components/admin/NavConfiguracoes';
 import { dataHora } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
@@ -30,7 +30,7 @@ function integracoes() {
     { nome: 'Publicação', status: publicacao ? 'Ligada' : 'Desligada', tom: publicacao ? 'alerta' as const : 'ok' as const, nota: 'Só o responsável liga. Enquanto desligada, nada é publicado.' },
     { nome: 'Anúncios (Google Ads e Meta Ads)', status: anuncios ? 'Ligados' : 'Desligados', tom: anuncios ? 'alerta' as const : 'ok' as const, nota: 'Campanhas ficam no Estúdio. Verba exige autorização.' },
     { nome: 'Melhor Envio (frete)', status: 'Não conectado', tom: 'alerta' as const, nota: 'Só a entrega local tem valor. Cotação fora da área fica indisponível.' },
-    { nome: 'E-mail para clientes', status: 'Não conectado', tom: 'alerta' as const, nota: 'Nenhum e-mail sai da loja. As mensagens dos pedidos ficam preparadas em E-mails da loja.' },
+    { nome: 'E-mail para clientes', status: 'Não conectado', tom: 'alerta' as const, nota: 'Nenhum e-mail sai da loja. As mensagens dos pedidos ficam preparadas em E-mails.' },
     { nome: 'Banco de dados (Supabase)', status: 'Não conectado', tom: 'alerta' as const, nota: 'Os dados são de demonstração e voltam ao início quando o sistema reinicia.' },
   ];
 }
@@ -61,9 +61,8 @@ export default async function Configuracoes() {
 
   return (
     <>
-      <PageHead titulo="Configurações" texto="Regras comerciais da loja. Confirme os valores com o responsável antes de publicar.">
-        <Link href="/admin/configuracoes/emails" className="btn">E-mails da loja</Link>
-      </PageHead>
+      <PageHead titulo="Configurações" texto="Regras comerciais da loja. Confirme os valores com o responsável antes de publicar." />
+      <NavConfiguracoes atual="/admin/configuracoes" />
 
       <ConfigForm inicial={dados.settings} categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))} />
 
