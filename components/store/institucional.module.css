@@ -2,8 +2,6 @@
    Leitura em coluna confortável, títulos em serifa, divisórias finas só entre perguntas. Sem caixas. */
 
 .pagina {
-  max-width: var(--max);
-  margin: 0 auto;
   padding: clamp(28px, 4.4vw, 64px) var(--gutter) clamp(64px, 8vw, 120px);
 }
 

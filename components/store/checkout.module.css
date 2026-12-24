@@ -5,8 +5,6 @@
 /* ---------- Estrutura ---------- */
 .pagina {
   width: 100%;
-  max-width: var(--max);
-  margin: 0 auto;
   padding: 0 var(--gutter) clamp(56px, 8vw, 112px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
