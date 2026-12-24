@@ -20,7 +20,12 @@ export type PaymentEvent = {
   providerRef?: string;
   status: Extract<PaymentStatus, 'aprovado' | 'recusado' | 'expirado' | 'estornado'>;
   amountCents?: number;
+  /** Com 'expirado': o provedor cancelou a cobrança antes do prazo. */
+  cancelada?: boolean;
 };
+
+/** Aviso do provedor sobre um pagamento, antes de saber o que ele pede. */
+export type AvisoDoProvedor = Omit<PaymentEvent, 'status' | 'cancelada'> & { providerRef: string };
 
 export type PaymentOutcome =
   | { ok: true; duplicate: boolean; orderId: string; note: string }
@@ -146,18 +151,25 @@ export function estornarNoEstado(state: StoreState, order: Order, at: string): v
   pushEvent(order, 'pagamento', 'Pagamento estornado.', at);
 }
 
+export function tentativaDoAviso(o: Order, providerRef: string | undefined): PaymentAttempt | undefined {
+  return o.previousPayments?.find((t) => !!providerRef && t.providerRef === providerRef);
+}
+
+export function pedidoDoAviso(state: StoreState, aviso: Pick<PaymentEvent, 'orderId' | 'providerRef'>): Order | undefined {
+  return state.orders.find(
+    (o) =>
+      (aviso.orderId && o.id === aviso.orderId) ||
+      (aviso.providerRef && (o.payment.providerRef === aviso.providerRef || !!tentativaDoAviso(o, aviso.providerRef))),
+  );
+}
+
 /** Aplica um evento de pagamento dentro de uma única escrita. Retorna o resultado para o log. */
 export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise<PaymentOutcome> {
   return write((state: StoreState): PaymentOutcome => {
     if (state.processedWebhookEvents.includes(event.eventId)) {
       return { ok: true, duplicate: true, orderId: event.orderId ?? '', note: 'Evento já processado.' };
     }
-    const daTentativa = (o: Order) => o.previousPayments?.find((t) => !!event.providerRef && t.providerRef === event.providerRef);
-    const order = state.orders.find(
-      (o) =>
-        (event.orderId && o.id === event.orderId) ||
-        (event.providerRef && (o.payment.providerRef === event.providerRef || !!daTentativa(o))),
-    );
+    const order = pedidoDoAviso(state, event);
     if (!order) return { ok: false, error: 'Pedido não encontrado para este aviso.' };
     state.processedWebhookEvents.push(event.eventId);
     const at = now.toISOString();
@@ -167,7 +179,7 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
     if (event.status === 'aprovado' && event.providerRef && order.received?.refs.includes(event.providerRef)) {
       return semMudanca('Este pagamento já estava registrado.');
     }
-    const tentativa = daTentativa(order);
+    const tentativa = tentativaDoAviso(order, event.providerRef);
     if (recebimentoEmAberto(order)) {
       if (event.status === 'aprovado') {
         return anotarRecebido(order, event.amountCents ?? tentativa?.totalCents ?? order.totalCents, event.providerRef, at);
@@ -192,6 +204,10 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
       }
     }
 
+    if (current === 'expirado' && event.status === 'expirado' && order.chargeToClose) {
+      order.chargeToClose = undefined;
+      pushEvent(order, 'pagamento', 'Cobrança encerrada.', at);
+    }
     if (current === event.status) {
       return { ok: true, duplicate: false, orderId: order.id, note: 'O pagamento já estava nesta situação.' };
     }
@@ -249,7 +265,7 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
       }
       order.payment.status = event.status;
       if (order.fulfillment === 'a_separar') order.fulfillment = 'cancelado';
-      pushEvent(order, 'pagamento', event.status === 'recusado' ? 'Pagamento recusado.' : 'Pagamento expirado.', at);
+      pushEvent(order, 'pagamento', event.status === 'recusado' ? 'Pagamento recusado.' : event.cancelada ? 'Cobrança cancelada pelo provedor de pagamento.' : 'Pagamento expirado.', at);
     } else if (event.status === 'estornado') {
       anotarRestante(order, { id: event.eventId, reason: 'Estorno avisado pelo provedor de pagamento', actor: 'pagamento', at });
       estornarNoEstado(state, order, at);
@@ -269,10 +285,23 @@ export async function expireOverduePix(now: Date): Promise<number> {
   return write((state) => expireOverduePixInState(state, now));
 }
 
+/** Aviso para a gestão sobre a comunicação com o provedor. Aparece em Avisos e no sino. Dentro de uma escrita. */
+export function avisarGestao(state: StoreState, text: string, now: Date): void {
+  state.audit.push({ at: now.toISOString(), actor: 'pagamento', area: 'integracoes', text: text.slice(0, 200) });
+}
+
 /** Registra falha de comunicação com o provedor (aviso recusado, consulta que falhou) para o painel de gestão. */
 export async function recordIntegrationAlert(text: string, now: Date): Promise<void> {
+  await write((state) => avisarGestao(state, text, now));
+}
+
+/** Situação do provedor que o painel não trata: a gestão fica sabendo, uma vez por aviso, e o pedido não muda. */
+export async function registrarSituacaoDesconhecida(aviso: AvisoDoProvedor, situacao: string, now: Date): Promise<void> {
   await write((state) => {
-    state.audit.push({ at: now.toISOString(), actor: 'pagamento', area: 'integracoes', text: text.slice(0, 200) });
+    if (state.processedWebhookEvents.includes(aviso.eventId)) return;
+    state.processedWebhookEvents.push(aviso.eventId);
+    const o = pedidoDoAviso(state, aviso);
+    avisarGestao(state, `${o ? `Pedido #${o.number}` : 'Pagamento sem pedido na loja'}: o provedor avisou a situação "${situacao}", que o painel não trata. Confira o pagamento no provedor.`, now);
   });
 }
 

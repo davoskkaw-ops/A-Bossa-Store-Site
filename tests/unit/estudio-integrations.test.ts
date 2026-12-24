@@ -80,7 +80,9 @@ describe('aviso do Mercado Pago', () => {
     expect(mapMercadoPagoStatus('expired')).toBe('expirado');
     expect(mapMercadoPagoStatus('refunded')).toBe('estornado');
     expect(mapMercadoPagoStatus('in_process')).toBeNull();
-    expect(mapMercadoPagoStatus(undefined)).toBeNull();
+    expect(mapMercadoPagoStatus('charged_back')).toBe('contestado');
+    expect(mapMercadoPagoStatus('cancelled')).toBe('cancelado');
+    expect(mapMercadoPagoStatus(undefined)).toBe('desconhecido');
   });
 
   it('lê o id do evento e o data.id; recusa corpo sem eles', () => {

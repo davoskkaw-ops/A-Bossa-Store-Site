@@ -447,6 +447,8 @@ export interface Dispute {
   notifiedOn: string;
   openedBy: string;
   openedAt: string;
+  /** Pagamento contestado, quando o aviso chegou sozinho do provedor. Ausente = registrada pela gestão. */
+  providerRef?: string;
   /** Expedição liberada pela gestão com a contestação ainda aberta. */
   release?: { by: string; at: string; reason: string };
   /** Ausente = aberta. Quando a loja perde, o valor entra em refunds. */

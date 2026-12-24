@@ -1,13 +1,16 @@
-// Contestação de cobrança registrada pela gestão. O painel só acompanha: a resposta ao banco é feita no provedor.
+// Contestação de cobrança, registrada pela gestão ou avisada pelo provedor. O painel só acompanha: a resposta ao banco é feita no provedor.
+import { write } from '@/lib/data/repository';
 import type { Dispute, StoreState } from '@/lib/data/types';
 import { contestacaoAberta, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
 import { formatBRL } from '@/lib/domain/money';
+import { PAYMENT_LABEL } from '@/lib/domain/orders';
+import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { restanteADevolver } from '@/lib/domain/reembolso';
 import { pushEvent } from '@/lib/domain/vencimentos';
 import { diaLocal } from './admin-catalog';
 import { prepararEmailsDeDevolucao } from './emails-pedido';
 import { falha, log, motivoValido, ok, type Resultado } from './fulfillment';
-import { estornarNoEstado } from './payments';
+import { avisarGestao, estornarNoEstado, pedidoDoAviso, tentativaDoAviso, type AvisoDoProvedor, type PaymentOutcome } from './payments';
 
 export interface ContestacaoInput {
   valorCents: number;
@@ -59,6 +62,42 @@ export function abrirContestacao(state: StoreState, orderId: string, input: Cont
     true,
   );
   return ok(retida ? 'Contestação registrada. A expedição fica retida até o resultado.' : 'Contestação registrada.');
+}
+
+/**
+ * Contestação que o provedor avisou sozinho. Vale como a registrada pela gestão: retém o que ainda não saiu e espera o
+ * resultado. O mesmo pagamento abre uma contestação só; o que não cabe abrir vira aviso para a gestão conferir.
+ */
+export async function contestacaoDoProvedor(aviso: AvisoDoProvedor, now: Date): Promise<PaymentOutcome> {
+  return write((state): PaymentOutcome => {
+    if (state.processedWebhookEvents.includes(aviso.eventId)) {
+      return { ok: true, duplicate: true, orderId: aviso.orderId ?? '', note: 'Evento já processado.' };
+    }
+    const o = pedidoDoAviso(state, aviso);
+    if (!o) return { ok: false, error: 'Pedido não encontrado para este aviso.' };
+    state.processedWebhookEvents.push(aviso.eventId);
+    const amountCents = aviso.amountCents && aviso.amountCents > 0 ? aviso.amountCents : restanteADevolver(o);
+    const chegou = `o provedor avisou uma contestação de ${formatBRL(amountCents)}`;
+    const soAvisar = (motivo: string): PaymentOutcome => {
+      log(state, o, 'pagamento', `${chegou}. ${motivo}`, now, true);
+      avisarGestao(state, `Pedido #${o.number}: ${chegou}. ${motivo}`, now);
+      return { ok: true, duplicate: false, orderId: o.id, note: 'Contestação registrada para a gestão conferir.' };
+    };
+
+    if (contestacaoAberta(o)) return soAvisar('O pedido já tem uma contestação aberta no painel.');
+    if (o.disputes?.some((d) => d.providerRef === aviso.providerRef)) return soAvisar('Ela já foi encerrada no painel: confira o resultado no provedor.');
+    if (tentativaDoAviso(o, aviso.providerRef)) return soAvisar('Ela é de uma tentativa anterior de pagamento deste pedido. Confira no provedor.');
+    if (o.payment.status !== 'aprovado') {
+      const situacao = recebimentoEmAberto(o) ? 'Recebido com valor diferente' : PAYMENT_LABEL[o.payment.status];
+      return soAvisar(`O pagamento está em "${situacao}" no painel. Confira no provedor.`);
+    }
+    o.disputes = [
+      ...(o.disputes ?? []),
+      { id: aviso.eventId, amountCents, reason: 'Aviso automático do provedor de pagamento', notifiedOn: diaLocal(now), openedBy: 'pagamento', openedAt: now.toISOString(), providerRef: aviso.providerRef },
+    ];
+    soAvisar(expedicaoRetida(o) ? 'Expedição retida.' : 'A peça já saiu da loja.');
+    return { ok: true, duplicate: false, orderId: o.id, note: 'Contestação aberta.' };
+  });
 }
 
 /** Solta a expedição com a contestação ainda aberta. */

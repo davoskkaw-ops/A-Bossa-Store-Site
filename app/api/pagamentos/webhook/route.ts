@@ -1,10 +1,11 @@
 // Aviso de pagamento (Mercado Pago). Confere a assinatura do corpo bruto antes de qualquer leitura.
 // Em modo Mercado Pago o status e o valor vêm da consulta à API, nunca do corpo do aviso.
 // Pendência: confirmar no sandbox o formato do cabeçalho de assinatura (x-signature) e os campos da consulta.
-import { fetchMercadoPagoPayment, mapMercadoPagoStatus, parseNotification, toCents } from '@/lib/integrations/mercado-pago-webhook';
+import { fetchMercadoPagoPayment, mapMercadoPagoStatus, nomeDaSituacao, parseNotification, toCents } from '@/lib/integrations/mercado-pago-webhook';
 import { paymentsMode } from '@/lib/payments/provider';
 import { verifyWebhookSignature } from '@/lib/payments/webhook-signature';
-import { applyPaymentEvent, recordIntegrationAlert } from '@/lib/services/payments';
+import { contestacaoDoProvedor } from '@/lib/services/contestacao';
+import { applyPaymentEvent, recordIntegrationAlert, registrarSituacaoDesconhecida } from '@/lib/services/payments';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -59,10 +60,15 @@ export async function POST(request: Request): Promise<Response> {
   const mapped = mapMercadoPagoStatus(status);
   if (!mapped) return reply({ received: true, ignored: true }, 200);
 
-  const outcome = await applyPaymentEvent(
-    { eventId: `mp:${notification.eventId}`, orderId, providerRef: notification.paymentId, status: mapped, amountCents },
-    new Date(),
-  );
+  const aviso = { eventId: `mp:${notification.eventId}`, orderId, providerRef: notification.paymentId, amountCents };
+  if (mapped === 'desconhecido') {
+    await registrarSituacaoDesconhecida(aviso, nomeDaSituacao(status), new Date());
+    return reply({ received: true, ignored: true }, 200);
+  }
+  const outcome =
+    mapped === 'contestado'
+      ? await contestacaoDoProvedor(aviso, new Date())
+      : await applyPaymentEvent(mapped === 'cancelado' ? { ...aviso, status: 'expirado', cancelada: true } : { ...aviso, status: mapped }, new Date());
   if (!outcome.ok) {
     await recordIntegrationAlert(`Aviso ${notification.eventId} sem pedido correspondente.`, new Date());
     return reply({ error: outcome.error }, 404);

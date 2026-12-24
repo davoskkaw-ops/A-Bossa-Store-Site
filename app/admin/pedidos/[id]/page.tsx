@@ -170,7 +170,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
               <ul className={styles.history}>
                 {v.contestacoes.map((d) => (
                   <li key={d.id}>
-                    <time dateTime={d.openedAt}>{dataHora(d.openedAt)}, {d.openedBy}</time>
+                    <time dateTime={d.openedAt}>{dataHora(d.openedAt)}, {quemRegistrou(d.openedBy)}</time>
                     {reais(d.amountCents)}, avisada pelo provedor em {d.notifiedOn.split('-').reverse().join('/')}. Motivo: {d.reason}
                     {d.release ? <span className={styles.sub}>Expedição liberada por {d.release.by} em {dataHora(d.release.at)}. Motivo: {d.release.reason}</span> : null}
                     <span className={styles.sub}>
