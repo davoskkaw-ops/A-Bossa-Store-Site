@@ -5,10 +5,13 @@
 import { useEffect } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
 import { sameLines, type CartLine } from '@/lib/domain/cart';
-import { clearCheckoutDraft } from './checkout-draft';
+import { clearCheckoutDraft, clearDadosDraft } from './checkout-draft';
 
-export function ClearCartWhenPaid({ paid, linhas }: { paid: boolean; linhas: CartLine[] }) {
+export function ClearCartWhenPaid({ orderId, paid, linhas }: { orderId: string; paid: boolean; linhas: CartLine[] }) {
   const { lines, ready, clear } = useCart();
+  useEffect(() => {
+    if (paid) clearDadosDraft(orderId);
+  }, [paid, orderId]);
   useEffect(() => {
     if (!paid || !ready || !sameLines(lines, linhas)) return;
     clear();

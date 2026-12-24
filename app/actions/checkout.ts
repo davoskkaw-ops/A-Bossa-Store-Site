@@ -7,6 +7,7 @@ import { getSessionUser } from '@/lib/auth/session';
 import { newId, read, write } from '@/lib/data/repository';
 import type { Address } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
+import { mesmoEndereco } from '@/lib/domain/tentativas';
 import { createCheckout } from '@/lib/services/checkout';
 import { pedidoDoCliente, planejarCompraNovamente, type AvisoCompra } from '@/lib/services/atendimento';
 import { buildCartQuote } from '@/components/store/cart-quote';
@@ -138,7 +139,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     const copy = { ...address };
     await write((s) => {
       const u = s.users.find((x) => x.id === user.id);
-      if (u && u.addresses.length < ADDRESS_LIMIT) u.addresses.push(copy);
+      if (u && u.addresses.length < ADDRESS_LIMIT && !u.addresses.some((a) => mesmoEndereco(a, copy))) u.addresses.push(copy);
     });
   }
 

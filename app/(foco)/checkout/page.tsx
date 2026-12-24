@@ -66,6 +66,7 @@ export default async function CheckoutPage({ searchParams }: { searchParams: Bus
 
   return (
     <CheckoutFlow
+      userId={user.id}
       userName={account}
       userEmail={user.email}
       addresses={addresses.map((a) => ({

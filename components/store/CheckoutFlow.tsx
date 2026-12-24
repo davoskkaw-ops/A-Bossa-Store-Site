@@ -3,7 +3,8 @@
 // Checkout em três etapas (guia, página 13; prompt, seção 13): 1 Dados, 2 Entrega, 3 Pagamento.
 // Uma decisão por tela na coluna maior e o resumo "Seu pedido" numa superfície linho à direita; no celular o
 // resumo vira uma faixa que recolhe e expande. O total vem do servidor e muda ao trocar CEP, cupom ou pagamento.
-// A chave de idempotência é criada uma vez por tentativa. Em erro, a sacola e os campos são mantidos.
+// A chave de idempotência é criada uma vez por tentativa. Em erro, a sacola e os campos são mantidos; ao recarregar
+// ou voltar pelo navegador, também (rascunho da sessão, sem dados de cartão).
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState, useTransition, type FormEvent } from 'react';
@@ -17,7 +18,15 @@ import { formatBRL } from '@/lib/domain/money';
 import { AvisoPixAberto } from './AvisoPixAberto';
 import { SelectField, TextField } from './Field';
 import { RebuyButton } from './RebuyButton';
-import { loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
+import {
+  comCepDaSacola,
+  ENDERECO_VAZIO,
+  loadCheckoutDraft,
+  loadDadosDraft,
+  saveCheckoutDraft,
+  saveDadosDraft,
+  type NovoEndereco,
+} from './checkout-draft';
 import {
   normalizeAddressInput,
   UF_LIST,
@@ -59,6 +68,8 @@ export interface RetomadaView {
 }
 
 interface CheckoutFlowProps {
+  /** Dono do rascunho: o de outra conta, na mesma aba, não é lido. */
+  userId: string;
   userName: string;
   userEmail: string;
   addresses: SavedAddressView[];
@@ -78,9 +89,6 @@ const ETAPAS: { n: Step; nome: string }[] = [
 
 /** Destino de "Continuar comprando" quando a sacola está vazia. */
 const VOLTAR_AS_PECAS = '/feminino';
-
-const EMPTY_NEW = { cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' };
-type NovoEndereco = typeof EMPTY_NEW;
 
 function newAttemptKey(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -136,14 +144,14 @@ function estadoInicial(
   paymentMode: CheckoutFlowProps['paymentMode'],
 ): { step: Step; name: string; phone: string; choice: string; novo: NovoEndereco; method: 'pix' | 'cartao' } {
   if (!retomada) {
-    return { step: 1, name: userName, phone: '', choice: addresses[0]?.id ?? 'novo', novo: EMPTY_NEW, method: 'pix' };
+    return { step: 1, name: userName, phone: '', choice: addresses[0]?.id ?? 'novo', novo: ENDERECO_VAZIO, method: 'pix' };
   }
   const a = retomada.address;
   const igual = addresses.find(
     (x) => x.cep === a.cep && x.street === a.street && x.number === a.number && (x.complement ?? '') === (a.complement ?? ''),
   );
   const novo: NovoEndereco = igual
-    ? EMPTY_NEW
+    ? ENDERECO_VAZIO
     : {
         cep: formatarCep(a.cep),
         street: a.street,
@@ -202,6 +210,7 @@ function IconeCartao() {
 }
 
 export function CheckoutFlow({
+  userId,
   userName,
   userEmail,
   addresses,
@@ -248,11 +257,23 @@ export function CheckoutFlow({
   // Rascunho da sacola: CEP e cupom já usados lá aparecem aqui. Numa nova tentativa, valem o endereço e o cupom do pedido.
   useEffect(() => {
     const draft = loadCheckoutDraft();
-    const codigo = retomada ? retomada.cupom : draft.cupom;
+    const guardado = loadDadosDraft(userId, addresses, retomada?.orderId);
+    const codigo = retomada ? guardado?.cupom ?? retomada.cupom : draft.cupom;
     setCupom(codigo);
     setCupomCampo(codigo);
     setCupomAberto(codigo !== '');
-    if (!retomada) {
+    if (guardado) {
+      const d = retomada ? guardado : comCepDaSacola(guardado, draft.cep, addresses);
+      // A etapa volta sem mover o foco: quem recarregou a página não trocou de etapa agora.
+      etapaAnterior.current = d.step;
+      setStep(d.step);
+      setName(d.name);
+      setPhone(d.phone);
+      setChoice(d.choice);
+      setNovo(d.novo);
+      setSaveNew(d.saveNew);
+      if (d.method === 'pix' || paymentMode === 'simulado') setMethod(d.method);
+    } else if (!retomada) {
       const match = addresses.find((a) => a.cep === digitos(draft.cep));
       if (match) setChoice(match.id);
       else if (draft.cep || addresses.length === 0) setChoice('novo');
@@ -267,6 +288,15 @@ export function CheckoutFlow({
     // O rascunho é o da sacola: uma nova tentativa de pedido não mexe nele.
     if (draftReady && !retomada) saveCheckoutDraft({ cep: cepCompleto ? cepAtivo : '', cupom });
   }, [draftReady, retomada, cepAtivo, cepCompleto, cupom]);
+
+  useEffect(() => {
+    if (!draftReady) return;
+    saveDadosDraft(
+      userId,
+      { step, name, phone, choice, novo, saveNew, method, cupom: retomada ? cupom : undefined },
+      retomada?.orderId,
+    );
+  }, [draftReady, userId, retomada, step, name, phone, choice, novo, saveNew, method, cupom]);
 
   // Mudou o CEP: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
   useEffect(() => {

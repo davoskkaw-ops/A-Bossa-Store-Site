@@ -221,7 +221,7 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
         {pendente && canSimulatePayment(process.env) ? <SimularPagamento orderId={order.id} /> : null}
       </div>
 
-      <ClearCartWhenPaid paid={order.paymentStatus === 'aprovado'} linhas={order.linhas} />
+      <ClearCartWhenPaid orderId={order.id} paid={order.paymentStatus === 'aprovado'} linhas={order.linhas} />
     </div>
   );
 }
