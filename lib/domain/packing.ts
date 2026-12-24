@@ -2,6 +2,8 @@
 // Pedido com um volume usa order.packing e order.trackingCode. Pedido com mais de um volume usa order.packages,
 // e cada volume tem conferência, fotos, lacre e rastreio próprios.
 import type { Order, Package, Packing, PackingPhoto, PackingStepKey } from '@/lib/data/types';
+import { expedicaoRetida } from './contestacao';
+import { canStartFulfillment, RETIDA } from './orders';
 
 /** Limite da foto comprimida, depois da conversão para bytes. */
 export const MAX_FOTO_BYTES = 300 * 1024;
@@ -129,15 +131,18 @@ export function canMarkShipped(order: Pick<Order, 'packing' | 'trackingCode' | '
   return { ok: true };
 }
 
-/** Marcar um volume como enviado: liberado, ainda não enviado e com código de rastreio informado. */
+/** Marcar um volume como enviado: pagamento aprovado e sem retenção, volume liberado, não enviado e com rastreio. */
 export function canMarkVolumeShipped(
-  o: Pick<Order, 'fulfillment'>,
+  o: Pick<Order, 'fulfillment' | 'payment' | 'reconciliationNeeded' | 'disputes' | 'pickup'>,
   volume: Pick<Package, 'released' | 'shippedAt'>,
   trackingCode: string | undefined,
 ): { ok: boolean; reason?: string } {
   if (o.fulfillment !== 'em_separacao' && o.fulfillment !== 'embalado') {
     return { ok: false, reason: 'O pedido não está em separação nem embalado.' };
   }
+  if (expedicaoRetida(o)) return { ok: false, reason: RETIDA };
+  const portao = canStartFulfillment(o);
+  if (!portao.ok) return portao;
   if (!volume.released) return { ok: false, reason: 'Libere este volume antes de marcar como enviado.' };
   if (volume.shippedAt) return { ok: false, reason: 'Este volume já foi marcado como enviado.' };
   if (!trackingCode?.trim()) return { ok: false, reason: 'Informe o código de rastreio após a postagem real.' };
