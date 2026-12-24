@@ -33,8 +33,7 @@ describe('lucro do período', () => {
 
   it('cumpre a regra da tela: preço − custo − despesas − taxas − descontos, sem frete', () => {
     p.unitExpenseCents = 2000;
-    o.discountCents = 1000;
-    o.shippingCents = 9900;
+    Object.assign(o, { discountCents: 1000, shippingCents: 9900, totalCents: 18900 - 1000 + 9900 });
     expect(lucro(10)).toBe(18900 - 5000 - 2000 - 1890 - 1000);
   });
 

@@ -1,5 +1,6 @@
 import { contemPalavras } from '@/lib/domain/busca';
-import { restanteADevolver } from '@/lib/domain/reembolso';
+import { valorDaVendaCents } from '@/lib/domain/finance';
+import { totalDevolvido } from '@/lib/domain/reembolso';
 import type { Order, StoreState } from '@/lib/data/types';
 
 export interface ClienteLinha { id: string; nome: string; email: string; pedidos: number; pagoCents: number; ultimo: string }
@@ -15,7 +16,7 @@ export function listarClientes(s: StoreState, q = ''): ClienteLinha[] {
       id: o.customerId, nome: o.customerName, email: s.users.find((u) => u.id === o.customerId)?.email ?? '', pedidos: 0, pagoCents: 0, ultimo: '',
     };
     c.pedidos += 1;
-    if (o.payment.status === 'aprovado') c.pagoCents += restanteADevolver(o);
+    if (o.payment.status === 'aprovado') c.pagoCents += Math.max(0, valorDaVendaCents(o) - totalDevolvido(o));
     if (o.createdAt > c.ultimo) c.ultimo = o.createdAt;
     mapa.set(o.customerId, c);
   }

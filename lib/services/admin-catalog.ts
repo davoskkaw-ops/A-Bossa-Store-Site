@@ -24,7 +24,7 @@ import type {
 import { pendenciasDaAbertura, recorteDaPeca, type PecaDaAbertura } from '@/lib/domain/abertura';
 import { contestacaoAberta } from '@/lib/domain/contestacao';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
-import { custosDoItem, estimatedProfitCents, movimentoDoPedido, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
+import { custosDoItem, diferencaRecebidaCents, estimatedProfitCents, movimentoDoPedido, suggestPrice, valorDaVendaCents, type PriceSuggestion } from '@/lib/domain/finance';
 import { ENQUADRAMENTO_PADRAO, enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { normalizeText } from '@/lib/domain/catalog';
@@ -1284,7 +1284,7 @@ export function resumoPeriodo(state: StoreState, now: Date, dias: number, taxasP
       doPeriodoCents += m.vendaCents - m.devolvidoCents;
     }
     if (!m.vendaCents && !m.desfeito) continue;
-    let lucroDaVenda = -o.discountCents;
+    let lucroDaVenda = diferencaRecebidaCents(o) - o.discountCents;
     for (const i of o.items) {
       const prod = state.products.find((p) => p.id === i.productId);
       const lucroItem = estimatedProfitCents({ priceCents: i.unitPriceCents, feesPercent: taxasPercent, ...custosDoItem(i, prod) });
@@ -1293,7 +1293,7 @@ export function resumoPeriodo(state: StoreState, now: Date, dias: number, taxasP
     }
     if (m.vendaCents) lucroCents += lucroDaVenda;
     // Desfeito: além do valor, voltam o custo e as taxas que a venda tinha descontado.
-    if (m.desfeito) lucroCents += o.totalCents - o.shippingCents - lucroDaVenda;
+    if (m.desfeito) lucroCents += valorDaVendaCents(o) - o.shippingCents - lucroDaVenda;
   }
   return {
     pedidos: state.orders.filter((o) => new Date(o.createdAt).getTime() >= limite).length,
