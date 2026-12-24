@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getState, resetState } from '@/lib/data/store';
 import type { Order } from '@/lib/data/types';
-import { registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
+import { atualizarProtocolo, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
 
 const sessao = vi.hoisted(() => ({ id: '' }));
 vi.mock('server-only', () => ({}));
@@ -74,6 +74,15 @@ describe('troca e devolução', () => {
     expect(pedir(1, { kind: 'troca' }).ok).toBe(true);
     expect(pedir(60).ok).toBe(true);
     expect(getState().exchanges).toHaveLength(3);
+  });
+
+  it('depois que a equipe recusa, o mesmo pedido é um pedido novo', () => {
+    const primeiro = pedir(0);
+    atualizarProtocolo(getState(), getState().exchanges[0].id, { status: 'recusada', texto: 'A peça foi usada.', voltaram: 0 }, 'Gestão', segundos(1));
+    const segundo = pedir(2);
+    expect(segundo.ok).toBe(true);
+    expect(segundo.ok && segundo.id).not.toBe(primeiro.ok && primeiro.id);
+    expect(getState().exchanges).toHaveLength(2);
   });
 });
 

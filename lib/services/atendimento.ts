@@ -7,6 +7,7 @@ import {
   envioRepetido,
   faltaDevolver,
   gerarProtocolo,
+  protocoloAberto,
   PROXIMAS_SITUACOES,
   SITUACAO_PROTOCOLO,
   textoDaVolta,
@@ -132,8 +133,9 @@ export function solicitarTroca(
   if (!o) return falha('Pedido não encontrado.');
   const doPedido = state.exchanges.filter((t) => t.orderId === o.id);
   // Antes de conferir a quantidade: o primeiro envio já ocupou a unidade, e a pessoa leria um erro no lugar do protocolo.
+  // Protocolo já encerrado pela equipe não conta: pedir de novo depois da recusa é um pedido novo.
   const igual = doPedido.find(
-    (t) => t.kind === input.kind && t.sku === input.sku && t.qty === input.qty && t.motivo === input.motivo.trim() && envioRepetido(t, input.attachment, now),
+    (t) => protocoloAberto(t) && t.kind === input.kind && t.sku === input.sku && t.qty === input.qty && t.motivo === input.motivo.trim() && envioRepetido(t, input.attachment, now),
   );
   if (igual) return { ok: true, mensagem: `Este pedido já foi registrado. Protocolo ${igual.protocolo}. ${ESPERE_A_RESPOSTA}`, id: igual.protocolo };
   const valida = validarTroca(o, input, doPedido);
