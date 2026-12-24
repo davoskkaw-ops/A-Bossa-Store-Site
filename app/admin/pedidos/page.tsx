@@ -6,6 +6,7 @@ import type { Order } from '@/lib/data/types';
 import { movimentoDoPedido } from '@/lib/domain/finance';
 import { contestacaoAberta, expedicaoRetida } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
+import { pedidosDaConta } from '@/components/admin/clientes';
 import { Badge, BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
@@ -14,7 +15,7 @@ import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Pedidos' };
 
-type SP = { q?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string };
+type SP = { q?: string; cliente?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
 const PAG_OPCOES: FiltroPagamento[] = ['todos', 'vendas', 'pendente', 'aprovado', 'conciliacao', 'contestacao', 'recusado', 'expirado', 'estornado'];
@@ -36,14 +37,19 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   const pagamento = (opcoesPagamento as string[]).includes(um(sp.pagamento)) ? (um(sp.pagamento) as FiltroPagamento) : 'todos';
   const expedicao = (EXP_OPCOES as string[]).includes(um(sp.expedicao)) ? (um(sp.expedicao) as FiltroExpedicao) : 'todos';
   const pagina = Number(um(sp.pagina)) || 1;
+  // "Ver pedidos" em Clientes, que é da gestão.
+  const cliente = podeGestao ? um(sp.cliente).slice(0, 80) : '';
   const periodo = lerPeriodo(um(sp.periodo));
   const agora = new Date();
 
   const dias = periodo ? diasDoPeriodo(periodo, agora) : undefined;
   const pag = await read((s) => {
-    const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina, dias, agora });
+    const conta = cliente ? pedidosDaConta(s, cliente) : null;
+    const r = filtrarPedidos(cliente ? conta?.pedidos ?? [] : s.orders, { q, pagamento, expedicao, pagina, dias, agora });
     return {
       ...r,
+      // O e-mail distingue contas com o mesmo nome.
+      conta: conta ? [conta.nome, conta.email].filter(Boolean).join(', ') : '',
       temRetirada: s.orders.some((o) => o.pickup),
       itens: r.itens.map((o) => ({
         id: o.id,
@@ -65,6 +71,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   });
   // Os filtros seguem na paginação e na volta do detalhe do pedido.
   const query: Record<string, string> = {
+    ...(cliente ? { cliente } : {}),
     ...(q ? { q } : {}),
     ...(pagamento !== 'todos' ? { pagamento } : {}),
     ...(expedicao !== 'todos' ? { expedicao } : {}),
@@ -75,8 +82,10 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      {podeGestao && periodo ? <Voltar href={`/admin?periodo=${periodo}`}>Visão geral</Voltar> : null}
-      <PageHead titulo="Pedidos" />
+      {cliente ? <Voltar href="/admin/clientes">Clientes</Voltar> : podeGestao && periodo ? <Voltar href={`/admin?periodo=${periodo}`}>Visão geral</Voltar> : null}
+      <PageHead titulo="Pedidos" texto={pag.conta ? `Só os pedidos desta conta: ${pag.conta}.` : undefined}>
+        {cliente ? <Link href="/admin/pedidos" className={styles.linkAcao}>Ver os pedidos de todos</Link> : null}
+      </PageHead>
       <form method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar pedidos">
         <TextField id="q" name="q" type="search" label="Número, cliente, produto ou código" defaultValue={q} />
         <SelectField id="pagamento" name="pagamento" label="Pagamento" defaultValue={pagamento}>
@@ -89,6 +98,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
           <option value="">Todo o período</option>
           {PERIODOS.map((p) => <option key={p} value={p}>{PERIODO_LABEL[p]}</option>)}
         </SelectField>
+        {cliente ? <input type="hidden" name="cliente" value={cliente} /> : null}
         <button type="submit" className="btn">Filtrar</button>
       </form>
 

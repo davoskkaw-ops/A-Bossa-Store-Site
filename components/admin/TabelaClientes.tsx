@@ -23,7 +23,7 @@ export function TabelaClientes({ clientes }: { clientes: ClienteLinha[] }) {
             <td className="num" data-rotulo="Pedidos">{c.pedidos}</td>
             <td className="num" data-rotulo="Total pago">{reais(c.pagoCents)}</td>
             <td data-rotulo="Último pedido">{c.ultimo ? dataHora(c.ultimo) : 'Nenhum'}</td>
-            <td>{c.pedidos > 0 ? <Link className={styles.linkAcao} href={`/admin/pedidos?${new URLSearchParams({ q: c.nome })}`} aria-label={`Ver pedidos de ${c.nome}`}>Ver pedidos</Link> : null}</td>
+            <td>{c.pedidos > 0 ? <Link className={styles.linkAcao} href={`/admin/pedidos?${new URLSearchParams({ cliente: c.id })}`} aria-label={`Ver pedidos de ${c.nome}`}>Ver pedidos</Link> : null}</td>
           </tr>
         ))}
       </tbody>

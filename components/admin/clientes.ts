@@ -1,6 +1,6 @@
 import { contemPalavras } from '@/lib/domain/busca';
 import { restanteADevolver } from '@/lib/domain/reembolso';
-import type { StoreState } from '@/lib/data/types';
+import type { Order, StoreState } from '@/lib/data/types';
 
 export interface ClienteLinha { id: string; nome: string; email: string; pedidos: number; pagoCents: number; ultimo: string }
 
@@ -22,4 +22,12 @@ export function listarClientes(s: StoreState, q = ''): ClienteLinha[] {
   return [...mapa.values()]
     .filter((c) => contemPalavras(`${c.nome} ${c.email}`, q))
     .sort((a, b) => b.ultimo.localeCompare(a.ultimo) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/** Pedidos de uma conta, pelo código dela: pessoas com o mesmo nome não se misturam. null = conta desconhecida. */
+export function pedidosDaConta(s: StoreState, id: string): { nome: string; email?: string; pedidos: Order[] } | null {
+  const pedidos = s.orders.filter((o) => o.customerId === id);
+  const usuario = s.users.find((u) => u.id === id);
+  const nome = usuario?.name ?? pedidos[0]?.customerName;
+  return nome ? { nome, email: usuario?.email, pedidos } : null;
 }
