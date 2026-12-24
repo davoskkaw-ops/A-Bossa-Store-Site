@@ -79,26 +79,39 @@ describe('criação e geração simulada', () => {
   });
 });
 
-describe('refação única', () => {
-  it('gera nova versão e incrementa o uso; a segunda refação é recusada', async () => {
+describe('refazer', () => {
+  it('cada refação gera a próxima versão da mesma peça e guarda todas as anteriores', async () => {
     const id = await novaTarefa();
-    const first = await regenerateContentJob(id, 'Ana', NOW);
-    expect(first.ok).toBe(true);
-    const job = (await findJob(id))!.job;
-    expect(job.versions).toHaveLength(2);
-    expect(job.regenerationsUsed).toBe(1);
-    expect(job.status).toBe('pronto_para_revisao');
-    const second = await regenerateContentJob(id, 'Ana', NOW);
-    expect(second.ok).toBe(false);
-    if (!second.ok) expect(second.error).toContain('já foi refeita');
+    const antes = getState().contentJobs.length;
+    for (let i = 2; i <= 6; i++) {
+      const guardadas = (await findJob(id))!.job.versions.map((v) => ({ id: v.id, caption: v.caption }));
+      expect(await regenerateContentJob(id, 'Ana', NOW)).toEqual({ ok: true, versionCount: i });
+      const job = (await findJob(id))!.job;
+      expect(job.versions).toHaveLength(i);
+      expect(job.versions.slice(0, -1).map((v) => ({ id: v.id, caption: v.caption }))).toEqual(guardadas);
+      // A versão nova diz a mesma informação de outro jeito, senão refazer não teria efeito.
+      expect(job.versions[i - 1].caption).not.toBe(job.versions[i - 2].caption);
+      expect(job.versions[i - 1].caption).toContain(formatBRL(18900));
+      expect(job.versions[i - 1].caption).not.toMatch(/desconto|oferta|promo|frete grátis/i);
+      expect(job.status).toBe('pronto_para_revisao');
+    }
+    expect(new Set((await findJob(id))!.job.versions.map((v) => v.id)).size).toBe(6);
+    expect((await findJob(id))!.job.regenerationsUsed).toBe(5);
+    expect(getState().contentJobs).toHaveLength(antes);
   });
 
-  it('peça rejeitada também pode ser refeita uma vez', async () => {
+  it('peça rejeitada volta para a revisão ao ser refeita', async () => {
     const id = await novaTarefa();
     expect((await rejectContentJob(id, 'Trocar o enquadramento', 'Ana', NOW)).ok).toBe(true);
-    const r = await regenerateContentJob(id, 'Ana', NOW);
-    expect(r.ok).toBe(true);
+    expect((await regenerateContentJob(id, 'Ana', NOW)).ok).toBe(true);
     expect((await findJob(id))!.job.status).toBe('pronto_para_revisao');
+  });
+
+  it('peça aprovada não é refeita por baixo da aprovação', async () => {
+    const id = await novaTarefa();
+    await approveContentJob(id, (await findJob(id))!.job.versions[0].id, 'Ana', NOW);
+    expect((await regenerateContentJob(id, 'Ana', NOW)).ok).toBe(false);
+    expect((await findJob(id))!.job.versions).toHaveLength(1);
   });
 });
 

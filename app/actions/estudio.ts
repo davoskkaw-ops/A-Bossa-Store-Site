@@ -115,7 +115,7 @@ export async function refazerPeca(_prev: StudioState, formData: FormData): Promi
   const result = await regenerateContentJob(text(formData, 'job'), user.name);
   if (!result.ok) return { error: result.error };
   refreshStudio();
-  return { message: `Nova versão gerada (versão ${result.versionCount}). Refação usada.` };
+  return { message: `Versão ${result.versionCount} gerada. As anteriores continuam guardadas.` };
 }
 
 export async function agendarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {

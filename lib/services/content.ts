@@ -80,13 +80,20 @@ export function categoryLabel(category: string): string {
   return CATEGORY_LABEL[category] ?? category.charAt(0).toUpperCase() + category.slice(1);
 }
 
-/** Legenda a partir só de nome, categoria e preço. Sem atributos, marcas ou ofertas inventadas. */
+/**
+ * Legenda a partir só de nome, categoria e preço. Sem atributos, marcas ou ofertas inventadas.
+ * O texto muda a cada versão, para que refazer sempre traga uma opção diferente da anterior.
+ */
 export function captionFor(product: Pick<Product, 'name' | 'category' | 'priceCents'>, versionNumber: number): string {
   const cat = categoryLabel(product.category).toLowerCase();
   const price = formatBRL(product.priceCents);
-  return versionNumber <= 1
-    ? `${product.name}, ${cat} da Bossa por ${price}. Veja os detalhes na loja.`
-    : `Conheça ${product.name}: ${cat} da Bossa por ${price}. Veja os detalhes na loja.`;
+  const opcoes = [
+    `${product.name}, ${cat} da Bossa por ${price}. Veja os detalhes na loja.`,
+    `Conheça ${product.name}: ${cat} da Bossa por ${price}. Veja os detalhes na loja.`,
+    `${product.name} por ${price}. Confira a peça na loja.`,
+    `Na Bossa: ${product.name}, por ${price}. Todos os detalhes estão na página da peça.`,
+  ];
+  return opcoes[(Math.max(1, versionNumber) - 1) % opcoes.length]!;
 }
 
 /** Avisos de mídia para a tela de criação. */
@@ -491,7 +498,7 @@ export async function createContentJob(
   });
 }
 
-/** Refazer: uma única vez por tarefa. Gera nova versão e incrementa regenerationsUsed. */
+/** Refazer: gera a próxima versão da mesma peça e guarda as anteriores. */
 export async function regenerateContentJob(jobId: string, actor: string, now: Date = new Date()): Promise<Result<{ versionCount: number }>> {
   return write((s) => {
     const job = s.contentJobs.find((j) => j.id === jobId);
@@ -504,7 +511,7 @@ export async function regenerateContentJob(jobId: string, actor: string, now: Da
     const at = now.toISOString();
     job.regenerationsUsed += 1;
     generate(job, product, at);
-    audit(s, actor, `Peça ${job.id} refeita (versão ${job.versions.length}). Refação usada.`, at);
+    audit(s, actor, `Peça ${job.id} refeita (versão ${job.versions.length}). As anteriores foram guardadas.`, at);
     return { ok: true, versionCount: job.versions.length };
   });
 }

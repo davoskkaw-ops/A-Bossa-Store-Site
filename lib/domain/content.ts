@@ -107,12 +107,11 @@ export function canTransitionJob(from: ContentJobStatus, to: ContentJobStatus): 
   return JOB_TRANSITIONS[from].includes(to);
 }
 
-/** Refazer: somente uma vez por tarefa. Depois disso, a tarefa precisa ser rejeitada e recriada. */
-export function canRegenerate(job: Pick<ContentJob, 'status' | 'regenerationsUsed'>): { ok: boolean; reason?: string } {
+/** Refazer: quantas vezes for preciso, enquanto a peça não foi aprovada. Cada vez gera a próxima versão. */
+export function canRegenerate(job: Pick<ContentJob, 'status'>): { ok: boolean; reason?: string } {
   if (job.status !== 'pronto_para_revisao' && job.status !== 'rejeitado' && job.status !== 'falhou') {
     return { ok: false, reason: 'Só é possível refazer uma versão que já foi gerada.' };
   }
-  if (job.regenerationsUsed >= 1) return { ok: false, reason: 'Esta tarefa já foi refeita uma vez.' };
   return { ok: true };
 }
 

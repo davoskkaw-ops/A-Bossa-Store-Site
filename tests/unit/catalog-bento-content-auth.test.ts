@@ -51,9 +51,9 @@ describe('Bento', () => {
 });
 
 describe('estúdio e campanhas', () => {
-  it('refazer só uma vez por tarefa', () => {
-    expect(canRegenerate({ status: 'pronto_para_revisao', regenerationsUsed: 0 }).ok).toBe(true);
-    expect(canRegenerate({ status: 'pronto_para_revisao', regenerationsUsed: 1 }).ok).toBe(false);
+  it('refazer vale para peça gerada, rejeitada ou com falha, sem limite de vezes', () => {
+    for (const status of ['pronto_para_revisao', 'rejeitado', 'falhou'] as const) expect(canRegenerate({ status }).ok).toBe(true);
+    for (const status of ['aprovado', 'agendado', 'publicado'] as const) expect(canRegenerate({ status }).ok).toBe(false);
   });
   it('publicação fica bloqueada sem chave ligada e canal conectado', () => {
     const job = { status: 'agendado' as const, channels: ['instagram' as const] };

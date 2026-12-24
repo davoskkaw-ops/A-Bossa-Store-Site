@@ -155,7 +155,7 @@ export default async function RevisaoPage({
               label="Refazer"
               disabled={!regen.ok}
               pendingText="Gerando…"
-              reason={regen.ok ? 'Gera outra versão e guarda a atual. Só pode ser usado uma vez por peça.' : regen.reason}
+              reason={regen.ok ? 'Gera outra versão e guarda a atual.' : regen.reason}
             />
             {emRevisao && <RejeitarForm jobId={job.id} />}
           </div>

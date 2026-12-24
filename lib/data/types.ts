@@ -408,7 +408,7 @@ export interface ContentJob {
   format: 'post' | 'video_vertical' | 'anuncio';
   status: ContentJobStatus;
   versions: ContentVersion[];
-  /** Uma única refação é permitida por tarefa. */
+  /** Quantas vezes a peça foi refeita. Só histórico: refazer não tem limite. */
   regenerationsUsed: number;
   approvedBy?: string;
   /** Versão escolhida na aprovação. Calendário e biblioteca usam esta versão. */
