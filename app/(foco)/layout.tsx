@@ -2,9 +2,11 @@ import Link from 'next/link';
 import { CartProvider } from '@/components/cart/CartProvider';
 import { HeaderSimples } from '@/components/site/HeaderSimples';
 import { Bento } from '@/components/bento/Bento';
+import { FotosQueFalham } from '@/components/ui/FotosQueFalham';
 import { getSessionUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { toSnapshot } from '@/lib/domain/snapshot';
+import styles from './foco.module.css';
 
 // Casca das telas de foco: entrar, criar conta, recuperar acesso e checkout.
 // Cabeçalho simplificado (só a assinatura; no checkout, "Voltar à sacola"), sem rodapé de loja.
@@ -19,17 +21,20 @@ export default async function FocoLayout({ children }: { children: React.ReactNo
       <a href="#conteudo" className="skip-link">
         Pular para o conteúdo
       </a>
-      <HeaderSimples />
+      <div className={styles.topo}>
+        <HeaderSimples />
+      </div>
       <main id="conteudo" className="foco-main">
         {children}
       </main>
-      <footer className="rodape-simples">
+      <footer className={`rodape-simples ${styles.legais}`}>
         <span>© 2026 Bossa</span>
         <Link href="/politicas/privacidade">Privacidade</Link>
         <Link href="/politicas/termos">Termos de uso</Link>
         <Link href="/ajuda">Ajuda</Link>
       </footer>
       <Bento isLoggedIn={!!user} />
+      <FotosQueFalham />
     </CartProvider>
   );
 }

@@ -11,8 +11,6 @@ import { AVISOS_PADRAO } from '@/lib/domain/textos-padrao';
 import { isValidEmail, normalizeEmail } from '@/lib/domain/validation';
 import { modeloEmailReposicao } from './emails-reposicao';
 
-/** Tamanho máximo de um endereço de e-mail. */
-const EMAIL_MAX = 254;
 /** Pedidos em espera por e-mail: contém o abuso e cabe em qualquer uso real. */
 export const MAX_AVISOS_PENDENTES = 20;
 
@@ -48,7 +46,7 @@ export function pedirAvisoReposicao(state: StoreState, pedido: PedidoDeAviso, no
     return { ok: false, campo: 'opcao', erro: 'Esta opção voltou ao estoque. Atualize a página para comprar.' };
   }
   const email = normalizeEmail(pedido.email);
-  if (!isValidEmail(email) || email.length > EMAIL_MAX) {
+  if (!isValidEmail(email)) {
     return { ok: false, campo: 'email', erro: 'Informe um e-mail válido, como nome@exemplo.com.' };
   }
   if (!pedido.autorizado) {

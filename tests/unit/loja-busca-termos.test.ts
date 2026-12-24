@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { atalhosProximos } from '@/components/site/busca-atalhos';
 import { SEED_PRODUCTS } from '@/lib/data/seed';
-import { correcaoDaBusca, filterCatalog, searchScore, suggestionsFor } from '@/lib/domain/catalog';
+import { buscarPecas, correcaoDaBusca, filterCatalog, searchScore, suggestionsFor } from '@/lib/domain/catalog';
 
 const publicados = SEED_PRODUCTS.filter((p) => p.status === 'publicado');
 const rotulos = (q: string, ja: string[] = []) => atalhosProximos(publicados, q, ja).map((a) => a.rotulo);
@@ -61,5 +61,25 @@ describe('busca com várias palavras', () => {
     expect(nomes('vestidos')).toEqual(['Vestido midi']);
     expect(nomes('cam')).toContain('Camisa de linho');
     expect(searchScore(publicados[0], 'lino')).toBe(0);
+  });
+
+  it('peça que casa com mais palavras vem antes, mesmo que a outra pontue mais em uma só', () => {
+    const peca = (name: string, category: string, tags: string[]) => ({ name, category, tags, brand: 'Bossa' });
+    const lista = [peca('Camisa solta', 'camisa', ['camisa']), peca('Blusa leve', 'blusa', ['verão', 'camisa'])];
+    // "camisa" sozinha: a peça que é camisa. Com "verão", a única que atende às duas palavras.
+    expect(buscarPecas(lista, 'camisa').map((p) => p.name)).toEqual(['Camisa solta', 'Blusa leve']);
+    expect(buscarPecas(lista, 'camisa verão').map((p) => p.name)).toEqual(['Blusa leve', 'Camisa solta']);
+    // A palavra com erro não conta para ninguém: decide a que existe.
+    expect(buscarPecas(lista, 'camisa verrao').map((p) => p.name)).toEqual(['Camisa solta', 'Blusa leve']);
+    // Palavra repetida vale uma vez.
+    expect(buscarPecas(lista, 'camisa camisa').map((p) => p.name)).toEqual(['Camisa solta', 'Blusa leve']);
+  });
+
+  it('camisa, linho e blazer continuam com a peça mais provável primeiro', () => {
+    expect(nomes('camisa')).toEqual(['Camisa de linho']);
+    expect(nomes('linho')).toEqual(['Camisa de linho', 'Blazer de linho', 'Perfume marfim floral']);
+    expect(nomes('blazer')).toEqual(['Blazer de linho']);
+    expect(nomes('camisa de lino')).toEqual(['Camisa de linho']);
+    expect(nomes('blazer de lino')).toEqual(['Blazer de linho']);
   });
 });

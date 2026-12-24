@@ -70,6 +70,7 @@ export interface ProductBuyProps {
   /** Tentou pedir o aviso sem escolher o tamanho ou o volume. */
   onAvisoSemEscolha: (campo: CampoDeEscolha) => void;
   textosDoAviso: TextosDoAviso;
+  envioDeEmail: boolean;
 }
 
 export const TEXTO_DA_ESCOLHA: Record<CampoDeEscolha, string> = { cor: 'uma cor', tamanho: 'um tamanho', volume: 'um volume' };
@@ -94,6 +95,7 @@ export function ProductBuy({
   onAvisoPedido,
   onAvisoSemEscolha,
   textosDoAviso,
+  envioDeEmail,
 }: ProductBuyProps) {
   const grupoCor = useRef<HTMLFieldSetElement>(null);
   const grupoTamanho = useRef<HTMLFieldSetElement>(null);
@@ -265,6 +267,7 @@ export function ProductBuy({
           pedidoPara={variante ? avisosPedidos[variante.sku] : undefined}
           onPedido={onAvisoPedido}
           textos={textosDoAviso}
+          envioConfigurado={envioDeEmail}
           onFaltaEscolha={() => (escolhaQueFalta ? onAvisoSemEscolha(escolhaQueFalta) : undefined)}
         />
       ) : null}

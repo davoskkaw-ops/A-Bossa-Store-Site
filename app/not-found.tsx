@@ -4,6 +4,7 @@ import { Footer } from '@/components/site/Footer';
 import { BagIcon, MenuIcon, SearchIcon, UserIcon } from '@/components/site/Icons';
 import { Assinatura } from '@/components/site/Wordmark';
 import { NaoEncontrada } from '@/components/store/NaoEncontrada';
+import { FotosQueFalham } from '@/components/ui/FotosQueFalham';
 
 export const metadata = { title: 'Página não encontrada' };
 
@@ -48,6 +49,7 @@ export default async function NotFound() {
         <NaoEncontrada />
       </main>
       <Footer />
+      <FotosQueFalham />
     </>
   );
 }

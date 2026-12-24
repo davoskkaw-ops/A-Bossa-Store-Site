@@ -202,7 +202,9 @@ div.senha .senhaEntrada {
 
 .secundario a {
   display: inline-block;
-  padding: 10px 6px;
+  /* Alvo de 44 px sem mover o texto nem encostar no link de cima. */
+  margin: 2px 0 -4px;
+  padding: 8px 6px 14px;
   color: var(--cafe);
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -352,7 +354,8 @@ div.senha .senhaEntrada {
 
 .contato {
   display: block;
-  margin-top: 4px;
+  margin: -9px 0 -10px;
+  padding: 13px 0 10px;
   font-weight: 500;
   color: var(--cafe);
   overflow-wrap: anywhere;

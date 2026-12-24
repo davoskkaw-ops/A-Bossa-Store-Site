@@ -30,13 +30,16 @@ export interface CatalogFilters {
   sort?: SortKey;
 }
 
-/** Campos usados pela busca. Produto e item da sacola (snapshot) atendem a este formato. */
+/**
+ * Campos usados pela busca. Produto e item da sacola (snapshot) atendem a este formato: o painel da busca e a página de
+ * resultados olham os mesmos campos. A descrição fica de fora ("gola de camisa" não faz da blusa uma camisa); termo que
+ * deva achar a peça entra em "Palavras de busca", no cadastro.
+ */
 export interface SearchableProduct {
   name: string;
   category: string;
   brand: string;
   tags: string[];
-  description?: string;
   status?: string;
 }
 
@@ -80,35 +83,61 @@ function combina(procurada: string, doTexto: string): boolean {
   return procurada.length > 3 && procurada.endsWith('s') && doTexto.startsWith(procurada.slice(0, -1));
 }
 
-export function searchScore(p: SearchableProduct, query: string): number {
+/** Quantas palavras da busca a peça tem e quanto elas pesam: no nome, no tipo (categoria e etiquetas) e na marca. */
+function pontuar(p: SearchableProduct, query: string): { casadas: number; pontos: number } {
   const nome = palavras(p.name);
   const tipo = [p.category, ...p.tags].flatMap(palavras);
   const marca = palavras(p.brand);
-  const descricao = palavras(p.description ?? '');
-  let score = 0;
-  for (const termo of palavrasDaBusca(query)) {
+  let casadas = 0;
+  let pontos = 0;
+  for (const termo of new Set(palavrasDaBusca(query))) {
     const em = (lista: string[]) => lista.some((w) => combina(termo, w));
-    if (em(nome)) score += 4;
-    if (em(tipo)) score += 3;
-    if (em(marca)) score += 2;
-    if (em(descricao)) score += 1;
+    const daPalavra = (em(nome) ? 4 : 0) + (em(tipo) ? 3 : 0) + (em(marca) ? 2 : 0);
+    if (daPalavra > 0) casadas += 1;
+    pontos += daPalavra;
   }
-  return score;
+  return { casadas, pontos };
+}
+
+export function searchScore(p: SearchableProduct, query: string): number {
+  return pontuar(p, query).pontos;
+}
+
+/**
+ * Peças que combinam com a busca, da mais provável à menos: quem tem mais palavras da busca vem antes e, no empate, quem
+ * pontua mais. É a mesma lista no painel da busca e na página de resultados.
+ */
+export function buscarPecas<T extends SearchableProduct>(pecas: readonly T[], query: string): T[] {
+  return pecas
+    .map((p) => ({ p, ...pontuar(p, query) }))
+    .filter((x) => x.casadas > 0)
+    .sort((a, b) => b.casadas - a.casadas || b.pontos - a.pontos)
+    .map((x) => x.p);
+}
+
+/**
+ * A peça tem uma variação que atende, ao mesmo tempo, ao tamanho, à cor, ao volume e à disponibilidade pedidos.
+ * Conferir cada filtro em uma variação diferente traria peça que não existe, ou que acabou, naquela combinação.
+ */
+export function temVariacao(p: Pick<Product, 'variants'>, f: Pick<CatalogFilters, 'sizes' | 'colors' | 'volumes' | 'inStockOnly'>): boolean {
+  const serve = (escolhidos: string[] | undefined, valor: string | undefined) =>
+    !escolhidos?.length || (!!valor && escolhidos.includes(valor));
+  return p.variants.some(
+    (v) =>
+      serve(f.sizes, v.size) && serve(f.colors, v.color) && serve(f.volumes, v.volume) && (!f.inStockOnly || v.stock - v.reserved > 0),
+  );
 }
 
 export function filterCatalog(products: Product[], f: CatalogFilters): Product[] {
   let list = products.filter((p) => p.status === 'publicado');
   list = list.filter((p) => matchesDepartment(p, f.department));
 
-  if (f.query && normalizeText(f.query)) {
-    list = list.map((p) => ({ p, s: searchScore(p, f.query!) })).filter((x) => x.s > 0).map((x) => x.p);
-  }
+  // A busca já devolve a lista por relevância, a ordem padrão.
+  if (f.query && normalizeText(f.query)) list = buscarPecas(list, f.query);
   if (f.categories?.length) list = list.filter((p) => f.categories!.includes(p.category));
   if (f.publics?.length) list = list.filter((p) => f.publics!.some((pb) => matchesPublico(p, pb)));
   if (f.brands?.length) list = list.filter((p) => f.brands!.includes(p.brand));
-  if (f.sizes?.length) list = list.filter((p) => p.variants.some((v) => v.size && f.sizes!.includes(v.size)));
-  if (f.colors?.length) list = list.filter((p) => p.variants.some((v) => v.color && f.colors!.includes(v.color)));
-  if (f.volumes?.length) list = list.filter((p) => p.variants.some((v) => v.volume && f.volumes!.includes(v.volume)));
+  if (f.sizes?.length || f.colors?.length || f.volumes?.length || f.inStockOnly) list = list.filter((p) => temVariacao(p, f));
   if (f.olfactoryFamilies?.length) {
     list = list.filter((p) => p.olfactoryFamily !== undefined && f.olfactoryFamilies!.includes(p.olfactoryFamily));
   }
@@ -118,14 +147,12 @@ export function filterCatalog(products: Product[], f: CatalogFilters): Product[]
   }
   if (f.minCents !== undefined) list = list.filter((p) => p.priceCents >= f.minCents!);
   if (f.maxCents !== undefined) list = list.filter((p) => p.priceCents <= f.maxCents!);
-  if (f.inStockOnly) list = list.filter((p) => availableCount(p) > 0);
 
   const sort = f.sort ?? 'relevancia';
   const sorted = [...list];
   if (sort === 'preco-asc') sorted.sort((a, b) => a.priceCents - b.priceCents);
   else if (sort === 'preco-desc') sorted.sort((a, b) => b.priceCents - a.priceCents);
   else if (sort === 'novidades') sorted.sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.createdAt.localeCompare(a.createdAt));
-  else if (f.query) sorted.sort((a, b) => searchScore(b, f.query!) - searchScore(a, f.query!));
   return sorted;
 }
 

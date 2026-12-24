@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEven
 import { useCart } from '@/components/cart/CartProvider';
 import { categoryLabel } from '@/components/store/labels';
 import { FotoPeca } from '@/components/ui/FotoPeca';
-import { normalizeText, searchScore } from '@/lib/domain/catalog';
+import { buscarPecas, normalizeText } from '@/lib/domain/catalog';
 import { formatBRL } from '@/lib/domain/money';
 import type { SnapshotProduct } from '@/lib/domain/snapshot';
 import { BarraPainel } from './BarraPainel';
@@ -63,17 +63,10 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   const termo = query.trim().slice(0, 80);
   const hasQuery = normalizeText(query).length > 0;
 
-  // Produtos por relevância (nome, categoria, etiquetas, marca). A lista rápida mostra os oito primeiros.
-  const pontuados = useMemo(() => {
-    if (!hasQuery) return [];
-    return catalog
-      .map((p) => ({ p, s: searchScore(p, query) }))
-      .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s)
-      .map((x) => x.p);
-  }, [catalog, query, hasQuery]);
-  const results = pontuados.slice(0, 8);
-  const total = pontuados.length;
+  // Produtos por relevância, como na página de resultados. A lista rápida mostra os oito primeiros.
+  const achadas = useMemo(() => buscarPecas(catalog, query), [catalog, query]);
+  const results = achadas.slice(0, 8);
+  const total = achadas.length;
 
   const brands = useMemo(() => {
     const q = normalizeText(query);

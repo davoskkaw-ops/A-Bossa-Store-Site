@@ -27,6 +27,7 @@ export function ProductPdp({
   email = '',
   avisosPedidos = [],
   textosDoAviso,
+  envioDeEmail,
 }: {
   product: ProductView;
   threshold: number;
@@ -37,6 +38,8 @@ export function ProductPdp({
   /** Variações (SKU) que a conta já pediu para ser avisada. */
   avisosPedidos?: string[];
   textosDoAviso: TextosDoAviso;
+  /** O servidor tem envio de e-mail configurado. */
+  envioDeEmail: boolean;
 }) {
   const { add, lines } = useCart();
   const cores = useMemo(() => colorsOf(product), [product]);
@@ -139,6 +142,7 @@ export function ProductPdp({
         emailDoAviso={emailDoAviso}
         avisosPedidos={pedidos}
         textosDoAviso={textosDoAviso}
+        envioDeEmail={envioDeEmail}
         onEmailDoAviso={setEmailDoAviso}
         onAvisoPedido={(sku, para) => setPedidos((p) => ({ ...p, [sku]: para }))}
         onAvisoSemEscolha={(campo) => pedirEscolha(campo, 'receber o aviso')}
