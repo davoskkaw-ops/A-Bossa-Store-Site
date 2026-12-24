@@ -2,8 +2,11 @@
 import { read, write } from '@/lib/data/repository';
 import type { Order, OrderAmounts, PaymentAttempt, PaymentStatus, StoreState } from '@/lib/data/types';
 import { arquivarTentativa } from '@/lib/domain/tentativas';
-import { canTransitionPayment, isLateApproval, isPixOverdue, shouldReleaseReservation } from '@/lib/domain/orders';
+import { canTransitionPayment, isLateApproval } from '@/lib/domain/orders';
+import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
+
+export { expireOverduePixInState, releaseOverdueReservationsInState };
 
 export type PaymentEvent = {
   eventId: string;
@@ -16,15 +19,6 @@ export type PaymentEvent = {
 export type PaymentOutcome =
   | { ok: true; duplicate: boolean; orderId: string; note: string }
   | { ok: false; error: string };
-
-function itemsOf(order: Order) {
-  return order.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
-}
-
-function pushEvent(order: Order, actor: string, text: string, at: string) {
-  order.events.push({ at, actor, text });
-  order.updatedAt = at;
-}
 
 /**
  * Aviso sobre uma tentativa que já foi trocada por outra. Recusa e vencimento ficam só no histórico dela.
@@ -167,36 +161,6 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
     }
     return { ok: true, duplicate: false, orderId: order.id, note: `Pagamento: ${order.payment.status}.` };
   });
-}
-
-/** Libera reservas vencidas ou de pedidos recusados, expirados, estornados ou cancelados. Dentro de uma escrita. */
-export function releaseOverdueReservationsInState(state: StoreState, now: Date): number {
-  let released = 0;
-  for (const order of state.orders) {
-    if (!shouldReleaseReservation(order, now)) continue;
-    state.products = releaseReservation(state.products, itemsOf(order));
-    order.reservationExpiresAt = undefined;
-    pushEvent(order, 'sistema', 'Reserva de estoque liberada por prazo.', now.toISOString());
-    released++;
-  }
-  return released;
-}
-
-/** Marca como expirado o Pix pendente que passou do prazo. Dentro de uma escrita. */
-export function expireOverduePixInState(state: StoreState, now: Date): number {
-  let expired = 0;
-  for (const order of state.orders) {
-    if (!isPixOverdue(order, now)) continue;
-    if (order.reservationExpiresAt) {
-      state.products = releaseReservation(state.products, itemsOf(order));
-      order.reservationExpiresAt = undefined;
-    }
-    order.payment.status = 'expirado';
-    if (order.fulfillment === 'a_separar') order.fulfillment = 'cancelado';
-    pushEvent(order, 'sistema', 'Pix venceu sem pagamento. Pedido marcado como expirado.', now.toISOString());
-    expired++;
-  }
-  return expired;
 }
 
 /** Libera reservas vencidas. Pedidos Pix pendentes continuam válidos e podem ser pagos depois (conciliação). */
