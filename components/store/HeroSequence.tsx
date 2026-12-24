@@ -7,6 +7,8 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { PalavraMonumental } from '@/components/site/Wordmark';
 import { Foto, precarregarFoto } from '@/components/ui/Foto';
+import type { PosicaoFoto } from '@/lib/data/types';
+import { varsDoRecorte } from '@/lib/domain/framing';
 import styles from './home.module.css';
 
 export interface HeroItem {
@@ -22,6 +24,8 @@ export interface HeroItem {
   escala: number;
   /** A foto de origem corta a peça na base: a borda inferior se dissolve e a peça não projeta sombra. */
   fundeBase: boolean;
+  /** Recorte por tela definido pela gestão. */
+  recorte: PosicaoFoto;
 }
 
 /** Largura do blazer na tela, a mesma de --larg-max em home.module.css; em janela baixa quem limita é a altura. */
@@ -65,8 +69,8 @@ export function presenca(i: number, progresso: number, reduzido: boolean): { opa
   return { opacidade: suave((t - 0.15) / 0.6), y: DESLOCA * (1 - suave(t)) };
 }
 
-function varsDoItem(item: HeroItem): CSSProperties {
-  return { ['--escala' as string]: item.escala, ['--prop' as string]: item.proporcao } as CSSProperties;
+export function varsDoItem(item: Pick<HeroItem, 'escala' | 'proporcao' | 'recorte'>): CSSProperties {
+  return { '--escala': item.escala, '--prop': item.proporcao, ...varsDoRecorte(item.recorte) } as CSSProperties;
 }
 
 export function HeroSequence({ items }: { items: HeroItem[] }) {

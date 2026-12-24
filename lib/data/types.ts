@@ -102,7 +102,7 @@ export interface Enquadramento {
   offsetY: number;
 }
 
-/** Posição da foto por tela, em percentual de 0 a 100 (equivale ao object-position do CSS). */
+/** Posição da foto por tela, em percentual de 0 a 100: da esquerda para a direita e do alto para a base. 50 é o centro. */
 export interface PosicaoFoto {
   desktop: { x: number; y: number };
   mobile: { x: number; y: number };
@@ -148,10 +148,7 @@ export interface HeroMoment {
   order: number;
   alt: string;
   published: boolean;
-  /** Textos editáveis por tela. */
-  title?: string;
-  subtitle?: string;
-  /** Foco da foto por tela. Ausente = centro (50%, 50%). */
+  /** Recorte por tela: desloca a peça a partir do eixo. Ausente = centro (50%, 50%). */
   objectPosition?: PosicaoFoto;
   /** Recorte transparente da peça na abertura (caminho-base). Ausente = usa o recorte principal do produto. */
   src?: string;

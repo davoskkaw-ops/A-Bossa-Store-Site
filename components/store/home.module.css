@@ -60,6 +60,29 @@
   user-select: none;
 }
 
+/* Recorte por tela, vindo da gestão (varsDoRecorte): a peça e a sombra andam juntas a partir do eixo.
+   Limites: 8% da largura da peça para cada lado; 12% da altura do blazer para baixo e, para cima, sem chegar ao
+   cabeçalho. No valor padrão (50) nada se move. */
+.momento,
+.sombra {
+  --recorte-x: var(--x-estreito, 0);
+  --recorte-sobe: var(--sobe-estreito, 0);
+  --recorte-desce: var(--desce-estreito, 0);
+  --desvio-x: calc(var(--base-h) * var(--escala) * var(--prop) * 0.08 * var(--recorte-x));
+  --desvio-y: calc(
+    var(--base-h) * 0.12 * var(--recorte-desce) - min(var(--base-h) * 0.12, var(--topo) * 0.65) * var(--recorte-sobe)
+  );
+}
+
+@media (min-width: 900px), (min-aspect-ratio: 1/1) {
+  .momento,
+  .sombra {
+    --recorte-x: var(--x-amplo, 0);
+    --recorte-sobe: var(--sobe-amplo, 0);
+    --recorte-desce: var(--desce-amplo, 0);
+  }
+}
+
 /* Cada momento ocupa o palco inteiro; a peça se apoia na mesma linha de base e no mesmo eixo. */
 .momento {
   position: absolute;
@@ -80,6 +103,9 @@
 }
 
 .peca {
+  position: relative;
+  left: var(--desvio-x);
+  top: var(--desvio-y);
   display: block;
   height: calc(var(--base-h) * var(--escala));
   aspect-ratio: var(--prop);
@@ -106,8 +132,8 @@
 /* Sombra curta de contato, sempre na mesma linha. Só a opacidade muda entre os momentos. */
 .sombra {
   position: absolute;
-  left: 50%;
-  top: calc(var(--topo) + var(--base-h) * 1.012);
+  left: calc(50% + var(--desvio-x));
+  top: calc(var(--topo) + var(--base-h) * 1.012 + var(--desvio-y));
   width: calc(var(--base-h) * var(--escala) * var(--prop) * 0.92);
   height: calc(var(--base-h) * 0.075);
   transform: translateX(-50%);

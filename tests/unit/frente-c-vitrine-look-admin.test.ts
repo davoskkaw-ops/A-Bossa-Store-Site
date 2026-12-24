@@ -7,13 +7,13 @@ import {
   ENQUADRAMENTO_PADRAO,
   enquadramentoDaTela,
   enquadramentoValido,
-  objectPositionCss,
   pontoNaImagem,
   pontoNoPalco,
   posicaoFotoDe,
   posicaoFotoValida,
   POSICAO_FOTO_PADRAO,
   transformDoEnquadramento,
+  varsDoRecorte,
 } from '@/lib/domain/framing';
 import { restaurarVersaoLook, salvarLook, salvarVitrine } from '@/lib/services/admin-catalog';
 
@@ -69,7 +69,15 @@ describe('enquadramento e foco da foto (HOM-13, 22.10)', () => {
     expect(posicaoFotoValida({ desktop: { x: 101, y: 50 }, mobile: { x: 50, y: 50 } })).toBe(false);
     expect(posicaoFotoValida({ desktop: { x: 50, y: 50 }, mobile: { x: Number.NaN, y: 50 } })).toBe(false);
     expect(posicaoFotoDe(undefined)).toEqual(POSICAO_FOTO_PADRAO);
-    expect(objectPositionCss({ x: 30, y: 120 })).toBe('30% 100%');
+  });
+
+  it('recorte da abertura: 50 deixa a peça no eixo e cada tela leva o seu deslocamento, limitado de 0 a 100', () => {
+    expect(varsDoRecorte(POSICAO_FOTO_PADRAO)).toEqual({
+      '--x-amplo': 0, '--sobe-amplo': 0, '--desce-amplo': 0, '--x-estreito': 0, '--sobe-estreito': 0, '--desce-estreito': 0,
+    });
+    expect(varsDoRecorte({ desktop: { x: 0, y: 25 }, mobile: { x: 100, y: 130 } })).toEqual({
+      '--x-amplo': -1, '--sobe-amplo': 0.5, '--desce-amplo': 0, '--x-estreito': 1, '--sobe-estreito': 0, '--desce-estreito': 1,
+    });
   });
 });
 

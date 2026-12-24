@@ -632,14 +632,12 @@ export function produtoTemEstoqueBaixo(p: Product, limiar: number): boolean {
 // ---------------------------------------------------------------- Vitrine e looks
 
 export interface MomentoInput {
-  titulo?: string;
-  subtitulo?: string;
   id: string;
   productId: string;
   ordem: number;
   alt: string;
   publicado: boolean;
-  /** Foco da foto por tela (0 a 100). Ausente = mantém o valor salvo. */
+  /** Recorte por tela (0 a 100). Ausente = mantém o valor salvo. */
   enquadramento?: PosicaoFoto;
 }
 
@@ -653,14 +651,11 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
   if (ordens.some((o, i) => o !== i + 1)) return falha('A ordem deve ser uma sequência a partir de 1, sem repetir.');
   for (const i of itens) {
     if (!i.alt.trim()) return falha('Cada momento precisa de texto alternativo.');
-    if ((i.titulo ?? '').trim().length > 120 || (i.subtitulo ?? '').trim().length > 240) {
-      return falha('Título até 120 caracteres e texto de apoio até 240 caracteres.');
-    }
     const p = state.products.find((x) => x.id === i.productId);
     if (!p) return falha('Produto de um momento não existe.');
     if (i.publicado && p.status !== 'publicado') return falha(`${p.name} não está publicado. Publique o produto ou despublique o momento.`);
     if (i.enquadramento && !posicaoFotoValida(i.enquadramento)) {
-      return falha(`Enquadramento de ${p.name} fora de 0 a 100% em computador ou celular.`);
+      return falha(`O recorte de ${p.name} vai de 0 a 100 em cada tela.`);
     }
   }
   const anterior = structuredClone(state.hero);
@@ -682,8 +677,6 @@ export function salvarVitrine(state: StoreState, itens: MomentoInput[], actor: s
         order: i.ordem,
         alt: i.alt.trim(),
         published: i.publicado,
-        title: i.titulo?.trim() || undefined,
-        subtitle: i.subtitulo?.trim() || undefined,
         ...(foco ? { objectPosition: foco } : {}),
       };
     });

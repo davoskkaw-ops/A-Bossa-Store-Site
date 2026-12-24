@@ -7,6 +7,7 @@ import { LookExplorer, type LookView } from '@/components/store/LookExplorer';
 import { toProductView } from '@/components/store/product-options';
 import { FotoDirigida, fotoInfo } from '@/components/ui/Foto';
 import { fotoRecorte, srcPrincipal } from '@/lib/domain/fotos';
+import { posicaoFotoDe } from '@/lib/domain/framing';
 import styles from '@/components/store/home.module.css';
 
 export const metadata: Metadata = {
@@ -44,6 +45,7 @@ export default async function HomePage() {
             proporcao: proporcaoDe(src, 0.8),
             escala: h.escala ?? 1,
             fundeBase: h.fundeBase === true,
+            recorte: posicaoFotoDe(h.objectPosition),
           },
         ];
       })

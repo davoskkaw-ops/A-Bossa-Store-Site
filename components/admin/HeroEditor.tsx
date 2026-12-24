@@ -5,9 +5,8 @@ import { useState } from 'react';
 import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
-import { FotoPeca } from '@/components/ui/FotoPeca';
+import { CenaDaAbertura } from './CenaDaAbertura';
 import { Marcar } from './campos';
-import { Miniatura } from './ui';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarVitrineAction } from '@/app/actions/admin';
@@ -21,9 +20,10 @@ export interface MomentoEditavel {
   productName: string;
   alt: string;
   publicado: boolean;
-  titulo: string;
-  subtitulo: string;
-  /** Foco da foto por tela, em percentual (0 a 100). */
+  /** Altura em relação à do blazer e base dissolvida, próprias do recorte do momento. */
+  escala?: number;
+  fundeBase?: boolean;
+  /** Recorte por tela, de 0 a 100 (50 = no eixo). */
   enquadramento: PosicaoFoto;
 }
 export interface ProdutoOpcao { id: string; name: string; status: string; src?: string }
@@ -61,22 +61,14 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
         {itens.map((m, i) => {
           const produto = produtos.find((p) => p.id === m.productId);
           const original = inicial.find((x) => x.id === m.id);
-          const src = (original?.productId === m.productId ? m.src : undefined) ?? produto?.src;
+          const proprio = original?.productId === m.productId && m.src ? { src: m.src, escala: m.escala, fundeBase: m.fundeBase } : undefined;
+          const peca = proprio ?? (produto?.src ? { src: produto.src } : undefined);
           return (
             <li key={m.id} className={`${cls.item} ${cls.comFoto}`}>
               <div className={cls.telas}>
-                {src ? (['desktop', 'mobile'] as const).map((tela) => (
-                  <figure key={tela} className={cls.tela} data-tela={tela}>
-                    <FotoPeca
-                      src={src}
-                      alt={tela === 'desktop' ? m.alt : ''}
-                      proporcao={tela === 'desktop' ? '16 / 11' : '9 / 16'}
-                      sizes="180px"
-                      foco={`${m.enquadramento[tela].x}% ${m.enquadramento[tela].y}%`}
-                    />
-                    <figcaption>{tela === 'desktop' ? 'Computador' : 'Celular'}</figcaption>
-                  </figure>
-                )) : <Miniatura />}
+                {(['desktop', 'mobile'] as const).map((tela) => (
+                  <CenaDaAbertura key={tela} tela={tela} peca={peca} alt={tela === 'desktop' ? m.alt : ''} recorte={m.enquadramento} />
+                ))}
               </div>
               <div>
                 <p className={cls.itemTitulo}>{i + 1}. {m.productName}</p>
@@ -85,11 +77,10 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
                     {produtos.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === 'publicado' ? '' : ` (${p.status})`}</option>)}
                   </SelectField>
                   <TextField id={`alt-${m.id}`} label="Texto alternativo *" value={m.alt} onChange={(e) => alterar(i, { alt: e.target.value })} maxLength={160} error={m.alt.trim() ? undefined : 'Descreva a foto.'} />
-                  <TextField id={`titulo-${m.id}`} label="Título na tela" value={m.titulo} onChange={(e) => alterar(i, { titulo: e.target.value })} maxLength={120} />
-                  <TextField id={`subtitulo-${m.id}`} label="Texto de apoio" value={m.subtitulo} onChange={(e) => alterar(i, { subtitulo: e.target.value })} maxLength={240} />
                 </div>
                 <fieldset className={styles.fieldset} data-menor="true">
-                  <legend>Recorte por tela, em % (50 é o centro)</legend>
+                  <legend>Recorte por tela, de 0 a 100</legend>
+                  <p className="hint" style={{ margin: '0 0 12px' }}>50 deixa a peça no eixo. Menos leva para a esquerda ou para cima; mais, para a direita ou para baixo.</p>
                   <div className={styles.formGrid} data-duas="">
                     {(['desktop', 'mobile'] as const).flatMap((tela) =>
                       (['x', 'y'] as const).map((eixo) => {
@@ -132,7 +123,7 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
         disabled={acao.pendente}
         onClick={() =>
           acao.executar(() =>
-            salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado, titulo: m.titulo, subtitulo: m.subtitulo, enquadramento: m.enquadramento }))),
+            salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado, enquadramento: m.enquadramento }))),
           )
         }
       >
