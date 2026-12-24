@@ -66,6 +66,8 @@ export interface CheckoutSubmitInput {
   idempotencyKey: string;
   /** Total que o cliente viu na revisão. Se o servidor calcular outro, o pedido não é criado. */
   expectedTotalCents?: number;
+  /** A pessoa já viu o aviso de que esta sacola foi paga há pouco e quer outro pedido igual. */
+  confirmarRepetida?: boolean;
 }
 
 export type CheckoutSubmitResult =
@@ -76,6 +78,7 @@ export type CheckoutSubmitResult =
       fieldErrors?: Record<string, string>;
       shortages?: string[];
       totalChanged?: { totalCents: number };
+      jaComprada?: { orderId: string; orderNumber: number };
       retryable?: boolean;
     };
 
@@ -139,6 +142,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     couponCode: coupon || undefined,
     idempotencyKey: input.idempotencyKey,
     expectedTotalCents,
+    confirmarRepetida: input.confirmarRepetida === true,
     now: new Date(),
   });
 
@@ -148,6 +152,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
       errors: result.errors,
       shortages: result.shortages?.map((s) => `${s.name}: restam ${s.available} unidade(s).`),
       totalChanged: result.totalChanged,
+      jaComprada: result.jaComprada,
       retryable: result.retryable,
     };
   }

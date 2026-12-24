@@ -255,6 +255,8 @@ export function CheckoutFlow({
   const [draftReady, setDraftReady] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitErrors, setSubmitErrors] = useState<string[]>([]);
+  /** Esta mesma sacola já foi paga há pouco: outro pedido igual pede uma confirmação própria. */
+  const [jaComprada, setJaComprada] = useState<{ orderId: string; orderNumber: number } | null>(null);
   const [quote, setQuote] = useState<CartQuoteResult | null>(null);
   const [calculando, setCalculando] = useState(false);
   const [quoteTick, setQuoteTick] = useState(0);
@@ -365,6 +367,7 @@ export function CheckoutFlow({
   function goTo(next: Step) {
     setErrors({});
     setSubmitErrors([]);
+    setJaComprada(null);
     setStep(next);
   }
 
@@ -424,8 +427,7 @@ export function CheckoutFlow({
   const parcelas = method === 'cartao' && ok?.parcelas && !calculando ? ok.parcelas : [];
   const parcela = parcelas.find((p) => p.n === numeroDeParcelas) ?? parcelas[0];
 
-  function confirm(e: FormEvent) {
-    e.preventDefault();
+  function confirmar(confirmarRepetida = false) {
     if (pending) return;
     if (!ok || calculando || !ok.canCheckout || !ok.totals) {
       setSubmitErrors(['Revise a sacola, o frete e o cupom antes de confirmar.']);
@@ -433,6 +435,7 @@ export function CheckoutFlow({
     }
     const expectedTotalCents = ok.totals.totalCents;
     setSubmitErrors([]);
+    setJaComprada(null);
     startTransition(async () => {
       const result = await createCheckoutAction({
         lines,
@@ -448,12 +451,17 @@ export function CheckoutFlow({
         couponCode: cupom.trim() || undefined,
         idempotencyKey: attemptKey,
         expectedTotalCents,
+        confirmarRepetida,
       });
       // A sacola só é esvaziada quando o pagamento é confirmado (ver pedido/[id]).
       if (result.ok) {
         // O pedido abre sempre do alto: sem isto, uma rolagem curta deixaria o título sob o cabeçalho fixo.
         window.scrollTo({ top: 0, behavior: 'instant' });
         router.push(`/pedido/${result.orderId}${result.jaAberto ? '?aberto=1' : ''}`);
+        return;
+      }
+      if (result.jaComprada) {
+        setJaComprada(result.jaComprada);
         return;
       }
       // Tentativa recusada ou expirada: a próxima usa outra chave, para não reaproveitar o pedido anterior.
@@ -987,7 +995,10 @@ export function CheckoutFlow({
 
         {step === 3 ? (
           <>
-            <form id="pagamento-form" onSubmit={confirm} noValidate aria-labelledby="etapa-titulo">
+            <form id="pagamento-form" onSubmit={(e) => {
+                e.preventDefault();
+                confirmar();
+              }} noValidate aria-labelledby="etapa-titulo">
               <fieldset className={s.grupo}>
                 <legend className="sr-only">Forma de pagamento</legend>
                 <div className={s.opcoes}>
@@ -1167,6 +1178,20 @@ export function CheckoutFlow({
             <p id="confirmar-nota" className={s.nota}>
               O estoque fica reservado por 15 minutos enquanto o pagamento não é confirmado.
             </p>
+            {jaComprada ? (
+              <div className={`notice notice--alerta ${s.erros}`} role="alert">
+                <p>
+                  Você acabou de comprar estas mesmas peças: o pedido #{jaComprada.orderNumber} já está pago. Nada foi
+                  cobrado agora.
+                </p>
+                <p className={s.avisoPixLinks}>
+                  <Link href={`/pedido/${jaComprada.orderId}`}>Ver o pedido #{jaComprada.orderNumber}</Link>
+                  <button type="button" className={s.linkDiscreto} disabled={pending} onClick={() => confirmar(true)}>
+                    Fazer outro pedido igual
+                  </button>
+                </p>
+              </div>
+            ) : null}
             {submitErrors.length > 0 ? (
               <div className={`notice notice--erro ${s.erros}`} role="alert">
                 {submitErrors.map((erro) => (

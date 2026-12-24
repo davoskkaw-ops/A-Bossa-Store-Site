@@ -32,6 +32,19 @@ export function pedidoDaMesmaCompra(orders: readonly Order[], customerId: string
   return maisRecente(iguais.filter(recebimentoEmAberto)) ?? maisRecente(iguais.filter((o) => pedidoEmAberto(o, now))) ?? maisRecente(recentes.filter(podeTentarDeNovo));
 }
 
+/** Compra igual a esta sacola que a pessoa já pagou há pouco: outra só com uma confirmação própria. */
+export function compraIgualJaPaga(orders: readonly Order[], customerId: string, lines: readonly CartLine[], now: Date): Order | null {
+  return maisRecente(
+    orders.filter(
+      (o) =>
+        o.customerId === customerId &&
+        o.payment.status === 'aprovado' &&
+        now.getTime() - new Date(o.createdAt).getTime() < PRAZO_DA_MESMA_COMPRA_MS &&
+        sameLines(linhasDoPedido(o), lines),
+    ),
+  );
+}
+
 function maisRecente(orders: readonly Order[]): Order | null {
   return orders.reduce<Order | null>((a, b) => (!a || b.createdAt >= a.createdAt ? b : a), null);
 }

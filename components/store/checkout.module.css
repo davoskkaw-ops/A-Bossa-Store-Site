@@ -707,7 +707,8 @@
   flex-wrap: wrap;
   gap: 0 22px;
 }
-.avisoPixLinks a {
+.avisoPixLinks a,
+.avisoPixLinks button {
   display: inline-flex;
   align-items: center;
   min-height: 44px;

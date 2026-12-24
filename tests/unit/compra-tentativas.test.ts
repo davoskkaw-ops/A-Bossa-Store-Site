@@ -160,11 +160,11 @@ describe('tentar de novo', () => {
     expect(pago.paymentStatus).toBe('aprovado');
     expect(pedido(a.orderId).previousPayments).toHaveLength(1);
 
-    const c = await comprar('chave-0005', min(43));
+    const c = await comprar('chave-0005', min(43), { confirmarRepetida: true });
     cancelarPedido(getState(), c.orderId, 'Desisti da compra', 'cliente', min(44));
     const cancelado = await createCheckout({ customer, lines, pedidoId: c.orderId, address, method: 'pix', idempotencyKey: 'chave-0006', now: min(45), env });
     expect(cancelado.ok).toBe(false);
-    expect((await comprar('chave-0007', min(46))).orderId).not.toBe(c.orderId);
+    expect((await comprar('chave-0007', min(46), { confirmarRepetida: true })).orderId).not.toBe(c.orderId);
   });
 
   it('o cupom com limite por pessoa vale na nova tentativa e conta um uso só', async () => {

@@ -14,6 +14,7 @@ import { quoteShipping } from '@/lib/domain/shipping';
 import { reserveStock, releaseReservation, type StockItem } from '@/lib/domain/stock';
 import {
   arquivarTentativa,
+  compraIgualJaPaga,
   linhasDoPedido,
   mesmoEndereco,
   pedidoDaMesmaCompra,
@@ -42,6 +43,8 @@ export interface CheckoutInput {
   couponCode?: string;
   idempotencyKey: string;
   needsProtection?: boolean;
+  /** A pessoa já viu que esta mesma sacola foi paga há pouco e quer outro pedido igual. */
+  confirmarRepetida?: boolean;
   /** Total que o cliente viu na revisão. Se o servidor calcular outro valor, nenhum pedido é criado. */
   expectedTotalCents?: number;
   now: Date;
@@ -79,6 +82,8 @@ export type CheckoutResult =
       shortages?: Shortage[];
       /** Preenchido quando o total mudou: a tela leva o cliente de volta ao pagamento com o novo valor. */
       totalChanged?: { totalCents: number };
+      /** Esta mesma sacola já foi paga há pouco: nada é criado sem uma confirmação própria. */
+      jaComprada?: { orderId: string; orderNumber: number };
       /** true quando a tentativa anterior falhou: o cliente deve gerar uma nova chave e tentar de novo. */
       retryable?: boolean;
     };
@@ -172,7 +177,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
   // Fase 1, numa escrita só: libera reservas vencidas, marca Pix vencidos, checa idempotência,
   // valida, cota frete, calcula totais e reserva estoque. Nada entre a checagem e a reserva pode intercalar.
   type Phase1 =
-    | { kind: 'erro'; errors: string[]; shortages?: Shortage[]; totalChanged?: { totalCents: number }; retryable?: boolean }
+    | { kind: 'erro'; errors: string[]; shortages?: Shortage[]; totalChanged?: { totalCents: number }; jaComprada?: { orderId: string; orderNumber: number }; retryable?: boolean }
     | { kind: 'duplicado'; result: CheckoutSuccess }
     | { kind: 'novo'; orderId: string; orderNumber: number; pixExpiry: Date; totals: Totals; pixTrocado?: string };
 
@@ -214,6 +219,16 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     // Cartão em processamento: outra cobrança agora poderia ser paga duas vezes.
     if (aberto?.payment.method === 'cartao') {
       return { kind: 'duplicado', result: { ...respostaDoPedido(aberto, simulated), jaAberto: true } };
+    }
+    if (!input.pedidoId && !aberto && !input.confirmarRepetida) {
+      const paga = compraIgualJaPaga(state.orders, input.customer.id, input.lines, input.now);
+      if (paga) {
+        return {
+          kind: 'erro',
+          errors: [`Esta mesma sacola já foi paga no pedido #${paga.number}. Nada foi cobrado agora.`],
+          jaComprada: { orderId: paga.id, orderNumber: paga.number },
+        };
+      }
     }
     const lines = input.pedidoId && anterior ? linhasDoPedido(anterior) : input.lines;
 
@@ -371,7 +386,8 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
   });
 
   if (phase1.kind === 'erro') {
-    return { ok: false, errors: phase1.errors, shortages: phase1.shortages, totalChanged: phase1.totalChanged, retryable: phase1.retryable };
+    const { errors, shortages, totalChanged, jaComprada, retryable } = phase1;
+    return { ok: false, errors, shortages, totalChanged, jaComprada, retryable };
   }
   if (phase1.kind === 'duplicado') return phase1.result;
 
