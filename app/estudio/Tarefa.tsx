@@ -1,5 +1,5 @@
 // Linha de uma peça nas listas do estúdio: miniatura, nome, dados, situação e a próxima ação.
-import type { ReactNode } from 'react';
+import { Children, type ReactNode } from 'react';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import type { FotoDaPeca } from './dados';
 import { MiniaturaDaPeca } from './MiniaturaDaPeca';
@@ -40,7 +40,8 @@ export function Tarefa({
         </p>
       </div>
       {acao && <div className={styles.tarefaAcao}>{acao}</div>}
-      {children && <div className={styles.tarefaExtra}>{children}</div>}
+      {/* Avisos que não se aplicam não abrem uma faixa vazia na linha. */}
+      {Children.toArray(children).length > 0 && <div className={styles.tarefaExtra}>{children}</div>}
     </li>
   );
 }
