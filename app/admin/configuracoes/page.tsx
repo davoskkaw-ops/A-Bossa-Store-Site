@@ -1,11 +1,10 @@
 import { exigirGestao } from '@/components/admin/access';
-import { Badge, PageHead, Pendencia } from '@/components/admin/ui';
+import { Badge, PageHead } from '@/components/admin/ui';
 import { ConfigForm } from '@/components/admin/ConfigForm';
 import { dataHora } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
 import { ART_KINDS, ART_LABEL, historicoRecente } from '@/lib/services/admin-catalog';
-import { reais } from '@/components/admin/format';
 
 export const metadata = { title: 'Configurações' };
 
@@ -26,11 +25,11 @@ function integracoes() {
   const publicacao = process.env.PUBLISH_ENABLED === 'true';
   const anuncios = process.env.ADS_ENABLED === 'true';
   return [
-    { nome: 'Mercado Pago (Pix e cartão)', status: mp ? 'Conectado' : 'Simulação', tom: mp ? 'ok' as const : 'alerta' as const, nota: mp ? 'Pagamentos reais.' : 'Sem token: Pix e cartão rodam em simulação, marcada como tal.' },
+    { nome: 'Mercado Pago (Pix e cartão)', status: mp ? 'Conectado' : 'Simulação', tom: mp ? 'ok' as const : 'alerta' as const, nota: mp ? 'Pagamentos reais.' : 'Pix e cartão estão em simulação: nenhum valor é cobrado.' },
     { nome: 'Publicação', status: publicacao ? 'Ligada' : 'Desligada', tom: publicacao ? 'alerta' as const : 'ok' as const, nota: 'Só o responsável liga. Enquanto desligada, nada é publicado.' },
     { nome: 'Anúncios (Google Ads e Meta Ads)', status: anuncios ? 'Ligados' : 'Desligados', tom: anuncios ? 'alerta' as const : 'ok' as const, nota: 'Campanhas ficam no Estúdio. Verba exige autorização.' },
     { nome: 'Melhor Envio (frete)', status: 'Não conectado', tom: 'alerta' as const, nota: 'Só a entrega local tem valor. Cotação fora da área fica indisponível.' },
-    { nome: 'Supabase (dados)', status: 'Não conectado', tom: 'alerta' as const, nota: 'Dados de demonstração em memória. Não usar em produção.' },
+    { nome: 'Banco de dados (Supabase)', status: 'Não conectado', tom: 'alerta' as const, nota: 'Os dados são de demonstração e voltam ao início quando o sistema reinicia.' },
   ];
 }
 
@@ -51,46 +50,58 @@ export default async function Configuracoes() {
       ),
     },
     historico: historicoRecente(s, 40),
-    entregaRotulo: reais(s.settings.localDeliveryCents),
   }));
   const ints = integracoes();
 
   return (
     <>
-      <PageHead titulo="Configurações" texto="Regras comerciais da loja. Valores provisórios ficam marcados; confirme com o responsável antes de publicar." />
+      <PageHead titulo="Configurações" texto="Regras comerciais da loja. Confirme os valores com o responsável antes de publicar." />
 
-      <section aria-labelledby="regras" className={styles.section} style={{ marginTop: 0 }}>
-        <h2 id="regras" className="h2" style={{ fontSize: 30, marginBottom: 12 }}>Regras da loja</h2>
-        <ConfigForm inicial={dados.settings} categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))} />
-      </section>
+      <ConfigForm inicial={dados.settings} categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))} />
 
-      <section aria-labelledby="integracoes" className={styles.section}>
-        <h2 id="integracoes" className="h2" style={{ fontSize: 30, marginBottom: 12 }}>Integrações</h2>
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="sr-only">Situação das integrações</caption>
-            <thead><tr><th scope="col">Serviço</th><th scope="col">Situação</th><th scope="col">Nota</th></tr></thead>
-            <tbody>
-              {ints.map((i) => (
-                <tr key={i.nome}><td>{i.nome}</td><td><Badge tom={i.tom}>{i.status}</Badge></td><td>{i.nota}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <Pendencia>Entrega local: {dados.entregaRotulo}. Valores comerciais são provisórios até a confirmação do responsável.</Pendencia>
-      </section>
-
-      <section aria-labelledby="historico" className={styles.section}>
-        <h2 id="historico" className="h2" style={{ fontSize: 30, marginBottom: 12 }}>Histórico recente</h2>
-        {dados.historico.length === 0 ? <p className="muted">Nenhuma alteração registrada.</p> : (
-          <ol className={styles.history}>
-            {dados.historico.map((e, idx) => (
-              <li key={`${e.at}-${idx}`}>
-                <time dateTime={e.at}>{dataHora(e.at)} · {e.actor} · {AREA[e.area] ?? e.area}</time>
-                {e.text}
-              </li>
+      <section aria-labelledby="integracoes" className={styles.secao}>
+        <h2 id="integracoes">Integrações</h2>
+        <table className={styles.tabela}>
+          <caption className="sr-only">Situação das integrações</caption>
+          <thead><tr><th scope="col">Serviço</th><th scope="col">Situação</th><th scope="col">Observação</th></tr></thead>
+          <tbody>
+            {ints.map((i) => (
+              <tr key={i.nome}>
+                <td>{i.nome}</td>
+                <td data-rotulo="Situação"><span><Badge tom={i.tom}>{i.status}</Badge></span></td>
+                <td data-rotulo="Observação">{i.nota}</td>
+              </tr>
             ))}
-          </ol>
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="historico" className={styles.secao}>
+        <h2 id="historico">Histórico recente</h2>
+        {dados.historico.length === 0 ? <p style={{ margin: 0 }}>Nenhuma alteração registrada.</p> : (
+          <>
+            <ol className={styles.history}>
+              {dados.historico.slice(0, 10).map((e, idx) => (
+                <li key={`${e.at}-${idx}`}>
+                  <time dateTime={e.at}>{dataHora(e.at)}, {e.actor}, {AREA[e.area] ?? e.area}</time>
+                  {e.text}
+                </li>
+              ))}
+            </ol>
+            {dados.historico.length > 10 ? (
+              <details className={styles.dias}>
+                <summary>Ver alterações anteriores</summary>
+            <ol className={styles.history}>
+              {dados.historico.slice(10).map((e, idx) => (
+                <li key={`${e.at}-${idx}`}>
+                  <time dateTime={e.at}>{dataHora(e.at)}, {e.actor}, {AREA[e.area] ?? e.area}</time>
+                  {e.text}
+                </li>
+              ))}
+            </ol>
+              </details>
+            ) : null}
+          </>
         )}
       </section>
     </>

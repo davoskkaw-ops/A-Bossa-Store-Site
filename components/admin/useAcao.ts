@@ -39,10 +39,3 @@ export function useAcao() {
 
   return { pendente, aviso, executar, limpar: () => setAviso(null) };
 }
-
-export const ROTULO_ETAPA: Record<string, string> = {
-  conferencia: '1 · Conferência por SKU',
-  fotos_produtos: '2 · Fotos dos produtos',
-  caixa_aberta: '3 · Caixa aberta',
-  caixa_fechada: '4 · Caixa fechada, lacre e rastreio',
-};

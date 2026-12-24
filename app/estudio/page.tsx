@@ -1,118 +1,160 @@
 import Link from 'next/link';
-import { CUSTO_PREVISTO_TEXTO, filaDeProducao, studioOverview } from '@/lib/services/content';
+import { Icone } from '@/components/studio/Icones';
+import { CUSTO_PREVISTO_TEXTO, listJobs, listStudioProducts, studioOverview, type JobRow } from '@/lib/services/content';
+import { progressoDaTarefa } from '@/lib/domain/content';
+import { fotosDasTarefas, fotosDosProdutos } from './dados';
+import { Tarefa } from './Tarefa';
 import styles from './estudio.module.css';
 
+function versoes(n: number): string {
+  return n === 1 ? '1 versão' : `${n} versões`;
+}
+
 export default async function VisaoGeralPage() {
-  const [o, fila] = await Promise.all([studioOverview(), filaDeProducao()]);
+  const [o, jobs, fotos, { publicados, arquivadosNomes }, fotosPecas] = await Promise.all([
+    studioOverview(),
+    listJobs(),
+    fotosDasTarefas(),
+    listStudioProducts(),
+    fotosDosProdutos(),
+  ]);
+  const revisar = jobs.filter((j) => j.status === 'pronto_para_revisao');
+  const falhas = jobs.filter((j) => j.status === 'falhou');
+  const producao = jobs.filter((j) => j.status === 'na_fila' || j.status === 'gerando');
+  const comAviso = publicados.filter((p) => p.warnings.length > 0);
   const publicacaoDesligada = process.env.PUBLISH_ENABLED !== 'true';
   const anunciosDesligados = process.env.ADS_ENABLED !== 'true';
-  const pendencias: { href: string; text: string }[] = [];
-  if (o.prontosParaRevisao > 0) pendencias.push({ href: '/estudio/aprovacoes', text: `${o.prontosParaRevisao} peça(s) pronta(s) para revisão.` });
-  if (o.falhas > 0) pendencias.push({ href: '/estudio/aprovacoes', text: `${o.falhas} tarefa(s) com falha na geração.` });
-  if (o.campanhasAguardando > 0) pendencias.push({ href: '/estudio/campanhas', text: `${o.campanhasAguardando} campanha(s) aguardando aprovação.` });
+  const numeros = [
+    { valor: o.prontosParaRevisao, rotulo: 'Pronto para revisão', href: '/estudio/aprovacoes' },
+    { valor: o.falhas, rotulo: 'Falhas', href: '/estudio/aprovacoes' },
+    { valor: o.emProducao, rotulo: 'Em produção', href: '#producao' },
+    { valor: o.agendadas, rotulo: 'Agendadas', href: '/estudio/calendario' },
+    { valor: o.campanhasAguardando, rotulo: 'Campanhas à espera de verba', href: '/estudio/campanhas' },
+  ];
+  const linha = (j: JobRow, acao: string, tom?: 'ok' | 'erro') => (
+    <Tarefa
+      key={j.id}
+      id={j.id}
+      nome={j.productName}
+      foto={fotos.get(j.id)?.src}
+      dados={[j.channelsLabel, j.formatLabel, `Origem: ${j.origemLabel.toLowerCase()}`, versoes(j.versionCount)]}
+      situacao={j.statusLabel}
+      tom={tom}
+      acao={
+        <Link href={`/estudio/aprovacoes/${encodeURIComponent(j.id)}`} className="btn" aria-label={`${acao}: ${j.productName}, ${j.channelsLabel}`}>
+          {acao}
+        </Link>
+      }
+    >
+      {j.failureReason && <p className="notice notice--erro">{j.failureReason}</p>}
+    </Tarefa>
+  );
 
   return (
     <>
-      <header className={styles.pageHead}>
-        <h1>Visão geral</h1>
-        <p className="lead">Acompanhe o que está pronto para revisão, o que falhou e o que está em produção.</p>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>Visão geral</h1>
+        <Link href="/estudio/criar" className={`btn btn--primary ${styles.nova}`}>
+          <Icone nome="mais" />
+          Nova criação
+        </Link>
       </header>
 
-      <section aria-labelledby="resumo-titulo">
-        <h2 id="resumo-titulo" className="sr-only">
-          Resumo
-        </h2>
-        <div className={styles.kpiGrid}>
-          <div className="kpi">
-            <p className="kpi__label">Pronto para revisão</p>
-            <p className="kpi__value">{o.prontosParaRevisao}</p>
-          </div>
-          <div className="kpi">
-            <p className="kpi__label">Falhas</p>
-            <p className="kpi__value">{o.falhas}</p>
-          </div>
-          <div className="kpi">
-            <p className="kpi__label">Em produção</p>
-            <p className="kpi__value">{o.emProducao}</p>
-          </div>
-          <div className="kpi">
-            <p className="kpi__label">Agendadas</p>
-            <p className="kpi__value">{o.agendadas}</p>
-          </div>
-          <div className="kpi">
-            <p className="kpi__label">Campanhas aguardando aprovação</p>
-            <p className="kpi__value">{o.campanhasAguardando}</p>
-          </div>
-        </div>
+      <ul className={styles.numeros} aria-label="Resumo">
+        {numeros.map((n) => (
+          <li key={n.rotulo}>
+            <Link href={n.href}>
+              <strong>{n.valor}</strong>
+              <span>{n.rotulo}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <section className={styles.secao} aria-labelledby="revisar-titulo">
+        <h2 id="revisar-titulo">Pronto para revisão</h2>
+        {revisar.length === 0 ? (
+          <p className={styles.nada}>
+            Nada esperando revisão. <Link href="/estudio/criar">Criar conteúdo</Link>
+          </p>
+        ) : (
+          <ul className={styles.lista}>{revisar.map((j) => linha(j, 'Revisar', 'ok'))}</ul>
+        )}
       </section>
 
-      <section className={styles.section} aria-labelledby="hoje-titulo">
-        <h2 id="hoje-titulo">Para resolver hoje</h2>
-        {pendencias.length === 0 ? (
-          <p className={styles.empty}>Nada pendente agora.</p>
+      {falhas.length > 0 && (
+        <section className={styles.secao} aria-labelledby="falhas-titulo">
+          <h2 id="falhas-titulo">Falhas</h2>
+          <ul className={styles.lista}>{falhas.map((j) => linha(j, 'Corrigir', 'erro'))}</ul>
+        </section>
+      )}
+
+      <section id="producao" className={styles.secao} aria-labelledby="producao-titulo">
+        <h2 id="producao-titulo">Em produção</h2>
+        {producao.length === 0 ? (
+          <p className={styles.nada}>Nenhuma tarefa na fila agora.</p>
         ) : (
-          <ul className={styles.linkList}>
-            {pendencias.map((p) => (
-              <li key={p.text}>
-                <Link href={p.href} className={styles.linkButton}>
-                  {p.text}
-                </Link>
-              </li>
+          <ul className={styles.lista}>
+            {producao.map((j) => (
+              <Tarefa
+                key={j.id}
+                id={j.id}
+                nome={j.productName}
+                foto={fotos.get(j.id)?.src}
+                dados={[j.channelsLabel, j.formatLabel]}
+                situacao={j.statusLabel}
+                acao={
+                  <progress max={100} value={progressoDaTarefa(j.status)} className={styles.progresso}>
+                    {progressoDaTarefa(j.status)}%
+                  </progress>
+                }
+              />
             ))}
           </ul>
         )}
+        <p className={styles.miudo}>{CUSTO_PREVISTO_TEXTO}</p>
       </section>
 
-      <section className={styles.section} aria-labelledby="fila-titulo">
-        <h2 id="fila-titulo">Fila de produção</h2>
-        {fila.length === 0 ? (
-          <p className={styles.empty}>Nenhuma tarefa na fila, em geração ou com falha.</p>
-        ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <caption className="sr-only">Tarefas na fila, em geração ou com falha</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Produto</th>
-                  <th scope="col">Situação</th>
-                  <th scope="col" className="num">
-                    Progresso
-                  </th>
-                  <th scope="col">Motivo</th>
-                </tr>
-              </thead>
-              <tbody>
-                {fila.map((r) => (
-                  <tr key={r.id}>
-                    <td className={styles.tableCell}>{r.productName}</td>
-                    <td>{r.statusLabel}</td>
-                    <td className="num">{r.progresso}%</td>
-                    <td>{r.failureReason ?? 'Em andamento'}</td>
-                  </tr>
+      {(comAviso.length > 0 || arquivadosNomes.length > 0) && (
+        <section className={styles.secao} aria-labelledby="fotos-titulo">
+          <h2 id="fotos-titulo">Fotos e peças a corrigir</h2>
+          {comAviso.length > 0 && (
+            <details className={styles.abre}>
+              <summary>
+                {comAviso.length === 1 ? '1 peça com aviso de foto' : `${comAviso.length} peças com aviso de foto`}
+                <Icone nome="baixo" />
+              </summary>
+              <ul className={styles.lista}>
+                {comAviso.map((p) => (
+                  <Tarefa key={p.id} id={`aviso-${p.id}`} nome={p.name} foto={fotosPecas.get(p.id)} dados={[p.warnings.join(' ')]} situacao="Conferir foto" tom="alerta" />
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p className={styles.meta} style={{ marginTop: 12 }}>
-          {CUSTO_PREVISTO_TEXTO}
-        </p>
-      </section>
-
-      <section className={styles.section} aria-labelledby="avisos-titulo">
-        <h2 id="avisos-titulo">Avisos</h2>
-        <div className={styles.stack}>
-          <p className="notice notice--alerta">Geração simulada nesta prévia: legenda e referência de arte, sem imagem ou vídeo real.</p>
-          {publicacaoDesligada && (
-            <p className="notice notice--alerta">Publicação desligada. Aguardando autorização do responsável.</p>
+              </ul>
+            </details>
           )}
-          {anunciosDesligados && (
-            <p className="notice notice--alerta">
-              Anúncios: integração não conectada. Campanhas ficam bloqueadas até a conexão e a autorização de verba.
+          {arquivadosNomes.length > 0 && (
+            <p className={styles.nada}>
+              Arquivadas, não geram conteúdo: {arquivadosNomes.map((p) => p.name).join(', ')}. Para usar uma delas, reative em Produtos, no
+              painel de gestão.
             </p>
           )}
-        </div>
-      </section>
+        </section>
+      )}
+
+      {(publicacaoDesligada || anunciosDesligados) && (
+        <section className={styles.secao} aria-labelledby="canais-titulo">
+          <h2 id="canais-titulo">Canais</h2>
+          <ul className={styles.textos}>
+            <li>A geração é simulada: legenda e montagem com as fotos da loja, sem imagem ou vídeo novos.</li>
+            {publicacaoDesligada && <li>Publicação desligada até a autorização do responsável.</li>}
+            {anunciosDesligados && <li>Anúncios sem conexão. As campanhas ficam em rascunho e não gastam verba.</li>}
+          </ul>
+          <p>
+            <Link href="/estudio/configuracoes" className={styles.link}>
+              Ver as conexões
+            </Link>
+          </p>
+        </section>
+      )}
     </>
   );
 }

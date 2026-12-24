@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { isPolicySlug, POLICY_PAGES } from '@/components/store/institutional';
-import styles from '@/components/store/store.module.css';
+import { isPolicySlug, POLICY_PAGES, type PolicySlug } from '@/components/store/institutional';
+import styles from '@/components/store/institucional.module.css';
 
 type Params = Promise<{ slug: string }>;
 
@@ -26,19 +27,35 @@ export default async function PoliticaPage({ params }: { params: Params }) {
   const page = POLICY_PAGES[slug];
 
   return (
-    <section className="section container" aria-labelledby="politica-titulo">
-      <p className="eyebrow">Políticas</p>
-      <h1 id="politica-titulo" className="h1">
-        {page.title}
-      </h1>
-      <p className="notice notice--alerta" role="status">
-        Rascunho para revisão jurídica. Este texto ainda não foi aprovado.
-      </p>
-      <div className={styles.prose}>
-        {page.paragraphs.map((p) => (
-          <p key={p}>{p}</p>
-        ))}
+    <div className={`${styles.pagina} ${styles.politica}`}>
+      <h1 className={`h1 ${styles.tituloPolitica}`}>{page.title}</h1>
+      <div className={styles.conteudo}>
+        <div className={styles.texto}>
+          {page.paragraphs.map((p) => (
+            <p key={p}>{p}</p>
+          ))}
+        </div>
+        <p className={styles.retorno}>
+          Ficou com alguma dúvida?{' '}
+          <Link href="/ajuda#contato" className={styles.link}>
+            Fale conosco
+          </Link>
+        </p>
       </div>
-    </section>
+      <nav className={styles.indice} aria-label="Ajuda e políticas">
+        <ul>
+          <li>
+            <Link href="/ajuda">Perguntas frequentes</Link>
+          </li>
+          {(['entregas', 'trocas', 'privacidade', 'cookies', 'termos', 'reembolsos'] satisfies PolicySlug[]).map((s) => (
+            <li key={s}>
+              <Link href={`/politicas/${s}`} aria-current={s === slug ? 'page' : undefined}>
+                {POLICY_PAGES[s].title}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
   );
 }

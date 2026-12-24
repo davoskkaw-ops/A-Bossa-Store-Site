@@ -1,10 +1,11 @@
-// Textos institucionais curtos e genéricos. Tudo que depende da operação real está marcado como pendente.
+// Textos institucionais curtos. O site público não mostra avisos internos: prazos, condições e revisão jurídica que
+// ainda faltam estão em docs/PENDENCIAS.md.
 export const POLICY_PAGES = {
   privacidade: {
-    title: 'Política de privacidade',
+    title: 'Privacidade',
     paragraphs: [
       'Guardamos os dados que você informa para criar a conta, entregar pedidos e responder ao atendimento: nome, e-mail, endereços e histórico de compras.',
-      'Senhas são guardadas apenas como código de proteção (hash). Não exibimos senha nem recebemos dados de cartão na loja.',
+      'Sua senha é guardada de forma protegida e ninguém da loja consegue vê-la. Também não guardamos dados de cartão.',
       'Você pode atualizar seus dados e endereços na conta. Pedidos de exclusão e outros direitos são tratados pelo atendimento.',
     ],
   },
@@ -12,7 +13,7 @@ export const POLICY_PAGES = {
     title: 'Cookies',
     paragraphs: [
       'Usamos um cookie de sessão para manter você conectado e um armazenamento local do navegador para guardar a sacola neste aparelho.',
-      'Não usamos cookies de publicidade nesta versão. Outras categorias serão listadas aqui antes de qualquer uso.',
+      'Não usamos cookies de publicidade. Se isso mudar, esta página será atualizada antes.',
     ],
   },
   termos: {
@@ -26,21 +27,21 @@ export const POLICY_PAGES = {
     title: 'Reembolsos',
     paragraphs: [
       'Quando um pagamento é estornado, o valor volta pelo mesmo meio de pagamento. O prazo depende da instituição financeira.',
-      'Prazos e condições específicos ainda estão pendentes de confirmação.',
+      'Para saber como está um reembolso, abra o pedido na sua conta ou fale com o atendimento.',
     ],
   },
   trocas: {
     title: 'Trocas e devoluções',
     paragraphs: [
       'Trocas de tamanho ou cor, quando houver estoque, são pedidas pela conta, em Meus pedidos.',
-      'Prazos, condições e canais de devolução ainda estão pendentes de confirmação.',
+      'Para devolver uma peça, fale com o atendimento antes de enviar. Assim você recebe a orientação para o seu pedido.',
     ],
   },
   entregas: {
-    title: 'Entregas',
+    title: 'Entregas e prazos',
     paragraphs: [
-      'O frete é calculado pelo CEP informado na sacola e no checkout. Quando não há cotação para o CEP, a loja informa a indisponibilidade em vez de cobrar zero.',
-      'O prazo de entrega é confirmado após a aprovação do pagamento. Modalidades e prazos ainda estão pendentes de confirmação.',
+      'O frete é calculado pelo CEP informado na sacola e no checkout. Se não houver entrega para o seu CEP, a loja avisa antes do pagamento.',
+      'O prazo de entrega é confirmado após a aprovação do pagamento. Depois do envio, o andamento aparece em Meus pedidos.',
     ],
   },
 } as const;
@@ -58,11 +59,11 @@ export const FAQ: { question: string; answer: string }[] = [
   },
   {
     question: 'Quais formas de pagamento existem?',
-    answer: 'Pix está disponível. O cartão de crédito depende da conexão com o Mercado Pago, ainda pendente. As opções aparecem na etapa de pagamento.',
+    answer: 'Você pode pagar com Pix. As opções disponíveis aparecem na etapa de pagamento, antes de confirmar o pedido.',
   },
   {
     question: 'Como sei o prazo e o valor do frete?',
-    answer: 'Informe o CEP na sacola. O frete e o total aparecem antes da confirmação. Se não houver cotação para o seu CEP, a loja avisa.',
+    answer: 'Informe o CEP na sacola. O frete e o total aparecem antes da confirmação. Se não houver entrega para o seu CEP, a loja avisa.',
   },
   {
     question: 'Como acompanho meu pedido?',
@@ -76,6 +77,4 @@ export const FAQ: { question: string; answer: string }[] = [
 
 export const CHANNELS = {
   email: 'atendimento@abossastore.com.br',
-  whatsapp: 'Em breve',
-  hours: 'Em breve',
 } as const;

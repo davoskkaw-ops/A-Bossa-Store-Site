@@ -2,22 +2,21 @@
 
 // Formulários do estúdio. Cada um chama uma server action, que valida de novo no servidor.
 // Erros ficam ligados ao campo (aria-invalid e aria-describedby); mensagens gerais têm role="alert".
-import { useActionState, useId, useState, type ReactNode } from 'react';
-import { useFormStatus } from 'react-dom';
+// O envio passa por onSubmit para o que foi digitado continuar na tela quando houver erro.
+import Link from 'next/link';
+import { startTransition, useActionState, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import {
   agendarPeca,
   alterarVerba,
-  aprovarPeca,
   autorizarVerba,
   criarCampanha,
   criarConteudo,
-  editarVersao,
   rejeitarPeca,
   type StudioState,
 } from '@/app/actions/estudio';
-import type { ArtKind } from '@/lib/data/types';
-import { ProductArt } from '@/components/ui/ProductArt';
-import { parseCenas } from '@/lib/domain/content';
+import { SelectField, TextField } from '@/components/store/Field';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import { Icone, MarcaCanal } from './Icones';
 import styles from './studio.module.css';
 
 type Action = (prev: StudioState, formData: FormData) => Promise<StudioState>;
@@ -37,38 +36,31 @@ const FORMATS = [
   { value: 'anuncio', label: 'Anúncio' },
 ];
 
-const CHANNEL_OPTIONS = [
-  { value: 'google_ads', label: 'Google Ads' },
-  { value: 'meta_ads', label: 'Meta Ads' },
-];
-
-function SubmitButton({
-  children,
-  pendingText,
-  variant = 'primary',
-  disabled = false,
-  describedBy,
-}: {
-  children: ReactNode;
-  pendingText: string;
-  variant?: 'primary' | 'secondary';
-  disabled?: boolean;
-  describedBy?: string;
-}) {
-  const { pending } = useFormStatus();
-  return (
-    <button
-      type="submit"
-      className={`btn ${variant === 'primary' ? 'btn--primary' : ''} ${styles.submit}`}
-      disabled={pending || disabled}
-      aria-describedby={describedBy}
-    >
-      {pending ? pendingText : children}
-    </button>
-  );
+/** Depois de um erro ligado a um campo, leva o foco a ele. */
+export function useFocoNoErro(state: StudioState) {
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (state.error) ref.current?.querySelector<HTMLElement>('[aria-invalid="true"], [data-erro="true"] input')?.focus();
+  }, [state]);
+  return ref;
 }
 
-function Feedback({ state }: { state: StudioState }) {
+function useEnvio(action: Action, limparAoSalvar = false) {
+  const [state, dispatch, pending] = useActionState(action, EMPTY);
+  const ref = useFocoNoErro(state);
+  useEffect(() => {
+    if (limparAoSalvar && state.message) ref.current?.reset();
+  }, [limparAoSalvar, state, ref]);
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(() => dispatch(fd));
+  }
+  const erro = (campo: string) => (state.field === campo ? state.error : undefined);
+  return { state, pending, erro, form: { ref, action: dispatch, onSubmit, noValidate: true } };
+}
+
+export function Retorno({ state }: { state: StudioState }) {
   if (state.error) {
     return (
       <p role="alert" className="notice notice--erro">
@@ -86,12 +78,36 @@ function Feedback({ state }: { state: StudioState }) {
   return null;
 }
 
-function FieldError({ id, state, field }: { id: string; state: StudioState; field: string }) {
-  if (!state.error || state.field !== field) return null;
+/** Erro geral. O erro de um campo já aparece junto dele. */
+function RetornoGeral({ state }: { state: StudioState }) {
+  return state.field ? null : <Retorno state={state} />;
+}
+
+export function AreaTexto({
+  id,
+  label,
+  hint,
+  error,
+  ...area
+}: { id: string; label: string; hint?: string; error?: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const ids = [hint ? `${id}-dica` : '', error ? `${id}-erro` : ''].filter(Boolean).join(' ') || undefined;
   return (
-    <p id={id} className="field-error">
-      {state.error}
-    </p>
+    <div className="field">
+      <label htmlFor={id} className={styles.rotulo}>
+        {label}
+      </label>
+      <textarea {...area} id={id} className="textarea" aria-invalid={error ? true : undefined} aria-describedby={ids} />
+      {hint && (
+        <p id={`${id}-dica`} className={`hint ${styles.semMargem}`}>
+          {hint}
+        </p>
+      )}
+      {error && (
+        <p id={`${id}-erro`} className={`field-error ${styles.semMargem}`} role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -106,729 +122,402 @@ export function ActionForm({
   pendingText = 'Salvando…',
 }: {
   action: Action;
-  hidden: Record<string, string>;
-  label: string;
-  variant?: 'primary' | 'secondary';
+  hidden: Record<string, string | string[]>;
+  label: ReactNode;
+  variant?: 'primary' | 'secondary' | 'link';
   disabled?: boolean;
   reason?: string;
   pendingText?: string;
 }) {
-  const [state, formAction] = useActionState(action, EMPTY);
+  const { state, pending, form } = useEnvio(action);
   const reasonId = useId();
   return (
-    <form action={formAction} className={styles.inlineForm}>
-      {Object.entries(hidden).map(([name, value]) => (
-        <input key={name} type="hidden" name={name} value={value} />
-      ))}
-      <SubmitButton variant={variant} pendingText={pendingText} disabled={disabled} describedBy={reason ? reasonId : undefined}>
-        {label}
-      </SubmitButton>
+    <form {...form} className={styles.inlineForm}>
+      {Object.entries(hidden).flatMap(([name, value]) =>
+        (Array.isArray(value) ? value : [value]).map((v) => <input key={`${name}-${v}`} type="hidden" name={name} value={v} />),
+      )}
+      <button
+        type="submit"
+        className={`btn ${variant === 'primary' ? 'btn--primary' : variant === 'link' ? 'btn--ghost' : ''}`}
+        disabled={pending || disabled}
+        aria-describedby={reason ? reasonId : undefined}
+      >
+        {pending ? pendingText : label}
+      </button>
       {reason && (
-        <p id={reasonId} className="hint">
+        <p id={reasonId} className={`hint ${styles.semMargem}`}>
           {reason}
         </p>
       )}
-      <Feedback state={state} />
+      <Retorno state={state} />
     </form>
+  );
+}
+
+const CONJUNTO: { canais: string[]; formato: string }[] = [
+  { canais: ['instagram', 'tiktok'], formato: 'video_vertical' },
+  { canais: ['google_ads'], formato: 'anuncio' },
+  { canais: ['meta_ads'], formato: 'anuncio' },
+];
+
+/** Gera uma tarefa para cada grupo de canais. Todas ficam em rascunho, prontas para revisão. */
+async function gerarConjunto(_prev: StudioState, fd: FormData): Promise<StudioState> {
+  const produto = String(fd.get('produto') ?? '');
+  let prontas = 0;
+  let erro = '';
+  for (const g of CONJUNTO) {
+    const f = new FormData();
+    f.set('origem', 'produto');
+    f.set('produto', produto);
+    f.set('formato', g.formato);
+    g.canais.forEach((c) => f.append('canais', c));
+    const res = await criarConteudo(EMPTY, f);
+    if (res.error) erro = res.error;
+    else prontas += 1;
+  }
+  if (erro) return { error: prontas ? `${prontas} de ${CONJUNTO.length} versões geradas. ${erro}` : erro };
+  return { message: `Pronto para revisão: ${prontas} versões novas, em rascunho.` };
+}
+
+export interface PecaOrigem {
+  id: string;
+  name: string;
+  src?: string;
+}
+
+/** Linha de origem: a peça, de onde ela vem, a troca de peça e a geração das versões. */
+export function OrigemDaPeca({ peca, pecas, foto }: { peca: PecaOrigem; pecas: PecaOrigem[]; foto?: string }) {
+  const { state, pending, form } = useEnvio(gerarConjunto);
+  const [trocando, setTrocando] = useState(false);
+  const id = useId();
+  return (
+    <div>
+      <div className={styles.origem}>
+        <FotoPeca src={foto} alt={peca.name} proporcao="3 / 2" foco="50% 14%" sizes="160px" priority className={styles.origemFoto} />
+        <div className={styles.origemTexto}>
+          <p className={styles.origemNome}>{peca.name}</p>
+          <p>
+            Origem: catálogo da loja
+            <button type="button" className={styles.linkBotao} aria-expanded={trocando} aria-controls={id} onClick={() => setTrocando((x) => !x)}>
+              Trocar peça
+            </button>
+          </p>
+        </div>
+        <form {...form} className={styles.origemGerar}>
+          <input type="hidden" name="produto" value={peca.id} />
+          <button type="submit" className="btn" disabled={pending}>
+            <Icone nome="refazer" />
+            {pending ? 'Gerando…' : 'Gerar novas versões'}
+          </button>
+        </form>
+      </div>
+      <ul id={id} hidden={!trocando} className={styles.pecas} aria-label="Peças publicadas">
+        {pecas.map((p) => (
+          <li key={p.id}>
+            <Link href={`/estudio/criar?peca=${encodeURIComponent(p.id)}`} aria-current={p.id === peca.id ? 'true' : undefined} onClick={() => setTrocando(false)}>
+              <FotoPeca src={p.src} alt="" proporcao="4 / 5" sizes="120px" />
+              <span>{p.name}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <div className={styles.origemRetorno}>
+        <Retorno state={state} />
+      </div>
+    </div>
   );
 }
 
 export function CriarConteudoForm({
   produtos,
   campanhas,
+  produtoInicial = '',
+  formatoInicial = '',
 }: {
   produtos: { id: string; name: string }[];
   campanhas: { id: string; name: string; productName: string }[];
+  produtoInicial?: string;
+  formatoInicial?: string;
 }) {
-  const [state, action] = useActionState(criarConteudo, EMPTY);
+  const { state, pending, erro, form } = useEnvio(criarConteudo);
+  const [origem, setOrigem] = useState('produto');
   const id = useId();
-  const origemErr = `${id}-origem-erro`;
-  const produtoErr = `${id}-produto-erro`;
-  const campanhaErr = `${id}-campanha-erro`;
-  const canaisErr = `${id}-canais-erro`;
-  const formatoErr = `${id}-formato-erro`;
+  // O serviço devolve estes dois erros sem dizer o campo; a mensagem aparece junto das opções.
+  const erroCanais = erro('canais') ?? (state.error && /canal/i.test(state.error) && !state.field ? state.error : undefined);
+  const erroFormato = erro('formato') ?? (state.error === 'Escolha um formato.' ? state.error : undefined);
   return (
-    <form action={action} className={styles.form}>
-      <fieldset className={styles.fieldset} aria-describedby={state.field === 'origem' ? origemErr : `${id}-origem-ajuda`}>
-        <legend className="label">Origem</legend>
-        <div className={styles.choices}>
-          <label className={styles.choice}>
-            <input type="radio" name="origem" value="produto" defaultChecked />
+    <form {...form} className={styles.form}>
+      <fieldset className={styles.grupo} aria-describedby={erro('origem') ? `${id}-origem-erro` : `${id}-origem-ajuda`}>
+        <legend className={styles.rotulo}>Origem</legend>
+        <div className={styles.opcoes}>
+          <label className={styles.opcao}>
+            <input type="radio" name="origem" value="produto" checked={origem === 'produto'} onChange={() => setOrigem('produto')} />
             Produto
           </label>
-          <label className={styles.choice}>
-            <input type="radio" name="origem" value="campanha" />
+          <label className={styles.opcao}>
+            <input
+              type="radio"
+              name="origem"
+              value="campanha"
+              checked={origem === 'campanha'}
+              disabled={campanhas.length === 0}
+              onChange={() => setOrigem('campanha')}
+            />
             Campanha
-          </label>
-          <label className={styles.choice}>
-            <input type="radio" name="origem" value="colecao" disabled />
-            Coleção (indisponível)
           </label>
         </div>
         <p id={`${id}-origem-ajuda`} className="hint">
-          Coleção ainda não tem modelo no catálogo, então não pode ser origem nesta prévia.
+          {campanhas.length === 0
+            ? 'Para partir de uma campanha, crie antes uma campanha com produto.'
+            : 'Na origem campanha, a peça vem da campanha. Coleção ainda não existe no catálogo.'}
         </p>
-        <FieldError id={origemErr} state={state} field="origem" />
+        {erro('origem') && (
+          <p id={`${id}-origem-erro`} className="field-error" role="alert">
+            {erro('origem')}
+          </p>
+        )}
       </fieldset>
 
-      <div className="field">
-        <label htmlFor={`${id}-produto`} className="label">
-          Produto de origem
-        </label>
-        <select
-          id={`${id}-produto`}
-          name="produto"
-          className="select"
-          aria-invalid={state.field === 'produto' || undefined}
-          aria-describedby={state.field === 'produto' ? produtoErr : `${id}-produto-ajuda`}
-          defaultValue=""
-        >
+      {origem === 'produto' ? (
+        <SelectField key={produtoInicial} id={`${id}-produto`} name="produto" label="Peça" defaultValue={produtoInicial} error={erro('produto')}>
           <option value="" disabled>
-            Escolha um produto publicado
+            Escolha uma peça publicada
           </option>
           {produtos.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
-        </select>
-        <p id={`${id}-produto-ajuda`} className="hint">
-          Usado quando a origem é produto.
-        </p>
-        <FieldError id={produtoErr} state={state} field="produto" />
-      </div>
-
-      {campanhas.length > 0 ? (
-        <div className="field">
-          <label htmlFor={`${id}-campanha`} className="label">
-            Campanha de origem
-          </label>
-          <select
-            id={`${id}-campanha`}
-            name="campanha"
-            className="select"
-            defaultValue=""
-            aria-invalid={state.field === 'campanha' || undefined}
-            aria-describedby={state.field === 'campanha' ? campanhaErr : `${id}-campanha-ajuda`}
-          >
-            <option value="" disabled>
-              Escolha uma campanha com produto
-            </option>
-            {campanhas.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {c.productName}
-              </option>
-            ))}
-          </select>
-          <p id={`${id}-campanha-ajuda`} className="hint">
-            Com origem em campanha, o produto vem da campanha.
-          </p>
-          <FieldError id={campanhaErr} state={state} field="campanha" />
-        </div>
+        </SelectField>
       ) : (
-        <p className="hint">Nenhuma campanha com produto vinculado. Crie uma campanha com produto para usar esta origem.</p>
+        <SelectField id={`${id}-campanha`} name="campanha" label="Campanha" defaultValue="" error={erro('campanha')}>
+          <option value="" disabled>
+            Escolha uma campanha com produto
+          </option>
+          {campanhas.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name} · {c.productName}
+            </option>
+          ))}
+        </SelectField>
       )}
 
-      <fieldset className={styles.fieldset} aria-describedby={state.field === 'canais' ? canaisErr : undefined}>
-        <legend className="label">Canais</legend>
-        <div className={styles.choices}>
+      <fieldset className={styles.grupo} data-erro={erroCanais ? true : undefined} aria-describedby={erroCanais ? `${id}-canais-erro` : undefined}>
+        <legend className={styles.rotulo}>Canais</legend>
+        <div className={styles.canais}>
           {CHANNELS.map((c) => (
-            <label key={c.value} className={styles.choice}>
+            <label key={c.value} className={styles.canal}>
               <input type="checkbox" name="canais" value={c.value} />
-              {c.label}
+              <MarcaCanal canal={c.value} />
+              <span>{c.label}</span>
+              <span className={styles.canalMarca}>
+                <Icone nome="confere" />
+              </span>
             </label>
           ))}
         </div>
-        <FieldError id={canaisErr} state={state} field="canais" />
+        {erroCanais && (
+          <p id={`${id}-canais-erro`} className="field-error" role="alert">
+            {erroCanais}
+          </p>
+        )}
       </fieldset>
 
-      <fieldset className={styles.fieldset} aria-describedby={state.field === 'formato' ? formatoErr : undefined}>
-        <legend className="label">Formato</legend>
-        <div className={styles.choices}>
+      <fieldset className={styles.grupo} data-erro={erroFormato ? true : undefined} aria-describedby={erroFormato ? `${id}-formato-erro` : undefined}>
+        <legend className={styles.rotulo}>Formato</legend>
+        <div className={styles.opcoes}>
           {FORMATS.map((f) => (
-            <label key={f.value} className={styles.choice}>
-              <input type="radio" name="formato" value={f.value} />
+            <label key={f.value} className={styles.opcao}>
+              <input type="radio" name="formato" value={f.value} defaultChecked={f.value === formatoInicial} />
               {f.label}
             </label>
           ))}
         </div>
-        <FieldError id={formatoErr} state={state} field="formato" />
+        {erroFormato && (
+          <p id={`${id}-formato-erro`} className="field-error" role="alert">
+            {erroFormato}
+          </p>
+        )}
       </fieldset>
 
-      <p className="notice notice--alerta">Prévia: a geração é simulada. Gera só legenda e referência de arte, sem imagem ou vídeo real.</p>
-      <Feedback state={state} />
-      <SubmitButton pendingText="Gerando…">Gerar conteúdo simulado</SubmitButton>
-    </form>
-  );
-}
-
-export function AgendarForm({
-  jobId,
-  date,
-  time,
-  label,
-}: {
-  jobId: string;
-  date?: string;
-  time?: string;
-  label: string;
-}) {
-  const [state, action] = useActionState(agendarPeca, EMPTY);
-  const id = useId();
-  const dataErr = `${id}-data-erro`;
-  const horaErr = `${id}-horario-erro`;
-  return (
-    <form action={action} className={styles.form}>
-      <input type="hidden" name="job" value={jobId} />
-      <div className={styles.grid2}>
-        <div className="field">
-          <label htmlFor={`${id}-data`} className="label">
-            Data
-          </label>
-          <input
-            id={`${id}-data`}
-            name="data"
-            type="date"
-            className="input"
-            defaultValue={date}
-            aria-invalid={state.field === 'data' || undefined}
-            aria-describedby={state.field === 'data' ? dataErr : undefined}
-          />
-          <FieldError id={dataErr} state={state} field="data" />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-horario`} className="label">
-            Horário (Brasília)
-          </label>
-          <input
-            id={`${id}-horario`}
-            name="horario"
-            type="time"
-            className="input"
-            defaultValue={time}
-            aria-invalid={state.field === 'horario' || undefined}
-            aria-describedby={`${id}-fuso ${state.field === 'horario' ? horaErr : ''}`.trim()}
-          />
-          <FieldError id={horaErr} state={state} field="horario" />
-        </div>
+      {!erroCanais && !erroFormato && <RetornoGeral state={state} />}
+      <div className={styles.linhaAcoes}>
+        <button type="submit" className="btn" disabled={pending}>
+          {pending ? 'Gerando…' : 'Gerar esta peça'}
+        </button>
       </div>
-      <p id={`${id}-fuso`} className="hint">
-        Fuso: America/Sao_Paulo (UTC−03). O horário é sempre o de Brasília.
-      </p>
-      <Feedback state={state} />
-      <SubmitButton pendingText="Salvando…" variant="secondary">
-        {label}
-      </SubmitButton>
     </form>
   );
 }
 
-/** Aprovar: a pessoa escolhe a versão comparada. O nome da sessão fica como aprovador. */
-export function AprovarForm({ jobId, versoes }: { jobId: string; versoes: { id: string; label: string }[] }) {
-  const [state, action] = useActionState(aprovarPeca, EMPTY);
+export function AgendarForm({ jobId, date, time, label }: { jobId: string; date?: string; time?: string; label: string }) {
+  const { state, pending, erro, form } = useEnvio(agendarPeca);
   const id = useId();
-  const versaoErr = `${id}-versao-erro`;
   return (
-    <form action={action} className={styles.form}>
+    <form {...form} className={styles.form}>
       <input type="hidden" name="job" value={jobId} />
-      <fieldset className={styles.fieldset} aria-describedby={state.field === 'versao' ? versaoErr : undefined}>
-        <legend className="label">Versão aprovada</legend>
-        <div className={styles.choices}>
-          {versoes.map((v, i) => (
-            <label key={v.id} className={styles.choice}>
-              <input type="radio" name="versao" value={v.id} defaultChecked={i === versoes.length - 1} />
-              {v.label}
-            </label>
-          ))}
-        </div>
-        <FieldError id={versaoErr} state={state} field="versao" />
-      </fieldset>
-      <Feedback state={state} />
-      <SubmitButton pendingText="Aprovando…">Aprovar versão</SubmitButton>
+      <div className={styles.dupla}>
+        <TextField id={`${id}-data`} name="data" type="date" label="Data" defaultValue={date} error={erro('data')} />
+        <TextField id={`${id}-horario`} name="horario" type="time" label="Horário de Brasília" defaultValue={time} error={erro('horario')} />
+      </div>
+      <RetornoGeral state={state} />
+      <div className={styles.linhaAcoes}>
+        <button type="submit" className="btn" disabled={pending}>
+          {pending ? 'Salvando…' : label}
+        </button>
+      </div>
     </form>
   );
 }
 
 export function RejeitarForm({ jobId }: { jobId: string }) {
-  const [state, action] = useActionState(rejeitarPeca, EMPTY);
+  const { state, pending, erro, form } = useEnvio(rejeitarPeca);
   const id = useId();
-  const motivoErr = `${id}-motivo-erro`;
   return (
-    <form action={action} className={styles.form}>
+    <form {...form} className={styles.form}>
       <input type="hidden" name="job" value={jobId} />
-      <div className="field">
-        <label htmlFor={`${id}-motivo`} className="label">
-          Motivo da rejeição
-        </label>
-        <textarea
-          id={`${id}-motivo`}
-          name="motivo"
-          className="textarea"
-          maxLength={300}
-          aria-invalid={state.field === 'motivo' || undefined}
-          aria-describedby={state.field === 'motivo' ? motivoErr : `${id}-motivo-ajuda`}
-        />
-        <p id={`${id}-motivo-ajuda`} className="hint">
-          Conte o que precisa mudar. Fica registrado no histórico.
-        </p>
-        <FieldError id={motivoErr} state={state} field="motivo" />
+      <AreaTexto
+        id={`${id}-motivo`}
+        name="motivo"
+        label="Motivo da rejeição"
+        hint="Conte o que precisa mudar. Fica registrado no histórico."
+        rows={3}
+        maxLength={300}
+        error={erro('motivo')}
+      />
+      <RetornoGeral state={state} />
+      <div className={styles.linhaAcoes}>
+        <button type="submit" className="btn" disabled={pending}>
+          {pending ? 'Rejeitando…' : 'Rejeitar peça'}
+        </button>
       </div>
-      <Feedback state={state} />
-      <SubmitButton pendingText="Rejeitando…" variant="secondary">
-        Rejeitar peça
-      </SubmitButton>
     </form>
   );
 }
 
-export function NovaCampanhaForm({ produtos }: { produtos: { id: string; name: string }[] }) {
-  const [state, action] = useActionState(criarCampanha, EMPTY);
+export function NovaCampanhaForm({
+  produtos,
+  produtoInicial = '',
+  destinoInicial = '',
+}: {
+  produtos: { id: string; name: string }[];
+  produtoInicial?: string;
+  destinoInicial?: string;
+}) {
+  const { state, pending, erro, form } = useEnvio(criarCampanha, true);
   const id = useId();
-  const err = (field: string) => `${id}-${field}-erro`;
-  const described = (field: string, hint?: string) => {
-    const ids = [hint ? `${id}-${field}-ajuda` : '', state.field === field ? err(field) : ''].filter(Boolean).join(' ');
-    return ids || undefined;
-  };
   return (
-    <form action={action} className={styles.form}>
-      <div className="field">
-        <label htmlFor={`${id}-nome`} className="label">
-          Nome da campanha
-        </label>
-        <input id={`${id}-nome`} name="nome" className="input" type="text" maxLength={120} aria-invalid={state.field === 'nome' || undefined} aria-describedby={described('nome')} />
-        <FieldError id={err('nome')} state={state} field="nome" />
-      </div>
-      <div className={styles.grid2}>
-        <div className="field">
-          <label htmlFor={`${id}-canal`} className="label">
-            Canal
-          </label>
-          <select id={`${id}-canal`} name="canal" className="select" defaultValue="google_ads" aria-invalid={state.field === 'canal' || undefined} aria-describedby={described('canal')}>
-            {CHANNEL_OPTIONS.map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.label}
-              </option>
-            ))}
-          </select>
-          <FieldError id={err('canal')} state={state} field="canal" />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-produto`} className="label">
-            Produto (opcional)
-          </label>
-          <select id={`${id}-produto`} name="produto" className="select" defaultValue="" aria-invalid={state.field === 'produto' || undefined} aria-describedby={described('produto')}>
-            <option value="">Sem produto específico</option>
-            {produtos.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <FieldError id={err('produto')} state={state} field="produto" />
-        </div>
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-objetivo`} className="label">
-          Objetivo
-        </label>
-        <input id={`${id}-objetivo`} name="objetivo" className="input" type="text" maxLength={200} aria-invalid={state.field === 'objetivo' || undefined} aria-describedby={described('objetivo')} />
-        <FieldError id={err('objetivo')} state={state} field="objetivo" />
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-publico`} className="label">
-          Público
-        </label>
-        <input id={`${id}-publico`} name="publico" className="input" type="text" maxLength={300} aria-invalid={state.field === 'publico' || undefined} aria-describedby={described('publico')} />
-        <FieldError id={err('publico')} state={state} field="publico" />
-      </div>
-      <div className={styles.grid2}>
-        <div className="field">
-          <label htmlFor={`${id}-inicio`} className="label">
-            Início (opcional)
-          </label>
-          <input id={`${id}-inicio`} name="inicio" type="date" className="input" aria-invalid={state.field === 'inicio' || undefined} aria-describedby={described('inicio')} />
-          <FieldError id={err('inicio')} state={state} field="inicio" />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-termino`} className="label">
-            Término (opcional)
-          </label>
-          <input id={`${id}-termino`} name="termino" type="date" className="input" aria-invalid={state.field === 'termino' || undefined} aria-describedby={described('termino')} />
-          <FieldError id={err('termino')} state={state} field="termino" />
-        </div>
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-criativos`} className="label">
-          Criativos
-        </label>
-        <textarea
-          id={`${id}-criativos`}
-          name="criativos"
-          className="textarea"
-          maxLength={500}
-          aria-invalid={state.field === 'criativos' || undefined}
-          aria-describedby={state.field === 'criativos' ? err('criativos') : `${id}-criativos-ajuda`}
-        />
-        <p id={`${id}-criativos-ajuda`} className="hint">
-          Descreva as peças do anúncio (imagem, vídeo ou carrossel) e onde estão. Nada é enviado a Google ou Meta daqui.
-        </p>
-        <FieldError id={err('criativos')} state={state} field="criativos" />
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-textos`} className="label">
-          Textos do anúncio
-        </label>
-        <textarea
-          id={`${id}-textos`}
-          name="textos"
-          className="textarea"
-          maxLength={500}
-          aria-invalid={state.field === 'textos' || undefined}
-          aria-describedby={state.field === 'textos' ? err('textos') : `${id}-textos-ajuda`}
-        />
-        <p id={`${id}-textos-ajuda`} className="hint">
-          Títulos e descrições. Não invente oferta, preço ou prazo que a loja ainda não confirmou.
-        </p>
-        <FieldError id={err('textos')} state={state} field="textos" />
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-pagina`} className="label">
-          Página de destino
-        </label>
-        <input
-          id={`${id}-pagina`}
-          name="paginaDestino"
-          className="input"
-          type="text"
-          maxLength={300}
-          placeholder="Ex.: /produto/camisa-linho"
-          aria-invalid={state.field === 'paginaDestino' || undefined}
-          aria-describedby={state.field === 'paginaDestino' ? err('paginaDestino') : `${id}-pagina-ajuda`}
-        />
-        <p id={`${id}-pagina-ajuda`} className="hint">
-          Endereço https:// ou caminho interno da loja.
-        </p>
-        <FieldError id={err('paginaDestino')} state={state} field="paginaDestino" />
-      </div>
-      <div className="field">
-        <label htmlFor={`${id}-orcamento`} className="label">
-          Orçamento diário (R$)
-        </label>
-        <input
+    <form {...form} className={`${styles.form} ${styles.formLargo}`}>
+      <div className={styles.dupla}>
+        <TextField id={`${id}-nome`} name="nome" label="Nome da campanha" type="text" maxLength={120} error={erro('nome')} />
+        <SelectField id={`${id}-canal`} name="canal" label="Canal" defaultValue="google_ads" error={erro('canal')}>
+          <option value="google_ads">Google Ads</option>
+          <option value="meta_ads">Meta Ads</option>
+        </SelectField>
+        <SelectField id={`${id}-produto`} name="produto" label="Peça (opcional)" defaultValue={produtoInicial} error={erro('produto')}>
+          <option value="">Sem peça específica</option>
+          {produtos.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </SelectField>
+        <TextField id={`${id}-objetivo`} name="objetivo" label="Objetivo" type="text" maxLength={200} error={erro('objetivo')} />
+        <TextField id={`${id}-publico`} name="publico" label="Público" type="text" maxLength={300} error={erro('publico')} />
+        <TextField
           id={`${id}-orcamento`}
           name="orcamento"
-          className="input"
+          label="Orçamento por dia (R$)"
           type="text"
           inputMode="decimal"
-          placeholder="Ex.: 50,00"
-          aria-invalid={state.field === 'orcamento' || undefined}
-          aria-describedby={described('orcamento', 'ajuda')}
+          hint="Só vale depois de autorizado pelo responsável. Ainda não há histórico para sugerir um valor."
+          error={erro('orcamento')}
         />
-        <p id={`${id}-orcamento-ajuda`} className="hint">
-          Valor em reais por dia. A verba só vale depois de autorizada pelo responsável.
-        </p>
-        <p className="hint">Sugestão de orçamento: sem base para sugerir até haver histórico de campanhas.</p>
-        <FieldError id={err('orcamento')} state={state} field="orcamento" />
+        <TextField id={`${id}-inicio`} name="inicio" type="date" label="Início (opcional)" error={erro('inicio')} />
+        <TextField id={`${id}-termino`} name="termino" type="date" label="Término (opcional)" error={erro('termino')} />
       </div>
-      <Feedback state={state} />
-      <SubmitButton pendingText="Criando…">Criar rascunho</SubmitButton>
+      <TextField
+        id={`${id}-pagina`}
+        name="paginaDestino"
+        label="Página de destino"
+        type="text"
+        maxLength={300}
+        defaultValue={destinoInicial}
+        hint="Endereço https:// ou caminho da loja, como /produto/camisa-de-linho."
+        error={erro('paginaDestino')}
+      />
+      <div className={styles.dupla}>
+        <AreaTexto
+          id={`${id}-criativos`}
+          name="criativos"
+          label="Criativos"
+          rows={3}
+          maxLength={500}
+          hint="Descreva as peças do anúncio e onde estão. Nada é enviado ao Google ou à Meta daqui."
+          error={erro('criativos')}
+        />
+        <AreaTexto
+          id={`${id}-textos`}
+          name="textos"
+          label="Textos do anúncio"
+          rows={3}
+          maxLength={500}
+          hint="Títulos e descrições. Use só oferta, preço e prazo confirmados pela loja."
+          error={erro('textos')}
+        />
+      </div>
+      <RetornoGeral state={state} />
+      <div className={styles.linhaAcoes}>
+        <button type="submit" className="btn btn--primary" disabled={pending}>
+          {pending ? 'Criando…' : 'Criar rascunho'}
+        </button>
+      </div>
     </form>
   );
 }
 
 export function AutorizarVerbaForm({ campanhaId, pedido }: { campanhaId: string; pedido: string }) {
-  const [state, action] = useActionState(autorizarVerba, EMPTY);
+  const { state, pending, erro, form } = useEnvio(autorizarVerba);
   const id = useId();
-  const err = (field: string) => `${id}-${field}-erro`;
   return (
-    <form action={action} className={styles.form}>
+    <form {...form} className={styles.form}>
       <input type="hidden" name="campanha" value={campanhaId} />
-      <p className="hint">Orçamento pedido: {pedido}. O valor precisa ser igual a ele.</p>
-      <div className="field">
-        <label htmlFor={`${id}-responsavel`} className="label">
-          Nome de quem autoriza
-        </label>
-        <input id={`${id}-responsavel`} name="responsavel" className="input" type="text" maxLength={120} aria-invalid={state.field === 'responsavel' || undefined} aria-describedby={state.field === 'responsavel' ? err('responsavel') : undefined} />
-        <FieldError id={err('responsavel')} state={state} field="responsavel" />
+      <TextField id={`${id}-responsavel`} name="responsavel" label="Nome de quem autoriza" type="text" maxLength={120} error={erro('responsavel')} />
+      <div className={styles.dupla}>
+        <TextField id={`${id}-valor`} name="valor" label="Valor por dia (R$)" type="text" inputMode="decimal" hint={`Igual ao pedido: ${pedido}.`} error={erro('valor')} />
+        <TextField id={`${id}-limite`} name="limite" label="Limite por dia (R$)" type="text" inputMode="decimal" error={erro('limite')} />
       </div>
-      <div className={styles.grid2}>
-        <div className="field">
-          <label htmlFor={`${id}-valor`} className="label">
-            Valor autorizado por dia (R$)
-          </label>
-          <input id={`${id}-valor`} name="valor" className="input" type="text" inputMode="decimal" aria-invalid={state.field === 'valor' || undefined} aria-describedby={state.field === 'valor' ? err('valor') : undefined} />
-          <FieldError id={err('valor')} state={state} field="valor" />
-        </div>
-        <div className="field">
-          <label htmlFor={`${id}-limite`} className="label">
-            Limite (R$)
-          </label>
-          <input id={`${id}-limite`} name="limite" className="input" type="text" inputMode="decimal" aria-invalid={state.field === 'limite' || undefined} aria-describedby={state.field === 'limite' ? err('limite') : undefined} />
-          <FieldError id={err('limite')} state={state} field="limite" />
-        </div>
+      <RetornoGeral state={state} />
+      <div className={styles.linhaAcoes}>
+        <button type="submit" className="btn btn--primary" disabled={pending}>
+          {pending ? 'Autorizando…' : 'Autorizar verba'}
+        </button>
       </div>
-      <Feedback state={state} />
-      <SubmitButton pendingText="Autorizando…">Autorizar verba</SubmitButton>
     </form>
   );
 }
 
 export function AlterarVerbaForm({ campanhaId, atual }: { campanhaId: string; atual: string }) {
-  const [state, action] = useActionState(alterarVerba, EMPTY);
+  const { state, pending, erro, form } = useEnvio(alterarVerba);
   const id = useId();
   return (
-    <form action={action} className={styles.form}>
+    <form {...form} className={styles.form}>
       <input type="hidden" name="campanha" value={campanhaId} />
-      <div className="field">
-        <label htmlFor={`${id}-valor`} className="label">
-          Novo orçamento diário (R$)
-        </label>
-        <input
-          id={`${id}-valor`}
-          name="valor"
-          className="input"
-          type="text"
-          inputMode="decimal"
-          placeholder={`Atual: ${atual}`}
-          aria-invalid={state.field === 'valor' || undefined}
-          aria-describedby={state.field === 'valor' ? `${id}-valor-erro` : `${id}-valor-ajuda`}
-        />
-        <p id={`${id}-valor-ajuda`} className="hint">
-          Alterar a verba exige nova autorização do responsável.
-        </p>
-        <FieldError id={`${id}-valor-erro`} state={state} field="valor" />
+      <TextField
+        id={`${id}-valor`}
+        name="valor"
+        label="Novo orçamento por dia (R$)"
+        type="text"
+        inputMode="decimal"
+        hint={`Atual: ${atual}. Alterar a verba exige nova autorização do responsável.`}
+        error={erro('valor')}
+      />
+      <RetornoGeral state={state} />
+      <div className={styles.linhaAcoes}>
+        <button type="submit" className="btn" disabled={pending}>
+          {pending ? 'Salvando…' : 'Alterar verba'}
+        </button>
       </div>
-      <Feedback state={state} />
-      <SubmitButton pendingText="Salvando…" variant="secondary">
-        Alterar verba
-      </SubmitButton>
     </form>
-  );
-}
-
-export interface EditorBase {
-  id: string;
-  caption: string;
-  texto: string;
-  capa: string;
-  duracaoSeg: number | null;
-  ordemCenas: string[];
-  art: ArtKind;
-  formato: string;
-  canais: string[];
-}
-
-/** Editor da peça: a prévia mostra o resultado antes de salvar. Salvar cria uma nova versão; a anterior fica guardada. */
-export function EditorPecaForm({
-  jobId,
-  productName,
-  base,
-  imagens,
-}: {
-  jobId: string;
-  productName: string;
-  base: EditorBase;
-  imagens: { id: string; label: string; art: ArtKind }[];
-}) {
-  const [state, action] = useActionState(editarVersao, EMPTY);
-  const id = useId();
-  const [legenda, setLegenda] = useState(base.caption);
-  const [texto, setTexto] = useState(base.texto);
-  const [capa, setCapa] = useState(base.capa);
-  const [duracao, setDuracao] = useState(base.duracaoSeg === null ? '' : String(base.duracaoSeg));
-  const [cenas, setCenas] = useState(base.ordemCenas.join('\n'));
-  const [formato, setFormato] = useState(base.formato);
-  const [canais, setCanais] = useState<string[]>(base.canais);
-  const [imagem, setImagem] = useState(imagens.find((i) => i.art === base.art)?.id ?? imagens[0]?.id ?? '');
-
-  const art = imagens.find((i) => i.id === imagem)?.art ?? base.art;
-  const listaCenas = parseCenas(cenas);
-  const ehVideo = formato === 'video_vertical';
-  const formatoLabel = FORMATS.find((f) => f.value === formato)?.label ?? formato;
-  const canaisLabel = CHANNELS.filter((c) => canais.includes(c.value))
-    .map((c) => c.label)
-    .join(', ');
-  const err = (field: string) => `${id}-${field}-erro`;
-
-  function alternarCanal(value: string, checked: boolean) {
-    setCanais((atual) => (checked ? [...new Set([...atual, value])] : atual.filter((c) => c !== value)));
-  }
-
-  return (
-    <div className={styles.editorLayout}>
-      <form action={action} className={styles.form}>
-        <input type="hidden" name="job" value={jobId} />
-        <input type="hidden" name="base" value={base.id} />
-
-        <fieldset className={styles.fieldset} aria-describedby={state.field === 'canais' ? err('canais') : undefined}>
-          <legend className="label">Canais</legend>
-          <div className={styles.choices}>
-            {CHANNELS.map((c) => (
-              <label key={c.value} className={styles.choice}>
-                <input type="checkbox" name="canais" value={c.value} checked={canais.includes(c.value)} onChange={(e) => alternarCanal(c.value, e.target.checked)} />
-                {c.label}
-              </label>
-            ))}
-          </div>
-          <FieldError id={err('canais')} state={state} field="canais" />
-        </fieldset>
-
-        <fieldset className={styles.fieldset} aria-describedby={state.field === 'formato' ? err('formato') : undefined}>
-          <legend className="label">Formato</legend>
-          <div className={styles.choices}>
-            {FORMATS.map((f) => (
-              <label key={f.value} className={styles.choice}>
-                <input type="radio" name="formato" value={f.value} checked={formato === f.value} onChange={() => setFormato(f.value)} />
-                {f.label}
-              </label>
-            ))}
-          </div>
-          <FieldError id={err('formato')} state={state} field="formato" />
-        </fieldset>
-
-        {imagens.length > 0 && (
-          <div className="field">
-            <label htmlFor={`${id}-imagem`} className="label">
-              Imagem de referência
-            </label>
-            <select id={`${id}-imagem`} name="imagem" className="select" value={imagem} onChange={(e) => setImagem(e.target.value)}>
-              {imagens.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className="field">
-          <label htmlFor={`${id}-legenda`} className="label">
-            Legenda
-          </label>
-          <textarea
-            id={`${id}-legenda`}
-            name="legenda"
-            className="textarea"
-            maxLength={300}
-            required
-            value={legenda}
-            onChange={(e) => setLegenda(e.target.value)}
-            aria-invalid={state.field === 'legenda' || undefined}
-            aria-describedby={state.field === 'legenda' ? err('legenda') : undefined}
-          />
-          <FieldError id={err('legenda')} state={state} field="legenda" />
-        </div>
-
-        <div className="field">
-          <label htmlFor={`${id}-texto`} className="label">
-            Texto na peça
-          </label>
-          <textarea
-            id={`${id}-texto`}
-            name="texto"
-            className="textarea"
-            maxLength={500}
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            aria-invalid={state.field === 'texto' || undefined}
-            aria-describedby={state.field === 'texto' ? err('texto') : undefined}
-          />
-          <FieldError id={err('texto')} state={state} field="texto" />
-        </div>
-
-        <div className="field">
-          <label htmlFor={`${id}-capa`} className="label">
-            Capa
-          </label>
-          <input
-            id={`${id}-capa`}
-            name="capa"
-            className="input"
-            type="text"
-            maxLength={80}
-            value={capa}
-            onChange={(e) => setCapa(e.target.value)}
-            aria-invalid={state.field === 'capa' || undefined}
-            aria-describedby={state.field === 'capa' ? err('capa') : undefined}
-          />
-          <FieldError id={err('capa')} state={state} field="capa" />
-        </div>
-
-        <div className="field">
-          <label htmlFor={`${id}-duracao`} className="label">
-            Duração do vídeo (segundos)
-          </label>
-          <input
-            id={`${id}-duracao`}
-            name="duracao"
-            className="input"
-            type="number"
-            inputMode="numeric"
-            min={3}
-            max={180}
-            step={1}
-            value={duracao}
-            onChange={(e) => setDuracao(e.target.value)}
-            aria-invalid={state.field === 'duracao' || undefined}
-            aria-describedby={state.field === 'duracao' ? err('duracao') : `${id}-duracao-ajuda`}
-          />
-          <p id={`${id}-duracao-ajuda`} className="hint">
-            Obrigatória em vídeo vertical, de 3 a 180 segundos. Deixe em branco para post e anúncio.
-          </p>
-          <FieldError id={err('duracao')} state={state} field="duracao" />
-        </div>
-
-        <div className="field">
-          <label htmlFor={`${id}-cenas`} className="label">
-            Ordem das cenas
-          </label>
-          <textarea
-            id={`${id}-cenas`}
-            name="cenas"
-            className="textarea"
-            value={cenas}
-            onChange={(e) => setCenas(e.target.value)}
-            aria-invalid={state.field === 'cenas' || undefined}
-            aria-describedby={state.field === 'cenas' ? err('cenas') : `${id}-cenas-ajuda`}
-          />
-          <p id={`${id}-cenas-ajuda`} className="hint">
-            Uma cena por linha, na ordem em que aparecem. Só se aplica a vídeo.
-          </p>
-          <FieldError id={err('cenas')} state={state} field="cenas" />
-        </div>
-
-        <p className="hint">
-          Cortes reais de vídeo dependem da montagem de vídeo, que não existe na prévia. Duração e ordem são registradas, não cortadas.
-        </p>
-        <Feedback state={state} />
-        <SubmitButton pendingText="Salvando…">Salvar nova versão</SubmitButton>
-      </form>
-
-      <aside className={styles.preview} aria-label="Prévia antes de salvar">
-        <p className="eyebrow">Prévia antes de salvar</p>
-        <ProductArt art={art} alt={`Prévia de ${productName}`} className={styles.previewArt} />
-        <p className={styles.previewCaption}>{legenda.trim() || 'Sem legenda ainda.'}</p>
-        {texto.trim() && <p className={styles.meta}>Texto na peça: {texto.trim()}</p>}
-        {capa.trim() && <p className={styles.meta}>Capa: {capa.trim()}</p>}
-        {ehVideo && (
-          <>
-            <p className={styles.meta}>
-              Vídeo de {duracao || '—'} s · {listaCenas.length} cena(s)
-            </p>
-            {listaCenas.length > 0 && (
-              <ol className={styles.checkList}>
-                {listaCenas.map((c, i) => (
-                  <li key={`${i}-${c}`}>{c}</li>
-                ))}
-              </ol>
-            )}
-          </>
-        )}
-        <p className={styles.meta}>
-          {formatoLabel}
-          {canaisLabel ? ` · ${canaisLabel}` : ''}
-        </p>
-      </aside>
-    </div>
   );
 }

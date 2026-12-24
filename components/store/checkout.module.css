@@ -96,6 +96,10 @@
   border-radius: var(--raio);
   overflow: hidden;
 }
+/* Recorte quase do tamanho do quadro deitado, como nas miniaturas da referência. */
+.itemFoto:global(.foto-peca--recorte) img {
+  padding: 4%;
+}
 .itemDados {
   min-width: 0;
   display: grid;
@@ -543,10 +547,14 @@
   text-align: left;
   cursor: pointer;
 }
-.cupomAlternar span:last-child {
-  font-size: 22px;
-  line-height: 1;
-  font-weight: 300;
+.cupomAlternar svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.2;
+  stroke-linecap: round;
 }
 .cupomCorpo {
   padding: 2px 0 18px;
@@ -564,7 +572,7 @@
   margin-bottom: 0;
 }
 .aplicar {
-  min-height: 52px;
+  min-height: 55px;
   min-width: 96px;
   padding: 0 20px;
   border: 1px solid var(--cafe);

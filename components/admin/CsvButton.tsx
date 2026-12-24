@@ -1,5 +1,7 @@
 'use client';
 
+import styles from '@/app/admin/admin.module.css';
+
 /** Gera o CSV no navegador a partir das linhas já exibidas. Separador ponto e vírgula, para planilhas em português. */
 export function CsvButton({ nome, cabecalho, linhas }: { nome: string; cabecalho: string[]; linhas: (string | number)[][] }) {
   function baixar() {
@@ -19,7 +21,7 @@ export function CsvButton({ nome, cabecalho, linhas }: { nome: string; cabecalho
     URL.revokeObjectURL(url);
   }
   return (
-    <button type="button" className="btn" onClick={baixar}>
+    <button type="button" className={styles.linkAcao} onClick={baixar}>
       Exportar CSV
     </button>
   );

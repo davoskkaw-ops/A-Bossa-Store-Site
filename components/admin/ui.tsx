@@ -1,42 +1,45 @@
-// Peças visuais sem estado do painel. Badges sempre têm texto, nunca só cor.
+// Peças visuais sem estado do painel. Os marcadores sempre têm texto, nunca só cor.
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import styles from '@/app/admin/admin.module.css';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import { srcPrincipal } from '@/lib/domain/fotos';
+import { FULFILLMENT_LABEL, PAYMENT_LABEL } from '@/lib/domain/orders';
+import type { FulfillmentStatus, PaymentStatus, Product } from '@/lib/data/types';
 import cls from './admin.module.css';
+import { Icone } from './icones';
+
+export function Voltar({ href, children }: { href: string; children: ReactNode }) {
+  return <p className={styles.voltar}><Link href={href}><Icone nome="esquerda" />{children}</Link></p>;
+}
 
 export function PageHead({ titulo, texto, children }: { titulo: string; texto?: string; children?: ReactNode }) {
   return (
     <div className={styles.pageHead}>
       <div>
-        <h1 className="h1" style={{ fontSize: 'clamp(30px, 4vw, 44px)' }}>{titulo}</h1>
+        <h1 className="h1">{titulo}</h1>
         {texto ? <p>{texto}</p> : null}
       </div>
-      {children}
+      {children ? <div className={styles.pageAcoes}>{children}</div> : null}
     </div>
   );
 }
 
 export function Badge({ tom = 'neutro', children }: { tom?: 'ok' | 'alerta' | 'erro' | 'neutro'; children: ReactNode }) {
-  const c = tom === 'ok' ? 'badge badge--ok' : tom === 'alerta' ? 'badge badge--alerta' : tom === 'erro' ? 'badge badge--erro' : 'badge';
-  return <span className={c}>{children}</span>;
+  return <span className={tom === 'neutro' ? 'badge' : `badge badge--${tom}`}>{children}</span>;
 }
 
 export function Aviso({ tipo = 'alerta', titulo, children }: { tipo?: 'alerta' | 'erro' | 'ok'; titulo?: string; children: ReactNode }) {
-  const c = tipo === 'erro' ? 'notice notice--erro' : tipo === 'ok' ? 'notice notice--ok' : 'notice notice--alerta';
   return (
-    <div className={`${c} ${cls.aviso}`}>
-      {titulo ? <strong style={{ display: 'block', marginBottom: 4 }}>{titulo}</strong> : null}
+    <div className={`notice notice--${tipo} ${cls.aviso}`}>
+      {titulo ? <strong style={{ display: 'block', fontWeight: 500, marginBottom: 4 }}>{titulo}</strong> : null}
       {children}
     </div>
   );
 }
 
-export function Pendencia({ children }: { children: ReactNode }) {
-  return <Aviso tipo="alerta" titulo="Pendência">{children}</Aviso>;
-}
-
 export function Vazio({ children }: { children: ReactNode }) {
-  return <p className="panel muted" style={{ margin: 0 }}>{children}</p>;
+  return <p className={styles.vazio}>{children}</p>;
 }
 
 export function Paginacao({ base, pagina, paginas, query }: { base: string; pagina: number; paginas: number; query: Record<string, string> }) {
@@ -45,7 +48,7 @@ export function Paginacao({ base, pagina, paginas, query }: { base: string; pagi
   return (
     <nav aria-label="Paginação" className={styles.pager}>
       {pagina > 1 ? <Link className="btn btn--small" href={href(pagina - 1)}>Página anterior</Link> : <span />}
-      <span className="muted">Página {pagina} de {paginas}</span>
+      <span>Página {pagina} de {paginas}</span>
       {pagina < paginas ? <Link className="btn btn--small" href={href(pagina + 1)}>Próxima página</Link> : <span />}
     </nav>
   );
@@ -55,20 +58,66 @@ export function papelLabel(roles: string[]): string {
   return roles.includes('gestao') ? 'Gestão' : 'Expedição';
 }
 
-import { FULFILLMENT_LABEL, PAYMENT_LABEL } from '@/lib/domain/orders';
-import type { FulfillmentStatus, PaymentStatus } from '@/lib/data/types';
+export const METODO_LABEL = { pix: 'Pix', cartao: 'Cartão' } as const;
 
 export function BadgePagamento({ status, conciliacao }: { status: PaymentStatus; conciliacao?: boolean }) {
   const tom = status === 'aprovado' ? 'ok' : status === 'pendente' ? 'alerta' : 'erro';
   return (
-    <>
+    <span className={styles.selos}>
       <Badge tom={tom}>{PAYMENT_LABEL[status]}</Badge>
-      {conciliacao ? <> <Badge tom="alerta">Em conciliação</Badge></> : null}
-    </>
+      {conciliacao ? <Badge tom="alerta">Em conciliação</Badge> : null}
+    </span>
   );
 }
 
 export function BadgeExpedicao({ status }: { status: FulfillmentStatus }) {
-  const tom = status === 'enviado' || status === 'entregue' ? 'ok' : status === 'cancelado' ? 'erro' : 'neutro';
+  const tom = status === 'enviado' || status === 'entregue' ? 'ok' : status === 'cancelado' ? 'erro' : status === 'a_separar' ? 'neutro' : 'alerta';
   return <Badge tom={tom}>{FULFILLMENT_LABEL[status]}</Badge>;
+}
+
+/** Um só estado por pedido, como na visão geral do guia: enquanto não há pagamento aprovado, vale o do pagamento. */
+export function BadgeSituacao({ pagamento, expedicao, conciliacao }: { pagamento: PaymentStatus; expedicao: FulfillmentStatus; conciliacao?: boolean }) {
+  if (conciliacao) return <Badge tom="alerta">Em conciliação</Badge>;
+  if (expedicao === 'cancelado' || pagamento === 'aprovado') return <BadgeExpedicao status={expedicao} />;
+  return <BadgePagamento status={pagamento} />;
+}
+
+/** Foto da variação comprada (ou a principal da peça), a partir do catálogo atual. */
+export function fotoDoItem(produtos: readonly Product[], item: { productId: string; sku: string }): string | undefined {
+  const p = produtos.find((x) => x.id === item.productId);
+  return p ? srcPrincipal(p.images, p.variants.find((v) => v.sku === item.sku)?.color) : undefined;
+}
+
+export function Miniatura({ src, alt = '' }: { src?: string; alt?: string }) {
+  // Só rascunhos podem estar sem fotografia; na loja a peça não aparece.
+  if (!src) return <span className={styles.miniVazia} role="img" aria-label="Falta a fotografia"><Icone nome="camera" /></span>;
+  return <FotoPeca src={src} alt={alt} proporcao="1 / 1.12" sizes="64px" className={styles.mini} />;
+}
+
+/** Miniatura fotográfica, nome da peça em serifa e uma linha de apoio. */
+export function Peca({ src, nome, href, children }: { src?: string; nome: string; href?: string; children?: ReactNode }) {
+  return (
+    <span className={styles.peca}>
+      <Miniatura src={src} />
+      <span>
+        {href ? <Link href={href} className={styles.pecaNome}>{nome}</Link> : <span className={styles.pecaNome}>{nome}</span>}
+        {children ? <span className={styles.sub}>{children}</span> : null}
+      </span>
+    </span>
+  );
+}
+
+/** Linha de pendência: contagem, texto e seta para a fila que compõe o número. */
+export function LinhaResolver({ numero, texto, apoio, href, unidade }: { numero: number; texto: string; apoio?: string; href?: string; unidade: string }) {
+  const corpo = (
+    <>
+      <span className={styles.resolverNum} aria-label={`${numero} ${unidade}`}>{numero}</span>
+      <span className={styles.resolverTexto}>{texto}{apoio ? <span className={styles.resolverApoio}>{apoio}</span> : null}</span>
+    </>
+  );
+  return (
+    <li>
+      {href ? <Link href={href} className={styles.resolverItem}>{corpo}<Icone nome="direita" className={styles.seta} /></Link> : <div className={styles.resolverItem}>{corpo}</div>}
+    </li>
+  );
 }

@@ -1,13 +1,14 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { cuponsElegiveisParaCliente } from '@/lib/domain/pricing';
 import { formatBRL } from '@/lib/domain/money';
-import styles from '@/components/store/store.module.css';
+import { categoryLabel } from '@/components/store/labels';
+import styles from '@/components/store/conta.module.css';
+import { formatarDia } from '../situacao';
 
 export const metadata: Metadata = { title: 'Cupons', robots: { index: false, follow: false } };
-
-const DATA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Recife', day: '2-digit', month: '2-digit', year: 'numeric' });
 
 // Cupons que o cliente pode usar agora: ativos, no período e dentro do limite por pessoa.
 // Não lista cupons de outros clientes; o uso conta só os pedidos desta conta.
@@ -17,32 +18,41 @@ export default async function CuponsPage() {
   const cupons = await read((s) => cuponsElegiveisParaCliente(s.coupons, s.orders, user.id, agora));
 
   return (
-    <div className={styles.stack}>
-      <h1 className="h2">Cupons</h1>
-      <p className="muted">Cupons ativos e válidos para a sua conta. O desconto é aplicado na sacola, no servidor.</p>
+    <>
+      <h1 className={`h1 ${styles.titulo}`}>Cupons</h1>
       {cupons.length === 0 ? (
-        <p className="panel">Nenhum cupom disponível para a sua conta agora.</p>
+        <div className={styles.vazio}>
+          <p>Nenhum cupom disponível para a sua conta agora.</p>
+          <Link href="/novidades" className={styles.link}>
+            Ver novidades
+          </Link>
+        </div>
       ) : (
-        <ul className={styles.stack} aria-label="Cupons disponíveis">
-          {cupons.map((c) => (
-            <li key={c.code} className="panel">
-              <h2 className="h3">{c.code}</h2>
-              <p>
-                {c.percent ? `${c.percent}% de desconto` : `${formatBRL(c.fixedCents ?? 0)} de desconto`}
-                {c.minSubtotalCents > 0 ? ` em compras a partir de ${formatBRL(c.minSubtotalCents)}` : ''}.
-              </p>
-              <p className="hint">
-                Válido até {DATA.format(new Date(c.expiresAt))}
-                {c.categories?.length ? ` · Somente: ${c.categories.join(', ')}` : ''}
-                {c.perCustomerLimit !== undefined
-                  ? ` · Limite de ${c.perCustomerLimit} uso(s) por pessoa (você já usou ${c.usosDoCliente})`
-                  : ''}
-                .
-              </p>
-            </li>
-          ))}
-        </ul>
+        <>
+          <p className={styles.apoio}>Digite o código na sacola ou no checkout. O desconto entra no total antes de você confirmar.</p>
+          <ul className={styles.lista} aria-label="Cupons disponíveis">
+            {cupons.map((c) => (
+              <li key={c.code} className={styles.linhaDupla}>
+                <div>
+                  <h2 className={styles.codigo}>{c.code}</h2>
+                  <p>
+                    {c.percent ? `${c.percent}% de desconto` : `${formatBRL(c.fixedCents ?? 0)} de desconto`}
+                    {c.minSubtotalCents > 0 ? ` em compras a partir de ${formatBRL(c.minSubtotalCents)}` : ''}.
+                    {c.categories?.length ? ` Somente em: ${c.categories.map(categoryLabel).join(', ')}.` : ''}
+                  </p>
+                  {c.perCustomerLimit !== undefined ? (
+                    <p className={styles.data}>
+                      {c.perCustomerLimit === 1 ? 'Um uso por pessoa' : `Até ${c.perCustomerLimit} usos por pessoa`}. Você usou{' '}
+                      {c.usosDoCliente}.
+                    </p>
+                  ) : null}
+                </div>
+                <span className={styles.data}>Válido até {formatarDia(c.expiresAt)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
-    </div>
+    </>
   );
 }

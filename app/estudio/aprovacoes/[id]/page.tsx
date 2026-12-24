@@ -1,24 +1,26 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ProductArt } from '@/components/ui/ProductArt';
-import { ActionForm, AprovarForm, RejeitarForm } from '@/components/studio/StudioForms';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import { EditorDaPeca } from '@/components/studio/EditorDaPeca';
+import { Icone } from '@/components/studio/Icones';
+import { ActionForm, AgendarForm, RejeitarForm } from '@/components/studio/StudioForms';
 import { refazerPeca } from '@/app/actions/estudio';
-import { canEditVersion, canRegenerate, CHANNEL_LABEL } from '@/lib/domain/content';
+import { canEditVersion, canRegenerate } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
-import {
-  channelSituations,
-  draftText,
-  findJob,
-  formatDateTime,
-  FORMAT_LABEL,
-  JOB_STATUS_LABEL,
-  toJobRow,
-  type ContentFormat,
-} from '@/lib/services/content';
+import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
+import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao, semSigla } from '../../dados';
 import styles from '../../estudio.module.css';
 
-export default async function RevisaoPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+const NOTA_PREVIA = 'Prévia montada com as fotos da loja. O arquivo final ainda não é gerado aqui.';
+
+export default async function RevisaoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ versao?: string }>;
+}) {
+  const [{ id }, { versao }] = await Promise.all([params, searchParams]);
   const found = await findJob(id);
   if (!found) notFound();
   const { job, product } = found;
@@ -27,168 +29,179 @@ export default async function RevisaoPage({ params }: { params: Promise<{ id: st
   const versions = job.versions;
   const latest = versions[versions.length - 1];
   const approved = versions.find((v) => v.id === job.approvedVersionId);
-  // Exportar leva a versão aprovada quando existir; senão, a mais recente.
-  const exportVersion = approved ?? latest;
+  const atual = versions.find((v) => v.id === versao) ?? approved ?? latest;
+  // Exportar leva a versão aprovada quando existir; senão, a que está na tela.
+  const exportVersion = approved ?? atual;
   const situations = channelSituations(job.channels, env);
   const allConnected = situations.every((s) => s.connected);
   const regen = canRegenerate(job);
-  const canApprove = job.status === 'pronto_para_revisao';
-  const canReject = job.status === 'pronto_para_revisao';
-  const canRedo = job.status === 'pronto_para_revisao' || job.status === 'rejeitado' || job.status === 'falhou';
-  const canEdit = canEditVersion(job.status).ok;
-  const fotosAutorizadas = latest?.fotosAutorizadas ?? 0;
+  const emRevisao = job.status === 'pronto_para_revisao';
+  const canRedo = emRevisao || job.status === 'rejeitado' || job.status === 'falhou';
+  const canEdit = canEditVersion(job.status).ok && product !== null;
   const exportar = Boolean(exportVersion) && (!allConnected || job.status === 'aprovado');
+  const aqui = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
+  const editar = `/estudio/pecas/${encodeURIComponent(job.id)}/editar`;
+  const src = fotoDaVersao(job, atual, product);
+  const imagens = product ? imagensDoEditor(product, src) : src ? [{ id: 'versao', src, label: atual?.assetAlt ?? row.productName, recorte: false }] : [];
 
   return (
     <>
-      <header className={styles.pageHead}>
-        <p className="eyebrow">Revisão da peça</p>
-        <h1>{row.productName}</h1>
-        <p className={styles.meta}>
-          <span>Origem: {row.origemLabel}</span>
-          <span>{row.channelsLabel}</span>
-          <span>{row.formatLabel}</span>
-          <span className="badge">{row.statusLabel}</span>
-          {row.simulado && <span className="badge">Simulado</span>}
-          {job.approvedBy && <span>Aprovada por {job.approvedBy}</span>}
-          {product && <span>Preço vigente: {formatBRL(product.priceCents)}</span>}
-          {latest?.disponibilidade !== undefined && <span>Disponível agora: {latest.disponibilidade} unidade(s)</span>}
-          {latest?.link && <span>Link: {latest.link}</span>}
-        </p>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>Estúdio de conteúdo</h1>
+        <Link href="/estudio/criar" className={`btn btn--primary ${styles.nova}`}>
+          <Icone nome="mais" />
+          Nova criação
+        </Link>
       </header>
 
-      <p className="notice notice--alerta">
-        Geração simulada: a legenda e a referência de arte não são imagem ou vídeo real. Confira o material antes de aprovar.
-      </p>
+      {atual ? (
+        <EditorDaPeca
+          modo="revisao"
+          jobId={job.id}
+          nome={row.productName}
+          situacao={row.statusLabel}
+          pronta={['pronto_para_revisao', 'aprovado', 'agendado', 'publicado'].includes(job.status)}
+          base={baseDoEditor(job, atual, imagens, src)}
+          imagens={imagens}
+          cenasSugeridas={cenasSugeridas(imagens)}
+          podeEditar={canEdit}
+          podeAprovar={emRevisao}
+          editarHref={atual.id === latest?.id ? editar : `${editar}?versao=${encodeURIComponent(atual.id)}`}
+          voltarHref={aqui}
+          notaPrevia={NOTA_PREVIA}
+        >
+          {job.status === 'aprovado' && (
+            <>
+              <p className="notice notice--ok">
+                {row.approvedVersionNumber ? `Versão ${row.approvedVersionNumber} aprovada` : 'Peça aprovada'}
+                {job.approvedBy ? ` por ${job.approvedBy}` : ''}. Falta escolher o horário.
+              </p>
+              <AgendarForm jobId={job.id} label="Agendar" />
+            </>
+          )}
+          {(job.status === 'agendado' || job.status === 'pausado') && (
+            <p className="notice notice--ok">
+              {job.status === 'pausado' ? 'Agendamento pausado' : 'Agendada'} para {row.scheduledLabel}.{' '}
+              <Link href="/estudio/calendario">Abrir no calendário</Link>
+            </p>
+          )}
+          {job.status === 'rejeitado' && <p className="notice notice--alerta">Peça rejeitada. O motivo ficou no histórico.</p>}
+        </EditorDaPeca>
+      ) : (
+        <div className={styles.vazio}>
+          <h2>{row.productName}</h2>
+          <p>
+            <span className={`badge ${job.status === 'falhou' ? 'badge--erro' : ''}`}>{row.statusLabel}</span>
+          </p>
+          <p>Esta tarefa ainda não tem versão gerada.</p>
+        </div>
+      )}
+      {job.failureReason && <p className="notice notice--erro">{job.failureReason}</p>}
 
-      {fotosAutorizadas === 0 && latest && (
-        <p className="notice">
-          Nenhuma foto deste produto tem autorização de uso registrada. Registre a autorização no painel de gestão, em Produtos, antes de
-          publicar.
-        </p>
+      {versions.length > 0 && (
+        <section className={styles.secao} aria-labelledby="versoes-titulo">
+          <h2 id="versoes-titulo">Versões</h2>
+          <ul className={styles.versoes}>
+            {versions.map((v, i) => {
+              const mudou = mudancasDaVersao(job, v, product);
+              const naTela = v.id === atual?.id;
+              return (
+                <li key={v.id} aria-current={naTela ? 'true' : undefined}>
+                  <FotoPeca src={fotoDaVersao(job, v, product)} alt={`Versão ${i + 1} de ${row.productName}`} proporcao="4 / 5" sizes="(min-width: 900px) 140px, 34vw" />
+                  <div>
+                    <h3>Versão {i + 1}</h3>
+                    {v.id === job.approvedVersionId && <p className="badge badge--ok">Versão aprovada</p>}
+                    <p>{v.caption}</p>
+                    {v.texto && <p>Texto na peça: {v.texto}</p>}
+                    {v.capa && <p>Capa: {v.capa}</p>}
+                    {v.duracaoSeg !== undefined && (
+                      <p>
+                        {v.duracaoSeg} segundos{v.ordemCenas?.length ? `, ${v.ordemCenas.length === 1 ? '1 cena' : `${v.ordemCenas.length} cenas`}` : ''}
+                      </p>
+                    )}
+                    {v.titulo && (
+                      <p>
+                        Anúncio: {v.titulo}. {v.descricao} {v.chamada}: {v.paginaDestino}
+                      </p>
+                    )}
+                    {mudou.length > 0 && <p>Mudou: {mudou.join(', ')}.</p>}
+                    <p className={styles.miudo}>
+                      {formatDateTime(v.createdAt)}
+                      {v.editadaPor ? ` · Editada por ${v.editadaPor}` : ''}
+                    </p>
+                    {versions.length > 1 &&
+                      (naTela ? (
+                        <p className={styles.miudo}>Na tela agora</p>
+                      ) : (
+                        <Link href={`${aqui}?versao=${encodeURIComponent(v.id)}`} className={styles.link} aria-label={`Ver a versão ${i + 1}`}>
+                          Ver esta versão
+                        </Link>
+                      ))}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
-      <section aria-labelledby="versoes-titulo">
-        <h2 id="versoes-titulo">Versões</h2>
-        {versions.length === 0 ? (
-          <p className={styles.empty}>Esta tarefa ainda não tem versão gerada.</p>
-        ) : (
-          <div className={styles.versions}>
-            {versions.map((v, i) => (
-              <article key={v.id} className={styles.version} aria-labelledby={`v-${v.id}`}>
-                <h3 id={`v-${v.id}`} className={styles.cardTitle}>
-                  Versão {i + 1}
-                </h3>
-                {v.id === job.approvedVersionId && <p className="badge">Versão aprovada</p>}
-                <div style={{ width: '100%', maxWidth: 260 }}>
-                  <ProductArt art={v.art} alt={v.assetAlt} className={styles.versionArt} />
-                </div>
-                <p className={styles.caption}>{v.caption}</p>
-                {v.texto && <p className={styles.meta}>Texto na peça: {v.texto}</p>}
-                {v.capa && <p className={styles.meta}>Capa: {v.capa}</p>}
-                {v.duracaoSeg !== undefined && <p className={styles.meta}>Duração: {v.duracaoSeg} s</p>}
-                {v.ordemCenas && v.ordemCenas.length > 0 && (
-                  <ol className={styles.checkList}>
-                    {v.ordemCenas.map((c, n) => (
-                      <li key={`${n}-${c}`}>{c}</li>
-                    ))}
-                  </ol>
-                )}
-                {v.titulo && (
-                  <dl className={styles.meta}>
-                    <dt>Título</dt>
-                    <dd>{v.titulo}</dd>
-                    <dt>Descrição</dt>
-                    <dd>{v.descricao}</dd>
-                    <dt>Chamada</dt>
-                    <dd>{v.chamada}</dd>
-                    <dt>Página de destino</dt>
-                    <dd>{v.paginaDestino}</dd>
-                  </dl>
-                )}
-                <p className={styles.meta}>
-                  <span>Criada em {formatDateTime(v.createdAt)}</span>
-                  {v.editadaPor && <span>Editada por {v.editadaPor}</span>}
-                </p>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className={styles.section} aria-labelledby="decisao-titulo">
-        <h2 id="decisao-titulo">Decisão</h2>
-        <div className={styles.stack}>
-          {canApprove && <AprovarForm jobId={job.id} versoes={versions.map((v, i) => ({ id: v.id, label: `Versão ${i + 1}` }))} />}
-          {canEdit && (
-            <p>
-              <Link href={`/estudio/pecas/${encodeURIComponent(job.id)}/editar`} className={styles.linkButton}>
-                Corrigir no editor (cria nova versão)
-              </Link>
-            </p>
-          )}
-          {job.status === 'aprovado' && (
-            <p className="notice notice--ok">
-              Peça aprovada{job.approvedBy ? ` por ${job.approvedBy}` : ''}
-              {row.approvedVersionNumber ? `, versão ${row.approvedVersionNumber}` : ''}. Agende no{' '}
-              <Link href="/estudio/calendario">calendário</Link>.
-            </p>
-          )}
-          {job.status === 'rejeitado' && (
-            <p className="notice notice--alerta">Peça rejeitada. Você pode refazer uma única vez, se ainda estiver disponível.</p>
-          )}
-          {canRedo && (
+      {canRedo && (
+        <section className={styles.secao} aria-labelledby="decisao-titulo">
+          <h2 id="decisao-titulo">Refazer ou rejeitar</h2>
+          <div className={styles.colunas}>
             <ActionForm
               action={refazerPeca}
               hidden={{ job: job.id }}
-              label="Refazer (uma única vez)"
+              label="Refazer"
               disabled={!regen.ok}
-              reason={regen.ok ? 'Gera uma nova versão. A refação só pode ser usada uma vez.' : regen.reason}
+              pendingText="Gerando…"
+              reason={regen.ok ? 'Gera outra versão e guarda a atual. Só pode ser usado uma vez por peça.' : regen.reason}
             />
-          )}
-          {canReject && <RejeitarForm jobId={job.id} />}
-        </div>
-      </section>
+            {emRevisao && <RejeitarForm jobId={job.id} />}
+          </div>
+        </section>
+      )}
 
-      <section className={styles.section} aria-labelledby="canais-titulo">
-        <h2 id="canais-titulo">Canais</h2>
-        <div className={styles.stack}>
+      <section className={styles.secao} aria-labelledby="canais-titulo">
+        <h2 id="canais-titulo">Para publicar</h2>
+        <dl className={styles.dados}>
           {situations.map((s) => (
-            <article key={s.channel} className={styles.card} aria-labelledby={`canal-${s.channel}`}>
-              <h3 id={`canal-${s.channel}`} className={styles.cardTitle}>
-                {CHANNEL_LABEL[s.channel]}
-              </h3>
-              <p className="badge">{s.connected ? 'Conectado' : 'Não conectado'}</p>
-              {s.pendencias.length > 0 && (
-                <>
-                  <p className={styles.meta}>Falta para ativar este canal:</p>
-                  <ul className={styles.checkList}>
-                    {s.pendencias.map((p) => (
-                      <li key={p}>{p}</li>
-                    ))}
-                  </ul>
-                </>
-              )}
-            </article>
+            <div key={s.channel}>
+              <dt>{s.label}</dt>
+              <dd>
+                {s.connected ? 'Conectado.' : 'Não conectado.'}
+                {s.pendencias.length > 0 && ` Falta: ${semSigla(s.pendencias.join('; '))}.`}
+              </dd>
+            </div>
           ))}
-          {exportar && exportVersion && (
-            <p className="notice">
-              {allConnected
-                ? 'Peça aprovada: você pode exportar o texto para levar ao canal. Exportar não publica nada.'
-                : 'Canal desconectado: a peça não sai do rascunho. Você pode exportar o texto do rascunho e levar para o canal.'}{' '}
-              <a
-                className={styles.linkButton}
-                href={`data:text/plain;charset=utf-8,${encodeURIComponent(draftText(job, { name: row.productName, slug: product?.slug }, exportVersion, env))}`}
-                download={`rascunho-${job.id}.txt`}
-              >
-                Exportar rascunho (texto)
-              </a>
-            </p>
+          <div>
+            <dt>Origem</dt>
+            <dd>
+              {row.origemLabel}
+              {product && `, ${formatBRL(product.priceCents)}`}
+              {latest?.disponibilidade !== undefined && `, ${latest.disponibilidade === 1 ? '1 unidade' : `${latest.disponibilidade} unidades`} ao gerar`}
+              {latest?.link && `. Página: ${latest.link}`}
+            </dd>
+          </div>
+          {latest?.fotosAutorizadas === 0 && (
+            <div>
+              <dt>Uso das fotos</dt>
+              <dd>Nenhuma foto desta peça tem autorização registrada. Registre em Produtos, no painel de gestão, antes de publicar.</dd>
+            </div>
           )}
-        </div>
-        <p className={styles.meta} style={{ marginTop: 12 }}>
-          Formato: {FORMAT_LABEL[job.format as ContentFormat] ?? job.format}. Situação: {JOB_STATUS_LABEL[job.status]}.
-        </p>
+        </dl>
+        {exportar && exportVersion && (
+          <p className={styles.acoes}>
+            <a
+              className="btn"
+              href={`data:text/plain;charset=utf-8,${encodeURIComponent(draftText(job, { name: row.productName, slug: product?.slug }, exportVersion, env))}`}
+              download={`rascunho-${job.id}.txt`}
+            >
+              Exportar rascunho
+            </a>
+            <span className={styles.miudo}>Baixa o texto da peça para levar ao canal. Exportar não publica.</span>
+          </p>
+        )}
       </section>
     </>
   );

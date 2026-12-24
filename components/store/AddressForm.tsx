@@ -1,11 +1,14 @@
 'use client';
 
 // Endereços da conta: incluir e editar (formulário) e remover (botão).
-import { useActionState, useState, useTransition } from 'react';
+import { useActionState, useEffect, useRef, useState, useTransition } from 'react';
+import Link from 'next/link';
 import { removeAddressAction, saveAddressAction, type AccountState } from '@/app/actions/conta';
 import { SelectField, TextField } from './Field';
 import { UF_LIST } from './checkout-rules';
 import type { SavedAddressView } from './CheckoutFlow';
+import { enviarSemLimpar } from './conta-envio';
+import styles from './conta.module.css';
 
 export function AddressForm({ initial }: { initial: SavedAddressView | null }) {
   const [state, formAction, pending] = useActionState<AccountState, FormData>(saveAddressAction, {});
@@ -14,13 +17,23 @@ export function AddressForm({ initial }: { initial: SavedAddressView | null }) {
   const base = initial ?? { id: '', label: '', cep: '', street: '', number: '', complement: '', district: '', city: '', uf: '' };
   const [uf, setUf] = useState(v('uf', base.uf));
 
+  const formulario = useRef<HTMLFormElement>(null);
+
+  // Endereço novo salvo: o formulário volta vazio, inclusive a UF.
+  useEffect(() => {
+    if (state.ok && !initial) {
+      formulario.current?.reset();
+      setUf('');
+    }
+  }, [state, initial]);
+
   return (
-    <form key={initial?.id ?? 'novo'} action={formAction} className="panel" aria-labelledby="titulo-endereco" noValidate>
+    <form ref={formulario} key={initial?.id ?? 'novo'} action={formAction} onSubmit={enviarSemLimpar(formAction)} className={styles.formulario} aria-labelledby="titulo-endereco" noValidate>
       <h2 id="titulo-endereco" className="h3">
         {initial ? 'Editar endereço' : 'Novo endereço'}
       </h2>
       <input type="hidden" name="id" value={initial?.id ?? ''} />
-      <div className="grid-2">
+      <div className={styles.duasColunas}>
         <TextField id="end-label" name="label" label="Identificação" hint="Ex.: Casa, Trabalho" maxLength={30} defaultValue={v('label', base.label)} error={e('label')} />
         <TextField id="end-cep" name="cep" label="CEP" inputMode="numeric" autoComplete="postal-code" maxLength={9} defaultValue={v('cep', base.cep)} error={e('cep')} />
         <TextField id="end-rua" name="street" label="Logradouro" autoComplete="address-line1" maxLength={160} defaultValue={v('street', base.street)} error={e('street')} />
@@ -37,17 +50,17 @@ export function AddressForm({ initial }: { initial: SavedAddressView | null }) {
           ))}
         </SelectField>
       </div>
-      <div className="row">
+      <div className={styles.acoes}>
         <button type="submit" className="btn btn--primary" disabled={pending} aria-busy={pending || undefined}>
           {pending ? 'Salvando…' : initial ? 'Salvar alterações' : 'Salvar endereço'}
         </button>
         {initial ? (
-          <a href="/conta/enderecos" className="btn btn--ghost">
+          <Link href="/conta/enderecos" className={styles.link}>
             Cancelar edição
-          </a>
+          </Link>
         ) : null}
         {state.message ? (
-          <p role="status" className={state.ok ? 'hint' : 'field-error'}>
+          <p role="status" className={state.ok ? styles.mensagem : styles.mensagemErro}>
             {state.message}
           </p>
         ) : null}
@@ -63,7 +76,7 @@ export function RemoveAddressButton({ id, label }: { id: string; label: string }
     <div>
       <button
         type="button"
-        className="btn btn--ghost btn--small"
+        className={styles.link}
         disabled={pending}
         aria-label={`Remover endereço ${label}`}
         onClick={() =>
@@ -76,7 +89,7 @@ export function RemoveAddressButton({ id, label }: { id: string; label: string }
         Remover
       </button>
       {message ? (
-        <p className="hint" role="status">
+        <p className={styles.nota} role="status">
           {message}
         </p>
       ) : null}

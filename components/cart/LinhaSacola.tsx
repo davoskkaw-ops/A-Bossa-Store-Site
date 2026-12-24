@@ -8,7 +8,7 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import { MAX_QTY_PER_LINE } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
 import type { SnapshotProduct, SnapshotVariant } from '@/lib/domain/snapshot';
-import { miniaturaDaLinha, PROPORCAO_MINIATURA } from './miniatura';
+import { miniaturaDaLinha, miniaturaDaRevisao, PROPORCAO_MINIATURA } from './miniatura';
 import s from './sacola.module.css';
 
 export interface LinhaSacolaProps {
@@ -17,6 +17,8 @@ export interface LinhaSacolaProps {
   qty: number;
   /** Largura que a miniatura ocupa na tela, no formato do atributo sizes. */
   sizes: string;
+  /** Revisão ampliada: a peça recortada aparece direto sobre o marfim, sem quadro. */
+  ampliada?: boolean;
   /** Nome, opções e total da linha vindos do cálculo do servidor, quando já chegaram. */
   nome?: string;
   opcoes?: string;
@@ -60,6 +62,7 @@ export function LinhaSacola({
   variant,
   qty,
   sizes,
+  ampliada = false,
   nome,
   opcoes,
   totalCents,
@@ -83,7 +86,7 @@ export function LinhaSacola({
 
   const titulo = nome ?? product.name;
   const rotulo = opcoes || variant.label;
-  const foto = miniaturaDaLinha(product, variant.label);
+  const foto = (ampliada ? miniaturaDaRevisao : miniaturaDaLinha)(product, variant.label);
   const teto = Math.min(MAX_QTY_PER_LINE, disponivel ?? variant.available);
   const total = totalCents ?? product.priceCents * qty;
   const href = `/produto/${product.slug}`;
@@ -91,7 +94,14 @@ export function LinhaSacola({
   return (
     <li className={s.linha}>
       <Link href={href} className={s.foto} tabIndex={-1} aria-hidden="true" onClick={onAbrirPeca}>
-        <FotoPeca src={foto.src} alt="" proporcao={PROPORCAO_MINIATURA} sizes={sizes} foco={foto.foco} />
+        <FotoPeca
+          src={foto.src}
+          alt=""
+          proporcao={PROPORCAO_MINIATURA}
+          sizes={sizes}
+          foco={foto.foco}
+          fundo={ampliada ? 'nenhum' : 'estudio'}
+        />
       </Link>
 
       <div className={s.dados}>

@@ -1,8 +1,13 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
+import { SelectField, TextField } from '@/components/store/Field';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import { Marcar } from './campos';
+import { Miniatura } from './ui';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarVitrineAction } from '@/app/actions/admin';
@@ -11,6 +16,8 @@ import type { PosicaoFoto } from '@/lib/data/types';
 export interface MomentoEditavel {
   id: string;
   productId: string;
+  /** Recorte próprio do momento. Vale enquanto a peça for a mesma. */
+  src?: string;
   productName: string;
   alt: string;
   publicado: boolean;
@@ -19,7 +26,7 @@ export interface MomentoEditavel {
   /** Foco da foto por tela, em percentual (0 a 100). */
   enquadramento: PosicaoFoto;
 }
-export interface ProdutoOpcao { id: string; name: string; status: string }
+export interface ProdutoOpcao { id: string; name: string; status: string; src?: string }
 
 const limite = (v: string) => Math.min(100, Math.max(0, Number(v) || 0));
 
@@ -48,48 +55,50 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
     );
 
   return (
-    <div className={styles.stack}>
+    <div>
       <StatusMsg aviso={acao.aviso} />
-      <ol className={cls.hotspotList} aria-label="Momentos da abertura, na ordem de exibição">
+      <ol className={cls.itens} aria-label="Destaques da abertura, na ordem de exibição">
         {itens.map((m, i) => {
           const produto = produtos.find((p) => p.id === m.productId);
+          const original = inicial.find((x) => x.id === m.id);
+          const src = (original?.productId === m.productId ? m.src : undefined) ?? produto?.src;
           return (
-            <li key={m.id} className={cls.hotspotItem}>
-              <p style={{ margin: '0 0 8px', fontWeight: 500 }}>Momento {i + 1} · {m.productName}</p>
-              <div className={styles.formGrid}>
-                <div className="field">
-                  <label className="label" htmlFor={`prod-${m.id}`}>Produto</label>
-                  <select id={`prod-${m.id}`} className="select" value={m.productId} onChange={(e) => alterar(i, { productId: e.target.value, productName: produtos.find((p) => p.id === e.target.value)?.name ?? m.productName })}>
-                    {produtos.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.status})</option>)}
-                  </select>
-                </div>
-                <div className="field">
-                  <label className="label" htmlFor={`alt-${m.id}`}>Texto alternativo</label>
-                  <input id={`alt-${m.id}`} className="input" value={m.alt} onChange={(e) => alterar(i, { alt: e.target.value })} maxLength={160} />
-                </div>
-                <div className="field">
-                  <label className="label" htmlFor={`titulo-${m.id}`}>Título na tela</label>
-                  <input id={`titulo-${m.id}`} className="input" value={m.titulo} onChange={(e) => alterar(i, { titulo: e.target.value })} maxLength={120} />
-                </div>
-                <div className="field">
-                  <label className="label" htmlFor={`subtitulo-${m.id}`}>Texto de apoio</label>
-                  <input id={`subtitulo-${m.id}`} className="input" value={m.subtitulo} onChange={(e) => alterar(i, { subtitulo: e.target.value })} maxLength={240} />
-                </div>
+            <li key={m.id} className={`${cls.item} ${cls.comFoto}`}>
+              <div className={cls.telas}>
+                {src ? (['desktop', 'mobile'] as const).map((tela) => (
+                  <figure key={tela} className={cls.tela} data-tela={tela}>
+                    <FotoPeca
+                      src={src}
+                      alt={tela === 'desktop' ? m.alt : ''}
+                      proporcao={tela === 'desktop' ? '16 / 11' : '9 / 16'}
+                      sizes="180px"
+                      foco={`${m.enquadramento[tela].x}% ${m.enquadramento[tela].y}%`}
+                    />
+                    <figcaption>{tela === 'desktop' ? 'Computador' : 'Celular'}</figcaption>
+                  </figure>
+                )) : <Miniatura />}
               </div>
-              <fieldset className={styles.fieldset}>
-                <legend>Enquadramento da foto (0 a 100%)</legend>
-                <div className={styles.formGrid}>
-                  {(['desktop', 'mobile'] as const).flatMap((tela) =>
-                    (['x', 'y'] as const).map((eixo) => {
-                      const rotulo = tela === 'desktop' ? 'Computador' : 'Celular';
-                      const eixoTxt = eixo === 'x' ? 'horizontal' : 'vertical';
-                      const id = `foco-${tela}-${eixo}-${m.id}`;
-                      return (
-                        <div className="field" key={id}>
-                          <label className="label" htmlFor={id}>{rotulo}: foco {eixoTxt} (%)</label>
-                          <input
+              <div>
+                <p className={cls.itemTitulo}>{i + 1}. {m.productName}</p>
+                <div className={styles.formGrid} data-duas="">
+                  <SelectField id={`prod-${m.id}`} label="Peça" value={m.productId} onChange={(e) => alterar(i, { productId: e.target.value, productName: produtos.find((p) => p.id === e.target.value)?.name ?? m.productName })}>
+                    {produtos.map((p) => <option key={p.id} value={p.id}>{p.name}{p.status === 'publicado' ? '' : ` (${p.status})`}</option>)}
+                  </SelectField>
+                  <TextField id={`alt-${m.id}`} label="Texto alternativo *" value={m.alt} onChange={(e) => alterar(i, { alt: e.target.value })} maxLength={160} error={m.alt.trim() ? undefined : 'Descreva a foto.'} />
+                  <TextField id={`titulo-${m.id}`} label="Título na tela" value={m.titulo} onChange={(e) => alterar(i, { titulo: e.target.value })} maxLength={120} />
+                  <TextField id={`subtitulo-${m.id}`} label="Texto de apoio" value={m.subtitulo} onChange={(e) => alterar(i, { subtitulo: e.target.value })} maxLength={240} />
+                </div>
+                <fieldset className={styles.fieldset} data-menor="true">
+                  <legend>Recorte por tela, em % (50 é o centro)</legend>
+                  <div className={styles.formGrid} data-duas="">
+                    {(['desktop', 'mobile'] as const).flatMap((tela) =>
+                      (['x', 'y'] as const).map((eixo) => {
+                        const id = `foco-${tela}-${eixo}-${m.id}`;
+                        return (
+                          <TextField
+                            key={id}
                             id={id}
-                            className="input"
+                            label={`${tela === 'desktop' ? 'Computador' : 'Celular'}, ${eixo === 'x' ? 'horizontal' : 'vertical'}`}
                             type="number"
                             min={0}
                             max={100}
@@ -97,42 +106,38 @@ export function HeroEditor({ momentos: inicial, produtos }: { momentos: MomentoE
                             value={m.enquadramento[tela][eixo]}
                             onChange={(e) => alterarFoco(i, tela, eixo, e.target.value)}
                           />
-                        </div>
-                      );
-                    }),
-                  )}
+                        );
+                      }),
+                    )}
+                  </div>
+                </fieldset>
+                <Marcar checked={m.publicado} onChange={(e) => alterar(i, { publicado: e.target.checked })}>Publicado na abertura</Marcar>
+                {m.publicado && produto && produto.status !== 'publicado' ? (
+                  <p className={cls.erro} role="alert">{produto.name} não está publicada na loja. Publique a peça ou desmarque este destaque.</p>
+                ) : null}
+                <div className={cls.actions}>
+                  <button type="button" className={cls.botaoFoto} disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${m.productName}`}>Subir</button>
+                  <button type="button" className={cls.botaoFoto} disabled={i === itens.length - 1} onClick={() => mover(i, 1)} aria-label={`Descer ${m.productName}`}>Descer</button>
+                  {produto ? <Link href={`/admin/produtos/${produto.id}`} className={styles.linkAcao}>Abrir a peça</Link> : null}
                 </div>
-                <span className="hint">50% é o centro da foto. Ajuste para não cortar o rosto ou o produto em cada tela.</span>
-              </fieldset>
-              <label className={cls.checkboxLine}>
-                <input type="checkbox" checked={m.publicado} onChange={(e) => alterar(i, { publicado: e.target.checked })} />
-                Publicado na abertura
-              </label>
-              {m.publicado && produto && produto.status !== 'publicado' ? (
-                <p className="field-error" role="alert" style={{ margin: '4px 0 0' }}>{produto.name} não está publicado. Publique o produto ou despublique este momento.</p>
-              ) : null}
-              <div className={cls.actions} style={{ marginTop: 10 }}>
-                <button type="button" className="btn btn--small" disabled={i === 0} onClick={() => mover(i, -1)}>Subir momento {i + 1}</button>
-                <button type="button" className="btn btn--small" disabled={i === itens.length - 1} onClick={() => mover(i, 1)}>Descer momento {i + 1}</button>
               </div>
             </li>
           );
         })}
       </ol>
-      <div>
-        <button
-          type="button"
-          className="btn btn--primary"
-          disabled={acao.pendente}
-          onClick={() =>
-            acao.executar(() =>
-              salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado, titulo: m.titulo, subtitulo: m.subtitulo, enquadramento: m.enquadramento }))),
-            )
-          }
-        >
-          Salvar ordem e publicação
-        </button>
-      </div>
+      <button
+        type="button"
+        className="btn btn--primary"
+        style={{ marginTop: 16 }}
+        disabled={acao.pendente}
+        onClick={() =>
+          acao.executar(() =>
+            salvarVitrineAction(itens.map((m, i) => ({ id: m.id, productId: m.productId, ordem: i + 1, alt: m.alt, publicado: m.publicado, titulo: m.titulo, subtitulo: m.subtitulo, enquadramento: m.enquadramento }))),
+          )
+        }
+      >
+        {acao.pendente ? 'Salvando…' : 'Salvar abertura'}
+      </button>
     </div>
   );
 }

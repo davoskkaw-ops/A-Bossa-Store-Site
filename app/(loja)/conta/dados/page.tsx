@@ -6,7 +6,7 @@ import { NameForm, PasswordForm } from '@/components/store/AccountForms';
 import { SessionsPanel } from '@/components/store/SessionsPanel';
 import { PreferencesForm } from '@/components/store/PreferencesForm';
 import { normalizarPreferencias } from '@/lib/domain/preferences';
-import styles from '@/components/store/store.module.css';
+import styles from '@/components/store/conta.module.css';
 
 export const metadata: Metadata = { title: 'Dados e segurança', robots: { index: false, follow: false } };
 
@@ -15,16 +15,25 @@ export default async function DadosPage() {
   const account = await read((s) => s.users.find((u) => u.id === user.id));
   const sessions = await read((s) => listActiveSessions(s.sessions ?? [], user.id));
   return (
-    <div className={styles.stack}>
-      <h1 className="h2">Dados e segurança</h1>
-      <p className="muted">E-mail de acesso: {account?.email ?? user.email}. A troca de e-mail ainda não está disponível.</p>
+    <>
+      <h1 className={`h1 ${styles.titulo}`}>Dados e segurança</h1>
+      <p className={styles.apoio}>
+        E-mail de acesso: <span className={styles.email}>{account?.email ?? user.email}</span>. A troca de e-mail ainda não
+        está disponível.
+      </p>
       <NameForm initialName={account?.name ?? user.name} />
-      <PreferencesForm inicial={normalizarPreferencias(account?.preferences)} />
-      <PasswordForm />
-      <SessionsPanel
-        sessions={sessions.map((s) => ({ id: s.id, createdAt: s.createdAt }))}
-        currentSessionId={user.sessionId}
-      />
-    </div>
+      <div className={styles.secao}>
+        <PreferencesForm inicial={normalizarPreferencias(account?.preferences)} />
+      </div>
+      <div className={styles.secao}>
+        <PasswordForm />
+      </div>
+      <div className={styles.secao}>
+        <SessionsPanel
+          sessions={sessions.map((s) => ({ id: s.id, createdAt: s.createdAt }))}
+          currentSessionId={user.sessionId}
+        />
+      </div>
+    </>
   );
 }

@@ -1,77 +1,76 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { EditorPecaForm } from '@/components/studio/StudioForms';
+import { EditorDaPeca } from '@/components/studio/EditorDaPeca';
 import { canEditVersion } from '@/lib/domain/content';
-import { findJob, GERACAO_SIMULADA, JOB_STATUS_LABEL, toJobRow } from '@/lib/services/content';
+import { findJob, JOB_STATUS_LABEL, toJobRow } from '@/lib/services/content';
+import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor } from '../../../dados';
 import styles from '../../../estudio.module.css';
 
 // Editor da peça (EST-13/EST-14). Só edita peças prontas para revisão; cada salvamento cria nova versão.
-export default async function EditarPecaPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
+export default async function EditarPecaPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ versao?: string }>;
+}) {
+  const [{ id }, { versao }] = await Promise.all([params, searchParams]);
   const found = await findJob(id);
   if (!found) notFound();
   const { job, product } = found;
   const row = toJobRow(job, product?.name ?? 'Produto removido');
   const gate = canEditVersion(job.status);
-  const latest = job.versions[job.versions.length - 1];
+  const base = job.versions.find((v) => v.id === versao) ?? job.versions[job.versions.length - 1];
   const voltar = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
+  const editar = `/estudio/pecas/${encodeURIComponent(job.id)}/editar`;
 
-  return (
-    <>
-      <header className={styles.pageHead}>
-        <p className="eyebrow">Editor da peça</p>
-        <h1>{row.productName}</h1>
-        <p className={styles.meta}>
-          <span className="badge">{row.statusLabel}</span>
-          {GERACAO_SIMULADA && <span className="badge">Simulado</span>}
-          <span>{job.versions.length} versão(ões)</span>
-        </p>
-      </header>
-
-      {!gate.ok || !latest || !product ? (
-        <section className={styles.section} aria-labelledby="bloqueio-titulo">
-          <h2 id="bloqueio-titulo">Edição indisponível</h2>
-          <p className="notice notice--alerta">
+  if (!gate.ok || !base || !product) {
+    return (
+      <>
+        <header className={styles.topo}>
+          <h1 className={styles.titulo}>Editar peça</h1>
+        </header>
+        <div className={styles.vazio}>
+          <h2>{row.productName}</h2>
+          <p>
             {!product
               ? 'O produto desta peça não existe mais. Não é possível editar.'
-              : !latest
+              : !base
                 ? 'Esta tarefa ainda não tem versão para editar.'
-                : `${gate.reason} Situação atual: ${JOB_STATUS_LABEL[job.status]}.`}
+                : `${gate.reason} Situação atual: ${JOB_STATUS_LABEL[job.status].toLowerCase()}.`}
           </p>
           <p>
-            <Link href={voltar} className={styles.linkButton}>
+            <Link href={voltar} className="btn">
               Voltar à revisão
             </Link>
           </p>
-        </section>
-      ) : (
-        <>
-          <p className="lead">
-            Ajuste e veja o resultado antes de salvar. Salvar cria uma nova versão; as anteriores ficam guardadas na revisão.
-          </p>
-          <EditorPecaForm
-            jobId={job.id}
-            productName={product.name}
-            base={{
-              id: latest.id,
-              caption: latest.caption,
-              texto: latest.texto ?? '',
-              capa: latest.capa ?? '',
-              duracaoSeg: latest.duracaoSeg ?? null,
-              ordemCenas: latest.ordemCenas ?? [],
-              art: latest.art,
-              formato: job.format,
-              canais: job.channels,
-            }}
-            imagens={product.images.map((i) => ({ id: i.id, label: i.alt || i.id, art: i.art }))}
-          />
-          <p style={{ marginTop: 24 }}>
-            <Link href={voltar} className={styles.linkButton}>
-              Voltar à revisão
-            </Link>
-          </p>
-        </>
-      )}
+        </div>
+      </>
+    );
+  }
+
+  const src = fotoDaVersao(job, base, product);
+  const imagens = imagensDoEditor(product, src);
+  return (
+    <>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>Editar peça</h1>
+      </header>
+      <EditorDaPeca
+        modo="edicao"
+        jobId={job.id}
+        nome={product.name}
+        situacao={row.statusLabel}
+        pronta
+        base={baseDoEditor(job, base, imagens, src)}
+        imagens={imagens}
+        cenasSugeridas={cenasSugeridas(imagens)}
+        podeEditar
+        podeAprovar={false}
+        editarHref={editar}
+        voltarHref={voltar}
+        notaPrevia="A prévia mostra o resultado antes de salvar. Salvar cria uma nova versão e guarda as anteriores. O corte do vídeo ainda não é feito aqui."
+      />
     </>
   );
 }

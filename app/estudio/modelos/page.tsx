@@ -1,49 +1,52 @@
-import { CONTENT_CHANNELS, CONTENT_FORMATS, FORMAT_LABEL, type ContentFormat } from '@/lib/services/content';
+import Link from 'next/link';
+import { FotoPeca } from '@/components/ui/FotoPeca';
 import { CHANNEL_LABEL } from '@/lib/domain/content';
+import { CONTENT_CHANNELS, FORMAT_LABEL, type ContentFormat } from '@/lib/services/content';
 import styles from '../estudio.module.css';
 
-const USO: Record<ContentFormat, string> = {
-  post: 'Imagem editorial com legenda curta, para feed.',
-  video_vertical: 'Vídeo vertical para Instagram e TikTok, com capa e legenda.',
-  anuncio: 'Criativo e texto para Google Ads e Meta Ads, com página de destino e público definidos.',
-};
+const MODELOS: { formato: ContentFormat; proporcao: string; uso: string; foto: string; foco?: string }[] = [
+  {
+    formato: 'video_vertical',
+    proporcao: '9 / 16',
+    uso: 'Sequência de fotos para Instagram e TikTok, com capa, legenda e duração. Quadro de 9:16.',
+    foto: '/fotos/vestido-midi/corpo',
+  },
+  { formato: 'post', proporcao: '4 / 5', uso: 'Uma foto com legenda curta, para o feed. Quadro de 4:5.', foto: '/fotos/camisa-de-linho/corpo', foco: '50% 20%' },
+  {
+    formato: 'anuncio',
+    proporcao: '1 / 1',
+    uso: 'Foto, título, descrição e página de destino, para Google Ads e Meta Ads. Quadro de 1:1.',
+    foto: '/fotos/bolsa-de-couro/frente',
+  },
+];
 
 export default function ModelosPage() {
   return (
     <>
-      <header className={styles.pageHead}>
-        <h1>Modelos</h1>
-        <p className="lead">Formatos e canais disponíveis. Os textos saem do nome, da categoria e do preço do produto, sem atributos ou ofertas inventados.</p>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>Modelos</h1>
       </header>
+      <p className={styles.apoio}>Os textos saem do nome, da categoria e do preço da peça, sem inventar atributos ou ofertas.</p>
 
-      <section aria-labelledby="formatos-titulo">
-        <h2 id="formatos-titulo">Formatos</h2>
-        <div className={styles.stack}>
-          {CONTENT_FORMATS.map((f) => (
-            <article key={f} className={styles.card} aria-labelledby={`fmt-${f}`}>
-              <h3 id={`fmt-${f}`} className={styles.cardTitle}>
-                {FORMAT_LABEL[f]}
-              </h3>
-              <p className={styles.caption}>{USO[f]}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+      <ul className={styles.modelos}>
+        {MODELOS.map((m) => (
+          <li key={m.formato}>
+            <div className={styles.modeloQuadro}>
+              <FotoPeca src={m.foto} alt={`Exemplo de ${FORMAT_LABEL[m.formato].toLowerCase()}`} proporcao={m.proporcao} foco={m.foco} sizes="(min-width: 900px) 26vw, 80vw" />
+            </div>
+            <h2>{FORMAT_LABEL[m.formato]}</h2>
+            <p>{m.uso}</p>
+            <Link href={`/estudio/criar?formato=${m.formato}#criar-titulo`} className={styles.link} aria-label={`Usar o modelo ${FORMAT_LABEL[m.formato].toLowerCase()}`}>
+              Usar este modelo
+            </Link>
+          </li>
+        ))}
+      </ul>
 
-      <section className={styles.section} aria-labelledby="canais-modelo-titulo">
+      <section className={styles.secao} aria-labelledby="canais-modelo-titulo">
         <h2 id="canais-modelo-titulo">Canais</h2>
-        <ul className={styles.checkList}>
-          {CONTENT_CHANNELS.map((c) => (
-            <li key={c}>{CHANNEL_LABEL[c]}</li>
-          ))}
-        </ul>
-      </section>
-
-      <section className={styles.section} aria-labelledby="pendencia-modelos-titulo">
-        <h2 id="pendencia-modelos-titulo">Pendência</h2>
-        <p className="notice notice--alerta">
-          Modelos de legenda e de criativo ainda não foram aprovados pela equipe. Até lá, as legendas usam só nome, categoria e preço.
-        </p>
+        <p>{CONTENT_CHANNELS.map((c) => CHANNEL_LABEL[c]).join(', ')}.</p>
+        <p className={styles.miudo}>Os modelos de legenda ainda esperam a aprovação da equipe.</p>
       </section>
     </>
   );

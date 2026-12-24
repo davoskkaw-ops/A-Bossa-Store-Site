@@ -26,8 +26,8 @@ function carregar(arquivo: File): Promise<HTMLImageElement> {
   });
 }
 
-/** Retorna data URL JPEG com até 300 KB. Lança FotoNaoLida ou FotoGrande com mensagem para a tela. */
-export async function comprimirFoto(arquivo: File): Promise<string> {
+/** Retorna data URL JPEG com até 300 KB (ou o limite pedido). Lança FotoNaoLida ou FotoGrande com mensagem para a tela. */
+export async function comprimirFoto(arquivo: File, limite = MAX_FOTO_BYTES): Promise<string> {
   if (!arquivo.type.startsWith('image/')) throw new FotoNaoLida('O arquivo escolhido não é uma imagem.');
   const img = await carregar(arquivo);
   for (const ladoMax of LADOS_MAXIMOS) {
@@ -44,7 +44,7 @@ export async function comprimirFoto(arquivo: File): Promise<string> {
     ctx.drawImage(img, 0, 0, largura, altura);
     for (const qualidade of QUALIDADES) {
       const dataUrl = canvas.toDataURL('image/jpeg', qualidade);
-      if (bytesDoDataUrl(dataUrl) <= MAX_FOTO_BYTES) return dataUrl;
+      if (bytesDoDataUrl(dataUrl) <= limite) return dataUrl;
     }
   }
   throw new FotoGrande('A foto continua grande demais mesmo comprimida. Tire outra captura, mais de perto.');

@@ -14,6 +14,7 @@ export const PROPORCAO_RESUMO = '7 / 5';
  * peça está; fotos em pé de peças compridas mostram o alto da peça. Recortes aparecem inteiros e não precisam.
  */
 const FOCO_DA_MINIATURA: Record<string, string> = {
+  '/fotos/camisa-de-linho/repouso': '50% 36%',
   '/fotos/relogio-aco/pedra': '56% 50%',
   '/fotos/perfume-marfim-floral/pedra': '54% 50%',
   '/fotos/vestido-midi/repouso': '50% 0%',
@@ -60,6 +61,23 @@ export function miniaturaDaLinha(product: SnapshotProduct | undefined, variantLa
   if (!product) return {};
   const src = fotoDaCor(product, variantLabel);
   return { src, foco: src ? FOCO_DA_MINIATURA[src] : undefined };
+}
+
+/**
+ * Na revisão ampliada (guia, página 11) a peça aparece recortada, direto sobre o marfim. Só entram aqui peças com
+ * recorte da mesma cor; as demais seguem com a fotografia da linha.
+ */
+const RECORTE_NA_REVISAO: Record<string, string> = {
+  '/fotos/camisa-de-linho/repouso': '/fotos/camisa-de-linho/recorte',
+  '/fotos/camisa-de-linho/areia': '/fotos/camisa-de-linho/recorte-areia',
+  '/fotos/perfume-marfim-floral/pedra': '/fotos/perfume-marfim-floral/recorte',
+};
+
+/** Foto da linha na revisão ampliada: o recorte da peça quando existe, senão a mesma foto do painel lateral. */
+export function miniaturaDaRevisao(product: SnapshotProduct | undefined, variantLabel: string | undefined): Miniatura {
+  const linha = miniaturaDaLinha(product, variantLabel);
+  const recorte = linha.src ? RECORTE_NA_REVISAO[linha.src] : undefined;
+  return recorte ? { src: recorte } : linha;
 }
 
 /** Ponto focal de uma foto já escolhida (página do pedido, que recebe o caminho pronto do servidor). */

@@ -1,9 +1,16 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import styles from '@/app/admin/admin.module.css';
 import cls from './admin.module.css';
 import { dataHora } from './format';
+import { TextField, SelectField } from '@/components/store/Field';
+import { CloseButton } from '@/components/site/CloseButton';
+import { Marcar } from './campos';
+import { Icone } from './icones';
+import { Badge, Miniatura } from './ui';
 import { comprimirFoto } from './comprimirFoto';
+import { textoEtapa } from './etapas';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import {
@@ -19,10 +26,10 @@ import {
 } from '@/app/actions/admin';
 import type { FotoInput, Resultado } from '@/lib/services/fulfillment';
 
-interface Item { sku: string; name: string; optionsLabel: string; qty: number }
-interface FotoTela { id: string; step: string; sku?: string; label: string; takenAt: string }
+interface Item { src?: string; sku: string; name: string; optionsLabel: string; qty: number }
+interface FotoTela { id: string; step: string; sku?: string; label: string; takenAt: string; imagem: boolean }
 
-/** Volume (ou o pedido de um volume só) como a tela recebe do servidor. Sem imagens: só rótulo e horário. */
+/** Volume (ou o pedido de um volume só) como a tela recebe do servidor. As miniaturas vêm da rota privada. */
 export interface PacoteTela {
   id: string;
   numero: number;
@@ -41,12 +48,10 @@ export interface PacoteTela {
 export interface PackingFlowProps {
   orderId: string;
   itens: Item[];
-  skus?: string[];
   precisaProtecao: boolean;
   fulfillment: string;
   pagamentoOk: boolean;
   pacotes: PacoteTela[];
-  multiplo: boolean;
   podeDividir: boolean;
   fotosDisponiveis: boolean;
   /** true na prévia: a foto é simulada, guardada só no estado da prévia. */
@@ -110,11 +115,12 @@ function useRascunhos(orderId: string) {
   return { mapa, salvar, remover };
 }
 
+/** Abre a câmera do aparelho ou a escolha de arquivo. */
 function BotaoFoto({ rotulo, desabilitado, aoEscolher }: { rotulo: string; desabilitado: boolean; aoEscolher: (arquivo: File) => void }) {
   const ref = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button type="button" className="btn btn--small" disabled={desabilitado} onClick={() => ref.current?.click()}>
+      <button type="button" className={cls.botaoFoto} disabled={desabilitado} onClick={() => ref.current?.click()}>
         {rotulo}
       </button>
       <input
@@ -153,48 +159,47 @@ function DividirVolumes({
 
   return (
     <section className={cls.step} aria-labelledby="dividir-volumes">
-      <h3 id="dividir-volumes">Dividir em volumes</h3>
-      <p className="muted" style={{ margin: '4px 0 12px' }}>
-        Pedido com mais de uma caixa: cada volume terá conferência, fotos e lacre próprios. Cada item vai para um volume só.
-      </p>
-      <div className="field" style={{ maxWidth: 220 }}>
-        <label className="label" htmlFor="quantidade-volumes">Quantidade de volumes</label>
-        <select id="quantidade-volumes" className="input" value={quantidade} onChange={(e) => setQuantidade(Number(e.target.value))}>
-          {Array.from({ length: MAX_VOLUMES_TELA - 1 }, (_, i) => i + 2).map((n) => (
-            <option key={n} value={n}>{n}</option>
-          ))}
-        </select>
+      <h3 id="dividir-volumes">Mais de uma caixa?</h3>
+      <p>Divida o pedido em volumes. Cada um terá conferência, fotos e lacre próprios.</p>
+      <div style={{ maxWidth: 240 }}>
+        <SelectField id="quantidade-volumes" label="Quantidade de volumes" value={quantidade} onChange={(e) => setQuantidade(Number(e.target.value))}>
+          {Array.from({ length: MAX_VOLUMES_TELA - 1 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n}</option>)}
+        </SelectField>
       </div>
-      <ul className={cls.checkList} style={{ marginTop: 12 }}>
+      <ul className={cls.checkList}>
         {itens.map((it) => (
-          <li key={it.sku}>
-            <span>
-              {it.name}{it.optionsLabel ? ` · ${it.optionsLabel}` : ''} · {it.qty} un. · <span className="muted">SKU {it.sku}</span>
-            </span>
+          <li key={it.sku} className={cls.linhaVolume}>
+            <Miniatura src={it.src} />
+            <DadosItem item={it} />
             <select
-              aria-label={`Volume do SKU ${it.sku}`}
-              className="input"
-              style={{ maxWidth: 140, marginLeft: 8 }}
+              aria-label={`Volume de ${it.name}, código ${it.sku}`}
+              className="select"
               value={volumeDo(it.sku)}
               onChange={(e) => {
                 const v = Number(e.target.value);
                 setEscolha((atual) => ({ ...atual, [it.sku]: v }));
               }}
             >
-              {Array.from({ length: quantidade }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>Volume {n}</option>
-              ))}
+              {Array.from({ length: quantidade }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Volume {n}</option>)}
             </select>
           </li>
         ))}
       </ul>
-      {algumVazio ? <p className="muted" style={{ margin: '8px 0 0' }}>Cada volume precisa de pelo menos um item.</p> : null}
-      <div className={cls.actions} style={{ marginTop: 12 }}>
-        <button type="button" className="btn btn--primary" disabled={pendente || algumVazio} onClick={() => executar(() => definirVolumesAction(orderId, grupos))}>
-          Dividir pedido
-        </button>
-      </div>
+      {algumVazio ? <p>Cada volume precisa de pelo menos um item.</p> : null}
+      <button type="button" className="btn" style={{ marginTop: 14 }} disabled={pendente || algumVazio} onClick={() => executar(() => definirVolumesAction(orderId, grupos))}>
+        Dividir pedido
+      </button>
     </section>
+  );
+}
+
+function DadosItem({ item }: { item: Item }) {
+  return (
+    <span>
+      <span className={styles.pecaNome}>{item.name}</span>
+      <span className={cls.quantidade}>{item.optionsLabel ? `${item.optionsLabel}, ` : ''}{item.qty} {item.qty === 1 ? 'unidade' : 'unidades'}</span>
+      <span className={styles.sub}>Código {item.sku}</span>
+    </span>
   );
 }
 
@@ -207,18 +212,25 @@ export function PackingFlow(p: PackingFlowProps) {
   const [postado, setPostado] = useState<Record<string, boolean>>({});
   const [motivoReabrir, setMotivoReabrir] = useState<Record<string, string>>({});
   const pendente = acao.pendente;
+  const [enviando, setEnviando] = useState<string | null>(null);
+  const [ampliada, setAmpliada] = useState<{ src: string; titulo: string } | null>(null);
+  const janela = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (ampliada) janela.current?.showModal();
+  }, [ampliada]);
 
   const volDe = (pk: PacoteTela) => (pk.multiplo ? pk.id : undefined);
 
   /** Envia a foto. Se falhar, o rascunho fica neste aparelho até o envio dar certo ou ser descartado. */
   function enviarFoto(chave: string, foto: FotoEnvio, dataUrl: string) {
+    setEnviando(chave);
     acao.executar(
       () => registrarFotoAction(p.orderId, { ...foto, dataUrl }),
       () => rascunhos.remover(chave),
       (erro) =>
         rascunhos.salvar(chave, {
           dataUrl,
-          erro: erro?.erro ?? 'Falha de conexão. A foto ficou guardada neste aparelho.',
+          erro: erro?.erro ?? 'Falha de conexão.',
           salvoEm: new Date().toISOString(),
           foto,
         }),
@@ -243,39 +255,47 @@ export function PackingFlow(p: PackingFlowProps) {
     setMarcadosLocais((m) => ({ ...m, [pk.id]: proximo }));
   }
 
-  function renderFoto(pk: PacoteTela, foto: FotoEnvio, titulo: ReactNode, feita: FotoTela | undefined, rotuloNovo: string, desabilitado: boolean) {
+  function renderFoto(pk: PacoteTela, foto: FotoEnvio, titulo: string, apoio: string, feita: FotoTela | undefined, rotuloNovo: string, desabilitado: boolean) {
     const chave = chaveRascunho(p.orderId, pk.id, foto);
     const rascunho = rascunhos.mapa[chave];
+    const emEnvio = pendente && enviando === chave;
+    const src = rascunho?.dataUrl ?? (feita?.imagem ? `/admin/expedicao/${p.orderId}/foto/${feita.id}` : undefined);
     return (
       <div className={cls.photoRow} key={chave}>
-        <span>
+        {src ? (
+          <button type="button" className={cls.registro} aria-label={`Ampliar: ${titulo}`} onClick={() => setAmpliada({ src, titulo })}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={src} alt="" />
+          </button>
+        ) : (
+          <span className={cls.registro} aria-hidden="true"><Icone nome="camera" /></span>
+        )}
+        <div>
           {titulo}
-          <span className="muted" style={{ display: 'block', fontSize: 13 }}>
-            {feita ? `Registrada em ${dataHora(feita.takenAt)}` : 'Ainda não registrada'}
+          {apoio ? <small>{apoio}</small> : null}
+          <small role="status" data-erro={rascunho && !emEnvio ? 'true' : undefined}>
+            {emEnvio
+              ? 'Enviando a foto…'
+              : rascunho
+                ? `Não enviada: ${rascunho.erro} A foto está guardada neste aparelho desde ${dataHora(rascunho.salvoEm)}.`
+                : feita
+                  ? `Registrada em ${dataHora(feita.takenAt)}`
+                  : 'Falta registrar'}
+          </small>
+          <span className={cls.actions}>
+            {rascunho ? (
+              <button type="button" className={cls.botaoFoto} disabled={desabilitado || pendente} onClick={() => enviarFoto(chave, rascunho.foto, rascunho.dataUrl)}>
+                Enviar de novo
+              </button>
+            ) : null}
+            <BotaoFoto
+              rotulo={feita || rascunho ? 'Repetir a foto' : rotuloNovo}
+              desabilitado={desabilitado || pendente}
+              aoEscolher={(arquivo) => void capturar(pk, foto, arquivo)}
+            />
+            {rascunho ? <button type="button" className={cls.botaoFoto} onClick={() => rascunhos.remover(chave)}>Descartar</button> : null}
           </span>
-          {rascunho ? (
-            <span role="status" className="muted" style={{ display: 'block', fontSize: 13 }}>
-              Rascunho neste aparelho, não gravado no servidor ({rascunho.erro}). Salvo em {dataHora(rascunho.salvoEm)}.
-            </span>
-          ) : null}
-        </span>
-        <span style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <BotaoFoto
-            rotulo={feita ? 'Repetir captura' : rotuloNovo}
-            desabilitado={desabilitado || pendente}
-            aoEscolher={(arquivo) => void capturar(pk, foto, arquivo)}
-          />
-          {rascunho ? (
-            <>
-              <button type="button" className="btn btn--small" disabled={desabilitado || pendente} onClick={() => enviarFoto(chave, rascunho.foto, rascunho.dataUrl)}>
-                Reenviar foto
-              </button>
-              <button type="button" className="btn btn--small" onClick={() => rascunhos.remover(chave)}>
-                Descartar rascunho
-              </button>
-            </>
-          ) : null}
-        </span>
+        </div>
       </div>
     );
   }
@@ -293,201 +313,161 @@ export function PackingFlow(p: PackingFlowProps) {
     const passo2 = pk.skus.every((s) => !!fotoProduto(s));
     const passo3 = !!fotoCaixa('geral') && (!p.precisaProtecao || !!fotoCaixa('protecao'));
     const passo4 = !!lacre && !!pk.rastreio;
-    const pendenteEtapa = pk.etapaPendente?.etapa;
     const podeEnviar = pk.liberado && !pk.enviado && (pk.multiplo || p.fulfillment === 'embalado');
-    const situacao = pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${pk.etapaPendente.rotulo}` : 'Pronto para liberar';
+    const situacao = pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
+
+    const etapa = (n: number, titulo: string, feito: boolean, conteudo: ReactNode, estado = feito ? 'Concluído' : 'Pendente') => (
+      <section className={cls.step} aria-labelledby={`${pk.id}-passo-${n}`}>
+        <div className={cls.stepTitle}>
+          <h3 id={`${pk.id}-passo-${n}`}>{n}. {titulo}</h3>
+          <Badge tom={feito ? 'ok' : 'neutro'}>{estado}</Badge>
+        </div>
+        {conteudo}
+      </section>
+    );
+    const nomeAcao = pk.multiplo ? 'volume' : 'expedição';
 
     return (
-      <div key={pk.id} style={{ display: 'grid', gap: 16 }}>
-        {pk.multiplo ? (
-          <h2 id={`volume-${pk.id}`} className="h3" style={{ fontSize: 22, margin: '8px 0 0' }}>
-            Volume {pk.numero} <span className="muted" style={{ fontSize: 14 }}>· {situacao}</span>
-          </h2>
-        ) : null}
+      <div key={pk.id}>
+        {pk.multiplo ? <h2 id={`volume-${pk.id}`} className={`h2 ${cls.volume}`}>Volume {pk.numero}</h2> : null}
+        {pk.multiplo ? <p style={{ margin: '0 0 12px' }}>{situacao}</p> : null}
 
-        <section className={cls.step} data-feito={passo1} data-pendente={pendenteEtapa === 'conferencia'} aria-labelledby={`${pk.id}-passo-1`}>
-          <div className={cls.stepTitle}>
-            <h3 id={`${pk.id}-passo-1`}>1 · Conferência por SKU</h3>
-            <span className="badge">{passo1 ? 'Concluído' : 'Pendente'}</span>
-          </div>
-          <p className="muted" style={{ margin: 0 }}>Marque cada item conferido: produto, cor, tamanho ou volume e quantidade.</p>
-          <ul className={cls.checkList}>
-            {p.itens
-              .filter((i) => pk.skus.includes(i.sku))
-              .map((i) => (
+        {etapa(1, 'Conferência dos itens', passo1, (
+          <>
+            <p>Confira a peça, a cor, o tamanho e a quantidade.</p>
+            <ul className={cls.checkList}>
+              {p.itens.filter((i) => pk.skus.includes(i.sku)).map((i) => (
                 <li key={i.sku}>
                   <label>
                     <input type="checkbox" checked={marcados.includes(i.sku)} onChange={() => alternar(pk, i.sku)} disabled={!editavel} />
-                    <span>
-                      {i.name}{i.optionsLabel ? ` · ${i.optionsLabel}` : ''} · {i.qty} un. · <span className="muted">SKU {i.sku}</span>
-                    </span>
+                    <Miniatura src={i.src} />
+                    <DadosItem item={i} />
                   </label>
                 </li>
               ))}
-          </ul>
-          <div className={cls.actions} style={{ marginTop: 12 }}>
-            <button type="button" className="btn btn--primary" disabled={!editavel || pendente} onClick={() => acao.executar(() => salvarConferenciaAction(p.orderId, marcados, vol))}>
+            </ul>
+            <button type="button" className="btn" style={{ marginTop: 16 }} disabled={!editavel || pendente} onClick={() => acao.executar(() => salvarConferenciaAction(p.orderId, marcados, vol))}>
               Salvar conferência
             </button>
-          </div>
-        </section>
+          </>
+        ))}
 
-        <section className={cls.step} data-feito={passo2} data-pendente={pendenteEtapa === 'fotos_produtos'} aria-labelledby={`${pk.id}-passo-2`}>
-          <div className={cls.stepTitle}>
-            <h3 id={`${pk.id}-passo-2`}>2 · Fotos dos produtos</h3>
-            <span className="badge">{passo2 ? 'Concluído' : 'Pendente'}</span>
-          </div>
-          <p className="muted" style={{ margin: 0 }}>
-            Uma foto por SKU, mostrando o estado visível da peça. Repetir a captura substitui a anterior.
-            {p.fotosEmPrevia ? ' Prévia: a foto fica guardada só nesta prévia (simulação).' : ''}
-          </p>
-          {pk.skus.map((sku) => {
-            const item = p.itens.find((i) => i.sku === sku);
-            return renderFoto(
-              pk,
-              { step: 'fotos_produtos', sku, volumeId: vol },
-              <>{item?.name ?? sku} <span className="muted">· {sku}</span></>,
-              fotoProduto(sku),
-              'Registrar foto',
-              !fotoLiberada,
-            );
-          })}
-        </section>
+        {etapa(2, 'Fotos dos produtos', passo2, (
+          <>
+            <p>Uma foto de cada peça, com o estado visível e os acessórios. Amplie para conferir a nitidez.</p>
+            {pk.skus.map((sku) => {
+              const item = p.itens.find((i) => i.sku === sku);
+              return renderFoto(pk, { step: 'fotos_produtos', sku, volumeId: vol }, item?.name ?? sku, item?.optionsLabel ?? '', fotoProduto(sku), 'Fotografar', !fotoLiberada);
+            })}
+          </>
+        ))}
 
-        <section className={cls.step} data-feito={passo3} data-pendente={pendenteEtapa === 'caixa_aberta'} aria-labelledby={`${pk.id}-passo-3`}>
-          <div className={cls.stepTitle}>
-            <h3 id={`${pk.id}-passo-3`}>3 · Caixa aberta</h3>
-            <span className="badge">{passo3 ? 'Concluído' : 'Pendente'}</span>
-          </div>
-          <p className="muted" style={{ margin: 0 }}>Foto de cima com todos os produtos. Sem endereço, telefone ou documentos na imagem.</p>
-          {renderFoto(pk, { step: 'caixa_aberta', tipo: 'geral', volumeId: vol }, 'Foto geral da caixa aberta', fotoCaixa('geral'), 'Registrar foto geral', !fotoLiberada)}
-          {p.precisaProtecao
-            ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Foto da proteção aplicada', fotoCaixa('protecao'), 'Registrar proteção', !fotoLiberada)
-            : null}
-        </section>
+        {etapa(3, 'Caixa aberta', passo3, (
+          <>
+            <p>Foto de cima, com todos os produtos à vista. Sem endereço, telefone ou documentos.</p>
+            {renderFoto(pk, { step: 'caixa_aberta', tipo: 'geral', volumeId: vol }, 'Caixa com todos os produtos', '', fotoCaixa('geral'), 'Fotografar', !fotoLiberada)}
+            {p.precisaProtecao
+              ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Proteção aplicada', 'Obrigatória neste pedido', fotoCaixa('protecao'), 'Fotografar', !fotoLiberada)
+              : null}
+          </>
+        ))}
 
-        <section className={cls.step} data-feito={passo4} data-pendente={pendenteEtapa === 'caixa_fechada'} aria-labelledby={`${pk.id}-passo-4`}>
-          <div className={cls.stepTitle}>
-            <h3 id={`${pk.id}-passo-4`}>4 · Caixa fechada, lacre e rastreio</h3>
-            <span className="badge">{passo4 ? 'Concluído' : 'Pendente'}</span>
-          </div>
-          {renderFoto(pk, { step: 'caixa_fechada', volumeId: vol }, 'Foto da caixa fechada com o lacre', lacre, 'Registrar lacre', !fotoLiberada)}
-          <form
-            className={cls.stack}
-            style={{ marginTop: 12 }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              acao.executar(() => salvarRastreioAction(p.orderId, rastreio, vol));
-            }}
-          >
-            <div className="field" style={{ marginBottom: 0 }}>
-              <label className="label" htmlFor={`rastreio-${pk.id}`}>Código de rastreio da caixa</label>
-              <input
-                className="input"
+        {etapa(4, 'Caixa fechada e lacre', passo4, (
+          <>
+            {renderFoto(pk, { step: 'caixa_fechada', volumeId: vol }, 'Caixa fechada com o lacre', '', lacre, 'Fotografar', !fotoLiberada)}
+            <form
+              style={{ marginTop: 18, maxWidth: 460 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                acao.executar(() => salvarRastreioAction(p.orderId, rastreio, vol));
+              }}
+            >
+              <TextField
                 id={`rastreio-${pk.id}`}
+                label="Código de rastreio da caixa"
                 value={rastreio}
                 onChange={(e) => setRastreioLocal((m) => ({ ...m, [pk.id]: e.target.value }))}
                 autoComplete="off"
-                aria-describedby={`rastreio-ajuda-${pk.id}`}
+                hint="Letras e números, de 8 a 30 caracteres."
                 disabled={!editavel}
               />
-              <span className="hint" id={`rastreio-ajuda-${pk.id}`}>Registrado à parte da foto. Letras e números, 8 a 30 caracteres.</span>
-            </div>
-            <div><button type="submit" className="btn btn--small" disabled={!editavel || pendente}>Salvar código de rastreio</button></div>
-          </form>
-        </section>
+              <button type="submit" className="btn" disabled={!editavel || pendente}>Salvar código</button>
+            </form>
+          </>
+        ))}
 
-        <section className={cls.step} data-feito={pk.liberado} aria-labelledby={`${pk.id}-passo-5`}>
-          <div className={cls.stepTitle}>
-            <h3 id={`${pk.id}-passo-5`}>5 · Liberar {pk.multiplo ? 'volume' : 'expedição'}</h3>
-            <span className="badge">{pk.liberado ? 'Liberada' : 'Bloqueada até completar'}</span>
-          </div>
-          {!pk.liberado ? (
+        {etapa(5, `Liberar ${nomeAcao}`, pk.liberado, (
+          !pk.liberado ? (
             <>
               {pk.faltam.length > 0 ? (
-                <ul style={{ margin: '0 0 12px', paddingLeft: 20 }} aria-label="O que falta">
-                  {pk.faltam.map((f) => <li key={f}>{f}</li>)}
-                </ul>
-              ) : null}
+                <div className={styles.larga}>
+                  <p style={{ margin: '0 0 4px' }}>Falta para liberar o envio:</p>
+                  <ul style={{ margin: '0 0 16px', paddingLeft: 20 }} aria-label="O que falta">
+                    {pk.faltam.map((f) => <li key={f}>{f}</li>)}
+                  </ul>
+                </div>
+              ) : <p>Tudo registrado. Libere para postar.</p>}
               <button
                 type="button"
                 className="btn btn--primary"
                 disabled={!editavel || pk.faltam.length > 0 || pendente}
                 onClick={() => acao.executar(() => liberarExpedicaoAction(p.orderId, vol))}
               >
-                Liberar {pk.multiplo ? 'volume' : 'expedição'}
+                Liberar {nomeAcao}
               </button>
-              <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>
-                A liberação é validada no servidor: mesmo com o botão ativo, o servidor recusa se faltar foto, conferência, lacre ou rastreio.
-              </p>
             </>
           ) : pk.enviado ? (
             <p style={{ margin: 0 }}>Enviado com o rastreio {pk.rastreio}.</p>
           ) : (
-            <>
-              <p style={{ margin: '0 0 12px' }}>Liberado. Confirme a postagem real antes de marcar como enviado.</p>
+            <div style={{ maxWidth: 460 }}>
+              <p>Confirme a postagem antes de marcar como enviado.</p>
               <form
-                className={cls.stack}
                 onSubmit={(e) => {
                   e.preventDefault();
                   acao.executar(() => marcarEnviadoAction(p.orderId, rastreio, !!postado[pk.id], vol));
                 }}
               >
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="label" htmlFor={`rastreio-envio-${pk.id}`}>Código de rastreio da postagem</label>
-                  <input className="input" id={`rastreio-envio-${pk.id}`} value={rastreio} onChange={(e) => setRastreioLocal((m) => ({ ...m, [pk.id]: e.target.value }))} autoComplete="off" />
-                </div>
-                <label className={cls.checkboxLine}>
-                  <input type="checkbox" checked={!!postado[pk.id]} onChange={(e) => setPostado((m) => ({ ...m, [pk.id]: e.target.checked }))} />
-                  Confirmo que o pacote foi postado.
-                </label>
-                <div>
-                  <button type="submit" className="btn btn--primary" disabled={!postado[pk.id] || pendente || !podeEnviar}>
-                    {pk.multiplo ? 'Marcar volume como enviado' : 'Marcar como enviado'}
-                  </button>
-                </div>
+                <TextField id={`rastreio-envio-${pk.id}`} label="Código de rastreio da postagem" value={rastreio} onChange={(e) => setRastreioLocal((m) => ({ ...m, [pk.id]: e.target.value }))} autoComplete="off" />
+                <Marcar checked={!!postado[pk.id]} onChange={(e) => setPostado((m) => ({ ...m, [pk.id]: e.target.checked }))}>Confirmo que o pacote foi postado.</Marcar>
+                <button type="submit" className="btn btn--primary" style={{ marginTop: 8 }} disabled={!postado[pk.id] || pendente || !podeEnviar}>
+                  {pk.multiplo ? 'Marcar volume como enviado' : 'Marcar como enviado'}
+                </button>
               </form>
               <form
-                className={cls.stack}
-                style={{ marginTop: 20 }}
+                style={{ marginTop: 28 }}
                 onSubmit={(e) => {
                   e.preventDefault();
                   acao.executar(() => reabrirSeparacaoAction(p.orderId, motivoReabrir[pk.id] ?? '', vol));
                 }}
               >
-                <div className="field" style={{ marginBottom: 0 }}>
-                  <label className="label" htmlFor={`motivo-reabrir-${pk.id}`}>Reabrir {pk.multiplo ? 'volume' : 'separação'} (motivo)</label>
-                  <input
-                    className="input"
-                    id={`motivo-reabrir-${pk.id}`}
-                    value={motivoReabrir[pk.id] ?? ''}
-                    onChange={(e) => setMotivoReabrir((m) => ({ ...m, [pk.id]: e.target.value }))}
-                    required
-                    minLength={3}
-                    maxLength={200}
-                  />
-                </div>
-                <div>
-                  <button type="submit" className="btn btn--small" disabled={pendente || (motivoReabrir[pk.id] ?? '').trim().length < 3}>
-                    Reabrir {pk.multiplo ? 'volume' : 'separação'}
-                  </button>
-                </div>
+                <TextField
+                  id={`motivo-reabrir-${pk.id}`}
+                  label={`Motivo para reabrir ${pk.multiplo ? 'o volume' : 'a separação'}`}
+                  value={motivoReabrir[pk.id] ?? ''}
+                  onChange={(e) => setMotivoReabrir((m) => ({ ...m, [pk.id]: e.target.value }))}
+                  required
+                  minLength={3}
+                  maxLength={200}
+                />
+                <button type="submit" className={cls.botaoFoto} disabled={pendente || (motivoReabrir[pk.id] ?? '').trim().length < 3}>
+                  Reabrir {pk.multiplo ? 'volume' : 'separação'}
+                </button>
               </form>
-            </>
-          )}
-        </section>
+            </div>
+          )
+        ), pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : 'Bloqueado')}
       </div>
     );
   }
 
   return (
-    <div className={cls.steps}>
+    <div>
       <StatusMsg aviso={acao.aviso} />
 
       {p.podeIniciar ? (
         <section className={cls.step} aria-labelledby="iniciar-sep">
-          <h3 id="iniciar-sep">Separação ainda não começou</h3>
-          <p className="muted" style={{ margin: '4px 0 12px' }}>Inicie a separação para liberar as etapas de conferência e fotos.</p>
+          <h3 id="iniciar-sep">A separação ainda não começou</h3>
+          <p>Inicie para liberar a conferência e as fotos.</p>
           <button type="button" className="btn btn--primary" disabled={pendente} onClick={() => acao.executar(() => iniciarSeparacaoAction(p.orderId))}>
             Iniciar separação
           </button>
@@ -501,26 +481,36 @@ export function PackingFlow(p: PackingFlowProps) {
       {p.pacotes.map((pk) => renderVolume(pk))}
 
       <section className={cls.step} aria-labelledby="passo-6">
-        <div className={cls.stepTitle}>
-          <h3 id="passo-6">6 · Consulta restrita</h3>
-          <span className="badge">Só registro de acessos</span>
-        </div>
-        <p className="muted" style={{ margin: 0 }}>
-          A consulta fica registrada com operador e horário. Originais das fotos ficam em área privada (pendência de armazenamento).
+        <h3 id="passo-6">6. Consulta restrita</h3>
+        <p>
+          As fotos só aparecem aqui, para gestão e expedição. Cada consulta fica registrada.
+          {p.fotosEmPrevia ? ' Nesta versão de teste, elas ficam guardadas só até o sistema reiniciar.' : ''}
         </p>
-        <div className={cls.actions} style={{ marginTop: 12 }}>
-          <button type="button" className="btn btn--small" disabled={pendente} onClick={() => acao.executar(() => registrarConsultaAction(p.orderId))}>
-            Registrar consulta deste registro
-          </button>
-        </div>
+        <button type="button" className={cls.botaoFoto} disabled={pendente} onClick={() => acao.executar(() => registrarConsultaAction(p.orderId))}>
+          Registrar consulta
+        </button>
         {p.acessos.length > 0 ? (
-          <ol className={cls.history} aria-label="Últimas consultas">
-            {p.acessos.map((a, idx) => (
-              <li key={`${a.at}-${idx}`}><time dateTime={a.at}>{dataHora(a.at)} · {a.actor}</time>Registro de expedição consultado.</li>
-            ))}
+          <ol className={styles.history} aria-label="Últimas consultas">
+            {p.acessos.map((a, idx) => <li key={`${a.at}-${idx}`}><time dateTime={a.at}>{dataHora(a.at)}</time>{a.actor}</li>)}
           </ol>
         ) : null}
       </section>
+
+      <dialog
+        ref={janela}
+        className={cls.ampliada}
+        aria-label={ampliada?.titulo ?? 'Foto ampliada'}
+        onClose={() => setAmpliada(null)}
+        onClick={(e) => { if (e.target === janela.current) janela.current?.close(); }}
+      >
+        {ampliada ? (
+          <>
+            <div><p>{ampliada.titulo}</p><CloseButton onClick={() => janela.current?.close()} label="Fechar foto" /></div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={ampliada.src} alt={ampliada.titulo} />
+          </>
+        ) : null}
+      </dialog>
     </div>
   );
 }

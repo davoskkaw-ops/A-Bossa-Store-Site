@@ -1,190 +1,139 @@
 import Link from 'next/link';
 import { read } from '@/lib/data/repository';
 import { exigirGestao } from '@/components/admin/access';
-import { Aviso, Badge, PageHead } from '@/components/admin/ui';
+import { Aviso, Badge, BadgeSituacao, LinhaResolver, METODO_LABEL, PageHead, Vazio } from '@/components/admin/ui';
 import { SalesChart } from '@/components/admin/SalesChart';
+import { SeletorPeriodo } from '@/components/admin/SeletorPeriodo';
+import { Icone, type NomeIcone } from '@/components/admin/icones';
 import { dataHora, reais } from '@/components/admin/format';
+import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { regraLucroTexto } from '@/lib/domain/finance';
-import {
-  contagensParaResolver,
-  resumoPeriodo,
-  serieDiaria,
-} from '@/lib/services/admin-catalog';
+import { contagensParaResolver, resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
 import styles from './admin.module.css';
 
 export const metadata = { title: 'Visão geral' };
 
-const PERIODOS = [7, 30, 90] as const;
-
 export default async function VisaoGeral({ searchParams }: { searchParams: Promise<{ periodo?: string; comparar?: string }> }) {
   await exigirGestao();
   const sp = await searchParams;
-  const dias = (PERIODOS as readonly number[]).includes(Number(sp.periodo)) ? Number(sp.periodo) : 7;
+  const periodo = lerPeriodo(sp.periodo) ?? 'hoje';
   const comparar = sp.comparar === '1';
   const agora = new Date();
 
   const dados = await read((s) => ({
-    resumo: resumoPeriodo(s, agora, dias, s.settings.feesPercent ?? 0),
+    resumo: resumoPeriodo(s, agora, diasDoPeriodo(periodo, agora), s.settings.feesPercent ?? 0),
     taxas: s.settings.feesPercent ?? 0,
     serie: serieDiaria(s, agora, 7),
     serieAnterior: serieDiaria(s, new Date(agora.getTime() - 7 * 86_400_000), 7),
     para: contagensParaResolver(s),
-    limiar: s.settings.lowStockThreshold,
-    atualizado: agora.toISOString(),
+    recentes: [...s.orders]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number - a.number)
+      .slice(0, 3)
+      .map((o) => ({
+        id: o.id,
+        number: o.number,
+        cliente: o.customerName,
+        metodo: o.payment.method,
+        pagamento: o.payment.status,
+        expedicao: o.fulfillment,
+        conciliacao: o.reconciliationNeeded,
+        totalCents: o.totalCents,
+      })),
   }));
   const { resumo, serie, para } = dados;
-  const comunicacao = await read((s) => {
-    const alertas = s.audit.filter((a) => a.area === 'integracoes');
-    return {
-      avisosComErro: alertas.length,
-      ultimos: alertas.slice(-5).reverse(),
-      pixAguardando: s.orders.filter((o) => o.payment.method === 'pix' && o.payment.status === 'pendente').length,
-    };
-  });
-  const linkPedidos = (extra = '') => `/admin/pedidos?periodo=${dias}${extra}`;
+  const fila = (extra = '') => `/admin/pedidos?periodo=${periodo}${extra}`;
+  const pagos = fila('&pagamento=aprovado');
+  const indicadores: { rotulo: string; valor: string; icone: NomeIcone; href: string; incompleto?: boolean }[] = [
+    { rotulo: 'Vendas', valor: reais(resumo.vendasCents), icone: 'carrinho', href: pagos },
+    { rotulo: 'Pedidos', valor: String(resumo.pedidos), icone: 'sacola', href: fila() },
+    { rotulo: 'Ticket médio', valor: resumo.ticketMedioCents === null ? 'Sem vendas' : reais(resumo.ticketMedioCents), icone: 'barras', href: pagos },
+    { rotulo: 'Lucro estimado', valor: reais(resumo.lucroCents), icone: 'moedas', href: pagos, incompleto: resumo.lucroIncompleto },
+  ];
 
   return (
     <>
-      <PageHead
-        titulo="Visão geral"
-        texto="Números do período e o que precisa de ação hoje. Cada contagem abre a mesma fila filtrada."
-      >
-        <nav aria-label="Período" className={styles.navRow}>
-          {PERIODOS.map((d) => (
-            <Link
-              key={d}
-              href={`/admin?periodo=${d}`}
-              className="btn btn--small"
-              aria-current={d === dias ? 'true' : undefined}
-              data-periodo={d}
-              style={d === dias ? { background: 'var(--cafe)', color: 'var(--marfim)' } : undefined}
-            >
-              Últimos {d} dias
-            </Link>
-          ))}
-        </nav>
+      <PageHead titulo="Visão geral">
+        <SeletorPeriodo base="/admin" valor={periodo} opcoes={PERIODOS.map((p) => ({ valor: p, rotulo: PERIODO_LABEL[p] }))} />
+        <Link className="btn btn--primary" href="/admin/produtos/novo"><Icone nome="mais" className={styles.mais} />Novo produto</Link>
       </PageHead>
 
-      <section aria-labelledby="kpi-titulo" className={styles.section} style={{ marginTop: 0 }}>
-        <h2 id="kpi-titulo" className="sr-only">Indicadores do período</h2>
-        <div className="kpis">
-          <Link href={linkPedidos()} className="kpi">
-            <span className="kpi__value">{resumo.pedidos}</span>
-            <span className="kpi__label">Pedidos criados</span>
-          </Link>
-          <Link href={linkPedidos('&pagamento=aprovado')} className="kpi">
-            <span className="kpi__value">{reais(resumo.vendasCents)}</span>
-            <span className="kpi__label">Vendas (pagos: {resumo.pagos})</span>
-          </Link>
-          <Link href={linkPedidos('&pagamento=aprovado')} className="kpi">
-            <span className="kpi__value">{resumo.ticketMedioCents === null ? '—' : reais(resumo.ticketMedioCents)}</span>
-            <span className="kpi__label">Ticket médio</span>
-          </Link>
-          <Link href={linkPedidos('&pagamento=aprovado')} className="kpi">
-            <span className="kpi__value">{reais(resumo.lucroCents)}</span>
-            <span className="kpi__label">
-              Lucro estimado {resumo.lucroIncompleto ? <Badge tom="alerta">incompleto</Badge> : null}
-            </span>
-          </Link>
+      <section aria-labelledby="kpi-titulo">
+        <h2 id="kpi-titulo" className="sr-only">Indicadores do período: {PERIODO_LABEL[periodo]}</h2>
+        <div className={styles.indicadores} data-quatro="">
+          {indicadores.map((i) => (
+            <Link key={i.rotulo} href={i.href} className={styles.indicador}>
+              <span className={styles.indicadorRotulo}><Icone nome={i.icone} />{i.rotulo}</span>
+              <span className={styles.indicadorValor}>{i.valor}</span>
+              {i.incompleto ? <span><Badge tom="alerta">Incompleto</Badge></span> : null}
+            </Link>
+          ))}
         </div>
-        <p className="muted" style={{ fontSize: 13 }}>{regraLucroTexto(dados.taxas)}</p>
         {resumo.lucroIncompleto ? (
-          <Aviso tipo="alerta" titulo="Lucro incompleto">
-            Falta custo unitário em: {resumo.produtosSemCusto.join(', ')}. O valor mostrado é parcial. Preencha o custo em
-            Produtos para fechar o cálculo. As taxas e a margem ficam em Financeiro.
-          </Aviso>
+          <div style={{ marginTop: 16 }}>
+            <Aviso titulo="Lucro incompleto">
+              Falta o custo de: {resumo.produtosSemCusto.join(', ')}. O valor mostrado é parcial. Preencha o custo em{' '}
+              <Link href="/admin/produtos" className={styles.link}>Produtos</Link>.
+            </Aviso>
+          </div>
         ) : null}
       </section>
 
-      <section aria-labelledby="resolver-titulo" className={styles.section}>
-        <h2 id="resolver-titulo">Para resolver hoje</h2>
-        <div className={styles.resolver}>
-          <Link href="/admin/expedicao" className={styles.resolverItem}>
-            <span>
-              <strong>Pedidos para enviar</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 14 }}>Pagos, sem conciliação, ainda não enviados.</span>
-            </span>
-            <span className={styles.resolverNum} aria-label={`${para.paraEnviar} pedidos`}>{para.paraEnviar}</span>
-          </Link>
-          <Link href="/admin/produtos?estoque=baixo" className={styles.resolverItem}>
-            <span>
-              <strong>Produtos com estoque baixo</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 14 }}>
-                Disponível igual ou abaixo de {dados.limiar} unidades em alguma variação.
-              </span>
-            </span>
-            <span className={styles.resolverNum} aria-label={`${para.estoqueBaixo} produtos`}>{para.estoqueBaixo}</span>
-          </Link>
-          <Link href="/admin/atendimento?status=aberta" className={styles.resolverItem}>
-            <span>
-              <strong>Mensagens sem resposta</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 14 }}>Mensagens de clientes aguardando a equipe.</span>
-            </span>
-            <span className={styles.resolverNum} aria-label={`${para.mensagensSemResposta} mensagens`}>{para.mensagensSemResposta}</span>
-          </Link>
-          <Link href="/admin/pedidos?pagamento=conciliacao" className={styles.resolverItem}>
-            <span>
-              <strong>Pagamentos em conciliação</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 14 }}>Chegaram depois da liberação do estoque ou com valor divergente.</span>
-            </span>
-            <span className={styles.resolverNum} aria-label={`${para.conciliacao} pedidos`}>{para.conciliacao}</span>
-          </Link>
-        </div>
-      </section>
+      <div className={styles.duasPartes}>
+        <section aria-labelledby="grafico-titulo" className={styles.quadro}>
+          <div className={styles.quadroTopo}>
+            <h2 id="grafico-titulo">Vendas nos últimos 7 dias</h2>
+            <Link href={`/admin?periodo=${periodo}${comparar ? '' : '&comparar=1'}`} scroll={false} className={styles.linkAcao}>
+              {comparar ? 'Ocultar comparação' : 'Comparar períodos'}
+            </Link>
+          </div>
+          <SalesChart pontos={serie} titulo="Vendas nos últimos 7 dias" anterior={comparar ? dados.serieAnterior : undefined} />
+        </section>
 
-      <section aria-labelledby="pagamentos-titulo" className={styles.section}>
-        <h2 id="pagamentos-titulo">Pagamentos e comunicação</h2>
-        <div className={styles.resolver}>
-          <Link href="/admin/pedidos?pagamento=pendente" className={styles.resolverItem}>
-            <span>
-              <strong>Pix aguardando pagamento</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 14 }}>Pedidos Pix ainda não pagos. Vencidos viram expirados.</span>
-            </span>
-            <span className={styles.resolverNum} aria-label={`${comunicacao.pixAguardando} pedidos`}>{comunicacao.pixAguardando}</span>
-          </Link>
-          <div className={styles.resolverItem}>
-            <span>
-              <strong>Avisos de pagamento com erro</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 14 }}>
-                Assinatura inválida, consulta que falhou ou aviso sem pedido. Quando a consulta falha, o provedor reenvia.
-              </span>
-            </span>
-            <span className={styles.resolverNum} aria-label={`${comunicacao.avisosComErro} avisos`}>{comunicacao.avisosComErro}</span>
-          </div>
-          <div className={styles.resolverItem}>
-            <span>
-              <strong>Envios de e-mail que falharam</strong>
-              <span className="muted" style={{ display: 'block', fontSize: 14 }}>
-                O envio de e-mail ainda não está ligado nesta prévia, então não há falhas para mostrar.
-              </span>
-            </span>
-            <span className={styles.resolverNum} aria-label="0 envios">0</span>
-          </div>
-        </div>
-        {comunicacao.ultimos.length > 0 ? (
-          <ul className="muted" style={{ fontSize: 14 }}>
-            {comunicacao.ultimos.map((a) => (
-              <li key={`${a.at}-${a.text}`}>
-                {dataHora(a.at)}: {a.text}
-              </li>
-            ))}
+        <section aria-labelledby="resolver-titulo" className={styles.quadro}>
+          <h2 id="resolver-titulo">Para resolver hoje</h2>
+          <ul className={styles.resolver} style={{ marginTop: 10 }}>
+            <LinhaResolver numero={para.paraEnviar} unidade="pedidos" texto="Pedidos para enviar" href={`/admin/expedicao?periodo=${periodo}`} />
+            <LinhaResolver numero={para.estoqueBaixo} unidade="produtos" texto="Produtos com estoque baixo" href={`/admin/produtos?estoque=baixo&periodo=${periodo}`} />
+            <LinhaResolver numero={para.mensagensSemResposta} unidade="mensagens" texto="Mensagens sem resposta" href={`/admin/atendimento?status=aberta&periodo=${periodo}`} />
+            {para.conciliacao > 0 ? (
+              <LinhaResolver numero={para.conciliacao} unidade="pedidos" texto="Pagamentos em conciliação" href="/admin/pedidos?pagamento=conciliacao" />
+            ) : null}
           </ul>
-        ) : null}
+        </section>
+      </div>
+
+      <section aria-labelledby="recentes-titulo" className={styles.quadro} style={{ marginTop: 20 }}>
+        <div className={styles.quadroTopo}>
+          <h2 id="recentes-titulo">Pedidos recentes</h2>
+          <Link href="/admin/pedidos" className={styles.linkAcao}>Ver todos</Link>
+        </div>
+        {dados.recentes.length === 0 ? <Vazio>Nenhum pedido ainda.</Vazio> : (
+          <table className={styles.tabela}>
+            <thead>
+              <tr>
+                <th scope="col">Pedido</th>
+                <th scope="col">Cliente</th>
+                <th scope="col">Pagamento</th>
+                <th scope="col">Situação</th>
+                <th scope="col">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {dados.recentes.map((o) => (
+                <tr key={o.id}>
+                  <td><Link href={`/admin/pedidos/${o.id}`} aria-label={`Pedido ${o.number}`}>#{o.number}</Link></td>
+                  <td data-rotulo="Cliente">{o.cliente}</td>
+                  <td data-rotulo="Pagamento">{METODO_LABEL[o.metodo]}</td>
+                  <td data-rotulo="Situação"><span><BadgeSituacao pagamento={o.pagamento} expedicao={o.expedicao} conciliacao={o.conciliacao} /></span></td>
+                  <td data-rotulo="Total" style={{ fontVariantNumeric: 'tabular-nums' }}>{reais(o.totalCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
 
-      <section aria-labelledby="grafico-titulo" className={styles.section}>
-        <h2 id="grafico-titulo">Últimos 7 dias</h2>
-        <p>
-          <Link href={comparar ? `/admin?periodo=${dias}` : `/admin?periodo=${dias}&comparar=1`} className="btn btn--small">
-            {comparar ? 'Ocultar período anterior' : 'Comparar com os 7 dias anteriores'}
-          </Link>
-        </p>
-        <SalesChart pontos={serie} titulo="Vendas por dia" anterior={comparar ? dados.serieAnterior : undefined} />
-      </section>
-
-      <p className="muted" style={{ marginTop: 24, fontSize: 13 }}>
-        Atualizado em {dataHora(dados.atualizado)}. Horário de Recife.
-      </p>
+      <p className={styles.nota}>{regraLucroTexto(dados.taxas)} Atualizado em {dataHora(agora.toISOString())}, horário de Recife.</p>
     </>
   );
 }

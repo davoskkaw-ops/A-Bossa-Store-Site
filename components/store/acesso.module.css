@@ -84,11 +84,11 @@
 }
 
 .googleBotao:disabled span {
-  opacity: 0.56;
+  opacity: 0.74;
 }
 
 .googleBotao:disabled svg {
-  opacity: 0.62;
+  opacity: 0.8;
 }
 
 .googleAviso {

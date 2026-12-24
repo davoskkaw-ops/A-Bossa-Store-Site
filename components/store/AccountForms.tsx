@@ -4,11 +4,13 @@
 import { useActionState, useState } from 'react';
 import { changePasswordAction, updateNameAction, type AccountState } from '@/app/actions/conta';
 import { TextField } from './Field';
+import { enviarSemLimpar } from './conta-envio';
+import styles from './conta.module.css';
 
 export function NameForm({ initialName }: { initialName: string }) {
   const [state, formAction, pending] = useActionState<AccountState, FormData>(updateNameAction, {});
   return (
-    <form action={formAction} className="panel" aria-labelledby="titulo-nome" noValidate>
+    <form action={formAction} onSubmit={enviarSemLimpar(formAction)} className={styles.formulario} aria-labelledby="titulo-nome" noValidate>
       <h2 id="titulo-nome" className="h3">
         Nome
       </h2>
@@ -21,12 +23,12 @@ export function NameForm({ initialName }: { initialName: string }) {
         defaultValue={state.values?.name ?? initialName}
         error={state.errors?.name}
       />
-      <div className="row">
+      <div className={styles.acoes}>
         <button type="submit" className="btn btn--primary" disabled={pending} aria-busy={pending || undefined}>
           {pending ? 'Salvando…' : 'Salvar nome'}
         </button>
         {state.message ? (
-          <p role="status" className={state.ok ? 'hint' : 'field-error'}>
+          <p role="status" className={state.ok ? styles.mensagem : styles.mensagemErro}>
             {state.message}
           </p>
         ) : null}
@@ -35,6 +37,7 @@ export function NameForm({ initialName }: { initialName: string }) {
   );
 }
 
+/** Senha com o rótulo dentro do campo e o botão de mostrar ou ocultar à direita, dentro do mesmo campo. */
 function PasswordField({
   id,
   label,
@@ -52,30 +55,30 @@ function PasswordField({
 }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="field">
-      <div className="row row--between">
-        <label htmlFor={id} className="label">
-          {label}
-        </label>
-        <button
-          type="button"
-          className="btn btn--ghost btn--small"
-          aria-pressed={show}
-          onClick={() => setShow((v) => !v)}
-        >
-          {show ? 'Ocultar senha' : 'Mostrar senha'}
-        </button>
-      </div>
+    <div className={`field field--flutua ${styles.senha}`}>
       <input
         id={id}
         name={name}
         className="input"
         type={show ? 'text' : 'password'}
+        placeholder=" "
         autoComplete={autoComplete}
         spellCheck={false}
         aria-invalid={error ? true : undefined}
         aria-describedby={[hint ? `${id}-dica` : '', error ? `${id}-erro` : ''].filter(Boolean).join(' ') || undefined}
       />
+      <label htmlFor={id} className="label">
+        {label}
+      </label>
+      <button
+        type="button"
+        className={styles.senhaBotao}
+        aria-label={`${show ? 'Ocultar' : 'Mostrar'} ${label.toLowerCase()}`}
+        aria-controls={id}
+        onClick={() => setShow((v) => !v)}
+      >
+        {show ? 'Ocultar' : 'Mostrar'}
+      </button>
       {hint ? (
         <p id={`${id}-dica`} className="hint">
           {hint}
@@ -93,7 +96,7 @@ function PasswordField({
 export function PasswordForm() {
   const [state, formAction, pending] = useActionState<AccountState, FormData>(changePasswordAction, {});
   return (
-    <form action={formAction} className="panel" aria-labelledby="titulo-senha" noValidate>
+    <form action={formAction} className={styles.formulario} aria-labelledby="titulo-senha" noValidate>
       <h2 id="titulo-senha" className="h3">
         Trocar senha
       </h2>
@@ -119,12 +122,12 @@ export function PasswordForm() {
         autoComplete="new-password"
         error={state.errors?.confirma}
       />
-      <div className="row">
-        <button type="submit" className="btn btn--primary" disabled={pending} aria-busy={pending || undefined}>
+      <div className={styles.acoes}>
+        <button type="submit" className="btn" disabled={pending} aria-busy={pending || undefined}>
           {pending ? 'Salvando…' : 'Trocar senha'}
         </button>
         {state.message ? (
-          <p role="status" className={state.ok ? 'hint' : 'field-error'}>
+          <p role="status" className={state.ok ? styles.mensagem : styles.mensagemErro}>
             {state.message}
           </p>
         ) : null}

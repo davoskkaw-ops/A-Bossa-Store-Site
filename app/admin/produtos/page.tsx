@@ -1,7 +1,11 @@
 import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
-import { Badge, PageHead, Vazio } from '@/components/admin/ui';
-import { dataHora } from '@/components/admin/format';
+import { Badge, PageHead, Peca, Vazio, Voltar } from '@/components/admin/ui';
+import { dataHora, reais } from '@/components/admin/format';
+import { Icone } from '@/components/admin/icones';
+import { lerPeriodo } from '@/components/admin/periodo';
+import { SelectField, TextField } from '@/components/store/Field';
+import { srcPrincipal } from '@/lib/domain/fotos';
 import { produtoTemEstoqueBaixo, PRODUCT_STATUS_LABEL } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
 import { availableOf } from '@/lib/domain/stock';
@@ -10,7 +14,7 @@ import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Produtos' };
 
-type SP = { q?: string; status?: string; estoque?: string };
+type SP = { q?: string; status?: string; estoque?: string; periodo?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
 export default async function Produtos({ searchParams }: { searchParams: Promise<SP> }) {
@@ -19,6 +23,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
   const q = um(sp.q).slice(0, 80);
   const status = um(sp.status);
   const estoque = um(sp.estoque);
+  const periodo = lerPeriodo(um(sp.periodo));
 
   const lista = await read((s) => {
     const limiar = s.settings.lowStockThreshold;
@@ -30,10 +35,11 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
       .map((p) => ({
         id: p.id,
         name: p.name,
+        src: srcPrincipal(p.images),
+        preco: p.priceCents,
         brand: p.brand,
         status: p.status,
         variantes: p.variants.length,
-        fisico: p.variants.reduce((acc, v) => acc + v.stock, 0),
         disponivel: p.variants.reduce((acc, v) => acc + availableOf(v), 0),
         baixo: produtoTemEstoqueBaixo(p, limiar),
         pedidos: s.orders.filter((o) => o.items.some((i) => i.productId === p.id)).length,
@@ -44,68 +50,63 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
 
   return (
     <>
-      <PageHead titulo="Produtos" texto="Cadastro, preço, status e variações. Produto com pedidos é arquivado, nunca apagado.">
-        <Link className="btn btn--primary" href="/admin/produtos/novo">Novo produto</Link>
+      {periodo ? <Voltar href={`/admin?periodo=${periodo}`}>Visão geral</Voltar> : null}
+      <PageHead titulo="Produtos">
+        <Link className="btn btn--primary" href="/admin/produtos/novo"><Icone nome="mais" className={styles.mais} />Novo produto</Link>
       </PageHead>
 
-      <form method="get" role="search" className={styles.toolbar} aria-label="Filtrar produtos">
-        <div className="field">
-          <label className="label" htmlFor="q">Buscar</label>
-          <input className="input" id="q" name="q" type="search" defaultValue={q} placeholder="Título, marca ou SKU" />
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="status">Status</label>
-          <select className="select" id="status" name="status" defaultValue={status}>
-            <option value="">Todos</option>
-            {Object.entries(PRODUCT_STATUS_LABEL).map(([k, rotulo]) => <option key={k} value={k}>{rotulo}</option>)}
-          </select>
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="estoque">Estoque</label>
-          <select className="select" id="estoque" name="estoque" defaultValue={estoque}>
-            <option value="">Todos</option>
-            <option value="baixo">Estoque baixo</option>
-          </select>
-        </div>
-        <button type="submit" className="btn btn--primary">Filtrar</button>
+      <form method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar produtos">
+        <TextField id="q" name="q" type="search" label="Título, marca ou código" defaultValue={q} />
+        <SelectField id="status" name="status" label="Situação" defaultValue={status}>
+          <option value="">Todas</option>
+          {Object.entries(PRODUCT_STATUS_LABEL).map(([k, rotulo]) => <option key={k} value={k}>{rotulo}</option>)}
+        </SelectField>
+        <SelectField id="estoque" name="estoque" label="Estoque" defaultValue={estoque}>
+          <option value="">Todos</option>
+          <option value="baixo">Estoque baixo</option>
+        </SelectField>
+        <button type="submit" className="btn">Filtrar</button>
       </form>
 
+      <p className={styles.contagem} aria-live="polite">{lista.length} {lista.length === 1 ? 'produto' : 'produtos'}</p>
+
       {lista.length === 0 ? (
-        <Vazio>Nenhum produto com estes filtros. <Link href="/admin/produtos">Limpar filtros</Link>.</Vazio>
+        <Vazio>Nenhum produto com estes filtros. <Link href="/admin/produtos">Ver todos os produtos</Link></Vazio>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="sr-only">Produtos cadastrados</caption>
-            <thead>
-              <tr>
-                <th scope="col">Produto</th>
-                <th scope="col">Status</th>
-                <th scope="col" className="num">Variações</th>
-                <th scope="col" className="num">Estoque físico</th>
-                <th scope="col" className="num">Disponível</th>
-                <th scope="col">Atualizado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {lista.map((p) => (
-                <tr key={p.id}>
-                  <td>
-                    <Link href={`/admin/produtos/${p.id}`}>{p.name}</Link>
-                    <span className="muted" style={{ display: 'block', fontSize: 13 }}>{p.brand}{p.pedidos ? ` · ${p.pedidos} pedido(s)` : ''}</span>
-                  </td>
-                  <td>
+        <table className={styles.tabela}>
+          <caption className="sr-only">Produtos cadastrados</caption>
+          <thead>
+            <tr>
+              <th scope="col">Produto</th>
+              <th scope="col">Situação</th>
+              <th scope="col" className="num">Preço</th>
+              <th scope="col" className="num">Variações</th>
+              <th scope="col" className="num">Disponível</th>
+              <th scope="col">Atualizado</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lista.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  <Peca src={p.src} nome={p.name} href={`/admin/produtos/${p.id}`}>
+                    {p.brand}{p.pedidos ? `, ${p.pedidos} ${p.pedidos === 1 ? 'pedido' : 'pedidos'}` : ''}
+                  </Peca>
+                </td>
+                <td data-rotulo="Situação">
+                  <span className={styles.selos}>
                     <Badge tom={p.status === 'publicado' ? 'ok' : 'neutro'}>{PRODUCT_STATUS_LABEL[p.status]}</Badge>
-                    {p.baixo ? <> <Badge tom="alerta">Estoque baixo</Badge></> : null}
-                  </td>
-                  <td className="num">{p.variantes}</td>
-                  <td className="num">{p.fisico}</td>
-                  <td className="num">{p.disponivel}</td>
-                  <td>{dataHora(p.atualizado)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                    {p.baixo ? <Badge tom="alerta">Estoque baixo</Badge> : null}
+                  </span>
+                </td>
+                <td className="num" data-rotulo="Preço">{reais(p.preco)}</td>
+                <td className="num" data-rotulo="Variações">{p.variantes}</td>
+                <td className="num" data-rotulo="Disponível">{p.disponivel}</td>
+                <td data-rotulo="Atualizado">{dataHora(p.atualizado)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </>
   );

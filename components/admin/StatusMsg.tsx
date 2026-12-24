@@ -1,7 +1,8 @@
 'use client';
 
 import cls from './admin.module.css';
-import { ROTULO_ETAPA, type Aviso } from './useAcao';
+import { ROTULO_ETAPA } from './etapas';
+import type { Aviso } from './useAcao';
 
 /** Mensagem de resultado. Sucesso e erro são anunciados a leitores de tela; erro indica a etapa pendente. */
 export function StatusMsg({ aviso }: { aviso: Aviso }) {

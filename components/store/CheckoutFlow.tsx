@@ -167,6 +167,14 @@ function Visto() {
   );
 }
 
+function Sinal({ aberto }: { aberto: boolean }) {
+  return (
+    <svg viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+      <path d={aberto ? 'M3 9h12' : 'M3 9h12M9 3v12'} />
+    </svg>
+  );
+}
+
 function Seta() {
   return (
     <svg viewBox="0 0 14 14" aria-hidden="true" focusable="false">
@@ -371,6 +379,8 @@ export function CheckoutFlow({
       });
       // A sacola só é esvaziada quando o pagamento é confirmado (ver pedido/[id]).
       if (result.ok) {
+        // O pedido abre sempre do alto: sem isto, uma rolagem curta deixaria o título sob o cabeçalho fixo.
+        window.scrollTo({ top: 0, behavior: 'instant' });
         router.push(`/pedido/${result.orderId}`);
         return;
       }
@@ -479,11 +489,13 @@ export function CheckoutFlow({
         ? 'entrega'
         : null;
 
-  const nomeDaEtapa = ETAPAS[step - 1].nome;
+  // A primeira tela abre com o título da compra; as seguintes, com o nome da etapa (guia, página 13, telas A e B).
+  const nomeDaEtapa = step === 1 ? 'Finalizar compra' : ETAPAS[step - 1].nome;
+  const Titulo = step === 1 ? 'h1' : 'h2';
 
   return (
     <div className={s.pagina}>
-      <h1 className="sr-only">Finalizar compra</h1>
+      {step !== 1 ? <h1 className="sr-only">Finalizar compra</h1> : null}
 
       <aside className={s.pedido} aria-labelledby="seu-pedido-titulo">
         <h2 id="seu-pedido-titulo" className={`h2 ${s.pedidoTitulo}`}>
@@ -595,13 +607,14 @@ export function CheckoutFlow({
           </ol>
         </nav>
 
-        <h2 ref={titulo} id="etapa-titulo" className={`h1 ${s.etapaTitulo}`} tabIndex={-1}>
+        <Titulo ref={titulo} id="etapa-titulo" className={`h1 ${s.etapaTitulo}`} tabIndex={-1}>
           <span className="sr-only">Etapa {step} de 3: </span>
           {nomeDaEtapa}
-        </h2>
+        </Titulo>
 
         {step === 1 ? (
           <form onSubmit={continueFromDados} noValidate aria-labelledby="etapa-titulo">
+            <h2 className={s.rotulo}>Contato</h2>
             <p className={s.conta}>
               Conta confirmada: <strong>{userName}</strong>
               {userEmail ? ` · ${userEmail}` : ''}
@@ -909,7 +922,7 @@ export function CheckoutFlow({
                   Cupom de desconto
                   {cupomValendo && !cupomAberto ? `: ${cupom.toUpperCase()}` : ''}
                 </span>
-                <span aria-hidden="true">{cupomAberto ? '−' : '+'}</span>
+                <Sinal aberto={cupomAberto} />
               </button>
               <div id="cupom-checkout-area" className={s.cupomCorpo} hidden={!cupomAberto}>
                 {cupomValendo ? (

@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { BRAND } from '@/lib/config/brand';
-import { ProductArt } from '@/components/ui/ProductArt';
-import styles from '@/components/store/store.module.css';
+import { Foto, FotoDirigida } from '@/components/ui/Foto';
+import styles from '@/components/store/institucional.module.css';
 
 export const metadata: Metadata = {
   title: 'Sobre a marca',
@@ -10,38 +10,49 @@ export const metadata: Metadata = {
   alternates: { canonical: '/sobre' },
 };
 
-// Faixa editorial 55/45 (guia, página "Sobre"): a imagem ocupa a esquerda e o texto a direita, sem metade vazia.
+// Retrato editorial com título e texto curto ao lado (celular: empilhados), e a roupa logo abaixo.
 export default function SobrePage() {
   return (
-    <section className="section container" aria-labelledby="sobre-titulo">
-      <p className="eyebrow">{BRAND.established}</p>
-      <h1 id="sobre-titulo" className="h1">
-        Sobre a Bossa
-      </h1>
-      <div className={styles.sobreFaixa}>
-        <div className={styles.sobreMidia} aria-hidden="true">
-          <ProductArt art="blazer" tone="linho" />
+    <>
+      <section className={styles.sobreFaixa} aria-labelledby="sobre-titulo">
+        <FotoDirigida
+          estreita="/fotos/home/a-bossa-retrato"
+          ampla="/fotos/home/a-bossa"
+          corte={640}
+          alt="Homem de camisa de linho clara, com relógio de pulseira de couro, apoia o rosto na mão"
+          className={styles.sobreFoto}
+          priority
+        />
+        <div className={styles.sobreTexto}>
+          <h1 id="sobre-titulo" className={`h1 ${styles.sobreTitulo}`}>
+            Sobre a Bossa
+          </h1>
+          <p>{BRAND.tagline}</p>
         </div>
-        <div className={styles.prose}>
-          <p className="lead">{BRAND.tagline}</p>
+      </section>
+      <section className={`${styles.pagina} ${styles.sobreHistoria}`} aria-label="A loja">
+        <div className={styles.texto}>
           <p>
-            A Bossa é uma loja de moda feminina, masculina e unissex, com relógios, perfumes e acessórios. A marca
-            começou em 2026 e opera a partir do Recife.
+            A Bossa é uma loja de moda feminina, masculina e unissex, com relógios, perfumes e acessórios. A marca começou
+            em 2026, no Recife.
           </p>
-          <p>
-            As peças são pensadas para compor um look inteiro. Cada variação de cor, tamanho e volume tem o seu próprio
-            estoque, e o preço e o frete são confirmados antes do pagamento.
-          </p>
-          <div className="row" style={{ marginTop: 24 }}>
+          <p>As peças são pensadas para compor um look inteiro.</p>
+          <div className={styles.acoes}>
             <Link href="/novidades" className="btn btn--primary">
               Ver novidades
             </Link>
-            <Link href="/ajuda" className="btn btn--ghost">
+            <Link href="/ajuda#contato" className={styles.link}>
               Fale conosco
             </Link>
           </div>
         </div>
-      </div>
-    </section>
+        <Foto
+          src="/fotos/blazer-de-linho/cadeira"
+          alt="Blazer de linho apoiado no encosto de uma cadeira"
+          className={styles.sobrePeca}
+          sizes="(min-width: 860px) 54vw, 92vw"
+        />
+      </section>
+    </>
   );
 }

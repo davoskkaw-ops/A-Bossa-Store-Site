@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
+import { GradeDePecas } from '@/components/store/GradeDePecas';
 import { ProductCard } from '@/components/store/ProductCard';
 import { loadFavoriteProducts } from '@/components/store/data';
-import styles from '@/components/store/store.module.css';
+import styles from '@/components/store/conta.module.css';
 
 export const metadata: Metadata = { title: 'Favoritos', robots: { index: false, follow: false } };
 
@@ -12,22 +13,22 @@ export default async function FavoritosPage() {
   const products = await loadFavoriteProducts(user.id);
 
   return (
-    <div className={styles.stack}>
-      <h1 className="h2">Favoritos</h1>
+    <>
+      <h1 className={`h1 ${styles.titulo}`}>Favoritos</h1>
       {products.length === 0 ? (
-        <div className="notice">
-          <p>Nenhuma peça salva. Toque no coração na página de cada peça para guardar aqui.</p>
-          <Link href="/feminino" className="btn btn--small">
-            Ver o catálogo
+        <div className={styles.vazio}>
+          <p>Nenhuma peça salva. Toque no coração na página de uma peça para guardar aqui.</p>
+          <Link href="/novidades" className="btn btn--primary">
+            Ver novidades
           </Link>
         </div>
       ) : (
-        <ul className="grid-products" role="list">
-          {products.map((p) => (
-            <ProductCard key={p.id} product={p} />
+        <GradeDePecas rotulo="Peças favoritas">
+          {products.map((p, i) => (
+            <ProductCard key={p.id} product={p} nivel={2} prioridade={i < 4} />
           ))}
-        </ul>
+        </GradeDePecas>
       )}
-    </div>
+    </>
   );
 }

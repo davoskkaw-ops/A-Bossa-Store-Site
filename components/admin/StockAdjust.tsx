@@ -2,6 +2,8 @@
 
 import { useState, useTransition } from 'react';
 import cls from './admin.module.css';
+import { SelectField, TextField } from '@/components/store/Field';
+import { AreaField } from './campos';
 import { StatusMsg } from './StatusMsg';
 import type { Aviso } from './useAcao';
 import { aplicarLoteAction, ajustarEstoqueAction, previaLoteAction } from '@/app/actions/admin';
@@ -75,88 +77,67 @@ export function StockAdjust({ variantes }: { variantes: VarianteOpcao[] }) {
   }
 
   return (
-    <div className={cls.stack}>
+    <div>
       <StatusMsg aviso={aviso} />
 
-      <section aria-labelledby="ajuste-simples">
-        <div className="panel">
-          <h2 id="ajuste-simples" className="h3" style={{ fontSize: 22 }}>Ajuste de uma variação</h2>
-          <p className="muted" style={{ margin: '4px 0 12px' }}>Cada ajuste vira uma linha no histórico, com tipo, quantidade, motivo e responsável.</p>
-          <form onSubmit={ajustar} className={styles.formGrid}>
-            <div className="field">
-              <label className="label" htmlFor="sku-ajuste">Variação</label>
-              <select id="sku-ajuste" className="select" value={sku} onChange={(e) => setSku(e.target.value)}>
-                {variantes.map((v) => <option key={v.sku} value={v.sku}>{v.label}</option>)}
-              </select>
+      <form onSubmit={ajustar}>
+        <fieldset className={styles.fieldset}>
+          <legend>Ajustar uma variação</legend>
+          <div className={styles.formGrid}>
+            <SelectField id="sku-ajuste" label="Variação" value={sku} onChange={(e) => setSku(e.target.value)}>
+              {variantes.map((v) => <option key={v.sku} value={v.sku}>{v.label}</option>)}
+            </SelectField>
+            <SelectField id="tipo-ajuste" label="Tipo de movimento" value={tipo} onChange={(e) => setTipo(e.target.value as TipoMovimento)}>
+              {(Object.keys(TIPO_MOVIMENTO_LABEL) as TipoMovimento[]).map((t) => <option key={t} value={t}>{TIPO_MOVIMENTO_LABEL[t]}</option>)}
+            </SelectField>
+            <TextField id="qtd-ajuste" label={tipo === 'ajuste' ? 'Quantidade (+ ou −)' : 'Quantidade'} type="number" inputMode="numeric" step={1} value={qtd} onChange={(e) => setQtd(e.target.value)} />
+            <div className={styles.larga}>
+              <TextField id="motivo-ajuste" label="Motivo *" value={motivo} onChange={(e) => setMotivo(e.target.value)} required minLength={3} maxLength={200} hint="Fica no histórico com o seu nome." />
             </div>
-            <div className="field">
-              <label className="label" htmlFor="tipo-ajuste">Tipo de movimento</label>
-              <select id="tipo-ajuste" className="select" value={tipo} onChange={(e) => setTipo(e.target.value as TipoMovimento)}>
-                {(Object.keys(TIPO_MOVIMENTO_LABEL) as TipoMovimento[]).map((t) => <option key={t} value={t}>{TIPO_MOVIMENTO_LABEL[t]}</option>)}
-              </select>
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="qtd-ajuste">{tipo === 'ajuste' ? 'Quantidade (use + ou −)' : 'Quantidade'}</label>
-              <input id="qtd-ajuste" className="input" type="number" inputMode="numeric" step={1} value={qtd} onChange={(e) => setQtd(e.target.value)} />
-            </div>
-            <div className="field" style={{ gridColumn: '1 / -1' }}>
-              <label className="label" htmlFor="motivo-ajuste">Motivo (obrigatório)</label>
-              <input id="motivo-ajuste" className="input" value={motivo} onChange={(e) => setMotivo(e.target.value)} required minLength={3} maxLength={200} />
-            </div>
-            <div><button type="submit" className="btn btn--primary" disabled={pendente || motivo.trim().length < 3}>Registrar ajuste</button></div>
-          </form>
-        </div>
-      </section>
+          </div>
+          <button type="submit" className="btn btn--primary" disabled={pendente || motivo.trim().length < 3}>Registrar ajuste</button>
+        </fieldset>
+      </form>
 
-      <section className="panel" aria-labelledby="lote-titulo">
-        <h2 id="lote-titulo" className="h3" style={{ fontSize: 22 }}>Ajuste em lote</h2>
-        <p className="muted" style={{ margin: '4px 0 12px' }}>Uma linha por variação: <strong>SKU;quantidade</strong>, como CAM-LIN-MAR-M;+5. Primeiro gere a prévia; depois confirme.</p>
-        <div className="field">
-          <label className="label" htmlFor="texto-lote">Linhas do lote</label>
-          <textarea id="texto-lote" className="textarea" value={texto} onChange={(e) => { setTexto(e.target.value); setPrevia(null); }} rows={5} aria-describedby="texto-lote-ajuda" />
-          <span className="hint" id="texto-lote-ajuda">Use + para entrada e − ou sinal de menos para saída.</span>
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="motivo-lote">Motivo do lote (obrigatório)</label>
-          <input id="motivo-lote" className="input" value={motivoLote} onChange={(e) => { setMotivoLote(e.target.value); setPrevia(null); }} maxLength={200} />
-        </div>
+      <fieldset className={styles.fieldset} style={{ marginTop: 28 }}>
+        <legend>Ajuste em lote</legend>
+        <AreaField id="texto-lote" label="Linhas do lote" value={texto} onChange={(e) => { setTexto(e.target.value); setPrevia(null); }} rows={4} hint="Uma linha por variação, com o código e a quantidade: CAM-LIN-MAR-M;+5. Use + para entrada e - para saída." />
+        <TextField id="motivo-lote" label="Motivo do lote *" value={motivoLote} onChange={(e) => { setMotivoLote(e.target.value); setPrevia(null); }} maxLength={200} />
         <div className={cls.actions}>
           <button type="button" className="btn" disabled={pendente || !texto.trim()} onClick={gerarPrevia}>Gerar prévia</button>
-          <button type="button" className="btn btn--primary" disabled={pendente || !previa?.pronto} onClick={confirmarLote}>Confirmar lote</button>
+          {previa ? <button type="button" className="btn btn--primary" disabled={pendente || !previa.pronto} onClick={confirmarLote}>Confirmar lote</button> : null}
         </div>
         {previa ? (
-          <div style={{ marginTop: 16 }}>
+          <div style={{ marginTop: 18 }} aria-live="polite">
             {previa.erros.length > 0 ? (
               <ul className="notice notice--erro" style={{ margin: '0 0 12px', paddingLeft: 36 }} aria-label="Erros do lote">
                 {previa.erros.map((er) => <li key={er}>{er}</li>)}
               </ul>
             ) : (
-              <p className="notice notice--ok" style={{ margin: '0 0 12px' }}>Prévia sem erros. Confira antes e confirme.</p>
+              <p style={{ margin: '0 0 12px' }}>Prévia sem erros. Confira e confirme.</p>
             )}
             {previa.linhas.length > 0 ? (
-              <div className="table-wrap">
-                <table className="table">
-                  <caption className="sr-only">Prévia do lote</caption>
-                  <thead>
-                    <tr><th scope="col">SKU</th><th scope="col">Produto</th><th scope="col" className="num">Antes</th><th scope="col" className="num">Ajuste</th><th scope="col" className="num">Depois</th></tr>
-                  </thead>
-                  <tbody>
-                    {previa.linhas.map((l, i) => (
-                      <tr key={`${l.sku}-${i}`}>
-                        <td>{l.sku}</td>
-                        <td>{l.produto}</td>
-                        <td className="num">{l.antes ?? '—'}</td>
-                        <td className="num">{l.delta > 0 ? `+${l.delta}` : l.delta}</td>
-                        <td className="num">{l.erro ? <span>{l.erro}</span> : l.depois}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <table className={styles.tabela}>
+                <caption className="sr-only">Prévia do lote</caption>
+                <thead>
+                  <tr><th scope="col">Código</th><th scope="col">Produto</th><th scope="col" className="num">Antes</th><th scope="col" className="num">Ajuste</th><th scope="col" className="num">Depois</th></tr>
+                </thead>
+                <tbody>
+                  {previa.linhas.map((l, i) => (
+                    <tr key={`${l.sku}-${i}`}>
+                      <td>{l.sku}</td>
+                      <td data-rotulo="Produto">{l.produto}</td>
+                      <td className="num" data-rotulo="Antes">{l.antes ?? '—'}</td>
+                      <td className="num" data-rotulo="Ajuste">{l.delta > 0 ? `+${l.delta}` : l.delta}</td>
+                      <td className="num" data-rotulo="Depois">{l.erro ?? l.depois}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             ) : null}
           </div>
         ) : null}
-      </section>
+      </fieldset>
     </div>
   );
 }

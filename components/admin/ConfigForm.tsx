@@ -1,8 +1,9 @@
 'use client';
 
-import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
 import { useState } from 'react';
+import { TextField } from '@/components/store/Field';
+import { Marcar } from './campos';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarConfigAction } from '@/app/actions/admin';
@@ -10,92 +11,64 @@ import type { ConfigInput } from '@/lib/services/admin-catalog';
 
 export function ConfigForm({ inicial, categorias }: { inicial: ConfigInput; categorias: { chave: string; rotulo: string }[] }) {
   const acao = useAcao();
+  const [erros, setErros] = useState<Record<string, string>>({});
   const [v, setV] = useState<ConfigInput>(inicial);
   const set = <K extends keyof ConfigInput>(k: K, x: ConfigInput[K]) => setV((a) => ({ ...a, [k]: x }));
   return (
     <form
-      className={cls.stack}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        acao.executar(() => salvarConfigAction(v));
+        setErros({});
+        acao.executar(() => salvarConfigAction(v), undefined, (r) => setErros(r?.erros ?? {}));
       }}
     >
       <StatusMsg aviso={acao.aviso} />
       <fieldset className={styles.fieldset}>
         <legend>Descontos</legend>
         <div className={styles.formGrid}>
-          <div className="field">
-            <label className="label" htmlFor="pix">Desconto Pix (%)</label>
-            <input id="pix" className="input" inputMode="numeric" value={v.pixDescontoPercent} onChange={(e) => set('pixDescontoPercent', e.target.value)} aria-describedby="pix-ajuda" />
-            <span className="hint" id="pix-ajuda">0 desliga o desconto. Valor a confirmar pelo responsável.</span>
-          </div>
+          <TextField id="pix" error={erros.pixDescontoPercent} label="Desconto no Pix, %" inputMode="numeric" value={v.pixDescontoPercent} onChange={(e) => set('pixDescontoPercent', e.target.value)} hint="0 desliga o desconto." />
         </div>
-        <label className={cls.checkboxLine}>
-          <input type="checkbox" checked={v.acumula} onChange={(e) => set('acumula', e.target.checked)} />
-          Pix e cupom podem acumular (desligado: vale o maior)
-        </label>
+        <Marcar checked={v.acumula} onChange={(e) => set('acumula', e.target.checked)}>Somar Pix e cupom. Desmarcado, vale o maior desconto.</Marcar>
       </fieldset>
 
       <fieldset className={styles.fieldset}>
-        <legend>Entrega e frete</legend>
+        <legend>Entrega</legend>
         <div className={styles.formGrid}>
-          <div className="field">
-            <label className="label" htmlFor="entrega">Entrega local em reais</label>
-            <input id="entrega" className="input" inputMode="decimal" value={v.entregaLocal} onChange={(e) => set('entregaLocal', e.target.value)} />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="cep-de">CEP inicial da entrega local</label>
-            <input id="cep-de" className="input" inputMode="numeric" value={v.cepDe} onChange={(e) => set('cepDe', e.target.value)} maxLength={8} />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="cep-ate">CEP final da entrega local</label>
-            <input id="cep-ate" className="input" inputMode="numeric" value={v.cepAte} onChange={(e) => set('cepAte', e.target.value)} maxLength={8} />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="gratis">Frete grátis a partir de (reais, vazio = sem regra)</label>
-            <input id="gratis" className="input" inputMode="decimal" value={v.freteGratisDe} onChange={(e) => set('freteGratisDe', e.target.value)} />
-          </div>
+          <TextField id="entrega" error={erros.entregaLocal} label="Entrega local em reais" inputMode="decimal" value={v.entregaLocal} onChange={(e) => set('entregaLocal', e.target.value)} />
+          <TextField id="cep-de" error={erros.cepDe} label="CEP inicial" inputMode="numeric" value={v.cepDe} onChange={(e) => set('cepDe', e.target.value)} maxLength={8} hint="Começo da área de entrega local." />
+          <TextField id="cep-ate" label="CEP final" inputMode="numeric" value={v.cepAte} onChange={(e) => set('cepAte', e.target.value)} maxLength={8} hint="Fim da área de entrega local." />
+          <TextField id="gratis" error={erros.freteGratisDe} label="Frete grátis a partir de" inputMode="decimal" value={v.freteGratisDe} onChange={(e) => set('freteGratisDe', e.target.value)} hint="Em reais. Vazio não oferece frete grátis." />
         </div>
       </fieldset>
 
       <fieldset className={styles.fieldset}>
         <legend>Estoque</legend>
         <div className={styles.formGrid}>
-          <div className="field">
-            <label className="label" htmlFor="baixo">Limite de estoque baixo (unidades disponíveis)</label>
-            <input id="baixo" className="input" inputMode="numeric" value={v.estoqueBaixo} onChange={(e) => set('estoqueBaixo', e.target.value)} />
-          </div>
+          <TextField id="baixo" error={erros.estoqueBaixo} label="Limite de estoque baixo" inputMode="numeric" value={v.estoqueBaixo} onChange={(e) => set('estoqueBaixo', e.target.value)} hint="Unidades disponíveis por variação." />
         </div>
       </fieldset>
 
       <fieldset className={styles.fieldset}>
         <legend>Preço e margem</legend>
         <div className={styles.formGrid}>
-          <div className="field">
-            <label className="label" htmlFor="taxas-loja">Taxas sobre a venda (%)</label>
-            <input id="taxas-loja" className="input" inputMode="decimal" value={v.taxasPercent ?? ''} onChange={(e) => set('taxasPercent', e.target.value)} aria-describedby="taxas-loja-ajuda" />
-            <span className="hint" id="taxas-loja-ajuda">Usada no lucro estimado e no preço sugerido. Informe o percentual real.</span>
-          </div>
+          <TextField id="taxas-loja" error={erros.taxasPercent} label="Taxas sobre a venda, %" inputMode="decimal" value={v.taxasPercent ?? ''} onChange={(e) => set('taxasPercent', e.target.value)} />
           {categorias.map((c) => (
-            <div className="field" key={c.chave}>
-              <label className="label" htmlFor={`margem-${c.chave}`}>Margem-alvo: {c.rotulo} (%)</label>
-              <input
-                id={`margem-${c.chave}`}
-                className="input"
-                inputMode="decimal"
-                value={v.margens?.[c.chave] ?? ''}
-                onChange={(e) => set('margens', { ...(v.margens ?? {}), [c.chave]: e.target.value })}
-              />
-            </div>
+            <TextField
+              key={c.chave}
+              id={`margem-${c.chave}`}
+              error={erros[`margem.${c.chave}`]}
+              label={`Margem, ${c.rotulo}, %`}
+              inputMode="decimal"
+              value={v.margens?.[c.chave] ?? ''}
+              onChange={(e) => set('margens', { ...(v.margens ?? {}), [c.chave]: e.target.value })}
+            />
           ))}
         </div>
-        <p className="hint">Categoria sem margem fica com preço sugerido e lucro marcados como incompletos.</p>
+        <p className="hint" style={{ margin: 0 }}>Categoria sem margem fica sem preço sugerido.</p>
       </fieldset>
 
-      <div className={cls.actions}>
-        <button type="submit" className="btn btn--primary" disabled={acao.pendente}>Salvar configurações</button>
-      </div>
+      <button type="submit" className="btn btn--primary" style={{ marginTop: 12 }} disabled={acao.pendente}>{acao.pendente ? 'Salvando…' : 'Salvar configurações'}</button>
     </form>
   );
 }

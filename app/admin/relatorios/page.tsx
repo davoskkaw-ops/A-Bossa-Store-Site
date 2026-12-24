@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
-import { Aviso, Badge, PageHead, Pendencia } from '@/components/admin/ui';
+import { Aviso, Badge, PageHead } from '@/components/admin/ui';
 import { SalesChart } from '@/components/admin/SalesChart';
 import { reais } from '@/components/admin/format';
 import { CsvButton } from '@/components/admin/CsvButton';
@@ -30,84 +30,75 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
 
   return (
     <>
-      <PageHead titulo="Relatórios" texto="Vendas por dia, pedidos por situação e lucro estimado. Indique sempre o período.">
+      <PageHead titulo="Relatórios">
         <CsvButton
           nome={`vendas-${dias}-dias.csv`}
           cabecalho={['Dia', 'Pedidos', 'Vendas pagas (R$)']}
           linhas={serie.map((p) => [p.dia, p.pedidos, (p.vendasCents / 100).toFixed(2).replace('.', ',')])}
         />
-        <Link href="/admin/financeiro#conciliacao-titulo" className="btn btn--small">Conferir divergências</Link>
+        <Link href="/admin/financeiro#conciliacao-titulo" className={styles.linkAcao}>Conferir divergências</Link>
       </PageHead>
       <nav aria-label="Período" className={styles.navRow}>
         {PERIODOS.map((d) => (
-          <Link key={d} href={`/admin/relatorios?periodo=${d}`} className="btn btn--small" aria-current={d === dias ? 'true' : undefined}>
-            Últimos {d} dias
-          </Link>
+          <Link key={d} href={`/admin/relatorios?periodo=${d}`} aria-current={d === dias ? 'true' : undefined}>Últimos {d} dias</Link>
         ))}
       </nav>
 
-      <section className={styles.section} style={{ marginTop: 0 }} aria-labelledby="resumo-rel">
-        <h2 id="resumo-rel" className="h3" style={{ fontSize: 22 }}>Resumo do período</h2>
-        <div className="kpis" style={{ marginTop: 12 }}>
-          <div className="kpi"><div className="kpi__value">{resumo.pedidos}</div><div className="kpi__label">Pedidos criados</div></div>
-          <div className="kpi"><div className="kpi__value">{reais(resumo.vendasCents)}</div><div className="kpi__label">Vendas pagas ({resumo.pagos})</div></div>
-          <div className="kpi"><div className="kpi__value">{resumo.ticketMedioCents === null ? '—' : reais(resumo.ticketMedioCents)}</div><div className="kpi__label">Ticket médio</div></div>
-          <div className="kpi"><div className="kpi__value">{reais(resumo.lucroCents)}</div><div className="kpi__label">Lucro estimado {resumo.lucroIncompleto ? <Badge tom="alerta">incompleto</Badge> : null}</div></div>
-        </div>
-        <p className="muted" style={{ fontSize: 13 }}>{regraLucroTexto(taxas)}</p>
+      <section aria-labelledby="resumo-rel">
+        <h2 id="resumo-rel" className="sr-only">Resumo dos últimos {dias} dias</h2>
+        <dl className={styles.indicadores} data-quatro="" style={{ margin: 0 }}>
+          <div className={styles.indicador}><dt className={styles.indicadorRotulo}>Vendas</dt><dd className={styles.indicadorValor}>{reais(resumo.vendasCents)}</dd></div>
+          <div className={styles.indicador}><dt className={styles.indicadorRotulo}>Pedidos ({resumo.pagos} {resumo.pagos === 1 ? 'pago' : 'pagos'})</dt><dd className={styles.indicadorValor}>{resumo.pedidos}</dd></div>
+          <div className={styles.indicador}><dt className={styles.indicadorRotulo}>Ticket médio</dt><dd className={styles.indicadorValor}>{resumo.ticketMedioCents === null ? 'Sem vendas' : reais(resumo.ticketMedioCents)}</dd></div>
+          <div className={styles.indicador}><dt className={styles.indicadorRotulo}>Lucro estimado</dt><dd className={styles.indicadorValor}>{reais(resumo.lucroCents)}</dd>{resumo.lucroIncompleto ? <dd style={{ margin: 0 }}><Badge tom="alerta">Incompleto</Badge></dd> : null}</div>
+        </dl>
+        <p className={styles.nota}>{regraLucroTexto(taxas)}</p>
         {resumo.lucroIncompleto ? (
-          <Aviso tipo="alerta" titulo="Dado incompleto">
-            Lucro sem custo de: {resumo.produtosSemCusto.join(', ')}. O total é parcial. Frete não entra no cálculo.
-          </Aviso>
+          <div style={{ marginTop: 14 }}><Aviso titulo="Lucro incompleto">Falta o custo de: {resumo.produtosSemCusto.join(', ')}. O total é parcial.</Aviso></div>
         ) : null}
       </section>
 
-      <section className={styles.section} aria-labelledby="vendas-dia">
-        <h2 id="vendas-dia">Vendas por dia</h2>
+      <section className={styles.quadro} style={{ marginTop: 24 }} aria-labelledby="vendas-dia">
+        <div className={styles.quadroTopo}><h2 id="vendas-dia">Vendas por dia</h2></div>
         <SalesChart pontos={serie} titulo={`Vendas nos últimos ${dias} dias`} />
-        <div className="table-wrap" style={{ marginTop: 16 }}>
-          <table className="table">
+        <details className={styles.dias}>
+          <summary>Ver os valores de cada dia</summary>
+          <table className={styles.tabela} data-compacta="true">
             <caption className="sr-only">Vendas por dia, detalhadas</caption>
-            <thead>
-              <tr><th scope="col">Dia</th><th scope="col" className="num">Pedidos criados</th><th scope="col" className="num">Vendas pagas</th></tr>
-            </thead>
+            <thead><tr><th scope="col">Dia</th><th scope="col" className="num">Pedidos</th><th scope="col" className="num">Vendas pagas</th></tr></thead>
             <tbody>
-              {serie.map((p) => (
-                <tr key={p.dia}><td>{p.dia}</td><td className="num">{p.pedidos}</td><td className="num">{reais(p.vendasCents)}</td></tr>
+              {[...serie].reverse().map((p) => (
+                <tr key={p.dia}><td>{p.dia.split('-').reverse().join('/')}</td><td className="num">{p.pedidos}</td><td className="num">{reais(p.vendasCents)}</td></tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </details>
       </section>
 
-      <section className={styles.section} aria-labelledby="situacao-rel">
+      <section className={styles.secao} aria-labelledby="situacao-rel">
         <h2 id="situacao-rel">Pedidos por situação</h2>
-        <div className="grid2" style={{ display: 'grid', gap: 16 }}>
-          <div className="table-wrap">
-            <table className="table">
-              <caption>Expedição</caption>
-              <thead><tr><th scope="col">Situação</th><th scope="col" className="num">Pedidos</th></tr></thead>
-              <tbody>
-                {(Object.keys(FULFILLMENT_LABEL) as FulfillmentStatus[]).map((k) => (
-                  <tr key={k}><td>{FULFILLMENT_LABEL[k]}</td><td className="num">{situacao.porExpedicao[k] ?? 0}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="table-wrap">
-            <table className="table">
-              <caption>Pagamento</caption>
-              <thead><tr><th scope="col">Situação</th><th scope="col" className="num">Pedidos</th></tr></thead>
-              <tbody>
-                {(Object.keys(PAYMENT_LABEL) as PaymentStatus[]).map((k) => (
-                  <tr key={k}><td>{PAYMENT_LABEL[k]}</td><td className="num">{situacao.porPagamento[k] ?? 0}</td></tr>
-                ))}
-                <tr><td>Em conciliação</td><td className="num">{situacao.conciliacao}</td></tr>
-              </tbody>
-            </table>
-          </div>
+        <div className={styles.metades}>
+          <table className={styles.tabela} data-compacta="true">
+            <caption className="sr-only">Pedidos por etapa da expedição</caption>
+            <thead><tr><th scope="col">Expedição</th><th scope="col" className="num">Pedidos</th></tr></thead>
+            <tbody>
+              {(Object.keys(FULFILLMENT_LABEL) as FulfillmentStatus[]).map((k) => (
+                <tr key={k}><td><Link href={`/admin/pedidos?expedicao=${k}`}>{FULFILLMENT_LABEL[k]}</Link></td><td className="num">{situacao.porExpedicao[k] ?? 0}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <table className={styles.tabela} data-compacta="true">
+            <caption className="sr-only">Pedidos por situação do pagamento</caption>
+            <thead><tr><th scope="col">Pagamento</th><th scope="col" className="num">Pedidos</th></tr></thead>
+            <tbody>
+              {(Object.keys(PAYMENT_LABEL) as PaymentStatus[]).map((k) => (
+                <tr key={k}><td><Link href={`/admin/pedidos?pagamento=${k}`}>{PAYMENT_LABEL[k]}</Link></td><td className="num">{situacao.porPagamento[k] ?? 0}</td></tr>
+              ))}
+              <tr><td><Link href="/admin/pedidos?pagamento=conciliacao">Em conciliação</Link></td><td className="num">{situacao.conciliacao}</td></tr>
+            </tbody>
+          </table>
         </div>
-        <Pendencia>Relatórios de campanhas e de atribuição de vendas ficam no Estúdio de conteúdo (ADMIN 02), quando houver medição.</Pendencia>
+        <p className={styles.nota}>Conta todos os pedidos, sem limite de período. Resultados de campanhas ficam no Estúdio de conteúdo.</p>
       </section>
     </>
   );

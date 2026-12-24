@@ -33,58 +33,49 @@ export default async function QualidadePage() {
     <>
       <PageHead
         titulo="Qualidade"
-        texto={`Verificação de ${dados.total.publicados} produtos publicados e ${dados.total.looks} looks. Nada é alterado aqui: cada item abre a tela de correção.`}
+        texto={`${dados.total.publicados} produtos publicados e ${dados.total.looks} looks verificados em ${dataHora(agora.toISOString())}.`}
       />
 
       {integracoes.length > 0 ? (
-        <Aviso tipo="erro" titulo="Integração desconectada">
-          {integracoes.map((i) => `${i.name}: ${i.detail}`).join(' ')}
+        <Aviso tipo="erro" titulo="Serviços ainda não conectados">
+          {integracoes.map((i) => i.name).join(', ')}. A situação de cada um está em{' '}
+          <Link href="/admin/configuracoes#integracoes" className={styles.link}>Configurações</Link>.
         </Aviso>
       ) : null}
 
-      <section aria-labelledby="resumo-qualidade" className={styles.section}>
-        <h2 id="resumo-qualidade">Resumo</h2>
-        <p>
-          {achados.length} ponto(s) de atenção, {altos} de prioridade alta.{' '}
-          <span className="muted">Atualizado em {dataHora(agora.toISOString())}. Horário de Recife.</span>
-        </p>
-      </section>
-
-      <section aria-labelledby="lista-qualidade" className={styles.section}>
+      <section aria-labelledby="lista-qualidade" className={styles.secao}>
         <h2 id="lista-qualidade">Itens a corrigir</h2>
+        <p className={styles.contagem}>
+          {achados.length} {achados.length === 1 ? 'ponto' : 'pontos'} de atenção, {altos} de prioridade alta
+        </p>
         {achados.length === 0 ? (
           <Vazio>Nenhum ponto de atenção agora.</Vazio>
         ) : (
-          <div className={styles.tableWrap ?? undefined}>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Prioridade</th>
-                  <th scope="col">Área</th>
-                  <th scope="col">Item</th>
-                  <th scope="col">Detalhe</th>
-                  <th scope="col">Corrigir em</th>
+          <table className={styles.tabela}>
+            <caption className="sr-only">Itens a corrigir</caption>
+            <thead>
+              <tr>
+                <th scope="col">Item</th>
+                <th scope="col">Área</th>
+                <th scope="col">Detalhe</th>
+                <th scope="col">Prioridade</th>
+              </tr>
+            </thead>
+            <tbody>
+              {achados.map((a, i) => (
+                <tr key={`${a.href}-${i}`}>
+                  <td><Link href={a.href}>{a.item}</Link></td>
+                  <td data-rotulo="Área">{AREA_LABEL[a.area]}</td>
+                  <td data-rotulo="Detalhe">{a.detalhe}</td>
+                  <td data-rotulo="Prioridade">
+                    <span><Badge tom={a.severidade === 'alta' ? 'erro' : a.severidade === 'media' ? 'alerta' : 'neutro'}>
+                      {a.severidade === 'alta' ? 'Alta' : a.severidade === 'media' ? 'Média' : 'Baixa'}
+                    </Badge></span>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {achados.map((a, i) => (
-                  <tr key={`${a.href}-${i}`}>
-                    <td>
-                      <Badge tom={a.severidade === 'alta' ? 'erro' : a.severidade === 'media' ? 'alerta' : 'neutro'}>
-                        {a.severidade === 'alta' ? 'Alta' : a.severidade === 'media' ? 'Média' : 'Baixa'}
-                      </Badge>
-                    </td>
-                    <td>{AREA_LABEL[a.area]}</td>
-                    <td>{a.item}</td>
-                    <td>{a.detalhe}</td>
-                    <td>
-                      <Link href={a.href}>Abrir</Link>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
     </>

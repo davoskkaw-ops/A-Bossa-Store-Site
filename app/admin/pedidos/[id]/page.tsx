@@ -1,21 +1,22 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { canStartFulfillment, canCancel } from '@/lib/domain/orders';
+import { canCancel, canStartFulfillment, canTransitionFulfillment } from '@/lib/domain/orders';
 import { canMarkShipped } from '@/lib/domain/packing';
 import { estaNaFilaExpedicao } from '@/lib/services/fulfillment';
-import { BadgeExpedicao, BadgePagamento, PageHead } from '@/components/admin/ui';
+import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
 import styles from '@/app/admin/admin.module.css';
+import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { PAYMENT_LABEL } from '@/lib/domain/orders';
 
 export const metadata = { title: 'Pedido' };
 
-const METODO = { pix: 'Pix', cartao: 'Cartão de crédito (Mercado Pago)' } as const;
+const METODO = { pix: 'Pix', cartao: 'Cartão de crédito' } as const;
 
-export default async function PedidoDetalhe({ params }: { params: Promise<{ id: string }> }) {
+export default async function PedidoDetalhe({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ volta?: string }> }) {
+  const volta = new URLSearchParams(String((await searchParams).volta ?? '')).toString();
   const { id } = await params;
   const usuario = await requireRole(['gestao', 'expedicao'], `/admin/pedidos/${id}`);
   const podeGestao = usuario.roles.includes('gestao');
@@ -34,7 +35,7 @@ export default async function PedidoDetalhe({ params }: { params: Promise<{ id: 
       number: o.number,
       customerName: o.customerName,
       createdAt: o.createdAt,
-      items: o.items.map((i) => ({ name: i.name, sku: i.sku, optionsLabel: i.optionsLabel, qty: i.qty, unitPriceCents: i.unitPriceCents })),
+      items: o.items.map((i) => ({ src: fotoDoItem(s.products, i), name: i.name, sku: i.sku, optionsLabel: i.optionsLabel, qty: i.qty, unitPriceCents: i.unitPriceCents })),
       subtotalCents: o.subtotalCents,
       discountCents: o.discountCents,
       shippingCents: o.shippingCents,
@@ -54,7 +55,7 @@ export default async function PedidoDetalhe({ params }: { params: Promise<{ id: 
         .map((e) => ({ at: e.at, actor: e.actor, text: e.text }))
         .reverse(),
       acoes: {
-        inicio: { ok: inicio.ok, reason: inicio.reason },
+        inicio: { ok: inicio.ok && canTransitionFulfillment(o.fulfillment, 'em_separacao'), reason: inicio.reason },
         podeCancelar: o.payment.status !== 'aprovado' && canCancel(o),
         motivoCancelar:
           o.payment.status === 'aprovado'
@@ -71,116 +72,109 @@ export default async function PedidoDetalhe({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <p style={{ margin: '0 0 8px' }}><Link href="/admin/pedidos">← Pedidos</Link></p>
-      <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName} · criado em ${dataHora(v.createdAt)}`}>
-        <div className={styles.actions}>
-          <BadgePagamento status={v.payment} conciliacao={v.conciliacao} />
-          <BadgeExpedicao status={v.fulfillment} />
-        </div>
+      <Voltar href={`/admin/pedidos${volta ? `?${volta}` : ''}`}>Pedidos</Voltar>
+      <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}, criado em ${dataHora(v.createdAt)}`}>
+        <BadgePagamento status={v.payment} conciliacao={v.conciliacao} />
+        <BadgeExpedicao status={v.fulfillment} />
       </PageHead>
 
       {v.conciliacao ? (
-        <div className="notice notice--alerta" style={{ marginBottom: 16 }}>
-          <strong>Em conciliação.</strong> O pagamento chegou fora do prazo ou com valor diferente. Não há separação até a conciliação.
-        </div>
+        <Aviso titulo="Em conciliação">O pagamento chegou fora do prazo ou com valor diferente. A separação fica parada até a decisão.</Aviso>
       ) : null}
 
-      <div className={styles.grid2} style={{ alignItems: 'start' }}>
-        <div className={styles.stack}>
-          <section className="panel" aria-labelledby="itens-titulo">
-            <h2 id="itens-titulo" className="h3" style={{ fontSize: 22 }}>Itens</h2>
-            <div className="table-wrap" style={{ marginTop: 12 }}>
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th scope="col">Produto</th>
-                    <th scope="col">SKU</th>
-                    <th scope="col" className="num">Qtd.</th>
-                    {podeGestao ? <th scope="col" className="num">Valor</th> : null}
+      <div className={styles.grid2}>
+        <div>
+          <section aria-labelledby="itens-titulo" className={styles.secao} style={{ marginTop: 0 }}>
+            <h2 id="itens-titulo">Itens</h2>
+            <table className={styles.tabela}>
+              <thead>
+                <tr>
+                  <th scope="col">Produto</th>
+                  <th scope="col">Código</th>
+                  <th scope="col" className="num">Quantidade</th>
+                  {podeGestao ? <th scope="col" className="num">Valor</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {v.items.map((i) => (
+                  <tr key={i.sku}>
+                    <td><Peca src={i.src} nome={i.name}>{i.optionsLabel}</Peca></td>
+                    <td data-rotulo="Código">{i.sku}</td>
+                    <td className="num" data-rotulo="Quantidade">{i.qty}</td>
+                    {podeGestao ? <td className="num" data-rotulo="Valor">{reais(i.unitPriceCents * i.qty)}</td> : null}
                   </tr>
-                </thead>
-                <tbody>
-                  {v.items.map((i) => (
-                    <tr key={i.sku}>
-                      <td>{i.name}{i.optionsLabel ? <span className="muted" style={{ display: 'block', fontSize: 13 }}>{i.optionsLabel}</span> : null}</td>
-                      <td>{i.sku}</td>
-                      <td className="num">{i.qty}</td>
-                      {podeGestao ? <td className="num">{reais(i.unitPriceCents * i.qty)}</td> : null}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </section>
 
           {podeGestao ? (
-            <section className="panel" aria-labelledby="pagamento-titulo">
-              <h2 id="pagamento-titulo" className="h3" style={{ fontSize: 22 }}>Pagamento</h2>
+            <section className={styles.secao} aria-labelledby="pagamento-titulo">
+              <h2 id="pagamento-titulo">Pagamento</h2>
               <dl className={styles.kv}>
                 <dt>Forma</dt><dd>{METODO[v.method]}</dd>
                 <dt>Situação</dt><dd>{PAYMENT_LABEL[v.payment]}</dd>
                 <dt>Subtotal</dt><dd>{reais(v.subtotalCents)}</dd>
-                <dt>Descontos{v.couponCode ? ` (cupom ${v.couponCode})` : ''}</dt><dd>- {reais(v.discountCents)}</dd>
+                <dt>Descontos{v.couponCode ? ` (cupom ${v.couponCode})` : ''}</dt><dd>{v.discountCents ? `- ${reais(v.discountCents)}` : reais(0)}</dd>
                 <dt>Entrega</dt><dd>{reais(v.shippingCents)}</dd>
-                <dt>Total</dt><dd><strong>{reais(v.totalCents)}</strong></dd>
+                <dt>Total</dt><dd><strong style={{ fontWeight: 500, fontSize: 18 }}>{reais(v.totalCents)}</strong></dd>
               </dl>
             </section>
           ) : null}
 
-          <section className="panel" aria-labelledby="entrega-titulo">
-            <h2 id="entrega-titulo" className="h3" style={{ fontSize: 22 }}>Entrega</h2>
-            <p style={{ margin: '8px 0 0' }}>
+          <section className={styles.secao} aria-labelledby="entrega-titulo">
+            <h2 id="entrega-titulo">Entrega</h2>
+            <p style={{ margin: 0 }}>
               {v.address.street}, {v.address.number}{v.address.complement ? `, ${v.address.complement}` : ''}<br />
-              {v.address.district} · {v.address.city}/{v.address.uf} · CEP {v.address.cep}
+              {v.address.district}, {v.address.city}/{v.address.uf}, CEP {v.address.cep}
             </p>
-            <p className="muted" style={{ margin: '8px 0 0' }}>{v.shippingLabel}</p>
-            <p style={{ margin: '8px 0 0' }}>Código de rastreio: {v.trackingCode ?? 'ainda não informado'}</p>
-            {v.needsProtection ? <p style={{ margin: '8px 0 0' }}>Exige embalagem de proteção.</p> : null}
+            <dl className={styles.kv}>
+              <dt>Forma de envio</dt><dd>{v.shippingLabel}</dd>
+              <dt>Código de rastreio</dt><dd>{v.trackingCode ?? 'ainda não informado'}</dd>
+              {v.needsProtection ? <><dt>Embalagem</dt><dd>exige proteção</dd></> : null}
+            </dl>
           </section>
 
-          <section className="panel" aria-labelledby="comunicacao-titulo">
-            <h2 id="comunicacao-titulo" className="h3" style={{ fontSize: 22 }}>Comunicação e trocas</h2>
+          <section className={styles.secao} aria-labelledby="comunicacao-titulo">
+            <h2 id="comunicacao-titulo">Comunicação e trocas</h2>
             {comunicacao.mensagens.length === 0 && comunicacao.trocas.length === 0 ? (
-              <p className="muted">Nenhuma mensagem nem troca registrada neste pedido.</p>
+              <p style={{ margin: 0 }}>Nenhuma mensagem nem troca neste pedido.</p>
             ) : null}
             {comunicacao.mensagens.length > 0 ? (
-              <ul className={styles.history} style={{ marginTop: 8 }} aria-label="Mensagens do cliente">
+              <ul className={styles.history} aria-label="Mensagens do cliente">
                 {comunicacao.mensagens.map((m) => (
                   <li key={m.id}>
-                    <time dateTime={m.createdAt}>{dataHora(m.createdAt)} · {m.customerName}</time>
-                    {m.tema}: {m.body}
-                    {m.reply ? <> · Resposta de {m.reply.by} em {dataHora(m.reply.at)}: {m.reply.text}</> : <> · sem resposta</>}
+                    <time dateTime={m.createdAt}>{dataHora(m.createdAt)}, {m.customerName}</time>
+                    {TEMAS_ATENDIMENTO[m.tema]}: {m.body}
+                    <span className={styles.sub}>{m.reply ? `Resposta de ${m.reply.by} em ${dataHora(m.reply.at)}: ${m.reply.text}` : 'Sem resposta'}</span>
                   </li>
                 ))}
               </ul>
             ) : null}
             {comunicacao.trocas.length > 0 ? (
-              <ul className={styles.history} style={{ marginTop: 8 }} aria-label="Trocas do pedido">
+              <ul className={styles.history} aria-label="Trocas do pedido">
                 {comunicacao.trocas.map((t) => (
                   <li key={t.id}>
                     <time dateTime={t.createdAt}>{dataHora(t.createdAt)}</time>
-                    Troca {t.protocolo}: {t.qty}× {t.sku}. Situação: {t.status}. Motivo: {t.motivo}
+                    Troca {t.protocolo}: {t.qty} × {t.sku}. Situação: {t.status}. Motivo: {t.motivo}
                   </li>
                 ))}
               </ul>
             ) : null}
           </section>
 
-          <section className="panel" aria-labelledby="historico-titulo">
-            <h2 id="historico-titulo" className="h3" style={{ fontSize: 22 }}>Histórico</h2>
-            <ol className={styles.history} style={{ marginTop: 8 }}>
+          <section className={styles.secao} aria-labelledby="historico-titulo">
+            <h2 id="historico-titulo">Histórico</h2>
+            <ol className={styles.history}>
               {v.events.map((e, idx) => (
-                <li key={`${e.at}-${idx}`}>
-                  <time dateTime={e.at}>{dataHora(e.at)} · {e.actor}</time>
-                  {e.text}
-                </li>
+                <li key={`${e.at}-${idx}`}><time dateTime={e.at}>{dataHora(e.at)}, {e.actor}</time>{e.text}</li>
               ))}
             </ol>
           </section>
         </div>
 
-        <section className="panel" aria-labelledby="acoes-titulo">
-          <h2 id="acoes-titulo" className="h3" style={{ fontSize: 22, marginBottom: 12 }}>Ações</h2>
+        <section className={styles.quadro} aria-labelledby="acoes-titulo">
+          <h2 id="acoes-titulo" style={{ marginBottom: 18 }}>Ações</h2>
           <OrderActions
             orderId={v.id}
             podeGestao={podeGestao}
@@ -194,9 +188,7 @@ export default async function PedidoDetalhe({ params }: { params: Promise<{ id: 
             naFila={v.naFila}
             emConciliacao={v.conciliacao}
           />
-          <p className="muted" style={{ fontSize: 13, marginTop: 20 }}>
-            Cada ação grava operador e horário no histórico e no registro de auditoria.
-          </p>
+          <p className={styles.nota}>Cada ação registra quem fez e o horário.</p>
         </section>
       </div>
     </>

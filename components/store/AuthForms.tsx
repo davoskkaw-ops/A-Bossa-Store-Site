@@ -8,6 +8,7 @@ import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { cadastroAction, loginAction, type AuthState, type CadastroState } from '@/app/actions/auth';
 import { CODIGO_TAMANHO, CODIGO_VALIDADE_MS, codigoTemFormato, normalizarCodigo } from '@/lib/domain/verificacao-email';
+import { BRAND } from '@/lib/config/brand';
 import { TextField } from './Field';
 import { validateCadastro, validateLogin, type FieldErrors } from './checkout-rules';
 import styles from './acesso.module.css';
@@ -207,6 +208,70 @@ export function LoginForm({ next }: { next: string }) {
           </p>
           <p className={styles.secundario}>
             <Link href={`/recuperar?next=${destino}`}>Esqueci minha senha</Link>
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Recuperar acesso, na mesma composição. A loja ainda não envia link nem código de redefinição: o botão abre o
+ * aplicativo de e-mail da pessoa com o pedido ao atendimento já escrito. Nada é enviado pelo site.
+ */
+export function RecoverForm({ next }: { next: string }) {
+  const [erro, setErro] = useState<string | undefined>();
+  const [aberto, setAberto] = useState(false);
+
+  function onSubmit(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const email = String(new FormData(ev.currentTarget).get('email') ?? '').trim();
+    // Mesma regra de e-mail da entrada (a senha aqui é só para satisfazer a função; não existe neste formulário).
+    const falha = validateLogin({ email, password: '-' }).email;
+    setErro(falha);
+    setAberto(false);
+    if (falha) {
+      document.getElementById('rec-email')?.focus();
+      return;
+    }
+    const assunto = encodeURIComponent('Recuperar acesso à conta');
+    const corpo = encodeURIComponent(`Olá! Não consigo entrar na minha conta Bossa.\nE-mail da conta: ${email}\n`);
+    setAberto(true);
+    window.location.href = `mailto:${BRAND.supportEmail}?subject=${assunto}&body=${corpo}`;
+  }
+
+  return (
+    <section className={styles.tela} aria-labelledby="recuperar-titulo">
+      <div className={styles.coluna}>
+        <h1 id="recuperar-titulo" className={`h1 ${styles.titulo}`}>
+          Recuperar acesso
+        </h1>
+        <p className={styles.apoio}>Informe o e-mail da conta. O atendimento ajuda você a criar uma nova senha.</p>
+        <div className={styles.corpo}>
+          <form onSubmit={onSubmit} aria-labelledby="recuperar-titulo" noValidate>
+            <TextField
+              id="rec-email"
+              name="email"
+              type="email"
+              label="E-mail"
+              autoComplete="email"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              error={erro}
+            />
+            <button type="submit" className={`btn btn--primary btn--block ${styles.enviar}`}>
+              Pedir ajuda por e-mail
+            </button>
+          </form>
+          <p className={styles.nota} role="status">
+            {aberto ? 'Se o seu aplicativo de e-mail não abriu, escreva para ' : 'O pedido abre no seu aplicativo de e-mail. Se preferir, escreva para '}
+            <a className={styles.contato} href={`mailto:${BRAND.supportEmail}`}>
+              {BRAND.supportEmail}
+            </a>
+          </p>
+          <p className={styles.troca}>
+            Lembrou a senha? <Link href={`/entrar?next=${encodeURIComponent(next)}`}>Entrar</Link>
           </p>
         </div>
       </div>

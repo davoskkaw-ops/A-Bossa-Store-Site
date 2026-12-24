@@ -191,12 +191,21 @@
   }
 }
 
+@media (min-width: 900px) {
+  /* A cena aparece inteira no computador; a proporção reduzida, definida no elemento, só vale em telas menores. */
+  .figura[data-cena] {
+    --a: var(--a-foto) !important;
+  }
+}
+
 /* Foto de estúdio com fundo claro: o fundo se iguala ao marfim e as bordas se desfazem, sem caixa em volta. */
 .figuraFoto[data-fundo='funde'] {
   background: var(--marfim);
 }
 
 .figuraFoto[data-fundo='funde'] img {
+  /* Fundos um tom abaixo do marfim passam dele com este ajuste mínimo; o darken então os iguala à página. */
+  filter: brightness(1.045);
   mix-blend-mode: darken;
   -webkit-mask-image:
     linear-gradient(to right, transparent 0, #000 5%, #000 95%, transparent 100%),
@@ -214,6 +223,11 @@
   height: 100%;
   object-fit: contain;
   -webkit-user-drag: none;
+}
+
+/* Cena ambientada: preenche o quadro; só o cenário das laterais fica de fora. */
+.figuraFoto[data-fundo='cena'] img {
+  object-fit: cover;
 }
 
 .figura[data-pos='centro'] .figuraFoto {

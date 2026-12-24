@@ -1,5 +1,5 @@
 import { exigirGestao } from '@/components/admin/access';
-import { PageHead, Pendencia } from '@/components/admin/ui';
+import { PageHead } from '@/components/admin/ui';
 import { CouponForm } from '@/components/admin/CouponForm';
 import { ART_KINDS, ART_LABEL, diaLocal } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
@@ -30,11 +30,7 @@ export default async function Promocoes() {
 
   return (
     <>
-      <PageHead titulo="Promoções" texto="Cupons simples: código, percentual ou valor fixo, compra mínima e validade. Simule o total antes de ativar." />
-      <Pendencia>
-        Regras de Pix e acúmulo vêm de Configurações. Parcelamento e campanhas de desconto não estão nesta versão.
-      </Pendencia>
-      <div style={{ marginTop: 16 }}>
+      <PageHead titulo="Promoções" texto="Simule o total e a margem antes de ativar um cupom." />
         <CouponForm
           cupons={dados.cupons}
           pixDescontoPercent={dados.pixDescontoPercent}
@@ -44,7 +40,6 @@ export default async function Promocoes() {
           agoraIso={agora.toISOString()}
           categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))}
         />
-      </div>
     </>
   );
 }

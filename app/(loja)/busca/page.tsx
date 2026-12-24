@@ -122,7 +122,7 @@ export default async function BuscaPage({
   }
 
   // Sem resultado: termos próximos do que foi digitado (ou as categorias, quando não há termo parecido) e um
-  // campo para tentar de novo. "Limpar filtros" e "Voltar ao catálogo" já vêm da página de catálogo.
+  // campo para tentar de novo. Só com termo, "Limpar busca" recomeça; "Limpar filtros" e "Voltar ao catálogo" já vêm da página de catálogo.
   const proximos = query.q ? atalhosProximos(products, query.q) : [];
   const semResultado = (
     <div className={s.extra}>
@@ -142,6 +142,11 @@ export default async function BuscaPage({
         </section>
       ) : null}
       <CampoDeBusca id="busca-outra" rotulo="Buscar outro termo" className={s.extraCampo} />
+      {query.q && filtros === 0 ? (
+        <Link href="/busca" className={s.discreto}>
+          Limpar busca
+        </Link>
+      ) : null}
     </div>
   );
 

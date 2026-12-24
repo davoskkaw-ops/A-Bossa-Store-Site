@@ -1,52 +1,41 @@
+import Link from 'next/link';
+import { FotoPeca } from '@/components/ui/FotoPeca';
 import { formatDateTime, libraryRows } from '@/lib/services/content';
+import { fotosDasVersoes } from '../dados';
 import styles from '../estudio.module.css';
 
 export default async function BibliotecaPage() {
-  const rows = await libraryRows();
+  const [rows, fotos] = await Promise.all([libraryRows(), fotosDasVersoes()]);
 
   return (
     <>
-      <header className={styles.pageHead}>
-        <h1>Biblioteca</h1>
-        <p className="lead">Peças e versões geradas, com produto, canal, data e número da versão. A versão aprovada aparece marcada.</p>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>Biblioteca</h1>
       </header>
+      <p className={styles.apoio}>Todas as versões geradas, da mais recente para a mais antiga.</p>
 
       {rows.length === 0 ? (
-        <p className={styles.empty}>Nenhuma peça ainda. Crie um conteúdo para começar.</p>
+        <p className={styles.nada}>
+          Nenhuma peça ainda. <Link href="/estudio/criar">Criar conteúdo</Link>
+        </p>
       ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <caption className="sr-only">Peças e versões da biblioteca</caption>
-            <thead>
-              <tr>
-                <th scope="col">Produto</th>
-                <th scope="col">Canal</th>
-                <th scope="col" className="num">
-                  Versão
-                </th>
-                <th scope="col">Criada em</th>
-                <th scope="col">Situação da peça</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.versionId}>
-                  <td className={styles.tableCell}>{r.productName}</td>
-                  <td>{r.channelsLabel}</td>
-                  <td className="num">
-                    v{r.versionNumber}
-                    {r.aprovada && <span className="badge"> Aprovada</span>}
-                  </td>
-                  <td>{formatDateTime(r.createdAt)}</td>
-                  <td>
-                    {r.jobStatusLabel}
-                    {r.simulado && <span className="badge"> Simulado</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className={styles.galeria}>
+          {rows.map((r) => (
+            <li key={r.versionId}>
+              <Link href={`/estudio/aprovacoes/${encodeURIComponent(r.jobId)}?versao=${encodeURIComponent(r.versionId)}`}>
+                <FotoPeca src={fotos.get(r.versionId)?.src} alt="" proporcao="4 / 5" sizes="(min-width: 1200px) 20vw, (min-width: 700px) 30vw, 45vw" />
+                <h2>{r.productName}</h2>
+                <p>
+                  {r.channelsLabel} · versão {r.versionNumber}
+                </p>
+                <p>{formatDateTime(r.createdAt)}</p>
+                <p>
+                  <span className={`badge ${r.aprovada ? 'badge--ok' : ''}`}>{r.aprovada ? 'Versão aprovada' : r.jobStatusLabel}</span>
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </>
   );

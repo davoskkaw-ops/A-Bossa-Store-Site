@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { FotoPeca } from '@/components/ui/FotoPeca';
 import { ActionForm, AlterarVerbaForm, AutorizarVerbaForm } from '@/components/studio/StudioForms';
 import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha } from '@/app/actions/estudio';
 import { getSessionUser } from '@/lib/auth/session';
@@ -8,15 +9,15 @@ import { formatBRL } from '@/lib/domain/money';
 import { adsGate } from '@/lib/integrations/status';
 import { canAuthorizeBudget, campaignReport, CHANNEL_NAME, findCampaign } from '@/lib/services/campaigns';
 import { formatDateTime } from '@/lib/services/content';
+import { dadosDaCriacao, fotoDeConteudo } from '../../dados';
 import styles from '../../estudio.module.css';
 
 export default async function CampanhaPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const found = await findCampaign(id);
+  const [found, { pecas }, user] = await Promise.all([findCampaign(id), dadosDaCriacao(), getSessionUser()]);
   if (!found) notFound();
   const { campaign: c, productName, audit } = found;
   const env = process.env;
-  const user = await getSessionUser();
   const podeAutorizar = canAuthorizeBudget(user?.roles ?? []);
   const report = campaignReport(c, env);
   const pedido = formatBRL(c.dailyBudgetCents);
@@ -24,53 +25,56 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
   const actGate = canActivateCampaign(c, adsGate(c.channel, env));
   const auth = c.budgetAuthorization;
   const historico = [...audit].reverse();
+  const src = fotoDeConteudo(pecas.find((p) => p.id === c.productId))?.src;
+  const dados: [string, string | undefined][] = [
+    ['Peça', productName ?? 'Sem peça específica'],
+    ['Objetivo', c.objective],
+    ['Público', c.audience],
+    ['Período', report.period],
+    ['Orçamento pedido', c.dailyBudgetCents > 0 ? `${pedido} por dia` : 'A definir'],
+    [
+      'Verba',
+      auth
+        ? `Autorizada por ${auth.by} em ${formatDateTime(auth.at)}. Limite de ${formatBRL(auth.limitCents)} por dia.`
+        : 'À espera do responsável. Sem autorização, a campanha não ativa.',
+    ],
+    ['Página de destino', c.paginaDestino],
+    ['Criativos', c.criativos],
+    ['Textos', c.textos],
+  ];
 
   return (
     <>
-      <header className={styles.pageHead}>
-        <p className="eyebrow">
-          <Link href="/estudio/campanhas">Campanhas</Link> · {CHANNEL_NAME[c.channel]}
-        </p>
-        <h1>{c.name}</h1>
-        <p className={styles.meta}>
-          <span className="badge">{CAMPAIGN_STATUS_LABEL[c.status]}</span>
-          <span>Orçamento pedido: {pedido} por dia</span>
-        </p>
+      <p className={styles.volta}>
+        <Link href="/estudio/campanhas" className={styles.link}>
+          Campanhas
+        </Link>
+      </p>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>{c.name}</h1>
       </header>
+      <p className={styles.situacaoLinha}>
+        <span className={`badge ${auth ? 'badge--ok' : ''}`}>{CAMPAIGN_STATUS_LABEL[c.status]}</span>
+        <span>{CHANNEL_NAME[c.channel]}</span>
+      </p>
 
-      <section aria-labelledby="dados-titulo">
-        <h2 id="dados-titulo">Dados</h2>
-        <dl className={styles.dl}>
-          <div>
-            <dt>Produto</dt>
-            <dd>{productName ?? 'Sem produto específico'}</dd>
-          </div>
-          <div>
-            <dt>Objetivo</dt>
-            <dd>{c.objective}</dd>
-          </div>
-          <div>
-            <dt>Público</dt>
-            <dd>{c.audience}</dd>
-          </div>
-          <div>
-            <dt>Período</dt>
-            <dd>{report.period}</dd>
-          </div>
-          <div>
-            <dt>Verba</dt>
-            <dd>
-              {auth
-                ? `Autorizada por ${auth.by} em ${formatDateTime(auth.at)}. Limite ${formatBRL(auth.limitCents)} por dia.`
-                : 'Pendente do responsável. Sem autorização, a campanha não ativa.'}
-            </dd>
-          </div>
+      <div className={`${styles.campanha} ${src ? '' : styles.campanhaSemFoto}`}>
+        {src && <FotoPeca src={src} alt={`Foto de ${productName ?? c.name}`} proporcao="4 / 5" foco="50% 20%" sizes="(min-width: 900px) 30vw, 90vw" priority />}
+        <dl className={styles.dados}>
+          {dados.map(([rotulo, valor]) =>
+            valor ? (
+              <div key={rotulo}>
+                <dt>{rotulo}</dt>
+                <dd>{valor}</dd>
+              </div>
+            ) : null,
+          )}
         </dl>
-      </section>
+      </div>
 
-      <section className={styles.section} aria-labelledby="acoes-titulo">
-        <h2 id="acoes-titulo">Ações</h2>
-        <div className={styles.stack}>
+      <section id="verba" className={styles.secao} aria-labelledby="acoes-titulo">
+        <h2 id="acoes-titulo">Aprovação e verba</h2>
+        <div className={styles.pilha}>
           {(c.status === 'rascunho' || c.status === 'pausada') && (
             <ActionForm
               action={pedirAprovacaoCampanha}
@@ -78,16 +82,15 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
               label="Pedir aprovação"
               variant="primary"
               disabled={!reqGate.ok}
-              reason={reqGate.ok ? 'Envia a campanha ao responsável para análise.' : reqGate.reason}
+              pendingText="Enviando…"
+              reason={reqGate.ok ? 'Envia a campanha ao responsável.' : reqGate.reason}
             />
           )}
 
           {c.status === 'aguardando_aprovacao' && podeAutorizar && <AutorizarVerbaForm campanhaId={c.id} pedido={pedido} />}
           {c.status === 'aguardando_aprovacao' && !podeAutorizar && (
-            <p className="notice notice--alerta">Aguardando autorização do responsável (papel de gestão). Você não autoriza gasto.</p>
+            <p className="notice notice--alerta">À espera do responsável. Só o papel de gestão autoriza gasto.</p>
           )}
-
-          {c.status !== 'ativa' && <AlterarVerbaForm campanhaId={c.id} atual={pedido} />}
 
           {c.status === 'aprovada' && (
             <ActionForm
@@ -100,42 +103,37 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
             />
           )}
 
-          {c.status === 'ativa' && (
-            <ActionForm action={pausarCampanha} hidden={{ campanha: c.id }} label="Pausar campanha" />
-          )}
+          {c.status === 'ativa' && <ActionForm action={pausarCampanha} hidden={{ campanha: c.id }} label="Pausar campanha" />}
+
+          {c.status !== 'ativa' && <AlterarVerbaForm key={c.dailyBudgetCents} campanhaId={c.id} atual={pedido} />}
         </div>
       </section>
 
-      <section className={styles.section} aria-labelledby="medicao-titulo">
-        <h2 id="medicao-titulo">Medição</h2>
-        <dl className={styles.dl}>
+      <section className={styles.secao} aria-labelledby="medicao-titulo">
+        <h2 id="medicao-titulo">Resultados</h2>
+        <dl className={styles.dados}>
           <div>
-            <dt>Resultado</dt>
+            <dt>Medição</dt>
             <dd>{report.message}</dd>
           </div>
           <div>
             <dt>Fonte</dt>
             <dd>{report.source}</dd>
           </div>
-          <div>
-            <dt>Período</dt>
-            <dd>{report.period}</dd>
-          </div>
         </dl>
       </section>
 
-      <section className={styles.section} aria-labelledby="historico-titulo">
+      <section className={styles.secao} aria-labelledby="historico-titulo">
         <h2 id="historico-titulo">Histórico</h2>
         {historico.length === 0 ? (
-          <p className={styles.empty}>Sem registros ainda.</p>
+          <p className={styles.nada}>Sem registros ainda.</p>
         ) : (
-          <ol className={styles.checkList}>
-            {historico.map((h) => (
-              <li key={`${h.at}-${h.text}`}>
-                <span className={styles.meta}>
+          <ol className={styles.historico}>
+            {historico.map((h, i) => (
+              <li key={`${h.at}-${i}`}>
+                <span className={styles.miudo}>
                   {formatDateTime(h.at)} · {h.actor}
                 </span>
-                <br />
                 {h.text}
               </li>
             ))}

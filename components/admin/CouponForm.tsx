@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import styles from '@/app/admin/admin.module.css';
 import cls from './admin.module.css';
+import { SelectField, TextField } from '@/components/store/Field';
+import { Marcar } from './campos';
+import { Badge, Vazio } from './ui';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarCupomAction } from '@/app/actions/admin';
-import { computeTotals } from '@/lib/domain/pricing';
-import { validateCoupon } from '@/lib/domain/pricing';
+import { computeTotals, validateCoupon } from '@/lib/domain/pricing';
 import { baseMargemCents, margemSimulada, taxasSobrePreco } from '@/lib/domain/finance';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { reais } from './format';
@@ -53,6 +55,7 @@ const VAZIO: Campos = { code: '', tipo: 'percentual', valor: '', minimo: '', ini
 /** Cupom com simulação do total antes de ativar. A simulação usa o mesmo cálculo do checkout. */
 export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, taxasPercent, agoraIso, categorias }: CouponFormProps) {
   const acao = useAcao();
+  const [erros, setErros] = useState<Record<string, string>>({});
   const [c, setC] = useState<Campos>(VAZIO);
   const [simSubtotal, setSimSubtotal] = useState('');
   const [simPix, setSimPix] = useState(false);
@@ -114,14 +117,15 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
   const margem = total ? margemSimulada({ totalCents: base, custoCents: custo ?? undefined, feesPercent: taxasPercent }) : null;
 
   return (
-    <div className={cls.stack}>
+    <div>
       <StatusMsg aviso={acao.aviso} />
 
-      {cupons.length === 0 ? (
-        <p className="panel muted" style={{ margin: 0 }}>Nenhum cupom criado. Cupons não são criados por padrão.</p>
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
+      <section className={styles.secao} style={{ marginTop: 0 }} aria-labelledby="cupons-titulo">
+        <h2 id="cupons-titulo">Cupons</h2>
+        {cupons.length === 0 ? (
+          <Vazio>Nenhum cupom criado.</Vazio>
+        ) : (
+          <table className={styles.tabela}>
             <caption className="sr-only">Cupons</caption>
             <thead>
               <tr><th scope="col">Código</th><th scope="col">Desconto</th><th scope="col" className="num">Compra mínima</th><th scope="col">Validade</th><th scope="col">Situação</th><th scope="col">Ação</th></tr>
@@ -130,23 +134,25 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               {cupons.map((x) => (
                 <tr key={x.code}>
                   <td>{x.code}</td>
-                  <td>{x.percent !== undefined ? `${x.percent}%` : reais(x.fixedCents ?? 0)}</td>
-                  <td className="num">{x.minSubtotalCents ? reais(x.minSubtotalCents) : '—'}</td>
-                  <td>{x.validade}</td>
-                  <td>{x.active ? 'Ativo' : 'Inativo'}</td>
-                  <td><button type="button" className="btn btn--small" onClick={() => carregar(x)}>Editar {x.code}</button></td>
+                  <td data-rotulo="Desconto">{x.percent !== undefined ? `${x.percent}%` : reais(x.fixedCents ?? 0)}</td>
+                  <td className="num" data-rotulo="Compra mínima">{x.minSubtotalCents ? reais(x.minSubtotalCents) : 'sem mínimo'}</td>
+                  <td data-rotulo="Validade">{x.validade.split('-').reverse().join('/')}</td>
+                  <td data-rotulo="Situação"><span><Badge tom={x.active ? 'ok' : 'neutro'}>{x.active ? 'Ativo' : 'Inativo'}</Badge></span></td>
+                  <td><button type="button" className={styles.linkAcao} onClick={() => carregar(x)} aria-label={`Editar o cupom ${x.code}`}>Editar</button></td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
-      )}
+        )}
+      </section>
 
       <form
-        className={cls.stack}
+        className={styles.grid2}
+        style={{ marginTop: 40 }}
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
+          setErros({});
           acao.executar(() =>
             salvarCupomAction({
               code: c.code,
@@ -159,110 +165,72 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               categorias: c.categorias,
               ativo: c.ativo,
             }),
+            undefined,
+            (r) => setErros(r?.erros ?? {}),
           );
         }}
       >
-        <fieldset className={styles.fieldset}>
-          <legend>Cupom</legend>
-          <div className={styles.formGrid}>
-            <div className="field">
-              <label className="label" htmlFor="cupom-codigo">Código (obrigatório)</label>
-              <input id="cupom-codigo" className="input" value={c.code} onChange={(e) => set('code', e.target.value)} maxLength={20} autoComplete="off" />
-              <span className="hint">4 a 20 letras ou números.</span>
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="cupom-tipo">Tipo de desconto</label>
-              <select id="cupom-tipo" className="select" value={c.tipo} onChange={(e) => set('tipo', e.target.value as Campos['tipo'])}>
+        <div>
+          <fieldset className={styles.fieldset}>
+            <legend>Criar ou editar cupom</legend>
+            <div className={styles.formGrid}>
+              <TextField id="cupom-codigo" error={erros.code} label="Código *" value={c.code} onChange={(e) => set('code', e.target.value)} maxLength={20} autoComplete="off" hint="4 a 20 letras ou números." />
+              <SelectField id="cupom-tipo" label="Tipo de desconto" value={c.tipo} onChange={(e) => set('tipo', e.target.value as Campos['tipo'])}>
                 <option value="percentual">Percentual</option>
                 <option value="valor">Valor fixo</option>
-              </select>
+              </SelectField>
+              <TextField id="cupom-valor" error={erros.valor} label={c.tipo === 'percentual' ? 'Percentual, de 1 a 100 *' : 'Valor em reais *'} inputMode="decimal" value={c.valor} onChange={(e) => set('valor', e.target.value)} />
+              <TextField id="cupom-minimo" error={erros.minimo} label="Compra mínima em reais" inputMode="decimal" value={c.minimo} onChange={(e) => set('minimo', e.target.value)} />
+              <TextField id="cupom-inicio" error={erros.inicio} label="Válido a partir de" type="date" value={c.inicio} onChange={(e) => set('inicio', e.target.value)} />
+              <TextField id="cupom-validade" error={erros.validade} label="Válido até *" type="date" value={c.validade} onChange={(e) => set('validade', e.target.value)} hint="Até o fim do dia, horário de Recife." />
+              <TextField id="cupom-limite" error={erros.limitePorCliente} label="Usos por pessoa" inputMode="numeric" value={c.limitePorCliente} onChange={(e) => set('limitePorCliente', e.target.value)} hint="Vazio não limita." />
             </div>
-            <div className="field">
-              <label className="label" htmlFor="cupom-valor">{c.tipo === 'percentual' ? 'Percentual (1 a 100)' : 'Valor fixo em reais'}</label>
-              <input id="cupom-valor" className="input" inputMode="decimal" value={c.valor} onChange={(e) => set('valor', e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="cupom-minimo">Compra mínima em reais (opcional)</label>
-              <input id="cupom-minimo" className="input" inputMode="decimal" value={c.minimo} onChange={(e) => set('minimo', e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="cupom-inicio">Válido a partir de (opcional)</label>
-              <input id="cupom-inicio" className="input" type="date" value={c.inicio} onChange={(e) => set('inicio', e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="cupom-limite">Limite de usos por pessoa (opcional)</label>
-              <input id="cupom-limite" className="input" inputMode="numeric" value={c.limitePorCliente} onChange={(e) => set('limitePorCliente', e.target.value)} />
-            </div>
-            <fieldset className="field">
-              <legend className="label">Categorias elegíveis (vazio = todas)</legend>
-              {categorias.map((k) => (
-                <label key={k.chave} className={cls.checkboxLine}>
-                  <input
-                    type="checkbox"
-                    checked={c.categorias.includes(k.chave)}
-                    onChange={(e) =>
-                      set('categorias', e.target.checked ? [...c.categorias, k.chave] : c.categorias.filter((x) => x !== k.chave))
-                    }
-                  />
-                  {k.rotulo}
-                </label>
-              ))}
+            <fieldset className={styles.fieldset} data-menor="true">
+              <legend>Categorias que aceitam o cupom. Nenhuma marcada vale para todas.</legend>
+              <div className="chips">
+                {categorias.map((k) => (
+                  <button
+                    key={k.chave}
+                    type="button"
+                    className="chip"
+                    aria-pressed={c.categorias.includes(k.chave)}
+                    onClick={() => set('categorias', c.categorias.includes(k.chave) ? c.categorias.filter((x) => x !== k.chave) : [...c.categorias, k.chave])}
+                  >
+                    {k.rotulo}
+                  </button>
+                ))}
+              </div>
             </fieldset>
-            <div className="field">
-              <label className="label" htmlFor="cupom-validade">Válido até (obrigatório)</label>
-              <input id="cupom-validade" className="input" type="date" value={c.validade} onChange={(e) => set('validade', e.target.value)} />
-              <span className="hint">Até o fim do dia, horário de Recife.</span>
-            </div>
-          </div>
-          <label className={cls.checkboxLine}>
-            <input type="checkbox" checked={c.ativo} onChange={(e) => set('ativo', e.target.checked)} />
-            Ativo (só ative depois de simular)
-          </label>
-        </fieldset>
+            <Marcar checked={c.ativo} onChange={(e) => set('ativo', e.target.checked)}>Cupom ativo</Marcar>
+          </fieldset>
+          <button type="submit" className="btn btn--primary" disabled={acao.pendente}>{acao.pendente ? 'Salvando…' : 'Salvar cupom'}</button>
+        </div>
 
-        <fieldset className={styles.fieldset}>
-          <legend>Simulação do total</legend>
-          <div className={styles.formGrid}>
-            <div className="field">
-              <label className="label" htmlFor="sim-subtotal">Subtotal da compra em reais</label>
-              <input id="sim-subtotal" className="input" inputMode="decimal" value={simSubtotal} onChange={(e) => setSimSubtotal(e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="sim-custo">Custo dos itens simulados em reais (para a margem)</label>
-              <input id="sim-custo" className="input" inputMode="decimal" value={simCusto} onChange={(e) => setSimCusto(e.target.value)} />
-            </div>
-            <div className="field">
-              <label className="label" htmlFor="sim-frete">Frete em reais (vazio = entrega local)</label>
-              <input id="sim-frete" className="input" inputMode="decimal" value={simFrete} onChange={(e) => setSimFrete(e.target.value)} />
-            </div>
-            <label className={cls.checkboxLine}>
-              <input type="checkbox" checked={simPix} onChange={(e) => setSimPix(e.target.checked)} />
-              Pagamento por Pix
-            </label>
-          </div>
+        <section className={styles.quadro} aria-labelledby="simulacao-titulo">
+          <h2 id="simulacao-titulo" style={{ marginBottom: 18 }}>Simulação</h2>
+          <TextField id="sim-subtotal" label="Subtotal da compra em reais" inputMode="decimal" value={simSubtotal} onChange={(e) => setSimSubtotal(e.target.value)} />
+          <TextField id="sim-custo" label="Custo das peças em reais" inputMode="decimal" value={simCusto} onChange={(e) => setSimCusto(e.target.value)} />
+          <TextField id="sim-frete" label="Frete em reais" inputMode="decimal" value={simFrete} onChange={(e) => setSimFrete(e.target.value)} hint="Vazio usa o valor da entrega local." />
+          <Marcar checked={simPix} onChange={(e) => setSimPix(e.target.checked)}>Pagamento por Pix</Marcar>
           {total === null ? (
-            <p className="muted" style={{ margin: 0 }}>Informe um subtotal para simular.</p>
+            <p style={{ margin: '12px 0 0' }}>Informe um subtotal para simular.</p>
           ) : (
             <dl className={styles.kv} aria-live="polite">
               <dt>Subtotal</dt><dd>{reais(total.subtotalCents)}</dd>
               <dt>Desconto Pix</dt><dd>- {reais(total.pixDiscountCents)}</dd>
-              <dt>Cupom</dt><dd>- {reais(total.couponDiscountCents)}{erroCupom ? ` (não aplica: ${erroCupom})` : ''}</dd>
+              <dt>Cupom{erroCupom ? ` (não se aplica: ${erroCupom})` : ''}</dt><dd>- {reais(total.couponDiscountCents)}</dd>
               <dt>Frete</dt><dd>{reais(total.shippingCents)}</dd>
-              <dt>Total</dt><dd><strong>{reais(total.totalCents)}</strong></dd>
-              <dt>Taxas configuradas ({taxasPercent.toLocaleString('pt-BR')}% do subtotal menos descontos)</dt><dd>- {reais(taxas)}</dd>
-              <dt>Margem simulada (depois das taxas)</dt>
-              <dd>{margem === null ? 'incompleta: informe o custo dos itens' : reais(margem)}</dd>
+              <dt>Total</dt><dd><strong style={{ fontWeight: 500, fontSize: 18 }}>{reais(total.totalCents)}</strong></dd>
+              <dt>Taxas ({taxasPercent.toLocaleString('pt-BR')}% do subtotal com desconto)</dt><dd>- {reais(taxas)}</dd>
+              <dt>Margem depois das taxas</dt>
+              <dd>{margem === null ? 'informe o custo' : reais(margem)}</dd>
             </dl>
           )}
-          <p className="hint" style={{ margin: '8px 0 0' }}>Descontos não acumulam por padrão. Configurações definem a regra e as taxas.</p>
-          {rascunho?.categories?.length ? (
-            <p className="hint" style={{ margin: '8px 0 0' }}>Cupom por categoria: a simulação não tem itens, então o desconto aparece na sacola e no checkout.</p>
-          ) : null}
-        </fieldset>
-
-        <div className={cls.actions}>
-          <button type="submit" className="btn btn--primary" disabled={acao.pendente}>Salvar cupom</button>
-        </div>
+          <p className={styles.nota}>
+            {acumula ? 'Pix e cupom somam.' : 'Pix e cupom não somam: vale o maior desconto.'} A regra e as taxas ficam em Configurações.
+            {rascunho?.categories?.length ? ' Com categorias, o desconto real depende das peças na sacola.' : ''}
+          </p>
+        </section>
       </form>
     </div>
   );

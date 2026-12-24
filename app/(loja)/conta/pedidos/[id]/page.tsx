@@ -10,15 +10,10 @@ import { ExchangeForm, type ItemTrocavel } from '@/components/store/ExchangeForm
 import { RebuyButton } from '@/components/store/RebuyButton';
 import { pedidoDoCliente } from '@/lib/services/atendimento';
 import { quantidadeTrocavel, SITUACOES_TROCA } from '@/lib/domain/atendimento';
-import styles from '@/components/store/store.module.css';
-
-const SITUACAO_TROCA: Record<string, string> = {
-  solicitada: 'Solicitada',
-  em_analise: 'Em análise',
-  aprovada: 'Aprovada',
-  recusada: 'Recusada',
-  concluida: 'Concluída',
-};
+import { srcPrincipal } from '@/lib/domain/fotos';
+import styles from '@/components/store/conta.module.css';
+import { Andamento, Destaque } from '../../Andamento';
+import { eventosParaCliente, formatarDia, situacaoDoPedido, SITUACAO_TROCA } from '../../situacao';
 
 export const metadata: Metadata = { title: 'Detalhes do pedido', robots: { index: false, follow: false } };
 
@@ -35,88 +30,125 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
     if (!o) return null;
     const trocas = s.exchanges.filter((t) => t.orderId === o.id && t.userId === user.id);
     const trocaveis: ItemTrocavel[] = Array.from(new Set(o.items.map((i) => i.sku)))
-      .map((sku) => ({
-        sku,
-        nome: o.items.find((i) => i.sku === sku)?.name ?? sku,
-        maximo: quantidadeTrocavel(o, sku, trocas),
-      }))
+      .map((sku) => {
+        const item = o.items.find((i) => i.sku === sku);
+        const peca = s.products.find((p) => p.id === item?.productId);
+        const cor = peca?.variants.find((v) => v.sku === sku)?.color;
+        return {
+          sku,
+          nome: item?.name ?? sku,
+          opcoes: item?.optionsLabel || undefined,
+          src: peca ? srcPrincipal(peca.images, cor) : undefined,
+          maximo: quantidadeTrocavel(o, sku, trocas),
+        };
+      })
       .filter((i) => i.maximo > 0);
-    return { trocas, trocaveis, fulfillment: o.fulfillment, pagoEAguardandoSeparacao: o.payment.status === 'aprovado' && o.fulfillment === 'a_separar' };
+    const nomes = Object.fromEntries(o.items.map((i) => [i.sku, i.name]));
+    return {
+      trocas,
+      trocaveis,
+      nomes,
+      fulfillment: o.fulfillment,
+      pagoEAguardandoSeparacao: o.payment.status === 'aprovado' && o.fulfillment === 'a_separar',
+    };
   });
+  const situacao = situacaoDoPedido(order, new Date());
   const podeCancelar = order.paymentStatus === 'pendente' && order.fulfillment === 'a_separar';
   const podeTrocar = !!own && SITUACOES_TROCA.includes(own.fulfillment) && own.trocaveis.length > 0;
 
   return (
-    <div className={styles.stack}>
-      <p className="eyebrow">
-        <Link href="/conta/pedidos">Meus pedidos</Link> · #{order.number}
+    <>
+      <Link href="/conta/pedidos" className={`${styles.link} ${styles.voltar}`}>
+        Voltar a Meus pedidos
+      </Link>
+      <h1 className={`h1 ${styles.tituloPedido}`}>Pedido #{order.number}</h1>
+      <p className={styles.pedidoLinha}>
+        <Destaque situacao={situacao} />
+        <span className={styles.data}>Realizado em {formatDateTime(order.createdAt)}</span>
       </p>
-      <h1 className="h2">Pedido #{order.number}</h1>
-      <p className="muted">Realizado em {formatDateTime(order.createdAt)}.</p>
-      <p>
-        <span className="badge">Pagamento: {order.paymentLabel}</span>{' '}
-        <span className="badge">Expedição: {order.fulfillmentLabel}</span>
-      </p>
-      {order.paymentStatus === 'pendente' && order.paymentMethod === 'pix' ? (
-        <p className="notice" role="status">
-          Pagamento pendente. Para ver o código Pix, abra a <Link href={`/pedido/${order.id}`}>página do pedido</Link>.
-        </p>
-      ) : null}
 
-      <OrderDetails order={order} />
+      <section className={`${styles.pedido} ${styles.pedidoSo}`} aria-label="Acompanhamento">
+        <Andamento order={order} situacao={situacao} semRastreio>
+          {situacao.aguardaPagamento ? (
+            <Link href={`/pedido/${order.id}`} className="btn btn--primary">
+              {order.paymentMethod === 'pix' ? 'Abrir o código Pix' : 'Ver o pagamento'}
+            </Link>
+          ) : (
+            <RebuyButton orderId={order.id} />
+          )}
+        </Andamento>
+      </section>
 
-      <RebuyButton orderId={order.id} />
+      <OrderDetails order={{ ...order, events: eventosParaCliente(order.events, own?.nomes ?? {}) }} />
 
       {own && own.trocas.length > 0 ? (
-        <section aria-labelledby="trocas-pedido" className="panel">
+        <section aria-labelledby="trocas-pedido" className={styles.secao}>
           <h2 id="trocas-pedido" className="h3">
             Trocas deste pedido
           </h2>
-          <ul className={styles.plainList}>
+          <ul className={styles.lista}>
             {own.trocas.map((t) => (
-              <li key={t.id}>
-                <strong>{t.protocolo}</strong> · {t.qty}× {t.sku} · {SITUACAO_TROCA[t.status] ?? t.status}
+              <li key={t.id} className={styles.linhaDupla}>
+                <div>
+                  <span className={styles.protocolo}>Protocolo {t.protocolo}</span>
+                  <p>
+                    {own.nomes[t.sku] ?? t.sku}, {t.qty === 1 ? '1 unidade' : `${t.qty} unidades`}
+                  </p>
+                  <p className={styles.data}>
+                    Pedida em {formatarDia(t.createdAt)}. Motivo: {t.motivo}
+                    {t.attachment ? ` Anexo: ${t.attachment.name}` : ''}
+                  </p>
+                </div>
+                <span className="badge">{SITUACAO_TROCA[t.status] ?? t.status}</span>
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      <div id="troca">
+      <div id="troca" className={styles.secao} data-sem-traco={!!own && own.trocas.length > 0}>
         {podeTrocar ? (
           <ExchangeForm orderId={order.id} itens={own!.trocaveis} />
         ) : (
-          <p className="hint">
-            Trocas: disponíveis depois da entrega, para os itens ainda não trocados.
-          </p>
+          <>
+            <h2 className="h3">Trocas</h2>
+            <p className={styles.texto}>A troca fica disponível depois da entrega, para as peças ainda não trocadas.</p>
+          </>
         )}
       </div>
 
       {podeCancelar ? (
-        <CancelOrderForm orderId={order.id} />
+        <div className={styles.secao}>
+          <CancelOrderForm orderId={order.id} />
+        </div>
       ) : order.isOpen && own?.pagoEAguardandoSeparacao ? (
-        <p className="notice" role="status">
-          Pedido pago. O cancelamento depende do estorno pelo pagamento, que ainda não está ligado nesta prévia. Fale
-          com o <Link href="/ajuda">atendimento</Link>.
-        </p>
+        <section className={styles.secao} aria-labelledby="cancelar-pago">
+          <h2 id="cancelar-pago" className="h3">
+            Cancelar pedido
+          </h2>
+          <p className={styles.texto}>
+            Este pedido já foi pago. Para cancelar e receber o valor de volta, fale com o{' '}
+            <Link href="/ajuda">atendimento</Link>.
+          </p>
+        </section>
       ) : null}
 
-      <section aria-labelledby="ajuda-pedido" className="panel">
+      <section aria-labelledby="ajuda-pedido" className={styles.secao}>
         <h2 id="ajuda-pedido" className="h3">
           Precisa de ajuda?
         </h2>
-        <p>
+        <p className={styles.texto}>
           Trocas e devoluções seguem as regras publicadas. Para dúvidas sobre este pedido, fale com o atendimento.
         </p>
-        <div className="row">
-          <Link href="/politicas/trocas" className="btn btn--small">
-            Trocas e devoluções
+        <div className={styles.acoes}>
+          <Link href="/ajuda" className={styles.link}>
+            Falar com o atendimento
           </Link>
-          <Link href="/ajuda" className="btn btn--small btn--ghost">
-            Atendimento
+          <Link href="/politicas/trocas" className={styles.link}>
+            Regras de troca e devolução
           </Link>
         </div>
       </section>
-    </div>
+    </>
   );
 }

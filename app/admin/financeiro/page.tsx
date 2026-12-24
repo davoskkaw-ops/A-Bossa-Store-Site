@@ -1,6 +1,8 @@
 import { exigirGestao } from '@/components/admin/access';
-import { Badge, PageHead, Pendencia } from '@/components/admin/ui';
+import { Aviso, Badge, PageHead, Peca, Vazio } from '@/components/admin/ui';
 import { CsvButton } from '@/components/admin/CsvButton';
+import { TextField } from '@/components/store/Field';
+import { srcPrincipal } from '@/lib/domain/fotos';
 import { reais } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
 import { linhasFinanceiro, lerTaxas } from '@/lib/services/admin-catalog';
@@ -19,7 +21,8 @@ const um = (v: string | undefined) => v ?? '';
 
 function textoSugestao(s: PriceSuggestion): string {
   if (s.status === 'ok') return reais(s.priceCents);
-  return s.message;
+  // Curto na tabela: o aviso acima dela já diz onde informar a margem.
+  return s.message.startsWith('Falta a margem') ? 'falta a margem-alvo' : s.message;
 }
 
 export default async function Financeiro({ searchParams }: { searchParams: Promise<SP> }) {
@@ -48,19 +51,20 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
     lancamentos: resumoLancamentos(s.financeEntries),
     recentes: [...s.financeEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
     divergencias: conciliarPedidos(s.orders),
-    numeros: Object.fromEntries(s.orders.map((o) => [o.id, o.number])),
     hoje: diaLocal(new Date()),
+    fotos: Object.fromEntries(s.products.map((p) => [p.id, srcPrincipal(p.images)])),
   }));
   const bloqueado = !lido.ok;
   const exibidas = linhas.map((l) => ({
     ...l,
     sugestao: bloqueado ? { status: 'invalido' as const, message: lido.ok ? '' : lido.erro } : l.sugestao,
   }));
-  const incompletas = linhas.filter((l) => !l.completo).length;
+  const semCusto = linhas.filter((l) => l.custoCents === null).length;
+  const semMargem = linhas.filter((l) => l.custoCents !== null && !l.completo).length;
 
   return (
     <>
-      <PageHead titulo="Financeiro" texto="Preço sugerido = (custo + despesas unitárias) ÷ (1 − taxas − margem da categoria). Sem custo ou margem, nada é calculado.">
+      <PageHead titulo="Financeiro">
         <CsvButton
           nome="financeiro-bossa.csv"
           cabecalho={['Produto', 'Status', 'Custo (R$)', 'Preço (R$)', 'Preço sugerido (R$)', 'Lucro estimado (R$)', 'Situação']}
@@ -76,28 +80,22 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
         />
       </PageHead>
 
-      <form method="get" className={styles.toolbar} aria-label="Taxas e margem-alvo">
-        <div className="field">
-          <label className="label" htmlFor="taxas">Taxas somadas (%)</label>
-          <input id="taxas" name="taxas" className="input" inputMode="decimal" defaultValue={taxasTexto} aria-describedby="taxas-ajuda" />
-          <span className="hint" id="taxas-ajuda">Pagamento, plataforma e impostos, se houver. Informe o percentual real.</span>
-        </div>
-        <div className="field">
-          <label className="label" htmlFor="margem">Margem-alvo (%)</label>
-          <input id="margem" name="margem" className="input" inputMode="decimal" defaultValue={margemTexto} aria-describedby="margem-ajuda" />
-          <span className="hint" id="margem-ajuda">Taxas e margem somadas precisam ser menores que 100%.</span>
-        </div>
-        <button type="submit" className="btn btn--primary">Recalcular</button>
-      </form>
+      <section aria-labelledby="preco-titulo" className={styles.secao} style={{ marginTop: 0 }}>
+        <h2 id="preco-titulo">Preço e margem</h2>
+        <form method="get" className={styles.toolbar} aria-label="Taxas e margem-alvo">
+          <TextField id="taxas" name="taxas" label="Taxas somadas, %" inputMode="decimal" defaultValue={taxasTexto} hint="Pagamento, plataforma e impostos." error={lido.ok ? undefined : lido.erro} />
+          <TextField id="margem" name="margem" label="Margem-alvo, %" inputMode="decimal" defaultValue={margemTexto} hint="Vazio usa a margem de cada categoria." />
+          <button type="submit" className="btn">Recalcular</button>
+        </form>
 
-      {!lido.ok ? <div className="notice notice--erro" role="alert" style={{ marginBottom: 16 }}>{lido.erro} Os preços sugeridos ficaram bloqueados.</div> : null}
+        {semCusto + semMargem > 0 ? (
+          <Aviso titulo="Faltam dados">
+            {semCusto > 0 ? `${semCusto} ${semCusto === 1 ? 'produto está' : 'produtos estão'} sem custo: lucro e preço sugerido não são estimados. ` : ''}
+            {semMargem > 0 ? <>{semMargem} {semMargem === 1 ? 'produto está' : 'produtos estão'} sem margem-alvo, por isso sem preço sugerido. Informe a margem acima ou <Link href="/admin/configuracoes" className={styles.link}>por categoria</Link>.</> : null}
+          </Aviso>
+        ) : null}
 
-      {incompletas > 0 ? (
-        <Pendencia>{incompletas} produto(s) sem custo. Lucro e preço sugerido ficam marcados como incompletos, sem estimativa.</Pendencia>
-      ) : null}
-
-      <div className="table-wrap" style={{ marginTop: 12 }}>
-        <table className="table">
+        <table className={styles.tabela}>
           <caption className="sr-only">Financeiro por produto</caption>
           <thead>
             <tr>
@@ -112,67 +110,72 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
           <tbody>
             {exibidas.map((l) => (
               <tr key={l.id}>
-                <td>{l.nome}<span className="muted" style={{ display: 'block', fontSize: 13 }}>{l.status}</span></td>
-                <td className="num">{l.custoCents === null ? 'não informado' : reais(l.custoCents)}</td>
-                <td className="num">{reais(l.precoCents)}</td>
-                <td>{textoSugestao(l.sugestao)}</td>
-                <td className="num">{l.lucroCents === null ? 'incompleto' : reais(l.lucroCents)}</td>
-                <td>{l.completo ? <Badge tom="ok">Completo</Badge> : <Badge tom="alerta">Incompleto</Badge>}</td>
+                <td><Peca src={dados.fotos[l.id]} nome={l.nome} href={`/admin/produtos/${l.id}`}>{l.status}</Peca></td>
+                <td className="num" data-rotulo="Custo">{l.custoCents === null ? 'não informado' : reais(l.custoCents)}</td>
+                <td className="num" data-rotulo="Preço">{reais(l.precoCents)}</td>
+                <td data-rotulo="Preço sugerido">{textoSugestao(l.sugestao)}</td>
+                <td className="num" data-rotulo="Lucro estimado">{l.lucroCents === null ? 'incompleto' : reais(l.lucroCents)}</td>
+                <td data-rotulo="Situação"><span>{l.completo ? <Badge tom="ok">Completo</Badge> : <Badge tom="alerta">Incompleto</Badge>}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
-      </div>
-      <p className="muted" style={{ fontSize: 13, marginTop: 12 }}>
-        {regraLucroTexto(taxas)} Pendência: integração com repasses e taxas reais do Mercado Pago.
-      </p>
+        <p className={styles.nota}>
+          Preço sugerido = (custo + despesas por unidade) ÷ (1 − taxas − margem). {regraLucroTexto(taxas)} Os repasses do Mercado Pago ainda não entram aqui.
+        </p>
+      </section>
 
-      <section aria-labelledby="lancamentos-titulo" style={{ marginTop: 32 }}>
-        <h2 id="lancamentos-titulo">Custos fixos, variáveis, entradas, saídas e reservas</h2>
-        <dl className="kpis">
-          <div className="kpi"><dt className="kpi__label">Custos fixos</dt><dd className="kpi__value">{reais(dados.lancamentos.custosFixosCents)}</dd></div>
-          <div className="kpi"><dt className="kpi__label">Custos variáveis</dt><dd className="kpi__value">{reais(dados.lancamentos.custosVariaveisCents)}</dd></div>
-          <div className="kpi"><dt className="kpi__label">Entradas</dt><dd className="kpi__value">{reais(dados.lancamentos.entradasCents)}</dd></div>
-          <div className="kpi"><dt className="kpi__label">Saídas</dt><dd className="kpi__value">{reais(dados.lancamentos.saidasCents)}</dd></div>
-          <div className="kpi"><dt className="kpi__label">Reservas</dt><dd className="kpi__value">{reais(dados.lancamentos.reservasCents)}</dd></div>
-          <div className="kpi"><dt className="kpi__label">Saldo livre</dt><dd className="kpi__value">{reais(dados.lancamentos.saldoLivreCents)}</dd></div>
+      <section aria-labelledby="lancamentos-titulo" className={styles.secao}>
+        <h2 id="lancamentos-titulo">Entradas, saídas e custos</h2>
+        <dl className={styles.indicadores} style={{ margin: '0 0 32px' }}>
+          {([
+            ['Entradas', dados.lancamentos.entradasCents],
+            ['Saídas', dados.lancamentos.saidasCents],
+            ['Custos fixos', dados.lancamentos.custosFixosCents],
+            ['Custos variáveis', dados.lancamentos.custosVariaveisCents],
+            ['Reservas', dados.lancamentos.reservasCents],
+            ['Saldo livre', dados.lancamentos.saldoLivreCents],
+          ] as const).map(([rotulo, valor]) => (
+            <div key={rotulo} className={styles.indicador}>
+              <dt className={styles.indicadorRotulo}>{rotulo}</dt>
+              <dd className={styles.indicadorValor}>{reais(valor)}</dd>
+            </div>
+          ))}
         </dl>
         <LancamentoForm hoje={dados.hoje} />
         {dados.recentes.length === 0 ? (
-          <p className="muted">Nenhum lançamento registrado.</p>
+          <Vazio>Nenhum lançamento registrado.</Vazio>
         ) : (
-          <div className="table-wrap">
-            <table className="table">
-              <caption className="sr-only">Últimos lançamentos</caption>
-              <thead>
-                <tr><th scope="col">Data</th><th scope="col">Tipo</th><th scope="col">Descrição</th><th scope="col" className="num">Valor</th></tr>
-              </thead>
-              <tbody>
-                {dados.recentes.map((e) => (
-                  <tr key={e.id}>
-                    <td>{e.date}</td>
-                    <td>{TIPO_LANCAMENTO_LABEL[e.kind]}</td>
-                    <td>{e.label}</td>
-                    <td className="num">{reais(e.amountCents)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <table className={styles.tabela}>
+            <caption className="sr-only">Últimos lançamentos</caption>
+            <thead>
+              <tr><th scope="col">Descrição</th><th scope="col">Tipo</th><th scope="col">Data</th><th scope="col" className="num">Valor</th></tr>
+            </thead>
+            <tbody>
+              {dados.recentes.map((e) => (
+                <tr key={e.id}>
+                  <td>{e.label}</td>
+                  <td data-rotulo="Tipo">{TIPO_LANCAMENTO_LABEL[e.kind]}</td>
+                  <td data-rotulo="Data">{e.date.split('-').reverse().join('/')}</td>
+                  <td className="num" data-rotulo="Valor">{reais(e.amountCents)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
 
-      <section aria-labelledby="conciliacao-titulo" style={{ marginTop: 32 }}>
+      <section aria-labelledby="conciliacao-titulo" className={styles.secao}>
         <h2 id="conciliacao-titulo">Conciliação de pedidos</h2>
         {dados.divergencias.length === 0 ? (
-          <p className="muted">Nenhuma divergência entre pedidos, valores e estornos.</p>
+          <Vazio>Nenhuma divergência entre pedidos, valores e estornos.</Vazio>
         ) : (
           <>
-            <Pendencia>{dados.divergencias.length} divergência(s) para conferir.</Pendencia>
-            <ul className={styles.stack} aria-label="Divergências de conciliação">
+            <p className={styles.contagem}>{dados.divergencias.length} para conferir</p>
+            <ul className={styles.history} aria-label="Divergências de conciliação">
               {dados.divergencias.map((d, i) => (
                 <li key={`${d.orderId}-${d.tipo}-${i}`}>
-                  <Link href={`/admin/pedidos/${d.orderId}`}>Pedido #{d.number}</Link>: {DIVERGENCIA_LABEL[d.tipo]}
+                  <Link href={`/admin/pedidos/${d.orderId}`} className={styles.link}>Pedido #{d.number}</Link>: {DIVERGENCIA_LABEL[d.tipo]}
                 </li>
               ))}
             </ul>

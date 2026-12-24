@@ -2,83 +2,125 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { FULFILLMENT_LABEL } from '@/lib/domain/orders';
 import { SITUACOES_TROCA } from '@/lib/domain/atendimento';
-import styles from '@/components/store/store.module.css';
+import { focoDaMiniatura, PROPORCAO_MINIATURA } from '@/components/cart/miniatura';
+import { toOrderView } from '@/components/store/data';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import styles from '@/components/store/conta.module.css';
+import { formatarDia, situacaoDoPedido, SITUACAO_TROCA } from '../situacao';
 
 export const metadata: Metadata = { title: 'Trocas e devoluções', robots: { index: false, follow: false } };
-
-const SITUACAO_TROCA: Record<string, string> = {
-  solicitada: 'Solicitada',
-  em_analise: 'Em análise',
-  aprovada: 'Aprovada',
-  recusada: 'Recusada',
-  concluida: 'Concluída',
-};
 
 // Protocolos e pedidos aptos para troca da própria conta. Nunca mostra trocas de outro cliente.
 export default async function TrocasPage() {
   const user = await requireUser('/conta/trocas');
-  const dados = await read((s) => ({
-    trocas: s.exchanges
-      .filter((t) => t.userId === user.id)
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    pedidos: s.orders
-      .filter((o) => o.customerId === user.id)
-      .map((o) => ({ id: o.id, number: o.number, fulfillment: o.fulfillment }))
-      .sort((a, b) => b.number - a.number),
-  }));
+  const agora = new Date();
+  const dados = await read((s) => {
+    const meus = s.orders.filter((o) => o.customerId === user.id).sort((a, b) => b.number - a.number);
+    return {
+      trocas: s.exchanges
+        .filter((t) => t.userId === user.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((t) => {
+          const pedido = meus.find((o) => o.id === t.orderId);
+          const idx = pedido?.items.findIndex((i) => i.sku === t.sku) ?? -1;
+          const item = pedido && idx >= 0 ? toOrderView(pedido, s.products).items[idx] : undefined;
+          return { ...t, numero: pedido?.number, nome: item?.name ?? t.sku, src: item?.src };
+        }),
+      pedidos: meus.map((o) => toOrderView(o, s.products)),
+    };
+  });
+  const aptos = dados.pedidos.filter((p) => SITUACOES_TROCA.includes(p.fulfillment));
+  const aCaminho = dados.pedidos.filter(
+    (p) => !SITUACOES_TROCA.includes(p.fulfillment) && situacaoDoPedido(p, agora).etapas !== undefined,
+  );
 
   return (
-    <div className={styles.stack}>
-      <h1 className="h2">Trocas e devoluções</h1>
-      <p className="muted">
-        A troca pede parte de um pedido entregue, com motivo e protocolo. As regras estão em{' '}
-        <Link href="/politicas/trocas">Trocas e devoluções</Link>.
+    <>
+      <h1 className={`h1 ${styles.titulo}`}>Trocas e devoluções</h1>
+      <p className={styles.apoio}>
+        A troca parte da peça comprada, com motivo e protocolo. Veja as{' '}
+        <Link href="/politicas/trocas">regras de troca e devolução</Link>.
       </p>
 
-      <section aria-labelledby="trocas-abertas">
+      <section aria-labelledby="trocas-abertas" className={styles.bloco}>
         <h2 id="trocas-abertas" className="h3">
           Seus protocolos
         </h2>
         {dados.trocas.length === 0 ? (
-          <p className="panel">Você ainda não pediu trocas.</p>
+          <p className={styles.texto}>Você ainda não pediu trocas.</p>
         ) : (
-          <ul className={styles.stack} aria-label="Protocolos de troca">
+          <ul className={styles.lista} aria-label="Protocolos de troca">
             {dados.trocas.map((t) => (
-              <li key={t.id} className="panel">
-                <strong>{t.protocolo}</strong> · {t.qty}× {t.sku} · {SITUACAO_TROCA[t.status] ?? t.status}
-                <p className="hint">
-                  Pedido #{dados.pedidos.find((p) => p.id === t.orderId)?.number ?? '—'} · {t.motivo}
-                </p>
+              <li key={t.id} className={styles.linhaDupla}>
+                <div className={styles.troca}>
+                  <FotoPeca src={t.src} foco={focoDaMiniatura(t.src)} alt="" proporcao={PROPORCAO_MINIATURA} sizes="76px" className={styles.mini} />
+                  <div>
+                    <span className={styles.protocolo}>Protocolo {t.protocolo}</span>
+                    <p>
+                      {t.nome}, {t.qty === 1 ? '1 unidade' : `${t.qty} unidades`}
+                    </p>
+                    <p className={styles.data}>
+                      {t.numero ? (
+                        <>
+                          <Link href={`/conta/pedidos/${t.orderId}`}>Pedido #{t.numero}</Link>, pedida em {formatarDia(t.createdAt)}.{' '}
+                        </>
+                      ) : null}
+                      Motivo: {t.motivo}
+                    </p>
+                  </div>
+                </div>
+                <span className="badge">{SITUACAO_TROCA[t.status] ?? t.status}</span>
               </li>
             ))}
           </ul>
         )}
       </section>
 
-      <section aria-labelledby="pedidos-troca">
+      <section aria-labelledby="pedidos-troca" className={styles.bloco}>
         <h2 id="pedidos-troca" className="h3">
           Pedir troca
         </h2>
-        <ul className={styles.stack} aria-label="Pedidos para troca">
-          {dados.pedidos.map((p) => (
-            <li key={p.id} className="panel">
-              Pedido #{p.number} · {FULFILLMENT_LABEL[p.fulfillment]}
-              {SITUACOES_TROCA.includes(p.fulfillment) ? (
-                <>
-                  {' '}
-                  <Link href={`/conta/pedidos/${p.id}#troca`} className="btn btn--small">
-                    Pedir troca
-                  </Link>
-                </>
-              ) : (
-                <span className="hint"> · a troca fica disponível depois da entrega</span>
-              )}
-            </li>
-          ))}
-        </ul>
+        {aptos.length > 0 ? (
+          <ul className={styles.lista} aria-label="Pedidos para troca">
+            {aptos.map((p) => (
+              <li key={p.id} className={styles.linhaDupla}>
+                <div className={styles.troca}>
+                  <FotoPeca
+                    src={p.items[0]?.src}
+                    foco={focoDaMiniatura(p.items[0]?.src)}
+                    alt=""
+                    proporcao={PROPORCAO_MINIATURA}
+                    sizes="76px"
+                    className={styles.mini}
+                  />
+                  <div>
+                    <span className={styles.linhaNumero}>Pedido #{p.number}</span>
+                    <p className={styles.data}>{p.items.map((i) => i.name).join(', ')}</p>
+                  </div>
+                </div>
+                <Link href={`/conta/pedidos/${p.id}#troca`} className="btn">
+                  Pedir troca<span className="sr-only"> no pedido #{p.number}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.texto}>Nenhum pedido entregue para trocar agora.</p>
+        )}
+        {aCaminho.length > 0 ? (
+          <p className={styles.nota} style={{ marginTop: 14 }}>
+            {aCaminho.length === 1 ? 'O pedido ' : 'Os pedidos '}
+            {aCaminho.map((p, i) => (
+              <span key={p.id}>
+                {i > 0 ? (i === aCaminho.length - 1 ? ' e ' : ', ') : ''}
+                <Link href={`/conta/pedidos/${p.id}`}>#{p.number}</Link>
+              </span>
+            ))}
+            {aCaminho.length === 1 ? ' poderá ser trocado' : ' poderão ser trocados'} depois da entrega.
+          </p>
+        ) : null}
       </section>
-    </div>
+    </>
   );
 }

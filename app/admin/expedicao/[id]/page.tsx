@@ -1,4 +1,3 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
@@ -6,14 +5,16 @@ import * as Expedicao from '@/lib/services/fulfillment';
 import { etapaPendenteRegistro, evaluateRegistro, pacotesDoPedido } from '@/lib/domain/packing';
 import { skusDoPedido } from '@/lib/services/fulfillment';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
-import { BadgeExpedicao, PageHead, Pendencia } from '@/components/admin/ui';
+import { Aviso, BadgeExpedicao, fotoDoItem, PageHead, Voltar } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
 import { PackingFlow } from '@/components/admin/PackingFlow';
+import { lerPeriodo } from '@/components/admin/periodo';
 import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Registro de expedição' };
 
-export default async function RegistroExpedicao({ params }: { params: Promise<{ id: string }> }) {
+export default async function RegistroExpedicao({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ periodo?: string }> }) {
+  const periodo = lerPeriodo((await searchParams).periodo);
   const { id } = await params;
   const usuario = await requireRole(['gestao', 'expedicao'], `/admin/expedicao/${id}`);
   // Cada abertura do registro fica no histórico com operador e horário (registro de acessos, etapa 6).
@@ -27,7 +28,7 @@ export default async function RegistroExpedicao({ params }: { params: Promise<{ 
     if (!o) return null;
     const itens = Array.from(new Map(o.items.map((i) => [i.sku, i])).values());
     const pagamentoOk = o.payment.status === 'aprovado' && !o.reconciliationNeeded;
-    // Os originais das fotos nunca vão para o navegador: só rótulo, horário e a imagem comprimida no servidor.
+    // A página leva só rótulo e horário. A miniatura vem de uma rota própria, que confere a função a cada pedido.
     const pacotes = pacotesDoPedido(o).map((p) => {
       const reg = { checkedSkus: p.checkedSkus, photos: p.photos, released: p.released, trackingCode: p.trackingCode };
       const pendente = etapaPendenteRegistro(p.skus, reg, o.needsProtection);
@@ -37,7 +38,7 @@ export default async function RegistroExpedicao({ params }: { params: Promise<{ 
         multiplo: p.multiplo,
         skus: p.skus,
         marcados: p.checkedSkus,
-        fotos: p.photos.map((f) => ({ id: f.id, step: f.step, sku: f.sku, label: f.label, takenAt: f.takenAt })),
+        fotos: p.photos.map((f) => ({ id: f.id, step: f.step, sku: f.sku, label: f.label, takenAt: f.takenAt, imagem: !!f.dataUrl })),
         liberado: p.released,
         enviado: p.enviado,
         rastreio: p.trackingCode,
@@ -52,14 +53,12 @@ export default async function RegistroExpedicao({ params }: { params: Promise<{ 
       id: o.id,
       number: o.number,
       customerName: o.customerName,
-      endereco: `${o.address.street}, ${o.address.number}${o.address.complement ? `, ${o.address.complement}` : ''} · ${o.address.district} · ${o.address.city}/${o.address.uf} · CEP ${o.address.cep}`,
-      itens: itens.map((i) => ({ sku: i.sku, name: i.name, optionsLabel: i.optionsLabel, qty: i.qty })),
-      skus: skusDoPedido(o),
+      endereco: `${o.address.street}, ${o.address.number}${o.address.complement ? `, ${o.address.complement}` : ''}, ${o.address.district}, ${o.address.city}/${o.address.uf}, CEP ${o.address.cep}`,
+      itens: itens.map((i) => ({ src: fotoDoItem(s.products, i), sku: i.sku, name: i.name, optionsLabel: i.optionsLabel, qty: i.qty })),
       precisaProtecao: o.needsProtection,
       fulfillment: o.fulfillment,
       pagamentoOk,
       pacotes,
-      multiplo: !!o.packages?.length,
       podeDividir:
         o.fulfillment === 'em_separacao' && pagamentoOk && !o.packages?.length && !jaRegistrou && skusDoPedido(o).length >= 2,
       ultimoSalvamento,
@@ -75,50 +74,39 @@ export default async function RegistroExpedicao({ params }: { params: Promise<{ 
 
   return (
     <>
-      <p style={{ margin: '0 0 8px' }}><Link href="/admin/expedicao">← Expedição</Link></p>
-      <PageHead titulo={`Registro de expedição · Pedido #${v.number}`} texto={`${v.customerName}. Cada passo é salvo ao confirmar. Se algo falhar, o que você preencheu continua na tela.`}>
-        <div className={styles.actions}>
-          <BadgeExpedicao status={v.fulfillment} />
-          <span className="muted">Último salvamento: {dataHora(v.ultimoSalvamento)}</span>
-        </div>
+      <Voltar href={`/admin/expedicao${periodo ? `?periodo=${periodo}` : ''}`}>Expedição</Voltar>
+      <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}. ${v.pacotes.length > 1 ? `${v.pacotes.length} volumes` : 'Um volume'}. Operador: ${usuario.name}.`}>
+        <BadgeExpedicao status={v.fulfillment} />
       </PageHead>
 
       {!v.pagamentoOk ? (
-        <Pendencia>Pagamento não aprovado ou em conciliação. O registro fica bloqueado até a regularização.</Pendencia>
-      ) : null}
-      {fotosOk && emPrevia ? (
-        <Pendencia>
-          Prévia (simulação): as fotos são comprimidas no aparelho, até 300 KB, e guardadas só no estado desta prévia.
-          O armazenamento privado dos originais ainda não está ligado.
-        </Pendencia>
+        <Aviso titulo="Conferência bloqueada">O pagamento não está aprovado ou está em conciliação.</Aviso>
       ) : null}
       {!fotosOk ? (
-        <Pendencia>
-          Armazenamento de fotos indisponível neste ambiente. Nenhuma foto pode ser registrada, e a expedição não é liberada
-          até o armazenamento privado ser ligado.
-        </Pendencia>
+        <Aviso tipo="erro" titulo="Fotos indisponíveis">
+          O armazenamento privado das fotos ainda não está ligado. Sem as fotos, a expedição não é liberada.
+        </Aviso>
       ) : null}
-
-      <section className="panel" style={{ marginBottom: 16 }} aria-labelledby="endereco-titulo">
-        <h2 id="endereco-titulo" className="h3" style={{ fontSize: 20 }}>Endereço para envio</h2>
-        <p style={{ margin: '6px 0 0' }}>{v.endereco}</p>
-      </section>
 
       <PackingFlow
         orderId={v.id}
         itens={v.itens}
-        skus={v.skus}
         precisaProtecao={v.precisaProtecao}
         fulfillment={v.fulfillment}
         pagamentoOk={v.pagamentoOk}
         pacotes={v.pacotes}
-        multiplo={v.multiplo}
         podeDividir={v.podeDividir}
         fotosDisponiveis={fotosOk}
         fotosEmPrevia={fotosOk && emPrevia}
         acessos={v.acessos}
         podeIniciar={v.podeIniciar}
       />
+
+      <section className={styles.secao} aria-labelledby="endereco-titulo">
+        <h2 id="endereco-titulo">Endereço para envio</h2>
+        <p style={{ margin: 0 }}>{v.endereco}</p>
+        <p className={styles.nota}>Não fotografe a etiqueta. {v.ultimoSalvamento ? `Último registro salvo em ${dataHora(v.ultimoSalvamento)}.` : 'Nenhum registro salvo ainda.'}</p>
+      </section>
     </>
   );
 }

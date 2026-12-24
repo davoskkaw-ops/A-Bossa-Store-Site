@@ -3,9 +3,11 @@
 // Sem provedor de e-mail, o envio é só simulação (fora de produção ou com BOSSA_PREVIEW=1).
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { resolveAuthSecret } from '@/lib/auth/session-token';
+import { BRAND } from '@/lib/config/brand';
 import { newId, read, write } from '@/lib/data/repository';
 import {
   calcularExpiracao,
+  CODIGO_VALIDADE_MS,
   conferirCodigo,
   encerrarCodigosAtivos,
   gerarCodigo,
@@ -177,4 +179,100 @@ export async function cancelarCodigoCadastro(verificacaoId: string): Promise<voi
     if (!alvo) return;
     s.emailVerifications = encerrarCodigosAtivos(registros, alvo.email, new Date().toISOString());
   });
+}
+
+export interface ModeloEmail {
+  assunto: string;
+  html: string;
+  texto: string;
+}
+
+/*
+ * Letras do e-mail. A Bodoni Moda e a Jost só aparecem se já estiverem no aparelho (nada é baixado de fora); as
+ * seguintes são as mais próximas que os sistemas trazem, e a leitura não depende de nenhuma delas.
+ */
+const EMAIL_SERIFA = "'Bodoni Moda', Didot, 'Bodoni 72', 'Bodoni MT', 'Playfair Display', Georgia, 'Times New Roman', serif";
+const EMAIL_SANS = "Jost, 'Avenir Next', Avenir, 'Century Gothic', 'Segoe UI', Helvetica, Arial, sans-serif";
+const EMAIL_CAFE = '#39271f';
+
+/**
+ * Mensagem do código de confirmação, pronta para quando houver provedor de envio (hoje nenhum e-mail sai da loja).
+ * Tabelas e estilos embutidos, medidas para celular na base e aumento só em tela ampla. As cores ficam em cada célula
+ * e o e-mail se declara claro, para o modo escuro não trocar só o fundo ou só a letra.
+ */
+export function modeloEmailCodigo(codigo: string): ModeloEmail {
+  if (!/^\d{6}$/.test(codigo)) throw new Error('O código do e-mail precisa ter seis dígitos.');
+  const emGrupos = `${codigo.slice(0, 3)} ${codigo.slice(3)}`;
+  const validade = `${Math.round(CODIGO_VALIDADE_MS / 60000)} minutos`;
+  const ajuda = `${BRAND.siteUrl}/ajuda#contato`;
+  const celula = `background-color:#f8f4eb;color:${EMAIL_CAFE};text-align:center;`;
+  const html = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light only">
+<meta name="supported-color-schemes" content="light only">
+<meta name="format-detection" content="telephone=no">
+<title>Confirme seu e-mail</title>
+<style>
+:root { color-scheme: light only; supported-color-schemes: light only; }
+@media (max-width: 359px) {
+  .titulo { font-size: 35px !important; }
+  .frase { font-size: 15px !important; }
+}
+@media (min-width: 560px) {
+  .marca { font-size: 130px !important; }
+  .est { font-size: 17px !important; }
+  .titulo { font-size: 62px !important; padding-top: 48px !important; }
+  .frase { font-size: 27px !important; padding-top: 42px !important; }
+  .codigo { font-size: 104px !important; padding-top: 22px !important; padding-bottom: 22px !important; }
+  .sigilo { font-size: 28px !important; padding-top: 40px !important; }
+  .nota, .ajuda { font-size: 19px !important; }
+  .ajuda { padding-top: 48px !important; }
+  .direitos { font-size: 17px !important; }
+}
+</style>
+</head>
+<body style="margin:0;padding:0;background-color:#f8f4eb;color:${EMAIL_CAFE};-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">Use o código no site da Bossa. Ele vale por ${validade}.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f8f4eb" style="background-color:#f8f4eb;">
+<tr><td align="center" style="padding:20px 18px 32px;background-color:#f8f4eb;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+<tr><td class="marca" style="${celula}font-family:${EMAIL_SERIFA};font-size:86px;font-variation-settings:'opsz' 30;line-height:1;letter-spacing:-0.03em;">Bossa</td></tr>
+<tr><td class="est" style="${celula}padding:8px 0 0 0.34em;font-family:${EMAIL_SANS};font-size:12px;line-height:1.4;letter-spacing:0.34em;">EST. 2026</td></tr>
+<tr><td class="titulo" style="${celula}padding:30px 0 0;font-family:${EMAIL_SERIFA};font-size:38px;font-variation-settings:'opsz' 28;line-height:1.1;letter-spacing:-0.03em;"><h1 style="margin:0;font-family:inherit;font-size:inherit;font-weight:500;line-height:inherit;letter-spacing:inherit;color:${EMAIL_CAFE};">Confirme seu <span style="white-space:nowrap;">e-mail</span></h1></td></tr>
+<tr><td class="frase" style="${celula}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:17px;line-height:1.45;">Para concluir seu cadastro na Bossa,<br>digite este código no site.</td></tr>
+<tr><td style="padding:28px 0 0;background-color:#f8f4eb;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="codigo" align="center" bgcolor="#efe7d9" style="padding:14px 4px;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SERIFA};font-size:64px;font-weight:500;font-variation-settings:'opsz' 18;line-height:1.1;letter-spacing:0.03em;white-space:nowrap;-webkit-user-select:all;user-select:all;">${emGrupos}</td></tr></table>
+</td></tr>
+<tr><td class="sigilo" style="${celula}padding:28px 0 0;font-family:${EMAIL_SANS};font-size:20px;font-weight:500;line-height:1.4;">Não compartilhe este código.</td></tr>
+<tr><td class="nota" style="${celula}padding:10px 0 0;font-family:${EMAIL_SANS};font-size:14px;line-height:1.5;">Se você não solicitou este cadastro, ignore este <span style="white-space:nowrap;">e-mail.</span></td></tr>
+<tr><td class="ajuda" style="${celula}padding:34px 0 0;font-family:${EMAIL_SANS};font-size:16px;line-height:1.5;">Precisa de ajuda?<br><a href="${ajuda}" style="display:inline-block;padding:4px 8px;color:${EMAIL_CAFE};text-decoration:underline;text-underline-offset:4px;">Fale conosco</a></td></tr>
+<tr><td class="direitos" style="${celula}padding:24px 0 0;font-family:${EMAIL_SANS};font-size:13px;line-height:1.5;">© 2026 Bossa. Todos os direitos reservados.</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>
+`;
+  const texto = [
+    'Bossa',
+    BRAND.established,
+    '',
+    'Confirme seu e-mail',
+    '',
+    'Para concluir seu cadastro na Bossa, digite este código no site:',
+    '',
+    emGrupos,
+    '',
+    `O código vale por ${validade}. Não compartilhe este código.`,
+    'Se você não solicitou este cadastro, ignore este e-mail.',
+    '',
+    `Precisa de ajuda? Fale conosco: ${ajuda}`,
+    '',
+    '© 2026 Bossa. Todos os direitos reservados.',
+    '',
+  ].join('\n');
+  return { assunto: 'Confirme seu e-mail', html, texto };
 }

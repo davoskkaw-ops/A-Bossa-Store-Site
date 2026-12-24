@@ -1,52 +1,47 @@
 import Link from 'next/link';
+import { Footer } from '@/components/site/Footer';
+import { BagIcon, SearchIcon, UserIcon } from '@/components/site/Icons';
+import { Assinatura } from '@/components/site/Wordmark';
+import { NaoEncontrada } from '@/components/store/NaoEncontrada';
 
+export const metadata = { title: 'Página não encontrada' };
+
+// Endereço que não existe em lugar nenhum: fica fora da casca da loja. O cabeçalho tem a mesma aparência, mas só com
+// links (busca, conta e sacola têm página própria). Não usa a casca completa porque o Next envia este arquivo junto de
+// todas as páginas, e ela levaria a sessão e o catálogo em dobro.
 export default function NotFound() {
   return (
-    <section className="section container" aria-labelledby="nao-encontrada">
-      <p className="eyebrow">Erro 404</p>
-      <h1 id="nao-encontrada" className="h1">
-        Página não encontrada
-      </h1>
-      <p className="lead">O endereço pode ter mudado ou a peça não está mais disponível.</p>
-      <nav aria-label="Links úteis">
-        <ul className="chips" style={{ listStyle: 'none', padding: 0, margin: '24px 0 0' }}>
-          <li>
-            <Link href="/" className="chip">
-              Início
+    <>
+      <a href="#conteudo" className="skip-link">
+        Pular para o conteúdo
+      </a>
+      <header className="site-header">
+        <div className="site-header__inner">
+          <div className="site-header__left">
+            <Link href="/busca" className="icon-btn" aria-label="Buscar">
+              <SearchIcon />
             </Link>
-          </li>
-          <li>
-            <Link href="/feminino" className="chip">
-              Feminino
+          </div>
+          <Link href="/" className="site-brand" aria-label="Bossa, página inicial">
+            <Assinatura className="site-brand__name" />
+            <span className="site-brand__est" aria-hidden="true">
+              EST. 2026
+            </span>
+          </Link>
+          <div className="site-header__right">
+            <Link href="/conta" className="icon-btn" aria-label="Minha conta">
+              <UserIcon />
             </Link>
-          </li>
-          <li>
-            <Link href="/masculino" className="chip">
-              Masculino
+            <Link href="/sacola" className="icon-btn" aria-label="Sacola">
+              <BagIcon />
             </Link>
-          </li>
-          <li>
-            <Link href="/complementos" className="chip">
-              Complementos
-            </Link>
-          </li>
-          <li>
-            <Link href="/novidades" className="chip">
-              Novidades
-            </Link>
-          </li>
-          <li>
-            <Link href="/busca" className="chip">
-              Buscar
-            </Link>
-          </li>
-          <li>
-            <Link href="/ajuda" className="chip">
-              Ajuda
-            </Link>
-          </li>
-        </ul>
-      </nav>
-    </section>
+          </div>
+        </div>
+      </header>
+      <main id="conteudo">
+        <NaoEncontrada />
+      </main>
+      <Footer />
+    </>
   );
 }

@@ -201,6 +201,7 @@ export function CartReview({ pixDiscountPercent = 0 }: { pixDiscountPercent?: nu
         <ul className={s.lista} aria-label="Itens da sacola">
           {itens.map(({ line, product, variant, item, disponivel, avisos }) => (
             <LinhaSacola
+              ampliada
               key={lineKey(line)}
               product={product}
               variant={variant}

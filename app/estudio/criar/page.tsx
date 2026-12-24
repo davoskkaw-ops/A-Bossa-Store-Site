@@ -1,56 +1,229 @@
-import { CriarConteudoForm } from '@/components/studio/StudioForms';
-import { listCampaignOrigins, listStudioProducts } from '@/lib/services/content';
+import Link from 'next/link';
+import { criarConteudo } from '@/app/actions/estudio';
+import { FotoPeca } from '@/components/ui/FotoPeca';
+import { Icone, MarcaCanal, type NomeIcone } from '@/components/studio/Icones';
+import { ActionForm, CriarConteudoForm, OrigemDaPeca } from '@/components/studio/StudioForms';
+import type { ContentChannel, ContentJob, Product } from '@/lib/data/types';
+import { formatBRL } from '@/lib/domain/money';
+import { fotoPrincipal } from '@/lib/domain/fotos';
+import { isContentFormat, JOB_STATUS_LABEL, listCampaignOrigins, mediaWarnings } from '@/lib/services/content';
+import { dadosDaCriacao, DURACAO_SUGERIDA, fotoDaVersao, fotoDeConteudo, fotoDeDetalhe } from '../dados';
 import styles from '../estudio.module.css';
 
-export default async function CriarConteudoPage() {
-  const [{ publicados, arquivadosNomes }, campanhas] = await Promise.all([listStudioProducts(), listCampaignOrigins()]);
-  const comAviso = publicados.filter((p) => p.warnings.length > 0);
+interface Grupo {
+  id: string;
+  nome: string;
+  detalhe: string;
+  canais: ContentChannel[];
+  formato: ContentJob['format'];
+}
+
+const GRUPOS: Grupo[] = [
+  { id: 'social', nome: 'Instagram e TikTok', detalhe: 'Vídeo vertical (Reels)', canais: ['instagram', 'tiktok'], formato: 'video_vertical' },
+  { id: 'google', nome: 'Google Ads', detalhe: 'Anúncio de pesquisa', canais: ['google_ads'], formato: 'anuncio' },
+  { id: 'meta', nome: 'Meta Ads', detalhe: 'Instagram e Facebook', canais: ['meta_ads'], formato: 'anuncio' },
+];
+
+function dataCurta(iso?: string): string {
+  return iso ? iso.split('-').reverse().join('/') : '';
+}
+
+/** Enquadramento de detalhe no anúncio da Meta, quando a foto inteira repetiria a do vídeo. */
+const DETALHE: Record<string, string | undefined> = { '/fotos/camisa-de-linho/corpo': styles.detalhePunho };
+
+function Cartao({ grupo, job, peca }: { grupo: Grupo; job?: ContentJob; peca: Product }) {
+  const versao = job ? (job.versions.find((v) => v.id === job.approvedVersionId) ?? job.versions[job.versions.length - 1]) : undefined;
+  const sugerida = grupo.id === 'meta' ? fotoDeDetalhe(peca)?.src : fotoDeConteudo(peca)?.src;
+  const src = (job && versao ? fotoDaVersao({ channels: grupo.canais, format: job.format }, versao, peca) : undefined) ?? sugerida;
+  const video = (job?.format ?? grupo.formato) === 'video_vertical';
+  const alt = `${grupo.nome}: prévia com ${peca.name}`;
+  const href = job ? `/estudio/aprovacoes/${encodeURIComponent(job.id)}` : undefined;
+  const detalhe = grupo.id === 'meta' && src ? DETALHE[src] : undefined;
+  const segundos = versao?.duracaoSeg ?? DURACAO_SUGERIDA;
+
+  const midia =
+    grupo.id === 'google' ? (
+      <div className={styles.anuncio}>
+        <p>
+          <strong>Patrocinado</strong> · Bossa
+        </p>
+        <p className={styles.anuncioTitulo}>{versao?.titulo ?? peca.name} | Bossa</p>
+        <p>{versao?.descricao ?? 'Veja cores e tamanhos na loja.'}</p>
+        <FotoPeca src={src} alt={alt} proporcao="1.6 / 1" foco="50% 3%" sizes="(min-width: 1000px) 28vw, 90vw" />
+      </div>
+    ) : (
+      <div className={styles.midia}>
+        <FotoPeca
+          src={src}
+          alt={alt}
+          proporcao="1 / 1"
+          foco={video ? '50% 10%' : detalhe ? '0 100%' : '50% 50%'}
+          sizes="(min-width: 1000px) 30vw, 90vw"
+          priority={video}
+          className={detalhe}
+        />
+        {video && (
+          <>
+            {href && (
+              <Link href={href} className={styles.tocar} aria-label={`Abrir a prévia do vídeo de ${peca.name}`}>
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor" aria-hidden="true">
+                  <path d="M7 4v16l13-8z" />
+                </svg>
+              </Link>
+            )}
+            <span className={styles.duracao}>0:{String(segundos % 60).padStart(2, '0')}</span>
+          </>
+        )}
+      </div>
+    );
+
+  return (
+    <article className={styles.cartao} aria-labelledby={`grupo-${grupo.id}`}>
+      <header>
+        <span className={styles.marcas}>
+          {grupo.canais.map((c) => (
+            <MarcaCanal key={c} canal={c} />
+          ))}
+        </span>
+        <div>
+          <h3 id={`grupo-${grupo.id}`}>{grupo.nome}</h3>
+          <p>{grupo.detalhe}</p>
+        </div>
+      </header>
+      {midia}
+      <footer>
+        {job && href ? (
+          <>
+            <span>
+              {JOB_STATUS_LABEL[job.status]}
+              {job.versions.length > 0 && ` · versão ${job.versions.length}`}
+            </span>
+            <Link href={href} className={styles.link} aria-label={`Revisar ${grupo.nome}`}>
+              {job.status === 'pronto_para_revisao' ? 'Revisar' : 'Abrir'}
+            </Link>
+          </>
+        ) : (
+          <>
+            <span>Ainda não gerado</span>
+            <ActionForm
+              action={criarConteudo}
+              hidden={{ origem: 'produto', produto: peca.id, formato: grupo.formato, canais: grupo.canais }}
+              label="Gerar"
+              variant="link"
+              pendingText="Gerando…"
+            />
+          </>
+        )}
+      </footer>
+    </article>
+  );
+}
+
+export default async function CriarConteudoPage({ searchParams }: { searchParams: Promise<{ peca?: string; formato?: string }> }) {
+  const [{ peca: pedida, formato }, { pecas, jobs, campanhas }, origens] = await Promise.all([searchParams, dadosDaCriacao(), listCampaignOrigins()]);
+  const peca = pecas.find((p) => p.id === pedida) ?? pecas.find((p) => p.id === jobs[0]?.productId) ?? pecas[0];
+
+  if (!peca) {
+    return (
+      <>
+        <header className={styles.topo}>
+          <h1 className={styles.titulo}>Criação automática</h1>
+        </header>
+        <p className={styles.nada}>Nenhuma peça publicada. Publique uma peça no painel de gestão para gerar conteúdo.</p>
+      </>
+    );
+  }
+
+  const daPeca = jobs.filter((j) => j.productId === peca.id && j.versions.length > 0);
+  const campanha = campanhas.find((c) => c.productId === peca.id);
+  const ativas = campanhas.filter((c) => c.status === 'ativa').length;
+  const novaCampanha = `/estudio/campanhas?peca=${encodeURIComponent(peca.id)}#nova-campanha`;
+  const daCampanha = campanha ? `/estudio/campanhas/${encodeURIComponent(campanha.id)}` : novaCampanha;
+  const periodo = campanha?.startAt || campanha?.endAt ? [dataCurta(campanha.startAt), dataCurta(campanha.endAt)].filter(Boolean).join(' a ') : undefined;
+  const ajustes: { icone: NomeIcone; rotulo: string; valor?: string; href: string }[] = [
+    { icone: 'publico', rotulo: 'Público', valor: campanha?.audience || undefined, href: daCampanha },
+    {
+      icone: 'moedas',
+      rotulo: 'Orçamento',
+      valor: campanha && campanha.dailyBudgetCents > 0 ? `${formatBRL(campanha.dailyBudgetCents)} por dia` : undefined,
+      href: campanha ? `${daCampanha}#verba` : novaCampanha,
+    },
+    { icone: 'calendario', rotulo: 'Período', valor: periodo, href: periodo ? daCampanha : novaCampanha },
+  ];
+  const avisos = mediaWarnings(peca);
 
   return (
     <>
-      <header className={styles.pageHead}>
-        <h1>Criar conteúdo</h1>
-        <p className="lead">
-          Escolha a origem, os canais e o formato. A tarefa passa pela fila e pela geração simulada e fica pronta para revisão. Nada é
-          publicado nem anunciado daqui.
-        </p>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>Criação automática</h1>
       </header>
 
-      {arquivadosNomes.length > 0 && (
-        <section className={styles.section} aria-labelledby="arquivados-titulo">
-          <h2 id="arquivados-titulo">Produtos arquivados</h2>
-          <p className="notice notice--alerta">
-            Estes produtos não aparecem na lista e não geram conteúdo. Para usar um deles, reative o produto em Produtos, no painel de
-            gestão.
-          </p>
-          <ul className={styles.checkList}>
-            {arquivadosNomes.map((p) => (
-              <li key={p.id}>{p.name}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <OrigemDaPeca
+        peca={{ id: peca.id, name: peca.name }}
+        foto={fotoPrincipal(peca.images)?.src}
+        pecas={pecas.map((p) => ({ id: p.id, name: p.name, src: fotoPrincipal(p.images)?.src }))}
+      />
 
-      {comAviso.length > 0 && (
-        <section className={styles.section} aria-labelledby="midia-titulo">
-          <h2 id="midia-titulo">Avisos de mídia</h2>
-          <ul className={styles.checkList}>
-            {comAviso.map((p) => (
-              <li key={p.id}>
-                <strong>{p.name}:</strong> {p.warnings.join(' ')}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <section className={styles.pronto} aria-labelledby="pronto-titulo">
+        <h2 id="pronto-titulo">Pronto para revisão</h2>
+        <div className={styles.cartoes}>
+          {GRUPOS.map((g) => (
+            <Cartao key={g.id} grupo={g} peca={peca} job={daPeca.find((j) => j.channels.some((c) => g.canais.includes(c)))} />
+          ))}
+        </div>
+      </section>
 
-      <section className={styles.section} aria-labelledby="criar-titulo">
-        <h2 id="criar-titulo">Nova tarefa</h2>
-        {publicados.length === 0 && campanhas.length === 0 ? (
-          <p className={styles.empty}>Nenhum produto publicado. Publique um produto no painel de gestão para gerar conteúdo.</p>
-        ) : (
-          <CriarConteudoForm produtos={publicados.map((p) => ({ id: p.id, name: p.name }))} campanhas={campanhas} />
+      <ul className={styles.ajustes} aria-label="Dados da campanha">
+        {ajustes.map((a) => (
+          <li key={a.rotulo}>
+            <Icone nome={a.icone} />
+            <span>
+              <strong>{a.rotulo}</strong>
+              {a.valor && <span>{a.valor}</span>}
+            </span>
+            <Link href={a.href} aria-label={`${a.valor ? 'Ver' : 'Definir'} ${a.rotulo.toLowerCase()}`}>
+              {a.valor ? 'Ver' : 'Definir'}
+              <Icone nome="baixo" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+
+      <div className={styles.fecho}>
+        <p>
+          <strong>Rascunhos</strong> · {ativas === 0 ? 'Nenhuma campanha ativa' : ativas === 1 ? '1 campanha ativa' : `${ativas} campanhas ativas`}
+        </p>
+        <Link href="/estudio/campanhas" className="btn btn--primary">
+          Revisar campanhas
+          <Icone nome="seta" />
+        </Link>
+      </div>
+
+      <section className={styles.secao} aria-labelledby="criar-titulo">
+        <h2 id="criar-titulo">Escolher canais e formato</h2>
+        <p className={styles.apoio}>
+          Gere uma peça só, ou parta de uma campanha. A geração é simulada: monta a legenda e a prévia com os dados e as fotos da loja. Nada
+          é publicado nem anunciado daqui.
+        </p>
+        {avisos.length > 0 && (
+          <details className={styles.abre}>
+            <summary>
+              Avisos sobre as fotos de {peca.name}
+              <Icone nome="baixo" />
+            </summary>
+            <ul className={styles.textos}>
+              {avisos.map((a) => (
+                <li key={a}>{a}</li>
+              ))}
+            </ul>
+          </details>
         )}
+        <CriarConteudoForm
+          produtos={pecas.map((p) => ({ id: p.id, name: p.name }))}
+          campanhas={origens}
+          produtoInicial={peca.id}
+          formatoInicial={formato && isContentFormat(formato) ? formato : ''}
+        />
       </section>
     </>
   );

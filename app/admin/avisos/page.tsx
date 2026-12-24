@@ -1,0 +1,47 @@
+import { exigirGestao } from '@/components/admin/access';
+import { LinhaResolver, PageHead } from '@/components/admin/ui';
+import { dataHora } from '@/components/admin/format';
+import { read } from '@/lib/data/repository';
+import { contagensParaResolver } from '@/lib/services/admin-catalog';
+import styles from '../admin.module.css';
+
+export const metadata = { title: 'Avisos' };
+
+export default async function Avisos() {
+  await exigirGestao();
+  const d = await read((s) => {
+    const alertas = s.audit.filter((a) => a.area === 'integracoes');
+    const para = contagensParaResolver(s);
+    return {
+      ...para,
+      pendentes: s.orders.filter((o) => o.payment.status === 'pendente').length,
+      alertas: alertas.length,
+      ultimos: alertas.slice(-5).reverse().map((a) => ({ at: a.at, text: a.text })),
+    };
+  });
+  return (
+    <>
+      <PageHead titulo="Avisos" />
+      <section aria-labelledby="avisos-pagamento">
+        <h2 id="avisos-pagamento" className="h3">Pagamentos</h2>
+        <ul className={styles.resolver} style={{ marginTop: 10 }}>
+          <LinhaResolver numero={d.conciliacao} unidade="pedidos" texto="Pagamentos em conciliação" apoio="Chegaram depois da liberação do estoque ou com valor diferente." href="/admin/pedidos?pagamento=conciliacao" />
+          <LinhaResolver numero={d.pendentes} unidade="pedidos" texto="Pedidos aguardando pagamento" apoio="Pix ainda não pago ou cartão em análise. Os vencidos passam a expirados." href="/admin/pedidos?pagamento=pendente" />
+          <LinhaResolver numero={d.alertas} unidade="avisos" texto="Avisos de pagamento com erro" apoio="Mensagens do provedor que não puderam ser confirmadas ou ligadas a um pedido." />
+        </ul>
+        {d.ultimos.length > 0 ? (
+          <ol className={styles.history} aria-label="Últimos avisos com erro">
+            {d.ultimos.map((a) => <li key={`${a.at}-${a.text}`}><time dateTime={a.at}>{dataHora(a.at)}</time>{a.text}</li>)}
+          </ol>
+        ) : null}
+      </section>
+      <section aria-labelledby="avisos-comunicacao" className={styles.secao}>
+        <h2 id="avisos-comunicacao">Comunicação</h2>
+        <ul className={styles.resolver}>
+          <LinhaResolver numero={d.mensagensSemResposta} unidade="mensagens" texto="Mensagens sem resposta" href="/admin/atendimento?status=aberta" />
+          <LinhaResolver numero={0} unidade="envios" texto="E-mails que falharam" apoio="O envio de e-mail ainda não está ligado, por isso não há falhas registradas." />
+        </ul>
+      </section>
+    </>
+  );
+}

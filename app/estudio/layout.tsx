@@ -1,35 +1,48 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
 import { logoutAction } from '@/app/actions/auth';
-import { StudioNav } from '@/components/studio/StudioNav';
+import { Icone } from '@/components/studio/Icones';
+import { MenuDaPessoa, StudioNav } from '@/components/studio/StudioNav';
 import { requireRole } from '@/lib/auth/session';
+import { studioOverview } from '@/lib/services/content';
 import styles from './estudio.module.css';
+
+export const metadata: Metadata = {
+  title: 'Estúdio de conteúdo',
+  robots: { index: false, follow: false },
+};
 
 // Estúdio de conteúdo (ADMIN 02). Só papel "estudio". Não usa a casca da vitrine e não lê pedidos nem expedição.
 export default async function EstudioLayout({ children }: { children: React.ReactNode }) {
   const user = await requireRole(['estudio'], '/estudio');
+  const { prontosParaRevisao, falhas } = await studioOverview();
+  const avisos = prontosParaRevisao + falhas;
   return (
-    <div className={styles.shell}>
+    <div className={styles.casca}>
       <a href="#estudio-conteudo" className="skip-link">
         Pular para o conteúdo
       </a>
-      <aside className={styles.sidebar} aria-label="Barra lateral do estúdio">
-        <p className={styles.brand}>
-          Bossa<span>Estúdio</span>
-        </p>
-        <StudioNav />
-        <form action={logoutAction} className={styles.logout}>
-          <button type="submit" className="btn btn--ghost">
-            Sair
-          </button>
-        </form>
-      </aside>
-      <div className={styles.main}>
-        <header className={styles.topbar}>
-          <span>Sessão: {user.name}</span>
-        </header>
-        <main id="estudio-conteudo" className={styles.content}>
-          {children}
-        </main>
+      <StudioNav />
+      <div className={styles.conta}>
+        <Link
+          href="/estudio/aprovacoes"
+          className={styles.sino}
+          aria-label={avisos === 0 ? 'Aprovações, nada esperando' : `Aprovações, ${avisos} ${avisos === 1 ? 'peça espera' : 'peças esperam'} por você`}
+        >
+          <Icone nome="sino" />
+          {avisos > 0 && <span aria-hidden="true">{avisos}</span>}
+        </Link>
+        <MenuDaPessoa nome={user.name}>
+          {user.roles.includes('gestao') && <Link href="/admin">Painel de gestão</Link>}
+          <Link href="/">Ver a loja</Link>
+          <form action={logoutAction}>
+            <button type="submit">Sair</button>
+          </form>
+        </MenuDaPessoa>
       </div>
+      <main id="estudio-conteudo" className={styles.conteudo} tabIndex={-1}>
+        {children}
+      </main>
     </div>
   );
 }

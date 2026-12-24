@@ -1,135 +1,123 @@
+import Link from 'next/link';
+import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AgendarForm } from '@/components/studio/StudioForms';
 import { canPublish } from '@/lib/domain/content';
 import { publishGate } from '@/lib/integrations/status';
 import { cancelarAgendamento, pausarAgendamento, publicarPeca, retomarAgendamento } from '@/app/actions/estudio';
 import { channelSituations, listJobs, toSaoPauloInput } from '@/lib/services/content';
+import { fotosDasTarefas, semSigla } from '../dados';
+import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
 
 export default async function CalendarioPage() {
-  const jobs = await listJobs();
+  const [jobs, fotos] = await Promise.all([listJobs(), fotosDasTarefas()]);
   const env = process.env;
-  const agendadas = jobs
-    .filter((j) => j.status === 'agendado' && j.scheduledAt)
-    .sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
-  const pausadas = jobs
-    .filter((j) => j.status === 'pausado' && j.scheduledAt)
-    .sort((a, b) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? ''));
+  const porHorario = (a: { scheduledAt?: string }, b: { scheduledAt?: string }) => (a.scheduledAt ?? '').localeCompare(b.scheduledAt ?? '');
+  const agendadas = jobs.filter((j) => j.status === 'agendado' && j.scheduledAt).sort(porHorario);
+  const pausadas = jobs.filter((j) => j.status === 'pausado' && j.scheduledAt).sort(porHorario);
   const aprovadas = jobs.filter((j) => j.status === 'aprovado');
+  const abrir = (id: string, nome: string) => (
+    <Link href={`/estudio/aprovacoes/${encodeURIComponent(id)}`} className={styles.link} aria-label={`Ver a peça ${nome}`}>
+      Ver a peça
+    </Link>
+  );
 
   return (
     <>
-      <header className={styles.pageHead}>
-        <h1>Calendário</h1>
-        <p className="lead">
-          Horários em Brasília (America/Sao_Paulo, UTC−03). Agendar não publica: a publicação fica bloqueada até a autorização do
-          responsável e a conexão do canal.
-        </p>
+      <header className={styles.topo}>
+        <h1 className={styles.titulo}>Calendário</h1>
       </header>
+      <p className={styles.apoio}>
+        Horários de Brasília (UTC−03). Agendar não publica: a peça espera a conexão do canal e a autorização do responsável.
+      </p>
 
-      <section aria-labelledby="agendadas-titulo">
+      <section aria-labelledby="agendadas-titulo" className={styles.secaoPrimeira}>
         <h2 id="agendadas-titulo">Agendadas</h2>
         {agendadas.length === 0 ? (
-          <p className={styles.empty}>Nenhuma peça agendada.</p>
+          <p className={styles.nada}>Nenhuma peça agendada.</p>
         ) : (
-          <div className={styles.stack}>
+          <ul className={styles.lista}>
             {agendadas.map((j) => {
               const gate = canPublish(j, publishGate(j.channels, env));
               const canais = channelSituations(j.channels, env);
               const { date, time } = toSaoPauloInput(j.scheduledAt!);
               return (
-                <article key={j.id} className={styles.card} aria-labelledby={`ag-${j.id}`}>
-                  <h3 id={`ag-${j.id}`} className={styles.cardTitle}>
-                    {j.productName}
-                  </h3>
-                  <p className={styles.meta}>
-                    <span>{j.channelsLabel}</span>
-                    <span>{j.formatLabel}</span>
-                    <span>{j.scheduledLabel}</span>
-                    <span className="badge">{j.statusLabel}</span>
-                    {j.approvedVersionNumber && <span>Versão aprovada: {j.approvedVersionNumber}</span>}
-                    {j.simulado && <span className="badge">Simulado</span>}
-                  </p>
-                  {!gate.ok && <p className="notice notice--alerta">Pendente: {gate.reason}</p>}
-                  {canais.some((c) => c.pendencias.length > 0) && (
-                    <ul className={styles.checkList}>
-                      {canais.map((c) =>
-                        c.pendencias.length ? (
-                          <li key={c.channel}>
-                            {c.label} falta: {c.pendencias.join('; ')}
-                          </li>
-                        ) : null,
-                      )}
-                    </ul>
-                  )}
-                  <ActionForm
-                    action={publicarPeca}
-                    hidden={{ job: j.id }}
-                    label="Publicar"
-                    variant="secondary"
-                    disabled={!gate.ok}
-                    reason={gate.ok ? undefined : gate.reason}
-                  />
-                  <ActionForm action={pausarAgendamento} hidden={{ job: j.id }} label="Pausar agendamento" variant="secondary" />
-                  <details className={styles.details}>
-                    <summary className={styles.linkButton}>Reagendar ou cancelar</summary>
-                    <div className={styles.stack}>
-                      <AgendarForm jobId={j.id} date={date} time={time} label="Salvar novo horário" />
-                      <ActionForm action={cancelarAgendamento} hidden={{ job: j.id }} label="Cancelar agendamento" />
-                    </div>
+                <Tarefa
+                  key={j.id}
+                  id={j.id}
+                  nome={j.productName}
+                  foto={fotos.get(j.id)?.src}
+                  dados={[j.scheduledLabel, j.channelsLabel, j.formatLabel, j.approvedVersionNumber !== undefined && `versão ${j.approvedVersionNumber}`]}
+                  situacao={gate.ok ? j.statusLabel : 'Agendado, publicação pendente'}
+                  tom={gate.ok ? 'ok' : 'alerta'}
+                  acao={abrir(j.id, j.productName)}
+                >
+                  <ul className={styles.textos}>
+                    {canais.map((c) => (
+                      <li key={c.channel}>
+                        {c.label}: {c.connected ? 'conta conectada' : 'conta de destino não conectada'}.
+                        {c.pendencias.length > 0 && ` Falta: ${semSigla(c.pendencias.join('; '))}.`}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className={styles.acoes}>
+                    <ActionForm action={publicarPeca} hidden={{ job: j.id }} label="Publicar" disabled={!gate.ok} reason={gate.ok ? undefined : gate.reason} />
+                    <ActionForm action={pausarAgendamento} hidden={{ job: j.id }} label="Pausar" />
+                  </div>
+                  <details className={styles.abre}>
+                    <summary>
+                      Reagendar ou cancelar
+                      <Icone nome="baixo" />
+                    </summary>
+                    <AgendarForm key={j.scheduledAt} jobId={j.id} date={date} time={time} label="Salvar novo horário" />
+                    <ActionForm action={cancelarAgendamento} hidden={{ job: j.id }} label="Cancelar agendamento" variant="link" />
                   </details>
-                </article>
+                </Tarefa>
               );
             })}
-          </div>
+          </ul>
         )}
       </section>
 
-      <section className={styles.section} aria-labelledby="pausadas-titulo">
-        <h2 id="pausadas-titulo">Pausadas</h2>
-        {pausadas.length === 0 ? (
-          <p className={styles.empty}>Nenhuma peça pausada. Pausar não publica nem apaga o horário.</p>
-        ) : (
-          <div className={styles.stack}>
+      {pausadas.length > 0 && (
+        <section className={styles.secao} aria-labelledby="pausadas-titulo">
+          <h2 id="pausadas-titulo">Pausadas</h2>
+          <ul className={styles.lista}>
             {pausadas.map((j) => (
-              <article key={j.id} className={styles.card} aria-labelledby={`pa-${j.id}`}>
-                <h3 id={`pa-${j.id}`} className={styles.cardTitle}>
-                  {j.productName}
-                </h3>
-                <p className={styles.meta}>
-                  <span>{j.channelsLabel}</span>
-                  <span>{j.scheduledLabel}</span>
-                  <span className="badge">{j.statusLabel}</span>
-                </p>
-                <div className={styles.stack}>
-                  <ActionForm action={retomarAgendamento} hidden={{ job: j.id }} label="Retomar agendamento" variant="secondary" />
-                  <ActionForm action={cancelarAgendamento} hidden={{ job: j.id }} label="Cancelar agendamento" />
+              <Tarefa key={j.id} id={j.id} nome={j.productName} foto={fotos.get(j.id)?.src} dados={[j.scheduledLabel, j.channelsLabel]} situacao={j.statusLabel} acao={abrir(j.id, j.productName)}>
+                <div className={styles.acoes}>
+                  <ActionForm action={retomarAgendamento} hidden={{ job: j.id }} label="Retomar" />
+                  <ActionForm action={cancelarAgendamento} hidden={{ job: j.id }} label="Cancelar agendamento" variant="link" />
                 </div>
-              </article>
+              </Tarefa>
             ))}
-          </div>
-        )}
-      </section>
+          </ul>
+        </section>
+      )}
 
-      <section className={styles.section} aria-labelledby="aprovadas-titulo">
+      <section className={styles.secao} aria-labelledby="aprovadas-titulo">
         <h2 id="aprovadas-titulo">Aprovadas, sem horário</h2>
         {aprovadas.length === 0 ? (
-          <p className={styles.empty}>Nenhuma peça aprovada aguardando agendamento.</p>
+          <p className={styles.nada}>
+            Nenhuma peça esperando horário. <Link href="/estudio/aprovacoes">Ver as aprovações</Link>
+          </p>
         ) : (
-          <div className={styles.stack}>
+          <ul className={styles.lista}>
             {aprovadas.map((j) => (
-              <article key={j.id} className={styles.card} aria-labelledby={`ap-${j.id}`}>
-                <h3 id={`ap-${j.id}`} className={styles.cardTitle}>
-                  {j.productName}
-                </h3>
-                <p className={styles.meta}>
-                  <span>{j.channelsLabel}</span>
-                  <span>Aprovada por {j.approvedBy ?? 'responsável'}</span>
-                  {j.approvedVersionNumber && <span>Versão aprovada: {j.approvedVersionNumber}</span>}
-                </p>
+              <Tarefa
+                key={j.id}
+                id={j.id}
+                nome={j.productName}
+                foto={fotos.get(j.id)?.src}
+                dados={[j.channelsLabel, j.approvedVersionNumber !== undefined && `versão ${j.approvedVersionNumber}`, `aprovada por ${j.approvedBy ?? 'responsável'}`]}
+                situacao={j.statusLabel}
+                tom="ok"
+                acao={abrir(j.id, j.productName)}
+              >
                 <AgendarForm jobId={j.id} label="Agendar" />
-              </article>
+              </Tarefa>
             ))}
-          </div>
+          </ul>
         )}
       </section>
     </>

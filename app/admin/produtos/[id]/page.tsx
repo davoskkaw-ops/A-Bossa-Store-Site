@@ -1,7 +1,6 @@
-import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { exigirGestao } from '@/components/admin/access';
-import { Badge, PageHead, Pendencia } from '@/components/admin/ui';
+import { Aviso, Badge, PageHead, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { ProductForm } from '@/components/admin/ProductForm';
 import { ProductActions } from '@/components/admin/ProductActions';
@@ -65,7 +64,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
           dimensionsText: x.dimensionsCm ? `${x.dimensionsCm.length}x${x.dimensionsCm.width}x${x.dimensionsCm.height}` : '',
           minStockText: x.minStock === undefined ? '' : String(x.minStock),
         })),
-        images: p.images.map((im) => ({ alt: im.alt, art: im.art, kind: im.kind, placeholder: im.placeholder })),
+        images: p.images.map((im) => ({ alt: im.alt, art: im.art, kind: im.kind, placeholder: im.placeholder, src: im.src, color: im.color ?? '', recorte: !!im.recorte })),
         motivoEstoque: '',
       },
     };
@@ -74,26 +73,22 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <p style={{ margin: '0 0 8px' }}><Link href="/admin/produtos">← Produtos</Link></p>
-      <PageHead titulo={v.name} texto={`Preço ${reais(v.priceCents)} · Custo ${v.costCents === undefined ? 'não informado' : reais(v.costCents)} · Pedidos: ${v.pedidos}`}>
+      <Voltar href="/admin/produtos">Produtos</Voltar>
+      <PageHead titulo={v.name} texto={`Preço ${reais(v.priceCents)}. Custo ${v.costCents === undefined ? 'não informado' : reais(v.costCents)}. ${v.pedidos} ${v.pedidos === 1 ? 'pedido' : 'pedidos'}.`}>
         <Badge tom={v.status === 'publicado' ? 'ok' : 'neutro'}>{PRODUCT_STATUS_LABEL[v.status]}</Badge>
       </PageHead>
 
-      {v.costCents === undefined ? <Pendencia>Custo ausente: o lucro deste produto fica marcado como incompleto no Financeiro e no Visão geral.</Pendencia> : null}
-      {v.temPedidos ? (
-        <p className="hint" style={{ marginBottom: 16 }}>Este produto já tem pedidos. Não pode ser apagado; arquive-o se sair de venda.</p>
-      ) : null}
+      {v.costCents === undefined ? <Aviso titulo="Falta o custo">O lucro desta peça fica incompleto na visão geral e no financeiro.</Aviso> : null}
 
-      <ProductForm modo="editar" produtoId={v.id} inicial={v.inicial} temVersao={v.temVersao} />
-
+      <ProductForm modo="editar" produtoId={v.id} inicial={v.inicial} />
       <ProductActions id={v.id} status={v.status} temVersao={v.temVersao} temPedidos={v.temPedidos} />
 
-      <section className="panel" style={{ marginTop: 24 }} aria-labelledby="historico-produto">
-        <h2 id="historico-produto" className="h3" style={{ fontSize: 22 }}>Histórico</h2>
-        {v.historico.length === 0 ? <p className="muted">Nenhuma alteração registrada ainda.</p> : (
-          <ol className={styles.history} style={{ marginTop: 8 }}>
+      <section className={styles.secao} aria-labelledby="historico-produto">
+        <h2 id="historico-produto">Histórico</h2>
+        {v.historico.length === 0 ? <p style={{ margin: 0 }}>Nenhuma alteração registrada.</p> : (
+          <ol className={styles.history}>
             {v.historico.map((e, idx) => (
-              <li key={`${e.at}-${idx}`}><time dateTime={e.at}>{dataHora(e.at)} · {e.actor}</time>{e.text}</li>
+              <li key={`${e.at}-${idx}`}><time dateTime={e.at}>{dataHora(e.at)}, {e.actor}</time>{e.text}</li>
             ))}
           </ol>
         )}

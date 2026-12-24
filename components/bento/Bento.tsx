@@ -1,14 +1,17 @@
 'use client';
 
-// Bento: assistente da Bossa. Bolinha no canto inferior direito que abre um painel de conversa.
+// Bento: assistente da loja. Bolinha discreta no canto inferior direito que abre a conversa.
+// O lugar da bolinha (subir, recolher, sumir) é decidido em useLugarDoAtalho, para não cobrir conteúdo.
 // Expressões mudam por eventos do carrinho (item adicionado, indisponível). Respostas vêm da server action bentoReply.
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { usePathname } from 'next/navigation';
 import { useCart } from '@/components/cart/CartProvider';
 import { bentoReply } from '@/app/actions/bento';
 import { nextExpression, type BentoExpression } from '@/lib/domain/bento';
+import { CloseIcon } from '@/components/site/Icons';
 import { BentoMascot } from './BentoMascot';
+import { useLugarDoAtalho } from './useLugarDoAtalho';
 import styles from './bento.module.css';
 
 export interface BentoAction {
@@ -29,7 +32,7 @@ const IDLE_MS = 8000;
 
 export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   void isLoggedIn; // A resposta usa a sessão no servidor. A prop fica para a casca da vitrine.
-  const { count, announcement, ready } = useCart();
+  const { count, announcement, ready, drawerOpen } = useCart();
   const pathname = usePathname() ?? '';
   const panelId = useId();
   const titleId = useId();
@@ -40,35 +43,22 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   const [expression, setExpression] = useState<BentoExpression>('neutro');
   const [messages, setMessages] = useState<BentoMessage[]>([]);
   const [draft, setDraft] = useState('');
-  // Celular: o atalho some enquanto a página rola e volta logo depois, para não cobrir nomes de peças nem botões de compra.
-  const [rolando, setRolando] = useState(false);
-  useEffect(() => {
-    if (!window.matchMedia('(max-width: 640px)').matches) return;
-    let parar: number | undefined;
-    const aoRolar = () => {
-      setRolando(true);
-      window.clearTimeout(parar);
-      parar = window.setTimeout(() => setRolando(false), 900);
-    };
-    window.addEventListener('scroll', aoRolar, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', aoRolar);
-      window.clearTimeout(parar);
-    };
-  }, []);
   const [pending, setPending] = useState(false);
   const [reducePref, setReducePref] = useState(false);
   const [reduceSystem, setReduceSystem] = useState(false);
   const nextId = useRef(1);
   const bubbleRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLElement>(null);
+  const devolverFoco = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const seeded = useRef(false);
   const prevCount = useRef(0);
 
   const reduced = reducePref || reduceSystem;
-  // Telas de compra (checkout e pedido) não mostram o atalho: o Bento não cobre a compra.
-  const emCompra = /^\/(checkout|pedido)(\/|$)/.test(pathname);
+  const lugar = useLugarDoAtalho(rootRef, bubbleRef, pathname);
+  const emPedido = /^\/pedido(\/|$)/.test(pathname);
 
   // Preferências: redução de movimento do sistema e a escolha da pessoa (guardada no navegador).
   useEffect(() => {
@@ -93,8 +83,10 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
       return;
     }
     if (count > prevCount.current) setExpression((e) => nextExpression(e, { type: 'item_added' }));
+    // A sacola só se esvazia sozinha na página do pedido quando o pagamento é confirmado.
+    else if (emPedido && count === 0 && prevCount.current > 0) setExpression((e) => nextExpression(e, { type: 'order_confirmed' }));
     prevCount.current = count;
-  }, [count, ready]);
+  }, [count, ready, emPedido]);
 
   // Carrinho: variante esgotada ou erro -> triste.
   useEffect(() => {
@@ -110,16 +102,66 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
     return () => window.clearTimeout(t);
   }, [expression, reduced]);
 
-  // Foco: entra no campo ao abrir; volta ao atalho ao fechar. Esc fecha.
+  // Foco: entra na conversa ao abrir, circula dentro dela e volta ao atalho ao fechar. Esc fecha.
   useEffect(() => {
-    if (!open) return;
-    inputRef.current?.focus();
+    if (!open) {
+      if (devolverFoco.current) bubbleRef.current?.focus({ preventScroll: true });
+      devolverFoco.current = false;
+      return;
+    }
+    // Em tela de toque o foco vai para o painel, para o teclado virtual não subir sem a pessoa pedir.
+    if (window.matchMedia('(pointer: coarse)').matches) panelRef.current?.focus({ preventScroll: true });
+    else inputRef.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        close();
+        return;
+      }
+      const panel = panelRef.current;
+      if (e.key !== 'Tab' || !panel) return;
+      const focaveis = Array.from(panel.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled)'));
+      const primeiro = focaveis[0];
+      const ultimo = focaveis[focaveis.length - 1];
+      const atual = document.activeElement;
+      const fora = !panel.contains(atual) || atual === panel;
+      if (e.shiftKey ? fora || atual === primeiro : fora || atual === ultimo) {
+        e.preventDefault();
+        (e.shiftKey ? ultimo : primeiro)?.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, [open]);
+
+  // Teclado virtual: a conversa encolhe e sobe para o campo continuar à vista.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!open || !vv) return;
+    const ajustar = () => {
+      const el = rootRef.current;
+      if (!el) return;
+      const ampliada = vv.scale > 1.05;
+      el.style.setProperty('--bento-altura', ampliada ? '100dvh' : `${Math.round(vv.height)}px`);
+      el.style.setProperty('--bento-teclado', ampliada ? '0px' : `${Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))}px`);
+    };
+    ajustar();
+    vv.addEventListener('resize', ajustar);
+    vv.addEventListener('scroll', ajustar);
+    return () => {
+      vv.removeEventListener('resize', ajustar);
+      vv.removeEventListener('scroll', ajustar);
+    };
+  }, [open]);
+
+  // Um link da resposta leva a outra página: no celular a conversa dá lugar a ela (as mensagens ficam guardadas).
+  // A sacola lateral aberta também fecha a conversa.
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 760px)').matches) setOpen(false);
+  }, [pathname]);
+  useEffect(() => {
+    if (drawerOpen) setOpen(false);
+  }, [drawerOpen]);
 
   useEffect(() => {
     if (open && messages.length === 0) {
@@ -133,8 +175,8 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   }, [messages, pending]);
 
   function close() {
+    devolverFoco.current = true;
     setOpen(false);
-    bubbleRef.current?.focus();
   }
 
   function toggleReduce(checked: boolean) {
@@ -177,34 +219,50 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
     }
   }
 
-  if (emCompra) return null;
+  const oculto = open || drawerOpen || lugar.oculto;
 
   return (
-    <div className={styles.root} data-reduced={reduced ? 'true' : 'false'} data-rolando={rolando ? 'true' : 'false'}>
+    <div ref={rootRef} className={styles.root} data-reduced={reduced ? 'true' : 'false'}>
       {open && (
-        <section id={panelId} role="dialog" aria-labelledby={titleId} className={styles.panel}>
+        <section
+          ref={panelRef}
+          id={panelId}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          tabIndex={-1}
+          className={styles.panel}
+        >
           <header className={styles.head}>
-            <div>
-              <h2 id={titleId} className={styles.title}>
-                Bento
-              </h2>
-            </div>
-            <button type="button" className={styles.close} onClick={close}>
-              Fechar
+            <span className={styles.rosto}>
+              <BentoMascot expression={expression} parado={reduced} />
+            </span>
+            <h2 id={titleId} className={styles.title}>
+              Bento
+            </h2>
+            <button type="button" className={styles.close} onClick={close} aria-label="Fechar conversa">
+              <CloseIcon />
             </button>
           </header>
 
-          <div ref={listRef} className={styles.messages} role="log" aria-live="polite" aria-relevant="additions" aria-label="Conversa com o Bento">
+          <div
+            ref={listRef}
+            className={styles.messages}
+            role="log"
+            aria-live="polite"
+            aria-relevant="additions"
+            aria-label="Conversa com o Bento"
+          >
             {messages.map((m) => (
-              <div key={m.id}>
-                <p className={`${styles.msg} ${m.from === 'bento' ? styles.msgBento : styles.msgPessoa}`}>
+              <div key={m.id} className={m.from === 'bento' ? styles.doBento : styles.daPessoa}>
+                <p className={styles.msg}>
                   <span className="sr-only">{m.from === 'bento' ? 'Bento: ' : 'Você: '}</span>
                   {m.text}
                 </p>
                 {m.actions && m.actions.length > 0 && (
                   <div className={styles.msgActions}>
                     {m.actions.map((a) => (
-                      <Link key={`${a.href}-${a.label}`} href={a.href} className="btn btn--small">
+                      <Link key={`${a.href}-${a.label}`} href={a.href} className={styles.msgLink}>
                         {a.label}
                       </Link>
                     ))}
@@ -212,43 +270,41 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
                 )}
               </div>
             ))}
-            {pending && (
-              <p className={styles.pending} role="status">
-                Conferindo na loja…
-              </p>
-            )}
+            {pending && <p className={styles.pending}>Conferindo na loja…</p>}
           </div>
 
           <form className={styles.form} onSubmit={send}>
-            <label htmlFor={inputId} className="label">
-              Sua pergunta
-            </label>
             <div className={styles.row}>
-              <input
-                id={inputId}
-                ref={inputRef}
-                className="input"
-                type="text"
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                maxLength={500}
-                autoComplete="off"
-                aria-describedby={hintId}
-                placeholder="Ex.: prazo para o meu CEP"
-              />
-              <button type="submit" className="btn btn--primary" disabled={!draft.trim() || pending}>
+              <div className={`field field--flutua ${styles.campo}`}>
+                <input
+                  id={inputId}
+                  ref={inputRef}
+                  className="input"
+                  type="text"
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  maxLength={500}
+                  autoComplete="off"
+                  enterKeyHint="send"
+                  aria-describedby={hintId}
+                  placeholder=" "
+                />
+                <label htmlFor={inputId} className="label">
+                  Sua pergunta
+                </label>
+              </div>
+              <button type="submit" className={`btn btn--primary ${styles.enviar}`} disabled={!draft.trim() || pending}>
                 Enviar
               </button>
             </div>
-            <p id={hintId} className="hint">
+            <p id={hintId} className={styles.dica}>
               Não informe senha, código ou dados de cartão. O Bento nunca pede esses dados.
             </p>
+            <label className={styles.toggle}>
+              <input type="checkbox" checked={reducePref} onChange={(e) => toggleReduce(e.target.checked)} />
+              Reduzir movimento
+            </label>
           </form>
-
-          <label className={styles.toggle}>
-            <input type="checkbox" checked={reducePref} onChange={(e) => toggleReduce(e.target.checked)} />
-            Reduzir movimento
-          </label>
         </section>
       )}
 
@@ -256,12 +312,15 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
         ref={bubbleRef}
         type="button"
         className={styles.bubble}
-        aria-label="Abrir o Bento, assistente da Bossa"
+        data-oculto={oculto ? 'true' : 'false'}
+        data-recolhido={lugar.recolhido ? 'true' : 'false'}
+        style={{ '--subida': `${-lugar.subida}px` } as CSSProperties}
+        aria-label="Abrir conversa com o Bento"
+        aria-haspopup="dialog"
         aria-expanded={open}
-        aria-controls={panelId}
-        onClick={() => (open ? close() : setOpen(true))}
+        onClick={() => setOpen(true)}
       >
-        <BentoMascot expression={expression} />
+        <BentoMascot expression={expression} parado={reduced} />
       </button>
     </div>
   );

@@ -33,6 +33,8 @@ interface FotoDaVista {
   funde: boolean;
   /** Proporção da foto (largura / altura). */
   prop: number;
+  /** Proporção no palco: a da foto, menos na cena ambientada, que em telas estreitas perde só as laterais do cenário. */
+  propPalco: number;
 }
 
 /** Uma vista é uma cor da peça com as fotos dela. A primeira foto é a principal (o recorte, quando existe). */
@@ -48,9 +50,13 @@ type Posicao = 'centro' | 'esq' | 'dir' | 'fora-esq' | 'fora-dir';
  * a borda. As demais são fotos de estúdio com fundo claro: o fundo se funde ao marfim da página.
  */
 const PROPORCAO_DE_CENA = 1.6;
+/** Quadro da cena no celular e no tablet: quase quadrado, para a peça aparecer grande. No computador, vale a foto inteira. */
+const PROPORCAO_DA_CENA_NO_PALCO = 1.1;
 
 /** Largura da peça central no palco (atributo sizes). */
 const LARGURA_NO_PALCO = '(min-width: 900px) 36vw, 62vw';
+/** Em telas estreitas, a cena passa das laterais do quadro: precisa de um arquivo mais largo. */
+const LARGURA_DA_CENA = '(min-width: 900px) 55vw, 150vw';
 /** Largura das fotos ampliadas, já contando o zoom. */
 const LARGURA_AMPLIADA = '(min-width: 900px) 130vw, 200vw';
 
@@ -111,6 +117,7 @@ function montarVistas(images: ImageView[], cores: string[]): Vista[] {
         corpo: i.kind === 'corpo',
         funde: !recorte && prop < PROPORCAO_DE_CENA,
         prop,
+        propPalco: !recorte && prop >= PROPORCAO_DE_CENA ? PROPORCAO_DA_CENA_NO_PALCO : prop,
         cor: i.color,
       };
     });
@@ -293,7 +300,7 @@ export function ProductGallery({ name, images, colors, color, onColorChange }: P
   // No celular, o palco reserva a altura da foto principal mais alta; recortes guardam lugar para a sombra.
   const principais = vistas.map((v) => v.fotos[0]);
   const reserva = {
-    ...variavel('--a-palco', Math.min(...principais.map((f) => f.prop))),
+    ...variavel('--a-palco', Math.min(...principais.map((f) => f.propPalco))),
     ...variavel('--k-palco', principais.some((f) => f.recorte) ? 1.13 : 1.04),
   };
 
@@ -312,7 +319,7 @@ export function ProductGallery({ name, images, colors, color, onColorChange }: P
         onPointerUp={aoSoltar}
         onPointerCancel={aoSoltar}
       >
-        <div ref={trilho} className={styles.trilho} style={variavel('--a-foco', principal.prop)}>
+        <div ref={trilho} className={styles.trilho} style={variavel('--a-foco', principal.propPalco)}>
           {lugares.map(({ chave, v, d }) => {
             const f = v.fotos[0];
             const central = d === 0;
@@ -323,13 +330,14 @@ export function ProductGallery({ name, images, colors, color, onColorChange }: P
                 className={styles.figura}
                 data-pos={posicaoDe(d)}
                 data-recorte={f.recorte ? 'sim' : 'nao'}
-                style={variavel('--a', f.prop)}
+                data-cena={f.propPalco !== f.prop ? 'sim' : undefined}
+                style={{ ...variavel('--a', f.propPalco), ...variavel('--a-foto', f.prop) }}
                 inert={longe}
                 aria-hidden={longe ? true : undefined}
               >
                 <span
                   className={styles.figuraFoto}
-                  data-fundo={f.funde ? 'funde' : undefined}
+                  data-fundo={f.funde ? 'funde' : f.propPalco !== f.prop ? 'cena' : undefined}
                   onClick={
                     central
                       ? (e: ReactMouseEvent<HTMLSpanElement>) => {
@@ -340,7 +348,7 @@ export function ProductGallery({ name, images, colors, color, onColorChange }: P
                       : undefined
                   }
                 >
-                  <Foto src={f.src} alt={central ? f.alt : ''} sizes={LARGURA_NO_PALCO} priority={central} />
+                  <Foto src={f.src} alt={central ? f.alt : ''} sizes={f.propPalco !== f.prop ? LARGURA_DA_CENA : LARGURA_NO_PALCO} priority={central} />
                 </span>
                 {f.recorte ? <span className={styles.sombra} aria-hidden="true" /> : null}
                 {!central && !longe ? (

@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { registrarLancamentoAction } from '@/app/actions/admin';
 import { TIPO_LANCAMENTO_LABEL } from '@/lib/services/financeiro';
+import { SelectField, TextField } from '@/components/store/Field';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import styles from '@/app/admin/admin.module.css';
@@ -15,34 +16,24 @@ export function LancamentoForm({ hoje }: { hoje: string }) {
     setForm((f) => ({ ...f, [campo]: e.target.value }));
   return (
     <form
-      className={styles.formGrid}
       aria-labelledby="lancamento-titulo"
+      style={{ marginBottom: 28 }}
       onSubmit={(e) => {
         e.preventDefault();
         executar(() => registrarLancamentoAction(form), () => setForm((f) => ({ ...f, label: '', amountText: '' })));
       }}
     >
-      <h2 id="lancamento-titulo">Novo lançamento</h2>
-      <label htmlFor="lanc-tipo">Tipo</label>
-      <select id="lanc-tipo" value={form.kind} onChange={atualiza('kind')}>
-        {Object.entries(TIPO_LANCAMENTO_LABEL).map(([valor, rotulo]) => (
-          <option key={valor} value={valor}>
-            {rotulo}
-          </option>
-        ))}
-      </select>
-      <label htmlFor="lanc-descricao">Descrição</label>
-      <input id="lanc-descricao" maxLength={80} value={form.label} onChange={atualiza('label')} />
-      <label htmlFor="lanc-valor">Valor (R$)</label>
-      <input id="lanc-valor" inputMode="decimal" placeholder="350,00" value={form.amountText} onChange={atualiza('amountText')} />
-      <label htmlFor="lanc-data">Data</label>
-      <input id="lanc-data" type="date" value={form.date} onChange={atualiza('date')} />
-      <div>
-        <button type="submit" className="btn btn--small" disabled={pendente}>
-          {pendente ? 'Registrando…' : 'Registrar lançamento'}
-        </button>
-      </div>
+      <h3 id="lancamento-titulo" style={{ marginBottom: 14 }}>Novo lançamento</h3>
       <StatusMsg aviso={aviso} />
+      <div className={styles.toolbar} style={{ marginBottom: 0 }}>
+        <TextField id="lanc-descricao" label="Descrição" maxLength={80} value={form.label} onChange={atualiza('label')} />
+        <SelectField id="lanc-tipo" label="Tipo" value={form.kind} onChange={atualiza('kind')}>
+          {Object.entries(TIPO_LANCAMENTO_LABEL).map(([valor, rotulo]) => <option key={valor} value={valor}>{rotulo}</option>)}
+        </SelectField>
+        <TextField id="lanc-valor" label="Valor em reais" inputMode="decimal" value={form.amountText} onChange={atualiza('amountText')} />
+        <TextField id="lanc-data" label="Data" type="date" value={form.date} onChange={atualiza('date')} />
+        <button type="submit" className="btn" disabled={pendente}>{pendente ? 'Registrando…' : 'Registrar'}</button>
+      </div>
     </form>
   );
 }

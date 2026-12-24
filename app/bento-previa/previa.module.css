@@ -1,0 +1,66 @@
+/* Prévia do Bento: mesma composição da folha de expressões do guia. --u é 1 px do desenho original (1752 de largura). */
+.pagina {
+  --u: calc(min(100vw, 1752px) / 1752);
+  min-height: 100vh;
+  padding: calc(52 * var(--u)) 0 calc(80 * var(--u));
+}
+.titulo {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: calc(202 * var(--u));
+  font-weight: 500;
+  font-variation-settings: 'opsz' 28;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  text-align: center;
+  color: var(--cafe);
+}
+.lista {
+  display: flex;
+  justify-content: center;
+  margin: calc(169 * var(--u)) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  width: calc(330.6 * var(--u));
+}
+.expressao {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: max(16px, calc(47 * var(--u)));
+  line-height: 1.2;
+  color: var(--cafe);
+  cursor: pointer;
+}
+.mascote {
+  width: calc(253 * var(--u));
+  margin-bottom: calc(74 * var(--u));
+}
+
+@media (max-width: 760px) {
+  .pagina {
+    padding: 48px 0 64px;
+  }
+  .titulo {
+    font-size: 64px;
+  }
+  .lista {
+    flex-wrap: wrap;
+    row-gap: 64px;
+    margin-top: 72px;
+  }
+  .item {
+    width: 33.333%;
+  }
+  .mascote {
+    width: min(25vw, 150px);
+    margin-bottom: 28px;
+  }
+}
