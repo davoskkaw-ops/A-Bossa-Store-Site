@@ -24,6 +24,7 @@ import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { availableOf, restock } from '@/lib/domain/stock';
 import type { AttachmentRef, Exchange, Order, OrderItem, StoreState, SupportMessage } from '@/lib/data/types';
 import { registrarMovimento } from './admin-catalog';
+import { prepararEmailDoProtocolo } from './emails-protocolo';
 import { cancelarPedido, falha, ok, type Resultado } from './fulfillment';
 
 const novoId = (prefixo: string) => `${prefixo}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
@@ -208,6 +209,7 @@ export function atualizarProtocolo(
   const nome = `${TIPO_PROTOCOLO[t.kind ?? 'troca']} ${t.protocolo}`;
   const oQueHouve = status === t.status ? 'resposta enviada' : SITUACAO_PROTOCOLO[status].toLowerCase();
   (t.updates ??= []).push({ at, by: actor, status, text: texto || undefined });
+  const anterior = t.status;
   t.status = status;
   t.updatedAt = at;
   if (status === 'concluida') {
@@ -218,6 +220,7 @@ export function atualizarProtocolo(
   o.events.push({ at, actor, text: `${nome}: ${oQueHouve}.` });
   o.updatedAt = at;
   state.audit.push({ at, actor, area: 'pedidos', text: `Pedido #${o.number}: ${nome}, ${oQueHouve}.` });
+  if (status !== anterior) prepararEmailDoProtocolo(state, o, t, texto, at);
   return ok('Protocolo atualizado. O cliente já vê a mudança na conta.');
 }
 

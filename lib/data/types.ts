@@ -441,6 +441,9 @@ export interface OrderEmail {
   createdAt: string;
 }
 
+/** Mensagem sobre a situação de uma troca ou devolução, na mesma caixa de saída. */
+export type ProtocolEmail = Omit<OrderEmail, 'kind'> & { kind: 'protocolo' };
+
 export interface Coupon {
   code: string;
   percent?: number;
@@ -685,7 +688,7 @@ export interface StoreState {
   users: UserAccount[];
   orders: Order[];
   /** Caixa de saída dos e-mails de pedido. Ausente = nenhum preparado. */
-  orderEmails?: OrderEmail[];
+  orderEmails?: (OrderEmail | ProtocolEmail)[];
   /** Arquivos anexados por clientes. Ausente = nenhum. */
   customerFiles?: CustomerFile[];
   nextOrderNumber: number;
