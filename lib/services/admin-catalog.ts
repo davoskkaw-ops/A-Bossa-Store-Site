@@ -22,6 +22,7 @@ import type {
   Variant,
 } from '@/lib/data/types';
 import { pendenciasDaAbertura, recorteDaPeca, type PecaDaAbertura } from '@/lib/domain/abertura';
+import { contestacaoAberta } from '@/lib/domain/contestacao';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
 import { custosDoItem, estimatedProfitCents, movimentoDoPedido, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
 import { ENQUADRAMENTO_PADRAO, enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
@@ -1336,6 +1337,7 @@ export function contagensParaResolver(state: StoreState) {
     estoqueBaixo: state.products.filter((p) => produtoTemEstoqueBaixo(p, limiar)).length,
     mensagensSemResposta: state.messages.filter((m) => m.status === 'aberta').length,
     conciliacao: state.orders.filter((o) => o.reconciliationNeeded).length,
+    contestacoes: state.orders.filter((o) => contestacaoAberta(o)).length,
   };
 }
 
