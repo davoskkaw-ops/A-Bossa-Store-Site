@@ -164,6 +164,8 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
   const ultimaMarca = useRef<number | null>(null);
   const gesto = useRef<{ x: number; y: number; ativo: boolean } | null>(null);
   const arrastou = useRef(false);
+  /** Linha que o painel já trouxe à vista: ela só volta ao começo quando outra abre, e não a cada escolha. */
+  const linhaMostrada = useRef<number | null>(null);
   /** Variação de cada produto que este painel pôs na sacola (código do produto: código da variação). */
   const postas = useRef<Record<string, string>>({});
 
@@ -360,9 +362,11 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
     }
   }
 
-  // A linha em edição aparece inteira dentro do painel (só o painel rola, a página não). Quando não cabe inteira,
-  // vale a parte de baixo, com os tamanhos: é a escolha que falta para adicionar.
+  // A linha em edição aparece inteira dentro do painel (só o painel rola, a página não). Quando não cabe inteira, vale
+  // o começo dela, com a miniatura, o nome e o preço; com um aviso na tela, a parte de baixo, com a escolha que falta.
   useEffect(() => {
+    const abriu = linhaMostrada.current !== emEdicao;
+    linhaMostrada.current = aberto ? emEdicao : null;
     if (!aberto || emEdicao === null) return;
     const linha = linhas.current[emEdicao];
     if (!linha) return;
@@ -382,7 +386,10 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
     };
     const topo = caixa.top + presa(styles.painelTopo);
     const base = caixa.bottom - presa(styles.acao);
-    if (alvo.bottom > base || alvo.bottom - alvo.top > base - topo) rolavel.scrollTop += alvo.bottom - base;
+    const naoCabe = alvo.bottom - alvo.top > base - topo;
+    if (naoCabe && !aviso) {
+      if (abriu) rolavel.scrollTop += alvo.top - topo;
+    } else if (naoCabe || alvo.bottom > base) rolavel.scrollTop += alvo.bottom - base;
     else if (alvo.top < topo) rolavel.scrollTop += alvo.top - topo;
   }, [aberto, emEdicao, incluidas, aviso]);
 

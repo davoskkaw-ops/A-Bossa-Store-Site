@@ -535,6 +535,18 @@
   max-height: max(70svh, min(372px, 88svh));
 }
 
+/* Janela em pé muito baixa: não cabem a roupa e o painel com os tamanhos. Recolhido, ele mostra a peça (miniatura, nome e
+   preço) e a ação, com a roupa à vista; expandido, traz os tamanhos e ainda deixa o número 1 descoberto. */
+@media (max-width: 899px) and (max-height: 540px) and (orientation: portrait) {
+  .lookPainel {
+    max-height: 255px;
+  }
+
+  .look[data-aberto='true'] .lookPainel[data-expandido='true'] {
+    max-height: 66svh;
+  }
+}
+
 .lookPainelDentro {
   display: flex;
   flex-direction: column;
@@ -977,6 +989,10 @@ button.linhaNome {
 /* Celular em pé: o nome da cor fica na linha das amostras, para miniatura, nome, preço e tamanhos caberem juntos.
    (legend com float deixa de ser título de borda e passa a participar do flex.) */
 @media (max-width: 599px) {
+  .linha {
+    grid-template-columns: clamp(84px, 27%, 106px) minmax(0, 1fr) auto;
+  }
+
   .opcoesCor {
     display: flex;
     align-items: center;
