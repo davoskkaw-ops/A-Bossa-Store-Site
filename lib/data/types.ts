@@ -551,6 +551,16 @@ export type ContentJobStatus =
   | 'publicado'
   | 'falhou';
 
+/** Quadro em que a peça aparece: vídeo, post, anúncio da Meta ou anúncio do Google. */
+export type QuadroDaPeca = 'vertical' | 'retrato' | 'quadrado' | 'horizontal';
+
+/** Posição da peça no quadro, de 0 a 100 (50 = no eixo), e aproximação da foto em percentual (100 = sem aproximar). */
+export interface EnquadramentoDaPeca {
+  x: number;
+  y: number;
+  zoom: number;
+}
+
 export interface ContentVersion {
   id: string;
   /** Legenda, que é o texto principal da peça. */
@@ -565,6 +575,8 @@ export interface ContentVersion {
   capa?: string;
   duracaoSeg?: number;
   ordemCenas?: string[];
+  /** Enquadramento escolhido no editor para cada quadro. Ausente = recorte padrão do formato. */
+  enquadramentos?: Partial<Record<QuadroDaPeca, EnquadramentoDaPeca>>;
   /** Anúncios: título, descrição, chamada e página de destino, só com dados do produto. */
   titulo?: string;
   descricao?: string;

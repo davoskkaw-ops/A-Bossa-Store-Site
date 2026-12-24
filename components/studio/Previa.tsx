@@ -6,9 +6,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Assinatura } from '@/components/site/Wordmark';
+import type { ContentVersion } from '@/lib/data/types';
 import { CHANNEL_LABEL } from '@/lib/domain/content';
+import { quadrosDaPeca } from '@/lib/domain/enquadramento';
 import { Icone } from './Icones';
-import { PreviaDoCanal, tipoDePrevia } from './PreviaDoCanal';
+import { FotoEnquadrada, PreviaDoCanal, tipoDePrevia } from './PreviaDoCanal';
 import styles from './studio.module.css';
 
 export interface CenaPrevia {
@@ -32,6 +34,7 @@ export function Previa({
   alt,
   texto,
   capa,
+  enquadramentos,
   miniaturas,
   ativa,
   aoEscolher,
@@ -48,6 +51,7 @@ export function Previa({
   alt: string;
   texto?: string;
   capa?: string;
+  enquadramentos?: ContentVersion['enquadramentos'];
   /** Post e anúncio: fotos que podem ser escolhidas. */
   miniaturas: CenaPrevia[];
   ativa: number;
@@ -101,6 +105,7 @@ export function Previa({
   }
 
   const lista = video ? cenas : miniaturas;
+  const quadroDaFoto = quadrosDaPeca(formato, canais)[0]!;
   // Um anúncio que vai para o Google e para a Meta tem uma prévia para cada um.
   const anuncios = formato === 'anuncio' ? (['google_ads', 'meta_ads'] as const).filter((c) => canais.includes(c)) : [];
 
@@ -111,7 +116,9 @@ export function Previa({
           {cenas.length === 0 && <FotoPeca alt={alt} proporcao={proporcao} className={styles.cena} />}
           {cenas.map((c, i) => (
             <div key={`${i}-${c.src}`} className={styles.cena} data-visivel={i === indice || undefined}>
-              <FotoPeca
+              <FotoEnquadrada
+                quadro="vertical"
+                enquadramento={enquadramentos?.vertical}
                 src={c.src}
                 alt={i === indice ? `${alt}. ${c.label}` : ''}
                 proporcao={proporcao}
@@ -167,6 +174,7 @@ export function Previa({
               descricao={descricao}
               texto={texto || capa}
               proporcao={proporcao}
+              enquadramentos={enquadramentos}
               sizes="(min-width: 1000px) 480px, 92vw"
               priority
             />
@@ -191,7 +199,8 @@ export function Previa({
                   } else aoEscolher?.(i);
                 }}
               >
-                <FotoPeca src={c.src} alt="" proporcao="4 / 5" sizes="96px" />
+                {/* A miniatura da foto na tela acompanha o enquadramento; as outras fotos ainda não têm um. */}
+                <FotoEnquadrada quadro={quadroDaFoto} enquadramento={video || i === indice ? enquadramentos?.[quadroDaFoto] : undefined} src={c.src} alt="" proporcao="4 / 5" foco="50% 50%" sizes="96px" />
                 {video && <span>{tempo(i * passo)}</span>}
               </button>
             </li>

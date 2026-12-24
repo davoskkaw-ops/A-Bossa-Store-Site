@@ -1,7 +1,11 @@
 // Prévia parada de uma peça em cada canal. O cartão da criação automática e a tela de revisão usam este mesmo
 // componente: o que a equipe aprova é o que o cartão mostra, com o mesmo recorte e o mesmo formato.
+import type { CSSProperties } from 'react';
+import { fotoInfo } from '@/components/ui/Foto';
 import { FotoPeca } from '@/components/ui/FotoPeca';
+import type { ContentVersion, EnquadramentoDaPeca, QuadroDaPeca } from '@/lib/data/types';
 import { parseCenas } from '@/lib/domain/content';
+import { estiloDoEnquadramento, QUADROS, type MedidaDaFoto } from '@/lib/domain/enquadramento';
 import styles from './studio.module.css';
 
 /** video: quadro de abertura; pesquisa: anúncio do Google; detalhe: anúncio da Meta; foto: post ou anúncio sem canal de anúncio. */
@@ -16,6 +20,46 @@ export function tipoDePrevia(canal: string | undefined, formato: string): TipoDe
 /** Enquadramento de detalhe no anúncio da Meta, para as fotos em que a imagem inteira repetiria a do vídeo. */
 const DETALHE: Record<string, string | undefined> = { '/fotos/camisa-de-linho/corpo': styles.detalhePunho };
 
+/** Ponto focal de cada quadro enquanto ninguém ajusta o enquadramento. */
+const FOCO: Record<QuadroDaPeca, string> = { vertical: '50% 50%', retrato: '50% 10%', quadrado: '50% 50%', horizontal: '50% 3%' };
+
+/** Foto no quadro da peça: com o enquadramento guardado na versão ou, sem ele, com o recorte padrão do formato. */
+export function FotoEnquadrada({
+  quadro,
+  enquadramento,
+  src,
+  proporcao = String(QUADROS[quadro].proporcao),
+  foco,
+  className = '',
+  style,
+  ...foto
+}: {
+  quadro: QuadroDaPeca;
+  enquadramento?: EnquadramentoDaPeca;
+  src?: string;
+  alt: string;
+  proporcao?: string;
+  foco?: string;
+  sizes: string;
+  priority?: boolean;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  if (src && enquadramento) {
+    return (
+      <FotoPeca
+        {...foto}
+        src={src}
+        proporcao={proporcao}
+        className={`${styles.enquadrada} ${className}`}
+        style={{ ...style, ...estiloDoEnquadramento(enquadramento, fotoInfo(src)?.alfa ?? false) } as CSSProperties}
+      />
+    );
+  }
+  const detalhe = quadro === 'quadrado' && src && !foco ? DETALHE[src] : undefined;
+  return <FotoPeca {...foto} src={src} proporcao={proporcao} foco={detalhe ? '0 100%' : (foco ?? FOCO[quadro])} className={`${detalhe ?? ''} ${className}`} style={style} />;
+}
+
 export function PreviaDoCanal({
   tipo,
   src,
@@ -24,6 +68,7 @@ export function PreviaDoCanal({
   descricao,
   texto,
   proporcao = '1 / 1',
+  enquadramentos,
   sizes,
   priority,
   className = '',
@@ -37,6 +82,8 @@ export function PreviaDoCanal({
   /** Texto escrito sobre a foto. */
   texto?: string;
   proporcao?: string;
+  /** Enquadramentos guardados na versão. */
+  enquadramentos?: ContentVersion['enquadramentos'];
   sizes: string;
   priority?: boolean;
   className?: string;
@@ -50,23 +97,24 @@ export function PreviaDoCanal({
         <p className={styles.anuncioTitulo}>{titulo} | Bossa</p>
         <p>{descricao || 'Veja cores e tamanhos na loja.'}</p>
         <div className={styles.fotoDoAnuncio}>
-          <FotoPeca src={src} alt={alt} proporcao="1.6 / 1" foco="50% 3%" sizes={sizes} priority={priority} />
+          <FotoEnquadrada quadro="horizontal" enquadramento={enquadramentos?.horizontal} src={src} alt={alt} sizes={sizes} priority={priority} />
           {texto && <p className={styles.textoPrevia}>{texto}</p>}
         </div>
       </div>
     );
   }
-  const detalhe = tipo === 'detalhe' && src ? DETALHE[src] : undefined;
+  const quadro = tipo === 'video' ? 'vertical' : tipo === 'detalhe' || proporcao === '1 / 1' ? 'quadrado' : 'retrato';
   return (
     <div className={`${styles.quadroCanal} ${className}`} data-previa={tipo}>
-      <FotoPeca
+      <FotoEnquadrada
+        quadro={quadro}
+        enquadramento={enquadramentos?.[quadro]}
         src={src}
         alt={alt}
         proporcao={proporcao}
-        foco={detalhe ? '0 100%' : tipo === 'detalhe' ? '50% 50%' : '50% 10%'}
+        foco={tipo === 'detalhe' ? undefined : '50% 10%'}
         sizes={sizes}
         priority={priority}
-        className={detalhe}
       />
       {texto && <p className={styles.textoPrevia}>{texto}</p>}
     </div>
@@ -78,6 +126,7 @@ export interface FotoComNome {
   src: string;
   label: string;
   recorte: boolean;
+  medida: MedidaDaFoto;
 }
 
 /** Nome curto de uma cena, tirado da descrição da foto. */

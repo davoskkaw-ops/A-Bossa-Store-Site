@@ -51,6 +51,7 @@ function Cartao({ grupo, job, peca }: { grupo: Grupo; job?: ContentJob; peca: Pr
       alt={`${grupo.nome}: prévia com ${peca.name}`}
       titulo={versao?.titulo ?? peca.name}
       descricao={versao?.descricao}
+      enquadramentos={versao?.enquadramentos}
       texto={video ? versao?.capa || versao?.texto : versao?.texto || versao?.capa}
       sizes="(min-width: 1000px) 30vw, 90vw"
       priority={video}

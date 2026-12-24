@@ -397,6 +397,13 @@ fieldset:disabled .canal {
 .cena[data-visivel] {
   opacity: 1;
 }
+/* Foto com o enquadramento escolhido no editor (lib/domain/enquadramento.ts) */
+.enquadrada > img,
+.enquadrada > picture > img {
+  object-position: var(--foco);
+  transform: scale(var(--aproximacao));
+  transform-origin: var(--origem);
+}
 /* Prévia parada de cada canal, igual no cartão e na revisão */
 .quadroCanal {
   position: relative;
@@ -770,6 +777,22 @@ form.campo {
   margin: 0;
 }
 
+.enquadramento {
+  display: grid;
+  gap: 12px;
+}
+.enquadramento :global(.hint) {
+  margin: 0;
+}
+.enquadramentoCampos {
+  display: grid;
+  gap: 12px;
+}
+.enquadramentoCampos input:disabled {
+  color: var(--cacau);
+  background: var(--linho);
+}
+
 @media (max-width: 419px) {
   .pessoa summary span {
     position: absolute;
@@ -790,6 +813,9 @@ form.campo {
   }
 }
 @media (min-width: 420px) {
+  .enquadramentoCampos {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .canais,
   .dupla,
   .acoes {

@@ -71,7 +71,7 @@ export default async function EditarPecaPage({
         podeAprovar={false}
         editarHref={editar}
         voltarHref={voltar}
-        notaPrevia="A prévia mostra o resultado antes de salvar. Salvar cria uma nova versão e guarda as anteriores. O corte do vídeo ainda não é feito aqui."
+        notaPrevia="A prévia mostra o resultado antes de salvar. Salvar cria uma nova versão e guarda as anteriores. O arquivo final ainda não é gerado aqui."
       />
     </>
   );

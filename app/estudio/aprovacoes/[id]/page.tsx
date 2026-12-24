@@ -6,6 +6,7 @@ import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AgendarForm, RejeitarForm } from '@/components/studio/StudioForms';
 import { refazerPeca } from '@/app/actions/estudio';
 import { canEditVersion, canRegenerate } from '@/lib/domain/content';
+import { medidaDaFoto, QUADROS, quadrosDaPeca, textoDoEnquadramento } from '@/lib/domain/enquadramento';
 import { formatBRL } from '@/lib/domain/money';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
 import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao } from '../../dados';
@@ -46,7 +47,7 @@ export default async function RevisaoPage({
   const aqui = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
   const editar = `/estudio/pecas/${encodeURIComponent(job.id)}/editar`;
   const src = fotoDaVersao(job, atual, product);
-  const imagens = product ? imagensDoEditor(product, src) : src ? [{ id: 'versao', src, label: atual?.assetAlt ?? row.productName, recorte: false }] : [];
+  const imagens = product ? imagensDoEditor(product, src) : src ? [{ id: 'versao', src, label: atual?.assetAlt ?? row.productName, recorte: false, medida: medidaDaFoto({ src }) }] : [];
 
   return (
     <>
@@ -134,6 +135,14 @@ export default async function RevisaoPage({
                     )}
                     {v.texto && <p>Texto na peça: {v.texto}</p>}
                     {v.capa && <p>Capa: {v.capa}</p>}
+                    {quadrosDaPeca(job.format, job.channels).map(
+                      (q) =>
+                        v.enquadramentos?.[q] && (
+                          <p key={q}>
+                            {QUADROS[q].rotulo}: {textoDoEnquadramento(v.enquadramentos[q])}
+                          </p>
+                        ),
+                    )}
                     {v.duracaoSeg !== undefined && (
                       <p>
                         {v.duracaoSeg} segundos{v.ordemCenas?.length ? `, ${v.ordemCenas.length === 1 ? '1 cena' : `${v.ordemCenas.length} cenas`}` : ''}

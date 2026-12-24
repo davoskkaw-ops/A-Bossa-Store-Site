@@ -2,6 +2,7 @@
 // Só lê produtos, tarefas de conteúdo e campanhas. Pedidos, endereços e expedição ficam fora daqui.
 import { read } from '@/lib/data/repository';
 import type { Campaign, ContentJob, ContentVersion, Product, ProductImage } from '@/lib/data/types';
+import { medidaDaFoto } from '@/lib/domain/enquadramento';
 import { fotoNoCorpo, fotoPrincipal } from '@/lib/domain/fotos';
 import { nomeDaCena } from '@/components/studio/PreviaDoCanal';
 import type { BaseEditor, ImagemEditor } from '@/components/studio/EditorDaPeca';
@@ -39,7 +40,7 @@ export function imagensDoEditor(product: Product, src: string | undefined): Imag
   return product.images
     .filter((i) => i.src)
     .sort((a, b) => peso(a) - peso(b))
-    .map((i) => ({ id: i.id, src: i.src!, label: i.alt || product.name, recorte: i.recorte === true }));
+    .map((i) => ({ id: i.id, src: i.src!, label: i.alt || product.name, recorte: i.recorte === true, medida: medidaDaFoto(i) }));
 }
 
 /** Uma cena por foto disponível. É uma sugestão: a pessoa muda a ordem e salva a versão. */
@@ -62,6 +63,7 @@ export function baseDoEditor(job: ContentJob, version: ContentVersion, imagens: 
     imagem: imagens.find((i) => i.src === src)?.id ?? imagens[0]?.id ?? '',
     formato: job.format,
     canais: [...job.channels],
+    enquadramentos: version.enquadramentos,
     titulo: version.titulo,
     descricao: version.descricao,
   };
@@ -78,6 +80,7 @@ export function mudancasDaVersao(job: ContentJob, version: ContentVersion, produ
   if ((origem.capa ?? '') !== (version.capa ?? '')) out.push('capa');
   const antes = fotoDaVersao(job, origem, product);
   if (antes !== fotoDaVersao(job, version, product)) out.push('foto');
+  if (JSON.stringify(origem.enquadramentos ?? {}) !== JSON.stringify(version.enquadramentos ?? {})) out.push('enquadramento');
   if (version.duracaoSeg !== undefined && version.duracaoSeg !== (origem.duracaoSeg ?? DURACAO_SUGERIDA)) out.push('duração');
   const cenasAntes = origem.ordemCenas ?? (product ? cenasSugeridas(imagensDoEditor(product, antes)) : []);
   if (version.ordemCenas && version.ordemCenas.join('|') !== cenasAntes.join('|')) out.push('cenas');

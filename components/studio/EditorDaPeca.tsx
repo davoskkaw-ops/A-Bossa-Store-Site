@@ -10,7 +10,9 @@ import { agendarPeca, aprovarPeca, editarVersao, type StudioState } from '@/app/
 import { TextField } from '@/components/store/Field';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { LIMITE_LEGENDA } from '@/lib/domain/content';
+import { quadrosDaPeca } from '@/lib/domain/enquadramento';
 import { interpretarAjuste, type Rascunho } from './ajuste';
+import { CamposDeEnquadramento } from './Enquadramento';
 import { Icone, MarcaCanal } from './Icones';
 import { Previa } from './Previa';
 import { cenasDaPrevia, type FotoComNome } from './PreviaDoCanal';
@@ -43,7 +45,7 @@ const FORMATOS = [
 ];
 
 function rascunhoDe(b: BaseEditor): Rascunho {
-  return { legenda: b.legenda, texto: b.texto, capa: b.capa, duracao: b.duracao, cenas: b.cenas, formato: b.formato, canais: b.canais, imagem: b.imagem };
+  return { legenda: b.legenda, texto: b.texto, capa: b.capa, duracao: b.duracao, cenas: b.cenas, formato: b.formato, canais: b.canais, imagem: b.imagem, enquadramentos: b.enquadramentos };
 }
 
 /** Horário de Brasília (UTC−03, sem horário de verão). */
@@ -137,6 +139,11 @@ export function EditorDaPeca({
     setR((x) => ({ ...x, ...parte }));
   }
 
+  /** O enquadramento é da foto que saiu: a nova começa pelo recorte padrão. No vídeo ele vale para todas as cenas e fica. */
+  function mudarFoto(imagem: string) {
+    if (imagem !== r.imagem) mudar(video ? { imagem } : { imagem, enquadramentos: undefined });
+  }
+
   function mudarFormato(valor: string) {
     if (valor !== 'video_vertical') mudar({ formato: valor, duracao: '', cenas: '' });
     else mudar({ formato: valor, duracao: base.duracao || '15', cenas: base.cenas || cenasSugeridas.join('\n') });
@@ -145,7 +152,7 @@ export function EditorDaPeca({
   function aplicarAjuste(e: FormEvent) {
     e.preventDefault();
     if (!pedido.trim()) return setAjuste({ mudancas: [], aviso: 'Escreva o que quer mudar.' });
-    const res = interpretarAjuste(pedido, r);
+    const res = interpretarAjuste(pedido, r, escolhida?.src);
     if (res.mudancas.length) {
       setR(res.rascunho);
       setPedido('');
@@ -180,9 +187,10 @@ export function EditorDaPeca({
           alt={`Prévia de ${nome}`}
           texto={r.texto.trim()}
           capa={r.capa.trim()}
+          enquadramentos={r.enquadramentos}
           miniaturas={imagens.slice(0, 4).map((i) => ({ src: i.src, label: i.label }))}
           ativa={Math.max(0, imagens.findIndex((i) => i.id === r.imagem))}
-          aoEscolher={podeEditar ? (i) => mudar({ imagem: imagens[i]?.id ?? r.imagem }) : undefined}
+          aoEscolher={podeEditar ? (i) => mudarFoto(imagens[i]?.id ?? r.imagem) : undefined}
         />
         <p className={styles.notaPrevia}>{notaPrevia}</p>
       </div>
@@ -201,6 +209,7 @@ export function EditorDaPeca({
           <input type="hidden" name="job" value={jobId} />
           <input type="hidden" name="base" value={base.id} />
           <input type="hidden" name="imagem" value={r.imagem} />
+          <input type="hidden" name="enquadramentos" value={JSON.stringify(r.enquadramentos ?? {})} />
           {!completo && (
             <>
               <input type="hidden" name="texto" value={r.texto} />
@@ -300,13 +309,24 @@ export function EditorDaPeca({
                           className={styles.foto}
                           aria-pressed={i.id === r.imagem}
                           aria-label={i.label}
-                          onClick={() => mudar({ imagem: i.id })}
+                          onClick={() => mudarFoto(i.id)}
                         >
                           <FotoPeca src={i.src} alt="" proporcao="1 / 1" sizes="80px" />
                         </button>
                       ))}
                     </div>
                   </fieldset>
+                )}
+                {escolhida && (
+                  <CamposDeEnquadramento
+                    quadros={quadrosDaPeca(r.formato, r.canais)}
+                    valores={r.enquadramentos}
+                    src={escolhida.src}
+                    fotos={video ? imagens.map((i) => i.medida) : [escolhida.medida]}
+                    naTela={imagens.filter((i) => cenasPrevia.some((c) => c.src === i.src)).map((i) => i.medida)}
+                    erro={erro('enquadramento')}
+                    aoMudar={(enquadramentos) => mudar({ enquadramentos })}
+                  />
                 )}
                 <TextField id={`${id}-texto`} name="texto" label="Texto na peça (opcional)" maxLength={500} value={r.texto} onChange={(e) => mudar({ texto: e.target.value })} error={erro('texto')} />
                 <TextField id={`${id}-capa`} name="capa" label="Texto da capa (opcional)" maxLength={80} value={r.capa} onChange={(e) => mudar({ capa: e.target.value })} error={erro('capa')} />
@@ -390,7 +410,7 @@ export function EditorDaPeca({
 
         {salvo.error && !salvo.field && <Retorno state={salvo} />}
         {salvo.message && !mudou && !decisao.message && <Retorno state={salvo} />}
-        {salvo.error && salvo.field && !completo && ['texto', 'capa', 'duracao', 'cenas'].includes(salvo.field) && <Retorno state={{ error: salvo.error }} />}
+        {salvo.error && salvo.field && !completo && ['texto', 'capa', 'duracao', 'cenas', 'enquadramento'].includes(salvo.field) && <Retorno state={{ error: salvo.error }} />}
 
         {completo ? (
           <div className={styles.acoes}>

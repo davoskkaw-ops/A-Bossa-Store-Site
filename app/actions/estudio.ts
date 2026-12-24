@@ -43,6 +43,16 @@ function text(formData: FormData, key: string): string {
   return typeof v === 'string' ? v.trim() : '';
 }
 
+/** Vazio = campo não enviado. Texto que não é JSON vira nulo, e o serviço recusa. */
+function lerJson(valor: string): unknown {
+  if (!valor) return undefined;
+  try {
+    return JSON.parse(valor);
+  } catch {
+    return null;
+  }
+}
+
 function refreshStudio(): void {
   revalidatePath(DEST, 'layout');
 }
@@ -101,6 +111,7 @@ export async function editarVersao(_prev: StudioState, formData: FormData): Prom
       duracao: text(formData, 'duracao'),
       cenas: text(formData, 'cenas'),
       imagemId: text(formData, 'imagem') || undefined,
+      enquadramentos: lerJson(text(formData, 'enquadramentos')),
     },
     user.name,
   );

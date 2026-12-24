@@ -18,6 +18,7 @@ import {
   validarEdicaoVersao,
   type Origem,
 } from '@/lib/domain/content';
+import { lerEnquadramentos, medidaDaFoto, QUADROS, quadrosDaPeca, textoDoEnquadramento } from '@/lib/domain/enquadramento';
 import { formatBRL } from '@/lib/domain/money';
 import { availableOf } from '@/lib/domain/stock';
 import { ENVIOS_AO_CANAL, type EnvioAoCanal, type RespostaDoCanal } from '@/lib/integrations/publicacao';
@@ -201,6 +202,7 @@ export function draftText(job: ContentJob, product: Pick<Product, 'name'> & Part
     `Versão: ${job.versions.findIndex((v) => v.id === version.id) + 1}`,
     `Disponibilidade no momento da geração: ${disponibilidade}`,
     `Link do produto: ${link}`,
+    ...quadrosDaPeca(job.format, job.channels).map((q) => `Enquadramento, ${QUADROS[q].rotulo}: ${textoDoEnquadramento(version.enquadramentos?.[q])}`),
     '',
     'Legenda:',
     version.caption,
@@ -836,6 +838,8 @@ export interface VersionEditInput {
   duracao: string;
   cenas: string;
   imagemId?: string;
+  /** Enquadramento de cada quadro. Ausente = o da versão de partida; vazio = recorte padrão. */
+  enquadramentos?: unknown;
 }
 
 /**
@@ -875,6 +879,15 @@ export async function editContentVersion(
     const at = now.toISOString();
     const number = job.versions.length + 1;
     const imagem = input.imagemId ? product.images.find((i) => i.id === input.imagemId) : undefined;
+    let enquadramentos = base.enquadramentos;
+    if (input.enquadramentos !== undefined) {
+      // No vídeo, qualquer foto da peça pode ser uma cena: o enquadramento precisa servir a todas.
+      const escolhida = imagem ?? product.images.find((i) => i.src === base.src) ?? product.images[0];
+      const fotos = input.format === 'video_vertical' ? product.images.filter((i) => i.src) : escolhida ? [escolhida] : [];
+      const lidos = lerEnquadramentos(input.enquadramentos, quadrosDaPeca(input.format, channels), fotos.map(medidaDaFoto));
+      if (!lidos) return { ok: false, error: 'O enquadramento passou do limite e a peça sairia do quadro. Ajuste a posição ou a aproximação.', field: 'enquadramento' };
+      enquadramentos = Object.keys(lidos).length > 0 ? lidos : undefined;
+    }
     const version: ContentVersion = {
       ...base,
       id: `${job.id}-v${number}`,
@@ -883,6 +896,7 @@ export async function editContentVersion(
       capa: input.capa.trim() || undefined,
       duracaoSeg: duracaoSeg === null || Number.isNaN(duracaoSeg) ? undefined : duracaoSeg,
       ordemCenas: input.format === 'video_vertical' ? ordemCenas : undefined,
+      enquadramentos,
       art: imagem?.art ?? base.art,
       src: imagem?.src ?? base.src,
       createdAt: at,
