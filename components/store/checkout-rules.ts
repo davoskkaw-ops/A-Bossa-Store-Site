@@ -129,6 +129,15 @@ export interface CartTotalsView {
   totalCents: number;
 }
 
+export interface PixAbertoView {
+  id: string;
+  number: number;
+  totalCents: number;
+  expiresAt: string;
+  /** true quando o pedido tem exatamente os itens da sacola: confirmar de novo leva a ele. */
+  mesmaSacola: boolean;
+}
+
 export interface CartQuote {
   ok: true;
   items: CartQuoteItem[];
@@ -138,6 +147,8 @@ export interface CartQuote {
   totals: CartTotalsView | null;
   couponError?: string;
   canCheckout: boolean;
+  /** Pix ainda no prazo de um pedido desta pessoa. A sacola e o checkout avisam antes de outra confirmação. */
+  pixAberto?: PixAbertoView;
 }
 
 export type CartQuoteResult = CartQuote | { ok: false; error: string };

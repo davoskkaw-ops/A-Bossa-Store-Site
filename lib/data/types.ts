@@ -292,6 +292,22 @@ export interface Package extends Packing {
   shippedAt?: string;
 }
 
+/** Valores e itens de uma tentativa, para saber o que foi cobrado nela. */
+export type OrderAmounts = Pick<
+  Order,
+  'items' | 'subtotalCents' | 'discountCents' | 'pixDiscountCents' | 'couponDiscountCents' | 'shippingCents' | 'totalCents' | 'couponCode'
+>;
+
+/** Tentativa de pagamento já encerrada ou trocada por outra, no mesmo pedido. Não guarda o código do Pix. */
+export interface PaymentAttempt extends OrderAmounts {
+  method: PaymentMethod;
+  status: PaymentStatus;
+  providerRef: string;
+  idempotencyKey: string;
+  expiresAt?: string;
+  endedAt: string;
+}
+
 export interface Order {
   id: string;
   number: number;
@@ -320,6 +336,12 @@ export interface Order {
     qrCodeImage?: string;
     expiresAt?: string;
   };
+  /** Tentativas anteriores desta compra, da mais antiga para a mais nova. Ausente = só houve uma. */
+  previousPayments?: PaymentAttempt[];
+  /** Cupom que a pessoa aplicou, mesmo quando o desconto do Pix foi maior. A nova tentativa parte dele. */
+  requestedCoupon?: string;
+  /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
+  cancelledAt?: string;
   fulfillment: FulfillmentStatus;
   /** Reserva de estoque ativa até este horário. Ausente quando não há reserva em aberto. */
   reservationExpiresAt?: string;

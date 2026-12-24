@@ -4,6 +4,7 @@ import type { CartLine } from '@/lib/domain/cart';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente } from '@/lib/domain/pricing';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { availableOf } from '@/lib/domain/stock';
+import { linhasDoPedido, pedidoDaMesmaCompra, pixAbertoDoCliente } from '@/lib/domain/tentativas';
 import type { CartQuote, CartQuoteItem, ShippingView } from './checkout-rules';
 
 function shippingFor(rawCep: string, subtotalCents: number, state: StoreState): ShippingView {
@@ -16,14 +17,23 @@ function shippingFor(rawCep: string, subtotalCents: number, state: StoreState): 
 
 export function buildCartQuote(
   state: StoreState,
-  lines: CartLine[],
+  sacola: CartLine[],
   rawCep: string,
   couponCode: string,
   method: 'pix' | 'cartao',
   now: Date,
   /** Cliente logado: o limite de uso do cupom por pessoa é conferido pelo mesmo cálculo do checkout. */
   customerId?: string | null,
+  /** Nova tentativa de um pedido: valem os itens dele. */
+  pedidoId?: string,
 ): CartQuote {
+  const pedido = customerId
+    ? pedidoId
+      ? state.orders.find((o) => o.id === pedidoId && o.customerId === customerId) ?? null
+      : pedidoDaMesmaCompra(state.orders, customerId, sacola, now)
+    : null;
+  const lines = pedidoId && pedido ? linhasDoPedido(pedido) : sacola;
+  const aviso = customerId ? pixAbertoDoCliente(state.orders, customerId, lines, now) : null;
   const items: CartQuoteItem[] = lines.map((line) => {
     const product = state.products.find((p) => p.id === line.productId && p.status === 'publicado');
     const variant = product?.variants.find((v) => v.sku === line.variantId);
@@ -40,7 +50,11 @@ export function buildCartQuote(
         status: 'indisponivel',
       };
     }
-    const available = availableOf(variant);
+    // O que esta mesma compra já reservou continua disponível para ela.
+    const reservado = pedido?.reservationExpiresAt
+      ? pedido.items.filter((i) => i.sku === variant.sku).reduce((soma, i) => soma + i.qty, 0)
+      : 0;
+    const available = availableOf(variant) + reservado;
     const status = available <= 0 ? 'indisponivel' : available < line.qty ? 'estoque_insuficiente' : 'ok';
     return {
       productId: product.id,
@@ -70,7 +84,7 @@ export function buildCartQuote(
     settings: state.settings,
     now,
     itens: itensParaCupom(state.products, lines),
-    usosDoCliente: couponCode && customerId ? usosDoCupomPorCliente(state.orders, couponCode, customerId) : 0,
+    usosDoCliente: couponCode && customerId ? usosDoCupomPorCliente(state.orders.filter((o) => o !== pedido), couponCode, customerId) : 0,
   });
 
   const canCheckout =
@@ -97,5 +111,14 @@ export function buildCartQuote(
         : null,
     couponError: totals.couponError,
     canCheckout,
+    pixAberto: aviso
+      ? {
+          id: aviso.order.id,
+          number: aviso.order.number,
+          totalCents: aviso.order.totalCents,
+          expiresAt: aviso.order.payment.expiresAt ?? '',
+          mesmaSacola: aviso.mesmaSacola,
+        }
+      : undefined,
   };
 }

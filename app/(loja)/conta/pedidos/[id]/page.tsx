@@ -74,7 +74,14 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
               {order.paymentMethod === 'pix' ? 'Abrir o código Pix' : 'Ver o pagamento'}
             </Link>
           ) : (
-            <RebuyButton orderId={order.id} />
+            <>
+              {order.podeTentarDeNovo ? (
+                <Link href={`/checkout?retomar=${encodeURIComponent(order.id)}`} className="btn btn--primary">
+                  Tentar de novo
+                </Link>
+              ) : null}
+              <RebuyButton orderId={order.id} />
+            </>
           )}
         </Andamento>
       </section>

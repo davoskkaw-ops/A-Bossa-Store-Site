@@ -1,6 +1,7 @@
 // Aplica avisos de pagamento de forma idempotente. Eventos repetidos não mudam nada.
 import { read, write } from '@/lib/data/repository';
-import type { Order, PaymentStatus, StoreState } from '@/lib/data/types';
+import type { Order, OrderAmounts, PaymentAttempt, PaymentStatus, StoreState } from '@/lib/data/types';
+import { arquivarTentativa } from '@/lib/domain/tentativas';
 import { canTransitionPayment, isLateApproval, isPixOverdue, shouldReleaseReservation } from '@/lib/domain/orders';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 
@@ -25,17 +26,70 @@ function pushEvent(order: Order, actor: string, text: string, at: string) {
   order.updatedAt = at;
 }
 
+/**
+ * Aviso sobre uma tentativa que já foi trocada por outra. Recusa e vencimento ficam só no histórico dela.
+ * Dinheiro que entrou por ela nunca se perde: o pedido fica com o pagamento recebido e segue para conciliação.
+ */
+function aplicarNaTentativaAnterior(
+  state: StoreState,
+  order: Order,
+  tentativa: PaymentAttempt,
+  event: PaymentEvent,
+  now: Date,
+): PaymentOutcome {
+  const at = now.toISOString();
+  const feito = (note: string): PaymentOutcome => ({ ok: true, duplicate: false, orderId: order.id, note });
+  if (event.status !== 'aprovado') {
+    if (tentativa.status !== 'aprovado' || event.status === 'estornado') tentativa.status = event.status;
+    return feito('Aviso de tentativa anterior registrado.');
+  }
+  if (tentativa.status === 'aprovado') return feito('Status já aplicado.');
+  if (event.amountCents !== undefined && event.amountCents !== tentativa.totalCents) {
+    order.reconciliationNeeded = true;
+    pushEvent(order, 'pagamento', 'O valor recebido em uma tentativa anterior é diferente do cobrado. Conciliação necessária.', at);
+    return feito('Valor divergente: enviado para conciliação.');
+  }
+  tentativa.status = 'aprovado';
+  order.reconciliationNeeded = true;
+  if (order.payment.status === 'aprovado' || order.payment.status === 'estornado') {
+    pushEvent(order, 'pagamento', 'Este pedido recebeu um segundo pagamento, de uma tentativa anterior. Devolva um dos dois antes de concluir a conciliação.', at);
+    return feito('Segundo pagamento: enviado para conciliação.');
+  }
+
+  const items = itemsOf(order);
+  const reservado = !!order.reservationExpiresAt;
+  if (!order.stockConsumed && (reservado || shortagesFor(state.products, items).length === 0)) {
+    state.products = consumeStock(state.products, items, reservado);
+    order.stockConsumed = true;
+  }
+  order.reservationExpiresAt = undefined;
+  if (order.fulfillment === 'cancelado') order.fulfillment = 'a_separar';
+  // A tentativa paga volta a ser o pagamento do pedido, com os valores cobrados nela.
+  arquivarTentativa(order, at);
+  order.previousPayments = order.previousPayments!.filter((t) => t !== tentativa);
+  const { method, status, providerRef, idempotencyKey, expiresAt, endedAt: _fim, ...valores } = tentativa;
+  Object.assign(order, valores satisfies OrderAmounts);
+  order.payment = { method, status, providerRef, idempotencyKey, expiresAt };
+  pushEvent(order, 'pagamento', 'Pagamento aprovado em uma tentativa anterior. Enviado para conciliação antes da expedição.', at);
+  return feito('Tentativa anterior paga: enviado para conciliação.');
+}
+
 /** Aplica um evento de pagamento dentro de uma única escrita. Retorna o resultado para o log. */
 export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise<PaymentOutcome> {
   return write((state: StoreState): PaymentOutcome => {
     if (state.processedWebhookEvents.includes(event.eventId)) {
       return { ok: true, duplicate: true, orderId: event.orderId ?? '', note: 'Evento já processado.' };
     }
+    const daTentativa = (o: Order) => o.previousPayments?.find((t) => !!event.providerRef && t.providerRef === event.providerRef);
     const order = state.orders.find(
-      (o) => (event.orderId && o.id === event.orderId) || (event.providerRef && o.payment.providerRef === event.providerRef),
+      (o) =>
+        (event.orderId && o.id === event.orderId) ||
+        (event.providerRef && (o.payment.providerRef === event.providerRef || !!daTentativa(o))),
     );
     if (!order) return { ok: false, error: 'Pedido não encontrado para este aviso.' };
     state.processedWebhookEvents.push(event.eventId);
+    const tentativa = daTentativa(order);
+    if (tentativa) return aplicarNaTentativaAnterior(state, order, tentativa, event, now);
     const at = now.toISOString();
 
     if (event.amountCents !== undefined && event.amountCents !== order.totalCents) {

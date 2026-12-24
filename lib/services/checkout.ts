@@ -1,5 +1,7 @@
 // Fechamento do pedido: valida a sacola, cota frete, calcula totais, reserva estoque e cria o pagamento.
 // O preço vem sempre do servidor. A sacola do navegador é só uma lista de variantes e quantidades.
+// Uma compra é um pedido só: confirmar de novo a mesma sacola ou tentar outra vez abre, no máximo, outra
+// tentativa de pagamento no mesmo pedido.
 import { write } from '@/lib/data/repository';
 import type { Address, Order, OrderItem, Product, StoreState, Variant } from '@/lib/data/types';
 import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
@@ -7,8 +9,16 @@ import { isFailedAttempt } from '@/lib/domain/orders';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente, type Totals } from '@/lib/domain/pricing';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { reserveStock, releaseReservation, type StockItem } from '@/lib/domain/stock';
-import { createPixCharge, paymentsMode } from '@/lib/payments/provider';
-import { expireOverduePixInState, releaseOverdueReservationsInState } from './payments';
+import {
+  arquivarTentativa,
+  linhasDoPedido,
+  mesmoEndereco,
+  pedidoDaMesmaCompra,
+  pedidoEmAberto,
+  podeTentarDeNovo,
+} from '@/lib/domain/tentativas';
+import { cancelPixCharge, createPixCharge, paymentsMode } from '@/lib/payments/provider';
+import { expireOverduePixInState, recordIntegrationAlert, releaseOverdueReservationsInState } from './payments';
 
 export const RESERVATION_MINUTES = 15;
 export const PIX_EXPIRY_MINUTES = 30;
@@ -16,6 +26,8 @@ export const PIX_EXPIRY_MINUTES = 30;
 export interface CheckoutInput {
   customer: { id: string; name: string; email: string; phone?: string };
   lines: CartLine[];
+  /** Nova tentativa de um pedido do próprio cliente: valem os itens dele, e não os da sacola. */
+  pedidoId?: string;
   address: Address;
   method: 'pix' | 'cartao';
   couponCode?: string;
@@ -43,6 +55,8 @@ export type CheckoutSuccess = {
   orderId: string;
   orderNumber: number;
   duplicate: boolean;
+  /** A mesma compra já esperava pagamento: a confirmação levou ao pedido aberto, sem criar nem cobrar outro. */
+  jaAberto?: true;
   totals: Totals;
   paymentStatus: Order['payment']['status'];
   pix?: { copyPaste: string; qrCodeImage?: string; expiresAt: string; simulated: boolean };
@@ -96,6 +110,52 @@ function resolveLines(
   return { items, stock, subtotalCents, errors };
 }
 
+function itensDeEstoque(order: Order): StockItem[] {
+  return order.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
+}
+
+/** Resposta para uma confirmação que já tem pedido: nada é criado nem reservado de novo. */
+function respostaDoPedido(o: Order, simulated: boolean): CheckoutSuccess {
+  const pixDiscountCents = o.pixDiscountCents ?? 0;
+  const couponDiscountCents = o.couponDiscountCents ?? 0;
+  return {
+    ok: true,
+    orderId: o.id,
+    orderNumber: o.number,
+    duplicate: true,
+    totals: {
+      subtotalCents: o.subtotalCents,
+      shippingCents: o.shippingCents,
+      pixDiscountCents,
+      couponDiscountCents,
+      discountCents: o.discountCents,
+      discountSource: pixDiscountCents > 0 ? 'pix' : couponDiscountCents > 0 ? 'cupom' : 'nenhum',
+      totalCents: o.totalCents,
+    },
+    paymentStatus: o.payment.status,
+    pix: o.payment.pixCopyPaste
+      ? {
+          copyPaste: o.payment.pixCopyPaste,
+          qrCodeImage: o.payment.qrCodeImage,
+          expiresAt: o.payment.expiresAt ?? '',
+          simulated,
+        }
+      : undefined,
+  };
+}
+
+/** Pede ao provedor que encerre o Pix trocado por outra tentativa. Se falhar, a gestão é avisada. */
+async function encerrarPixTrocado(providerRef: string, orderNumber: number, env: NodeJS.ProcessEnv): Promise<void> {
+  try {
+    await cancelPixCharge(providerRef, env);
+  } catch {
+    await recordIntegrationAlert(
+      `Pedido #${orderNumber}: o Pix da tentativa anterior não pôde ser encerrado e ainda pode ser pago.`,
+      new Date(),
+    );
+  }
+}
+
 export async function createCheckout(input: CheckoutInput): Promise<CheckoutResult> {
   const env = input.env ?? process.env;
   const simulated = paymentsMode(env) === 'simulado';
@@ -105,53 +165,49 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
   type Phase1 =
     | { kind: 'erro'; errors: string[]; shortages?: Shortage[]; totalChanged?: { totalCents: number }; retryable?: boolean }
     | { kind: 'duplicado'; result: CheckoutSuccess }
-    | { kind: 'novo'; orderId: string; orderNumber: number; pixExpiry: Date; totals: Totals };
+    | { kind: 'novo'; orderId: string; orderNumber: number; pixExpiry: Date; totals: Totals; pixTrocado?: string };
 
   const phase1: Phase1 = await write((state): Phase1 => {
     releaseOverdueReservationsInState(state, input.now);
     expireOverduePixInState(state, input.now);
 
-    // Idempotência: a mesma chave devolve o pedido já criado. Tentativa recusada ou expirada não é reaproveitada.
-    const existing = state.orders.find((o) => o.payment.idempotencyKey === input.idempotencyKey);
+    // Idempotência: a mesma chave devolve o pedido já criado, mesmo que outra tentativa já tenha tomado o lugar dela.
+    // Tentativa recusada ou expirada não é reaproveitada.
+    const existing = state.orders.find(
+      (o) =>
+        o.payment.idempotencyKey === input.idempotencyKey ||
+        o.previousPayments?.some((t) => t.idempotencyKey === input.idempotencyKey),
+    );
     if (existing) {
       if (existing.customerId !== input.customer.id) return { kind: 'erro', errors: ['Tentativa inválida.'] };
       if (isFailedAttempt(existing)) return { kind: 'erro', errors: [FAILED_ATTEMPT_MESSAGE], retryable: true };
-      const pixDiscountCents = existing.pixDiscountCents ?? 0;
-      const couponDiscountCents = existing.couponDiscountCents ?? 0;
-      return {
-        kind: 'duplicado',
-        result: {
-          ok: true,
-          orderId: existing.id,
-          orderNumber: existing.number,
-          duplicate: true,
-          totals: {
-            subtotalCents: existing.subtotalCents,
-            shippingCents: existing.shippingCents,
-            pixDiscountCents,
-            couponDiscountCents,
-            discountCents: existing.discountCents,
-            discountSource: pixDiscountCents > 0 ? 'pix' : couponDiscountCents > 0 ? 'cupom' : 'nenhum',
-            totalCents: existing.totalCents,
-          },
-          paymentStatus: existing.payment.status,
-          pix: existing.payment.pixCopyPaste
-            ? {
-                copyPaste: existing.payment.pixCopyPaste,
-                qrCodeImage: existing.payment.qrCodeImage,
-                expiresAt: existing.payment.expiresAt ?? '',
-                simulated,
-              }
-            : undefined,
-        },
-      };
+      return { kind: 'duplicado', result: respostaDoPedido(existing, simulated) };
     }
+
+    // Pedido desta compra: o indicado em "Tentar de novo" ou o que já existe com a mesma sacola.
+    let anterior: Order | null;
+    if (input.pedidoId) {
+      anterior = state.orders.find((o) => o.id === input.pedidoId && o.customerId === input.customer.id) ?? null;
+      if (!anterior) return { kind: 'erro', errors: ['Pedido não encontrado.'] };
+      if (anterior.payment.status === 'aprovado') return { kind: 'duplicado', result: respostaDoPedido(anterior, simulated) };
+      if (!pedidoEmAberto(anterior, input.now) && !podeTentarDeNovo(anterior)) {
+        return { kind: 'erro', errors: ['Este pedido foi encerrado. Leve as peças de volta à sacola para fazer outra compra.'] };
+      }
+    } else {
+      anterior = pedidoDaMesmaCompra(state.orders, input.customer.id, input.lines, input.now);
+    }
+    const aberto = anterior && pedidoEmAberto(anterior, input.now) ? anterior : null;
+    // Cartão em processamento: outra cobrança agora poderia ser paga duas vezes.
+    if (aberto?.payment.method === 'cartao') {
+      return { kind: 'duplicado', result: { ...respostaDoPedido(aberto, simulated), jaAberto: true } };
+    }
+    const lines = input.pedidoId && anterior ? linhasDoPedido(anterior) : input.lines;
 
     if (input.method === 'cartao' && !simulated) {
       return { kind: 'erro', errors: ['Pagamento com cartão ainda não está conectado nesta versão. Use Pix.'] };
     }
 
-    const resolved = resolveLines(state, input.lines);
+    const resolved = resolveLines(state, lines);
     if (resolved.errors.length) return { kind: 'erro', errors: resolved.errors };
 
     const quote = quoteShipping(input.address.cep, resolved.subtotalCents, state.settings);
@@ -168,8 +224,11 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       couponCode: input.couponCode,
       settings: state.settings,
       now: input.now,
-      itens: itensParaCupom(state.products, input.lines),
-      usosDoCliente: input.couponCode ? usosDoCupomPorCliente(state.orders, input.couponCode, input.customer.id) : 0,
+      itens: itensParaCupom(state.products, lines),
+      // O próprio pedido não conta como uso: ele já é esta compra.
+      usosDoCliente: input.couponCode
+        ? usosDoCupomPorCliente(state.orders.filter((o) => o !== anterior), input.couponCode, input.customer.id)
+        : 0,
     });
     if (totals.couponError) return { kind: 'erro', errors: [totals.couponError] };
 
@@ -181,10 +240,25 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       };
     }
 
-    const reserved = reserveStock(state.products, resolved.stock);
+    const cupomInformado = coupon?.code;
+    if (
+      aberto &&
+      aberto.payment.method === input.method &&
+      aberto.totalCents === totals.totalCents &&
+      aberto.requestedCoupon === cupomInformado &&
+      mesmoEndereco(aberto.address, input.address)
+    ) {
+      aberto.customerName = input.customer.name;
+      aberto.customerPhone = input.customer.phone;
+      return { kind: 'duplicado', result: { ...respostaDoPedido(aberto, simulated), jaAberto: true } };
+    }
+
+    // A reserva da tentativa anterior sai antes de entrar a nova, na mesma escrita: a compra nunca reserva duas vezes.
+    const livres = anterior?.reservationExpiresAt ? releaseReservation(state.products, itensDeEstoque(anterior)) : state.products;
+    const reserved = reserveStock(livres, resolved.stock);
     if (!reserved.ok) {
       const shortages: Shortage[] = reserved.shortages.map((s) => {
-        const p = state.products.find((x) => x.id === s.productId)!;
+        const p = livres.find((x) => x.id === s.productId)!;
         const v = p.variants.find((x) => x.sku === s.variantId);
         return {
           productId: s.productId,
@@ -205,13 +279,8 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     const now = input.now;
     const reservationExpiresAt = new Date(now.getTime() + RESERVATION_MINUTES * 60_000).toISOString();
     const pixExpiry = new Date(now.getTime() + PIX_EXPIRY_MINUTES * 60_000);
-    const number = state.nextOrderNumber;
-    state.nextOrderNumber += 1;
-    const id = `ord-${number}`;
-    const order: Order = {
-      id,
-      number,
-      customerId: input.customer.id,
+    const at = now.toISOString();
+    const compra = {
       customerName: input.customer.name,
       customerPhone: input.customer.phone,
       items: resolved.items,
@@ -222,6 +291,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       shippingCents: totals.shippingCents,
       totalCents: totals.totalCents,
       couponCode: totals.discountSource === 'cupom' ? coupon?.code : undefined,
+      requestedCoupon: cupomInformado,
       address: input.address,
       shippingLabel: quote.label,
       payment: {
@@ -232,14 +302,42 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         expiresAt: input.method === 'pix' ? pixExpiry.toISOString() : undefined,
       },
       fulfillment: 'a_separar',
+      reservationExpiresAt,
+      updatedAt: at,
+    } satisfies Partial<Order>;
+
+    if (anterior) {
+      const trocada = arquivarTentativa(anterior, at);
+      Object.assign(anterior, compra);
+      anterior.events.push({
+        at,
+        actor: 'cliente',
+        text: `Nova tentativa de pagamento por ${input.method === 'pix' ? 'Pix' : 'cartão'}. Aguardando pagamento.`,
+      });
+      return {
+        kind: 'novo',
+        orderId: anterior.id,
+        orderNumber: anterior.number,
+        pixExpiry,
+        totals,
+        pixTrocado: aberto ? trocada.providerRef || undefined : undefined,
+      };
+    }
+
+    const number = state.nextOrderNumber;
+    state.nextOrderNumber += 1;
+    const id = `ord-${number}`;
+    const order: Order = {
+      id,
+      number,
+      customerId: input.customer.id,
+      ...compra,
       stockConsumed: false,
       reconciliationNeeded: false,
       needsProtection: !!input.needsProtection,
-      reservationExpiresAt,
       packing: { checkedSkus: [], photos: [], released: false },
-      events: [{ at: now.toISOString(), actor: 'cliente', text: 'Pedido criado. Aguardando pagamento.' }],
-      createdAt: now.toISOString(),
-      updatedAt: now.toISOString(),
+      events: [{ at, actor: 'cliente', text: 'Pedido criado. Aguardando pagamento.' }],
+      createdAt: at,
     };
     state.orders.push(order);
     return { kind: 'novo', orderId: id, orderNumber: number, pixExpiry, totals };
@@ -251,6 +349,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
   if (phase1.kind === 'duplicado') return phase1.result;
 
   const { orderId, orderNumber, totals } = phase1;
+  if (phase1.pixTrocado) await encerrarPixTrocado(phase1.pixTrocado, orderNumber, env);
 
   // Fase 2: cobrança. Falha aqui libera a reserva; o pedido fica recusado e a tentativa pode ser refeita com nova chave.
   if (input.method === 'pix') {
@@ -266,14 +365,22 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         },
         env,
       );
-      await write((s) => {
+      const atual = await write((s) => {
         const o = s.orders.find((x) => x.id === orderId)!;
+        // Outra tentativa entrou enquanto o Pix era gerado: a referência fica no histórico, e este Pix é encerrado.
+        if (o.payment.idempotencyKey !== input.idempotencyKey) {
+          const trocada = o.previousPayments?.find((t) => t.idempotencyKey === input.idempotencyKey);
+          if (trocada) trocada.providerRef = charge.providerRef;
+          return false;
+        }
         o.payment.providerRef = charge.providerRef;
         o.payment.pixCopyPaste = charge.copyPaste;
         o.payment.qrCodeImage = charge.qrCodeImage;
         o.payment.expiresAt = charge.expiresAt;
         o.events.push({ at: new Date().toISOString(), actor: 'pagamento', text: charge.simulated ? 'Pix gerado em modo de simulação.' : 'Pix gerado.' });
+        return true;
       });
+      if (!atual) await encerrarPixTrocado(charge.providerRef, orderNumber, env);
       return {
         ok: true,
         orderId,
@@ -286,7 +393,8 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     } catch {
       await write((s) => {
         const o = s.orders.find((x) => x.id === orderId)!;
-        s.products = releaseReservation(s.products, o.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty })));
+        if (o.payment.idempotencyKey !== input.idempotencyKey) return;
+        if (o.reservationExpiresAt) s.products = releaseReservation(s.products, itensDeEstoque(o));
         o.reservationExpiresAt = undefined;
         o.payment.status = 'recusado';
         o.fulfillment = 'cancelado';

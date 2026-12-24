@@ -11,6 +11,7 @@ import { LinhaSacola } from '@/components/cart/LinhaSacola';
 import s from '@/components/cart/sacola.module.css';
 import { acceptCurrentPrices, lineKey, priceChanges } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
+import { AvisoPixAberto } from './AvisoPixAberto';
 import { TextField } from './Field';
 import type { CartQuoteResult } from './checkout-rules';
 import { loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
@@ -352,6 +353,7 @@ export function CartReview({ pixDiscountPercent = 0 }: { pixDiscountPercent?: nu
         ) : null}
 
         <div className={s.acoes}>
+          {ok?.pixAberto ? <AvisoPixAberto pix={ok.pixAberto} /> : null}
           {changes.length > 0 ? (
             <>
               <button

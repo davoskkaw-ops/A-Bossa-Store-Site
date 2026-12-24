@@ -674,6 +674,26 @@
 .aviso {
   margin: 0 0 22px;
 }
+.avisoPix {
+  margin: 0 0 22px;
+  line-height: 1.5;
+}
+.avisoPix p {
+  margin: 0;
+}
+.avisoPix strong {
+  font-weight: 500;
+}
+.avisoPixLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
+.avisoPixLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 
 /* Sacola vazia e carregamento */
 .vazio {
@@ -765,6 +785,9 @@
 .estado > p strong {
   font-weight: 500;
   color: var(--cafe);
+}
+.estado .aviso {
+  margin: 0 0 22px;
 }
 .estadoAcoes {
   display: flex;

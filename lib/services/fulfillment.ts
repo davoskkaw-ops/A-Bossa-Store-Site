@@ -270,6 +270,7 @@ export function cancelarPedido(state: StoreState, orderId: string, motivo: strin
   }
   if (o.payment.status === 'pendente') o.payment.status = 'expirado';
   o.fulfillment = 'cancelado';
+  o.cancelledAt = now.toISOString();
   log(state, o, actor, `cancelado: ${motivo.trim()}. Cobrança encerrada e reserva liberada.`, now);
   return ok('Pedido cancelado.');
 }

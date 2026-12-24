@@ -26,6 +26,8 @@ export async function quoteCartAction(input: {
   cep: string;
   couponCode?: string;
   method: 'pix' | 'cartao';
+  /** Nova tentativa: a cotação é feita com os itens do pedido, e não com os da sacola. */
+  pedidoId?: string;
 }): Promise<CartQuoteResult> {
   const lines = sanitizeLines(input?.lines);
   if (!lines) return { ok: false, error: 'Sua sacola precisa ser atualizada. Recarregue a página.' };
@@ -33,11 +35,17 @@ export async function quoteCartAction(input: {
   const cep = typeof input.cep === 'string' ? input.cep.slice(0, 12) : '';
   const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
   const usuario = await getSessionUser();
-  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date(), usuario?.id ?? null));
+  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date(), usuario?.id ?? null, idDePedido(input.pedidoId)));
+}
+
+function idDePedido(valor: unknown): string | undefined {
+  return typeof valor === 'string' && valor.length > 0 && valor.length <= 60 ? valor : undefined;
 }
 
 export interface CheckoutSubmitInput {
   lines: CartLine[];
+  /** Nova tentativa de um pedido próprio: valem os itens dele. */
+  pedidoId?: string;
   name: string;
   phone: string;
   addressId?: string;
@@ -51,7 +59,7 @@ export interface CheckoutSubmitInput {
 }
 
 export type CheckoutSubmitResult =
-  | { ok: true; orderId: string; orderNumber: number }
+  | { ok: true; orderId: string; orderNumber: number; jaAberto?: true }
   | {
       ok: false;
       errors: string[];
@@ -107,6 +115,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
   const result = await createCheckout({
     customer: { id: user.id, name, email: user.email, phone: phone.replace(/\D/g, '') },
     lines,
+    pedidoId: idDePedido(input.pedidoId),
     address,
     method: input.method,
     couponCode: coupon || undefined,
@@ -135,7 +144,7 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
 
   revalidatePath('/conta');
   revalidatePath('/conta/pedidos');
-  return { ok: true, orderId: result.orderId, orderNumber: result.orderNumber };
+  return { ok: true, orderId: result.orderId, orderNumber: result.orderNumber, jaAberto: result.jaAberto };
 }
 
 /** "Comprar novamente": devolve linhas para a sacola com estoque e preço atuais, e avisos do que mudou. */

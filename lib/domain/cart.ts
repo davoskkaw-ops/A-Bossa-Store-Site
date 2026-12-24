@@ -88,6 +88,18 @@ export function removeLines(lines: CartLine[], keys: string[]): CartLine[] {
   return lines.filter((l) => !set.has(lineKey(l)));
 }
 
+/** Mesmas variantes nas mesmas quantidades, em qualquer ordem. */
+export function sameLines(a: readonly CartLine[], b: readonly CartLine[]): boolean {
+  const somar = (lines: readonly CartLine[]) => {
+    const porItem = new Map<string, number>();
+    for (const l of lines) porItem.set(lineKey(l), (porItem.get(lineKey(l)) ?? 0) + l.qty);
+    return porItem;
+  };
+  const x = somar(a);
+  const y = somar(b);
+  return x.size === y.size && [...x].every(([chave, qty]) => y.get(chave) === qty);
+}
+
 export function totalQty(lines: CartLine[]): number {
   return lines.reduce((acc, l) => acc + l.qty, 0);
 }

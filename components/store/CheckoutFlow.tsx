@@ -14,7 +14,9 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import type { CartLine } from '@/lib/domain/cart';
 import { lineKey } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
+import { AvisoPixAberto } from './AvisoPixAberto';
 import { SelectField, TextField } from './Field';
+import { RebuyButton } from './RebuyButton';
 import { loadCheckoutDraft, saveCheckoutDraft } from './checkout-draft';
 import {
   normalizeAddressInput,
@@ -39,14 +41,18 @@ export interface SavedAddressView {
   uf: string;
 }
 
-/** Nova tentativa de um pedido recusado ou expirado: os dados de entrega voltam preenchidos. */
+/** Outra tentativa de pagamento do mesmo pedido: os itens são os dele e os dados de entrega voltam preenchidos. */
 export interface RetomadaView {
+  orderId: string;
+  /** true quando o Pix ainda está no prazo e a pessoa quer trocar a forma de pagamento. */
+  aberto: boolean;
   orderNumber: number;
   name: string;
   phone: string;
   address: Omit<SavedAddressView, 'id' | 'label'>;
   method: 'pix' | 'cartao';
-  /** Itens do pedido com estoque e preço de agora, para repor a sacola caso ela esteja vazia. */
+  /** Subtotal da última tentativa, para avisar quando o preço dos itens mudou. */
+  subtotalCents: number;
   lines: CartLine[];
 }
 
@@ -203,7 +209,9 @@ export function CheckoutFlow({
   retomada = null,
 }: CheckoutFlowProps) {
   const router = useRouter();
-  const { lines, catalog, ready, replaceLines } = useCart();
+  const { lines: sacola, catalog, ready } = useCart();
+  // Numa nova tentativa a compra é a do pedido: a sacola fica como está.
+  const lines = retomada ? retomada.lines : sacola;
   const [attemptKey, setAttemptKey] = useState(newAttemptKey);
   const [inicio] = useState(() => estadoInicial(userName, addresses, retomada, paymentMode));
   const [step, setStep] = useState<Step>(inicio.step);
@@ -218,7 +226,6 @@ export function CheckoutFlow({
   const [cupom, setCupom] = useState('');
   const [cupomAberto, setCupomAberto] = useState(false);
   const [draftReady, setDraftReady] = useState(false);
-  const [sacolaReposta, setSacolaReposta] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitErrors, setSubmitErrors] = useState<string[]>([]);
   const [quote, setQuote] = useState<CartQuoteResult | null>(null);
@@ -257,13 +264,6 @@ export function CheckoutFlow({
     if (draftReady) saveCheckoutDraft({ cep: cepCompleto ? cepAtivo : '', cupom });
   }, [draftReady, cepAtivo, cepCompleto, cupom]);
 
-  // Nova tentativa com a sacola vazia: os itens do pedido voltam com o estoque e o preço de agora.
-  useEffect(() => {
-    if (!ready || sacolaReposta) return;
-    if (retomada && lines.length === 0 && retomada.lines.length > 0) replaceLines(retomada.lines);
-    setSacolaReposta(true);
-  }, [ready, sacolaReposta, retomada, lines.length, replaceLines]);
-
   // Mudou o CEP: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
   useEffect(() => {
     setQuote(null);
@@ -275,7 +275,7 @@ export function CheckoutFlow({
     const id = ++requestId.current;
     setCalculando(true);
     const timer = window.setTimeout(() => {
-      quoteCartAction({ lines, cep: cepAtivo, couponCode: cupom || undefined, method })
+      quoteCartAction({ lines, cep: cepAtivo, couponCode: cupom || undefined, method, pedidoId: retomada?.orderId })
         .then((r) => {
           if (id !== requestId.current) return;
           setQuote(r);
@@ -288,7 +288,7 @@ export function CheckoutFlow({
         });
     }, 250);
     return () => window.clearTimeout(timer);
-  }, [ready, draftReady, lines, cepAtivo, cupom, method, quoteTick]);
+  }, [ready, draftReady, lines, cepAtivo, cupom, method, quoteTick, retomada?.orderId]);
 
   // Ao trocar de etapa, o foco vai para o título da etapa: quem usa teclado ou leitor de tela sabe onde está.
   useEffect(() => {
@@ -367,6 +367,7 @@ export function CheckoutFlow({
     startTransition(async () => {
       const result = await createCheckoutAction({
         lines,
+        pedidoId: retomada?.orderId,
         name: name.trim(),
         phone,
         addressId: saved ? saved.id : undefined,
@@ -381,7 +382,7 @@ export function CheckoutFlow({
       if (result.ok) {
         // O pedido abre sempre do alto: sem isto, uma rolagem curta deixaria o título sob o cabeçalho fixo.
         window.scrollTo({ top: 0, behavior: 'instant' });
-        router.push(`/pedido/${result.orderId}`);
+        router.push(`/pedido/${result.orderId}${result.jaAberto ? '?aberto=1' : ''}`);
         return;
       }
       // Tentativa recusada ou expirada: a próxima usa outra chave, para não reaproveitar o pedido anterior.
@@ -423,7 +424,7 @@ export function CheckoutFlow({
     limparErros('entrega', 'addressId');
   }
 
-  const aguardandoSacola = !ready || (!!retomada && retomada.lines.length > 0 && !sacolaReposta);
+  const aguardandoSacola = !ready;
 
   if (!aguardandoSacola && lines.length === 0) {
     return (
@@ -542,7 +543,13 @@ export function CheckoutFlow({
                     {i.totalCents !== null ? <p className={s.itemPreco}>{formatBRL(i.totalCents)}</p> : null}
                     {i.problema ? (
                       <p className={s.itemAviso}>
-                        Precisa de ajuste. <Link href="/sacola">Rever na sacola</Link>
+                        {retomada ? (
+                          'Sem estoque suficiente agora.'
+                        ) : (
+                          <>
+                            Precisa de ajuste. <Link href="/sacola">Rever na sacola</Link>
+                          </>
+                        )}
                       </p>
                     ) : null}
                   </div>
@@ -577,9 +584,15 @@ export function CheckoutFlow({
       <div className={s.principal}>
         {retomada ? (
           <p className={`notice ${s.aviso}`} role="status">
-            Nova tentativa do pedido #{retomada.orderNumber}. Seus dados de entrega foram mantidos: confira e confirme
-            o pagamento.
+            {retomada.aberto
+              ? `O pedido #${retomada.orderNumber} tem um Pix aberto. Ao confirmar outra forma de pagamento, o Pix deixa de valer e o pedido continua o mesmo.`
+              : `Nova tentativa do pedido #${retomada.orderNumber}. Seus dados de entrega foram mantidos: confira e confirme o pagamento.`}
+            {ok && !itensComProblema && ok.subtotalCents !== retomada.subtotalCents
+              ? ` O preço dos itens mudou desde a última tentativa: era ${formatBRL(retomada.subtotalCents)} e agora é ${formatBRL(ok.subtotalCents)}.`
+              : ''}
           </p>
+        ) : ok?.pixAberto ? (
+          <AvisoPixAberto pix={ok.pixAberto} />
         ) : null}
 
         <nav aria-label="Etapas da compra">
@@ -985,7 +998,15 @@ export function CheckoutFlow({
                 </button>
               </p>
             ) : null}
-            {pendencia ? (
+            {pendencia === 'itens' && retomada ? (
+              <div className={s.nota}>
+                <p role="status">
+                  Um item deste pedido não tem mais estoque suficiente. Leve à sacola o que ainda está disponível para
+                  fazer outra compra.
+                </p>
+                <RebuyButton orderId={retomada.orderId} />
+              </div>
+            ) : pendencia ? (
               <p className={s.nota} role="status">
                 {pendencia === 'itens' ? (
                   <>

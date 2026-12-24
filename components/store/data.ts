@@ -2,9 +2,11 @@
 import 'server-only';
 import { read } from '@/lib/data/repository';
 import type { Address, ArtKind, Order, Product, SupportMessage } from '@/lib/data/types';
+import type { CartLine } from '@/lib/domain/cart';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
+import { linhasDoPedido, podeTentarDeNovo } from '@/lib/domain/tentativas';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
   return read((s) => s.products.filter((p) => p.status === 'publicado'));
@@ -81,6 +83,11 @@ export interface OrderView {
   fulfillment: Order['fulfillment'];
   fulfillmentLabel: string;
   isOpen: boolean;
+  /** Pagamento recusado ou vencido, sem cancelamento: a pessoa pode pagar de novo no mesmo pedido. */
+  podeTentarDeNovo: boolean;
+  cancelado: boolean;
+  /** Itens como linhas da sacola, para saber se ela ainda é a desta compra. */
+  linhas: CartLine[];
   /** src = foto da peça na cor comprada (caminho-base); slug = página da peça. Ausentes se a peça saiu do catálogo. */
   items: { name: string; optionsLabel: string; qty: number; unitPriceCents: number; src?: string; slug?: string }[];
   subtotalCents: number;
@@ -115,6 +122,9 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     fulfillment: o.fulfillment,
     fulfillmentLabel: FULFILLMENT_LABEL[o.fulfillment],
     isOpen: isOpenForCustomer(o),
+    podeTentarDeNovo: podeTentarDeNovo(o),
+    cancelado: !!o.cancelledAt,
+    linhas: linhasDoPedido(o),
     items: o.items.map((i) => ({
       name: i.name,
       optionsLabel: i.optionsLabel,

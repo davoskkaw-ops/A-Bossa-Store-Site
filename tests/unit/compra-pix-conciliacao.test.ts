@@ -64,16 +64,16 @@ describe('compra: reservas vencidas e Pix vencido', () => {
     const a = await checkout('old-res', T0);
     expect(a.ok).toBe(true);
     expect(variant('CAM-LIN-MAR-M').reserved).toBe(1);
-    const b = await checkout('new-res', minutes(16));
+    const b = await checkout('new-res', minutes(16), { customer: { ...customer, id: 'u-outra' } });
     expect(b.ok).toBe(true);
     expect(orderByKey('old-res')!.reservationExpiresAt).toBeUndefined();
     expect(variant('CAM-LIN-MAR-M').reserved).toBe(1);
   });
 
-  it('Pix vencido vira expirado; repetir a chave pede nova tentativa; nova chave cria outro pedido', async () => {
+  it('Pix vencido vira expirado; repetir a chave pede nova tentativa; nova chave tenta de novo no mesmo pedido', async () => {
     const first = await checkout('pix-venceu', T0);
     expect(first.ok).toBe(true);
-    await checkout('outra', minutes(31));
+    await expireOverduePix(minutes(31));
     expect(orderByKey('pix-venceu')!.payment.status).toBe('expirado');
     expect(orderByKey('pix-venceu')!.fulfillment).toBe('cancelado');
 
@@ -85,8 +85,9 @@ describe('compra: reservas vencidas e Pix vencido', () => {
     }
 
     const nova = await checkout('pix-venceu-2', minutes(33));
-    expect(nova.ok).toBe(true);
-    expect(getState().orders.filter((o) => o.customerId === customer.id && o.payment.status === 'pendente').length).toBeGreaterThan(0);
+    expect(nova.ok && first.ok && nova.orderId === first.orderId).toBe(true);
+    expect(getState().orders.filter((o) => o.customerId === customer.id)).toHaveLength(1);
+    expect(orderByKey('pix-venceu-2')!.payment.status).toBe('pendente');
   });
 
   it('expireOverduePix marca só os Pix pendentes vencidos', async () => {
