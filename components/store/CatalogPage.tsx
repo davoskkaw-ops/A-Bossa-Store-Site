@@ -9,8 +9,8 @@ import { CloseIcon } from '@/components/site/Icons';
 import type { Department, Product } from '@/lib/data/types';
 import { PUBLICOS, filterCatalog } from '@/lib/domain/catalog';
 import { CatalogoOrdenar } from './CatalogoOrdenar';
-import { SelectField } from './Field';
 import { GradeDePecas } from './GradeDePecas';
+import { OrdemNoPainel } from './OrdemNoPainel';
 import { ProductCard } from './ProductCard';
 import {
   activeFilterCount,
@@ -186,13 +186,7 @@ export function CatalogPage({ base, title, department, products, params, emptyEx
               {query.q ? <input type="hidden" name="q" value={query.q} /> : null}
 
               <div className={styles.ordenarNoPainel}>
-                <SelectField id="ordem" name="ordem" label="Ordenar por" defaultValue={query.ordem}>
-                  {SORT_OPTIONS.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.label}
-                    </option>
-                  ))}
-                </SelectField>
+                <OrdemNoPainel base={base} valor={query.ordem} />
               </div>
 
               <div className={styles.grupos}>

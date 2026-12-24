@@ -243,7 +243,25 @@
   padding-top: 22px;
 }
 .acoes > :global(.btn--primary) {
-  flex: 1 1 220px;
+  flex: 1 1 150px;
+}
+/* No celular o painel passa da altura da tela: as ações ficam presas à base enquanto ele rola. */
+@media (max-width: 699.98px) {
+  .painel {
+    padding-bottom: 0;
+  }
+  .acoes {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding: 12px 0 max(12px, env(safe-area-inset-bottom));
+    background: var(--marfim);
+  }
+  /* O campo com o foco do teclado para acima da faixa, nunca sob ela. */
+  .opcao input,
+  .tamanho input {
+    scroll-margin-bottom: 96px;
+  }
 }
 
 /* ---------- Filtros aplicados (só aparecem quando existem) ---------- */
