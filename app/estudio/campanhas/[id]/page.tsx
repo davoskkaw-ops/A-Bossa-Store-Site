@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { PaginasDaLista } from '@/components/admin/Lista';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AlterarVerbaForm, AutorizarVerbaForm, CampanhaForm } from '@/components/studio/StudioForms';
@@ -7,17 +8,20 @@ import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha, retirarPedidoDe
 import { getSessionUser, requireRole } from '@/lib/auth/session';
 import { canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, diasDaCampanha } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
+import { paginar } from '@/lib/domain/paginacao';
 import { adsGate } from '@/lib/integrations/status';
 import { canAuthorizeBudget, campaignReport, CHANNEL_NAME, findCampaign, textoDosDias, totalDoPedido } from '@/lib/services/campaigns';
 import { formatDateTime } from '@/lib/services/content';
+import { listaDeOrigem } from '@/lib/services/listas-do-estudio';
 import { dadosDaCriacao, fotoDeConteudo } from '../../dados';
 import styles from '../../estudio.module.css';
 
-export default async function CampanhaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ editar?: string }> }) {
+export default async function CampanhaPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ editar?: string; de?: string; volta?: string; pagina?: string }> }) {
   await requireRole(['estudio'], '/estudio');
-  const [{ id }, { editar }] = await Promise.all([params, searchParams]);
+  const [{ id }, { editar, de, volta, pagina }] = await Promise.all([params, searchParams]);
   const [found, { pecas }, user] = await Promise.all([findCampaign(id), dadosDaCriacao(), getSessionUser()]);
   if (!found) notFound();
+  const origem = listaDeOrigem(de, volta, 'campanhas');
   const { campaign: c, productName, audit } = found;
   const env = process.env;
   const podeAutorizar = canAuthorizeBudget(user?.roles ?? []);
@@ -32,7 +36,7 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
   const edicao = canEditCampaign(c.status);
   const auth = c.budgetAuthorization;
   const recusa = c.budgetRefusal;
-  const historico = [...audit].reverse();
+  const historico = paginar([...audit].reverse(), Number(pagina), 10);
   const src = fotoDeConteudo(pecas.find((p) => p.id === c.productId))?.src;
   const dados: [string, string | undefined][] = [
     ['Peça', productName ?? 'Sem peça específica'],
@@ -59,8 +63,8 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
   return (
     <>
       <p className={styles.volta}>
-        <Link href="/estudio/campanhas" className={styles.link}>
-          Campanhas
+        <Link href={origem.href} className={styles.link}>
+          {origem.nome}
         </Link>
       </p>
       <header className={styles.topo}>
@@ -194,11 +198,11 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
 
       <section className={styles.secao} aria-labelledby="historico-titulo">
         <h2 id="historico-titulo">Histórico</h2>
-        {historico.length === 0 ? (
+        {historico.total === 0 ? (
           <p className={styles.nada}>Sem registros ainda.</p>
         ) : (
           <ol className={styles.historico}>
-            {historico.map((h, i) => (
+            {historico.itens.map((h, i) => (
               <li key={`${h.at}-${i}`}>
                 <span className={styles.miudo}>
                   {formatDateTime(h.at)} · {h.actor}
@@ -208,6 +212,7 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
             ))}
           </ol>
         )}
+        <PaginasDaLista base={`/estudio/campanhas/${encodeURIComponent(c.id)}`} ancora="historico-titulo" rotulo="Páginas do histórico" escolhas={{ de, volta }} pagina={historico.pagina} paginas={historico.paginas} />
       </section>
     </>
   );
