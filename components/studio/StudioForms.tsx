@@ -476,13 +476,23 @@ export function NovaCampanhaForm({
   );
 }
 
-export function AutorizarVerbaForm({ campanhaId, pedido }: { campanhaId: string; pedido: string }) {
+export function AutorizarVerbaForm({ campanhaId, pedido, conta }: { campanhaId: string; pedido: string; conta: string }) {
   const { state, pending, erro, form } = useEnvio(autorizarVerba);
   const id = useId();
   return (
     <form {...form} className={styles.form}>
       <input type="hidden" name="campanha" value={campanhaId} />
-      <TextField id={`${id}-responsavel`} name="responsavel" label="Nome de quem autoriza" type="text" maxLength={120} error={erro('responsavel')} />
+      <div>
+        <label className={styles.opcao}>
+          <input type="checkbox" name="conta" value="1" aria-invalid={erro('conta') ? true : undefined} aria-describedby={erro('conta') ? `${id}-conta-erro` : undefined} />
+          Confirmo a conta {conta}
+        </label>
+        {erro('conta') && (
+          <p id={`${id}-conta-erro`} className={`field-error ${styles.semMargem}`} role="alert">
+            {erro('conta')}
+          </p>
+        )}
+      </div>
       <div className={styles.dupla}>
         <TextField id={`${id}-valor`} name="valor" label="Valor por dia (R$)" type="text" inputMode="decimal" hint={`Igual ao pedido: ${pedido}.`} error={erro('valor')} />
         <TextField id={`${id}-limite`} name="limite" label="Limite por dia (R$)" type="text" inputMode="decimal" error={erro('limite')} />

@@ -1,5 +1,5 @@
 import { exigirGestao } from '@/components/admin/access';
-import { Aviso, Badge, PageHead, Peca, Vazio } from '@/components/admin/ui';
+import { Aviso, Badge, LinhaResolver, PageHead, Peca, Vazio } from '@/components/admin/ui';
 import { CsvButton } from '@/components/admin/CsvButton';
 import { TextField } from '@/components/store/Field';
 import { srcPrincipal } from '@/lib/domain/fotos';
@@ -9,6 +9,7 @@ import { linhasFinanceiro, lerTaxas } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
 import { conciliarPedidos, DIVERGENCIA_LABEL, regraLucroTexto, resumoLancamentos, type PriceSuggestion } from '@/lib/domain/finance';
 import { diaLocal } from '@/lib/services/admin-catalog';
+import { verbasAguardando } from '@/lib/services/campaigns';
 import { LancamentoForm } from '@/components/admin/LancamentoForm';
 import { TIPO_LANCAMENTO_LABEL } from '@/lib/services/financeiro';
 import Link from 'next/link';
@@ -51,6 +52,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
     lancamentos: resumoLancamentos(s.financeEntries),
     recentes: [...s.financeEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
     divergencias: conciliarPedidos(s.orders),
+    verbas: verbasAguardando(s),
     hoje: diaLocal(new Date()),
     fotos: Object.fromEntries(s.products.map((p) => [p.id, srcPrincipal(p.images)])),
   }));
@@ -163,6 +165,19 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
             </tbody>
           </table>
         )}
+      </section>
+
+      <section aria-labelledby="verbas-titulo" className={styles.secao}>
+        <h2 id="verbas-titulo">Verbas de campanha</h2>
+        <ul className={styles.resolver}>
+          <LinhaResolver
+            numero={dados.verbas}
+            unidade="campanhas"
+            texto="Verbas à espera da sua autorização"
+            apoio="Confira conta, valor e limite, ou veja as decisões recentes."
+            href="/admin/financeiro/verbas"
+          />
+        </ul>
       </section>
 
       <section aria-labelledby="conciliacao-titulo" className={styles.secao}>

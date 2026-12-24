@@ -448,6 +448,8 @@ export interface Campaign {
     limitCents: number;
     at: string;
   };
+  /** Recusa da verba pelo responsável. Some quando a equipe pede a aprovação de novo. */
+  budgetRefusal?: { by: string; reason: string; at: string };
   status: CampaignStatus;
   statusReason?: string;
   createdAt: string;

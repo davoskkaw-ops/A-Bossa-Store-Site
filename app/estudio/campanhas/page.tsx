@@ -41,7 +41,7 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
                 c.channelName,
                 c.productName ?? 'Sem peça específica',
                 c.dailyBudgetCents > 0 ? `${formatBRL(c.dailyBudgetCents)} por dia` : 'Orçamento a definir',
-                c.authorized ? 'Verba autorizada' : 'Verba à espera do responsável',
+                c.verba,
               ]}
               situacao={c.statusLabel}
               tom={c.authorized ? 'ok' : undefined}

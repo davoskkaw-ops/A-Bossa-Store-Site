@@ -9,6 +9,7 @@ import { dataHora, reais } from '@/components/admin/format';
 import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { regraLucroTexto } from '@/lib/domain/finance';
 import { contagensParaResolver, resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
+import { verbasAguardando } from '@/lib/services/campaigns';
 import styles from './admin.module.css';
 
 export const metadata = { title: 'Visão geral' };
@@ -26,6 +27,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
     serie: serieDiaria(s, agora, 7),
     serieAnterior: serieDiaria(s, new Date(agora.getTime() - 7 * 86_400_000), 7),
     para: contagensParaResolver(s),
+    verbas: verbasAguardando(s),
     recentes: [...s.orders]
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.number - a.number)
       .slice(0, 3)
@@ -97,6 +99,9 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
             <LinhaResolver numero={para.mensagensSemResposta} unidade="mensagens" texto="Mensagens sem resposta" href={`/admin/atendimento?status=aberta&periodo=${periodo}`} />
             {para.conciliacao > 0 ? (
               <LinhaResolver numero={para.conciliacao} unidade="pedidos" texto="Pagamentos em conciliação" href="/admin/pedidos?pagamento=conciliacao" />
+            ) : null}
+            {dados.verbas > 0 ? (
+              <LinhaResolver numero={dados.verbas} unidade="campanhas" texto="Verbas de campanha à espera" href={`/admin/financeiro/verbas?periodo=${periodo}`} />
             ) : null}
           </ul>
         </section>

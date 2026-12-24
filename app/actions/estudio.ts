@@ -44,6 +44,12 @@ function refreshStudio(): void {
   revalidatePath(DEST, 'layout');
 }
 
+/** Pedidos e mudanças de verba também mudam a fila da gestão. */
+function refreshVerbas(): void {
+  refreshStudio();
+  revalidatePath('/admin', 'layout');
+}
+
 export async function criarConteudo(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const result = await createContentJob(
@@ -180,7 +186,7 @@ export async function pedirAprovacaoCampanha(_prev: StudioState, formData: FormD
   const user = await requireRole([...ROLE], DEST);
   const result = await requestCampaignApproval(text(formData, 'campanha'), user.name);
   if (!result.ok) return { error: result.error };
-  refreshStudio();
+  refreshVerbas();
   return { message: 'Aprovação pedida ao responsável.' };
 }
 
@@ -189,15 +195,16 @@ export async function autorizarVerba(_prev: StudioState, formData: FormData): Pr
   const user = await requireRole([...ROLE], DEST);
   const valor = parseBRLToCents(text(formData, 'valor'));
   const limite = parseBRLToCents(text(formData, 'limite'));
+  if (text(formData, 'conta') !== '1') return { error: 'Confirme a conta de anúncios antes de autorizar.', field: 'conta' };
   if (valor === null) return { error: 'Informe o valor autorizado em reais.', field: 'valor' };
   if (limite === null) return { error: 'Informe o limite em reais.', field: 'limite' };
   const result = await authorizeCampaignBudget(
     text(formData, 'campanha'),
-    { by: text(formData, 'responsavel'), dailyBudgetCents: valor, limitCents: limite },
+    { by: user.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true },
     { name: user.name, roles: user.roles },
   );
-  if (!result.ok) return { error: result.error };
-  refreshStudio();
+  if (!result.ok) return { error: result.error, field: result.field };
+  refreshVerbas();
   return { message: 'Verba autorizada. A campanha está aprovada para ativação.' };
 }
 
@@ -207,7 +214,7 @@ export async function alterarVerba(_prev: StudioState, formData: FormData): Prom
   if (valor === null) return { error: 'Informe o orçamento diário em reais.', field: 'valor' };
   const result = await changeCampaignBudget(text(formData, 'campanha'), valor, user.name);
   if (!result.ok) return { error: result.error };
-  refreshStudio();
+  refreshVerbas();
   return { message: 'Verba alterada. Será preciso nova autorização.' };
 }
 

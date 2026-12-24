@@ -24,6 +24,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
   const reqGate = canRequestCampaignApproval(c);
   const actGate = canActivateCampaign(c, adsGate(c.channel, env));
   const auth = c.budgetAuthorization;
+  const recusa = c.budgetRefusal;
   const historico = [...audit].reverse();
   const src = fotoDeConteudo(pecas.find((p) => p.id === c.productId))?.src;
   const dados: [string, string | undefined][] = [
@@ -36,7 +37,11 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
       'Verba',
       auth
         ? `Autorizada por ${auth.by} em ${formatDateTime(auth.at)}. Limite de ${formatBRL(auth.limitCents)} por dia.`
-        : 'À espera do responsável. Sem autorização, a campanha não ativa.',
+        : c.status === 'aguardando_aprovacao'
+          ? 'À espera do responsável. Sem autorização, a campanha não ativa.'
+          : recusa
+            ? `Recusada por ${recusa.by} em ${formatDateTime(recusa.at)}.`
+            : 'Ainda não pedida. Só o responsável, na gestão da loja, autoriza.',
     ],
     ['Página de destino', c.paginaDestino],
     ['Criativos', c.criativos],
@@ -75,6 +80,11 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
       <section id="verba" className={styles.secao} aria-labelledby="acoes-titulo">
         <h2 id="acoes-titulo">Aprovação e verba</h2>
         <div className={styles.pilha}>
+          {recusa && (
+            <p className="notice notice--erro">
+              Verba recusada por {recusa.by}. Motivo: {recusa.reason}
+            </p>
+          )}
           {(c.status === 'rascunho' || c.status === 'pausada') && (
             <ActionForm
               action={pedirAprovacaoCampanha}
@@ -87,9 +97,11 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
             />
           )}
 
-          {c.status === 'aguardando_aprovacao' && podeAutorizar && <AutorizarVerbaForm campanhaId={c.id} pedido={pedido} />}
+          {c.status === 'aguardando_aprovacao' && podeAutorizar && (
+            <AutorizarVerbaForm campanhaId={c.id} pedido={pedido} conta={`${CHANNEL_NAME[c.channel]}${adsGate(c.channel, env).connected ? '' : ', ainda não conectada'}`} />
+          )}
           {c.status === 'aguardando_aprovacao' && !podeAutorizar && (
-            <p className="notice notice--alerta">À espera do responsável. Só o papel de gestão autoriza gasto.</p>
+            <p className="notice notice--alerta">À espera do responsável. O pedido já está na fila de verbas da gestão, e só ela autoriza gasto.</p>
           )}
 
           {c.status === 'aprovada' && (

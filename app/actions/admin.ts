@@ -10,6 +10,8 @@ import { applyPaymentEvent } from '@/lib/services/payments';
 import * as Catalogo from '@/lib/services/admin-catalog';
 import * as Expedicao from '@/lib/services/fulfillment';
 import * as Financeiro from '@/lib/services/financeiro';
+import * as Campanhas from '@/lib/services/campaigns';
+import { parseBRLToCents } from '@/lib/domain/money';
 import * as Atendimento from '@/lib/services/atendimento';
 import type { Resultado } from '@/lib/services/fulfillment';
 
@@ -184,3 +186,33 @@ export async function registrarLancamentoAction(input: Financeiro.LancamentoInpu
   return executar(SO_GESTAO, '/admin/financeiro', (s, a, n) => Financeiro.registrarLancamento(s, input, a, n));
 }
 
+// ---------------------------------------------------------------- Verba de campanhas
+
+async function decidirVerba(fn: (ator: { name: string; roles: Role[] }) => ReturnType<typeof Campanhas.authorizeCampaignBudget>, mensagem: string): Promise<Resultado> {
+  const usuario = await requireRole(SO_GESTAO, '/admin/financeiro/verbas');
+  try {
+    const r = await fn({ name: usuario.name, roles: usuario.roles });
+    if (!r.ok) return { ok: false, erro: r.error, erros: r.field ? { [r.field]: r.error } : undefined };
+    revalidatePath('/admin', 'layout');
+    revalidatePath('/estudio', 'layout');
+    return { ok: true, mensagem };
+  } catch {
+    return { ok: false, erro: 'Não foi possível gravar agora. Nada foi decidido; tente de novo.' };
+  }
+}
+
+/** Autorizar a verba pedida pelo estúdio: conta, valor e limite confirmados pela gestão. Não ativa a campanha. */
+export async function autorizarVerbaAction(dados: { campanha: string; contaConfirmada: boolean; valor: string; limite: string }): Promise<Resultado> {
+  return decidirVerba(async (ator) => {
+    if (!dados.contaConfirmada) return { ok: false, error: 'Confirme a conta de anúncios antes de autorizar.', field: 'conta' };
+    const valor = parseBRLToCents(String(dados.valor));
+    const limite = parseBRLToCents(String(dados.limite));
+    if (valor === null) return { ok: false, error: 'Informe o valor por dia em reais.', field: 'valor' };
+    if (limite === null) return { ok: false, error: 'Informe o limite por dia em reais.', field: 'limite' };
+    return Campanhas.authorizeCampaignBudget(String(dados.campanha), { by: ator.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true }, ator);
+  }, 'Verba autorizada. O estúdio já vê a decisão, e nada foi gasto.');
+}
+
+export async function recusarVerbaAction(campanha: string, motivo: string): Promise<Resultado> {
+  return decidirVerba((ator) => Campanhas.refuseCampaignBudget(String(campanha), String(motivo), ator), 'Verba recusada. A campanha voltou para rascunho, com o motivo para o estúdio.');
+}

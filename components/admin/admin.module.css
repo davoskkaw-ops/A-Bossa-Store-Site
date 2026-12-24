@@ -263,6 +263,57 @@
   gap: 14px;
 }
 
+/* Verba de campanha: o que conferir de um lado, a decisão do outro */
+.verbaRetorno:focus {
+  outline: none;
+}
+.verba {
+  display: grid;
+  gap: 24px 48px;
+  align-items: start;
+}
+.verba > * {
+  min-width: 0;
+}
+.verbaDados {
+  margin: 0;
+}
+.verbaDados > div {
+  display: grid;
+  gap: 2px 20px;
+  align-items: center;
+  padding: 11px 0;
+  border-top: 1px solid rgba(57, 39, 31, 0.2);
+}
+.verbaDados dt {
+  font-size: 14px;
+  color: var(--cacau);
+}
+.verbaDados dd {
+  margin: 0;
+  color: var(--cafe);
+  overflow-wrap: anywhere;
+}
+.verbaCampos {
+  display: grid;
+  gap: 0 16px;
+  align-items: start;
+  margin-top: 12px;
+}
+@media (min-width: 560px) {
+  .verbaDados > div {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+  .verbaCampos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1180px) {
+  .verba {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
 /* Gráfico de linha em traço fino */
 .grafico {
   margin: 0;

@@ -44,7 +44,7 @@ async function campanhaAprovada(): Promise<string> {
   const c = await createCampaign(base, EDITOR.name, NOW);
   if (!c.ok) throw new Error(c.error);
   await requestCampaignApproval(c.campaignId, EDITOR.name, NOW);
-  const auth = await authorizeCampaignBudget(c.campaignId, { by: 'Marina Responsável', dailyBudgetCents: 5000, limitCents: 6000 }, GESTAO, NOW);
+  const auth = await authorizeCampaignBudget(c.campaignId, { by: 'Marina Responsável', dailyBudgetCents: 5000, limitCents: 6000, accountConfirmed: true }, GESTAO, NOW);
   if (!auth.ok) throw new Error(auth.error);
   return c.campaignId;
 }
@@ -83,7 +83,7 @@ describe('autorização de verba', () => {
     if (!c.ok) throw new Error(c.error);
     await requestCampaignApproval(c.campaignId, EDITOR.name, NOW);
     expect(canAuthorizeBudget(EDITOR.roles)).toBe(false);
-    const r = await authorizeCampaignBudget(c.campaignId, { by: 'Ana', dailyBudgetCents: 5000, limitCents: 5000 }, EDITOR, NOW);
+    const r = await authorizeCampaignBudget(c.campaignId, { by: 'Ana', dailyBudgetCents: 5000, limitCents: 5000, accountConfirmed: true }, EDITOR, NOW);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('não autorizam gasto');
     expect(statusOf(c.campaignId)).toBe('aguardando_aprovacao');
@@ -93,13 +93,13 @@ describe('autorização de verba', () => {
     const c = await createCampaign(base, EDITOR.name, NOW);
     if (!c.ok) throw new Error(c.error);
     await requestCampaignApproval(c.campaignId, EDITOR.name, NOW);
-    const valorErrado = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 4000, limitCents: 5000 }, EDITOR_E_GESTAO, NOW);
+    const valorErrado = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 4000, limitCents: 5000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(valorErrado.ok).toBe(false);
-    const limiteMenor = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 5000, limitCents: 4000 }, EDITOR_E_GESTAO, NOW);
+    const limiteMenor = await authorizeCampaignBudget(c.campaignId, { by: 'Rui', dailyBudgetCents: 5000, limitCents: 4000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(limiteMenor.ok).toBe(false);
-    const semNome = await authorizeCampaignBudget(c.campaignId, { by: ' ', dailyBudgetCents: 5000, limitCents: 5000 }, EDITOR_E_GESTAO, NOW);
+    const semNome = await authorizeCampaignBudget(c.campaignId, { by: ' ', dailyBudgetCents: 5000, limitCents: 5000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(semNome.ok).toBe(false);
-    const ok = await authorizeCampaignBudget(c.campaignId, { by: 'Rui Dono', dailyBudgetCents: 5000, limitCents: 6000 }, EDITOR_E_GESTAO, NOW);
+    const ok = await authorizeCampaignBudget(c.campaignId, { by: 'Rui Dono', dailyBudgetCents: 5000, limitCents: 6000, accountConfirmed: true }, EDITOR_E_GESTAO, NOW);
     expect(ok.ok).toBe(true);
     const camp = getState().campaigns.find((x) => x.id === c.campaignId)!;
     expect(camp.status).toBe('aprovada');
@@ -167,6 +167,6 @@ describe('relatório honesto', () => {
     expect(rep.metrics).toBeNull();
     expect(rep.message).toBe('Sem medição disponível');
     expect(rep.source).toContain('Meta Ads');
-    expect(rep.period).toBe('2027-01-10 a 2027-01-31');
+    expect(rep.period).toBe('10/01/2027 a 31/01/2027');
   });
 });
