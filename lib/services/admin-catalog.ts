@@ -1280,6 +1280,8 @@ export interface LinhaFinanceiro {
   status: ProductStatus;
   precoCents: number;
   custoCents: number | null;
+  /** Margem-alvo usada na conta. Ausente = ninguém informou. */
+  margem?: number;
   sugestao: PriceSuggestion;
   lucroCents: number | null;
   completo: boolean;
@@ -1305,6 +1307,7 @@ export function linhasFinanceiro(
       status: p.status,
       precoCents: p.priceCents,
       custoCents: custo,
+      margem: margemDaLinha,
       sugestao: suggestPrice({
         costCents: custo ?? undefined,
         unitExpenseCents: despesa,
@@ -1315,6 +1318,13 @@ export function linhasFinanceiro(
       completo: custo !== null && margemDaLinha !== undefined,
     };
   });
+}
+
+/** Preço sugerido na planilha: o valor ou, sem ele, o que falta para calcular. */
+export function sugestaoNoCsv({ sugestao, custoCents, margem }: Pick<LinhaFinanceiro, 'sugestao' | 'custoCents' | 'margem'>): string {
+  if (sugestao.status === 'ok') return (sugestao.priceCents / 100).toFixed(2).replace('.', ',');
+  if (sugestao.status === 'invalido') return 'bloqueado';
+  return [custoCents === null && 'sem custo', margem === undefined && 'sem margem-alvo'].filter(Boolean).join(' e ');
 }
 
 // ---------------------------------------------------------------- Indicadores (Visão geral e relatórios)

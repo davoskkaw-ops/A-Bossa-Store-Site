@@ -5,7 +5,7 @@ import { TextField } from '@/components/store/Field';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { reais } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
-import { linhasFinanceiro, lerTaxas, PRODUCT_STATUS_LABEL } from '@/lib/services/admin-catalog';
+import { linhasFinanceiro, lerTaxas, PRODUCT_STATUS_LABEL, sugestaoNoCsv } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
 import { conciliarPedidos, regraLucroTexto, resumoConciliacao, resumoLancamentos, type PriceSuggestion } from '@/lib/domain/finance';
 import { diaLocal } from '@/lib/services/admin-catalog';
@@ -76,7 +76,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
             PRODUCT_STATUS_LABEL[l.status],
             l.custoCents === null ? '' : (l.custoCents / 100).toFixed(2).replace('.', ','),
             (l.precoCents / 100).toFixed(2).replace('.', ','),
-            l.sugestao.status === 'ok' ? (l.sugestao.priceCents / 100).toFixed(2).replace('.', ',') : l.sugestao.status === 'incompleto' ? 'sem custo' : 'bloqueado',
+            sugestaoNoCsv(l),
             l.lucroCents === null ? 'incompleto' : (l.lucroCents / 100).toFixed(2).replace('.', ','),
             l.completo ? 'completo' : 'incompleto',
           ])}
