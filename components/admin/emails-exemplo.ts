@@ -1,5 +1,6 @@
 // Prévias dos e-mails da loja com um pedido inventado: nenhum dado de cliente entra aqui.
-import type { Order } from '@/lib/data/types';
+import type { ModeloDeEmail, Order, OrderEmail, TextoDeEmail } from '@/lib/data/types';
+import { EMAILS_EDITAVEIS } from '@/lib/domain/textos-email';
 import type { ModeloEmail } from '@/lib/services/email-moldura';
 import { modeloEmailPedido } from '@/lib/services/emails-pedido';
 import { modeloEmailCodigo } from '@/lib/services/verificacao-email';
@@ -8,7 +9,7 @@ const PEDIDO: Order = {
   id: 'exemplo',
   number: 1234,
   customerId: 'exemplo',
-  customerName: 'Nome do cliente',
+  customerName: 'Cliente de exemplo',
   items: [
     { productId: 'exemplo-1', variantId: 'exemplo-1', sku: 'exemplo-1', name: 'Camisa de linho', optionsLabel: 'Marfim · M', unitPriceCents: 18900, qty: 1 },
     { productId: 'exemplo-2', variantId: 'exemplo-2', sku: 'exemplo-2', name: 'Bolsa de couro', optionsLabel: 'Café', unitPriceCents: 24900, qty: 1 },
@@ -34,13 +35,25 @@ const PEDIDO: Order = {
 
 const RETIRADA: Order = { ...PEDIDO, shippingCents: 0, totalCents: 43800, pickup: { instructions: 'Aqui aparecem as instruções de retirada escritas em Configurações.' } };
 
-export const MODELOS_DE_EMAIL: { chave: string; rotulo: string; gerar: () => ModeloEmail }[] = [
-  { chave: 'cadastro', rotulo: 'Código do cadastro', gerar: () => modeloEmailCodigo('482619') },
-  { chave: 'recuperacao', rotulo: 'Nova senha', gerar: () => modeloEmailCodigo('482619', 'recuperacao') },
-  { chave: 'recebido', rotulo: 'Pedido recebido', gerar: () => modeloEmailPedido(PEDIDO, 'pedido_recebido') },
-  { chave: 'pagamento', rotulo: 'Pagamento confirmado', gerar: () => modeloEmailPedido(PEDIDO, 'pagamento_confirmado') },
-  { chave: 'envio', rotulo: 'Envio', gerar: () => modeloEmailPedido(PEDIDO, 'envio') },
-  { chave: 'retirada', rotulo: 'Disponível para retirada', gerar: () => modeloEmailPedido(RETIRADA, 'envio') },
-  { chave: 'entrega', rotulo: 'Entrega', gerar: () => modeloEmailPedido(PEDIDO, 'entrega') },
-  { chave: 'devolucao', rotulo: 'Devolução', gerar: () => modeloEmailPedido(PEDIDO, 'devolucao', { devolucao: PEDIDO.refunds![0] }) },
-];
+type Gerar = (texto?: TextoDeEmail) => ModeloEmail;
+
+const doPedido = (chave: ModeloDeEmail, kind: OrderEmail['kind'], pedido = PEDIDO): Gerar => (texto) =>
+  modeloEmailPedido(pedido, kind, { devolucao: kind === 'devolucao' ? pedido.refunds![0] : undefined }, texto ? { [chave]: texto } : {});
+
+const GERADORES: Record<ModeloDeEmail, Gerar> = {
+  cadastro: (texto) => modeloEmailCodigo('482619', 'cadastro', texto),
+  recuperacao: (texto) => modeloEmailCodigo('482619', 'recuperacao', texto),
+  recebido: doPedido('recebido', 'pedido_recebido'),
+  pagamento: doPedido('pagamento', 'pagamento_confirmado'),
+  envio: doPedido('envio', 'envio'),
+  retirada: doPedido('retirada', 'envio', RETIRADA),
+  entrega: doPedido('entrega', 'entrega'),
+  devolucao: doPedido('devolucao', 'devolucao'),
+};
+
+/** Sem texto, `gerar` mostra o padrão da loja. */
+export const MODELOS_DE_EMAIL = (Object.keys(EMAILS_EDITAVEIS) as ModeloDeEmail[]).map((chave) => ({
+  chave,
+  rotulo: EMAILS_EDITAVEIS[chave].rotulo,
+  gerar: GERADORES[chave],
+}));

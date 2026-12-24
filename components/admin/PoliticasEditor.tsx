@@ -82,7 +82,7 @@ export function PoliticasEditor({ inicial, reposicao, temRascunho, temVersao, re
             })}
           </ol>
           {erros.perguntas ? <p className={cls.erro} role="alert" tabIndex={-1} data-erro="">{erros.perguntas}</p> : null}
-          <button type="button" className="btn btn--small" disabled={v.perguntas.length >= LIMITES.perguntas} onClick={incluir}>Incluir pergunta</button>
+          <button type="button" className="btn btn--small" style={{ marginBottom: 16 }} disabled={v.perguntas.length >= LIMITES.perguntas} onClick={incluir}>Incluir pergunta</button>
         </>
       ) : (
         <>

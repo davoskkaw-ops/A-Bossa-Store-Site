@@ -72,9 +72,13 @@ export function BotoesDoTexto({ nome, situacao, previa, pendente, aviso, operar 
         <button type="button" className="btn btn--primary" disabled={pendente} onClick={() => operar('publicar')}>Publicar {nome}</button>
         <button type="button" className="btn" disabled={pendente} onClick={() => operar('salvar')}>Salvar rascunho</button>
         {situacao.temRascunho ? (
-          <a className={styles.linkAcao} href={previa} target="_blank" rel="noreferrer">
-            Ver a prévia do rascunho salvo<span className="sr-only"> (abre em outra aba)</span>
-          </a>
+          previa.startsWith('#') ? (
+            <a className={styles.linkAcao} href={previa}>Ver a prévia do rascunho salvo</a>
+          ) : (
+            <a className={styles.linkAcao} href={previa} target="_blank" rel="noreferrer">
+              Ver a prévia do rascunho salvo<span className="sr-only"> (abre em outra aba)</span>
+            </a>
+          )
         ) : null}
         {situacao.temRascunho ? (
           <button type="button" className={cls.botaoFoto} disabled={pendente} onClick={() => operar('descartar')}>Descartar rascunho</button>

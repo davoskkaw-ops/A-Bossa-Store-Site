@@ -1,8 +1,9 @@
 // Textos e links da loja editados em Configurações: publicado, rascunho, histórico e restauração.
 // Mesmo modelo da vitrine: salvar não muda a loja, publicar guarda na auditoria a versão que sai, e restaurar a devolve.
 // Funções puras sobre StoreState; o papel é conferido em app/actions/textos.ts.
-import type { LinksDaLoja, PerguntaFrequente, PoliticasEAjuda, StoreState, TextosDaLoja, TextosDoAviso, VersoesDeTexto } from '@/lib/data/types';
+import type { LinksDaLoja, ModeloDeEmail, PerguntaFrequente, PoliticasEAjuda, StoreState, TextoDeEmail, TextosDaLoja, TextosDoAviso, VersoesDeTexto } from '@/lib/data/types';
 import { formasAceitas, lerAvisos, lerLinks, lerPoliticas, listaPorExtenso, mudancasDeAvisos, mudancasDeLinks, mudancasDePoliticas, perguntasDaAjuda, type Leitura } from '@/lib/domain/textos';
+import { EMAILS_EDITAVEIS, ehModeloDeEmail, lerTextoDeEmail, mudancasDeEmail } from '@/lib/domain/textos-email';
 import { AVISOS_PADRAO, LINKS_PADRAO, PERGUNTAS_PADRAO, POLITICAS_PADRAO } from '@/lib/domain/textos-padrao';
 import { auditar, historicoDe, temVersaoAnterior, ultimaReposicao, ultimaVersao } from './admin-catalog';
 import { falha, ok, type Resultado } from './fulfillment';
@@ -47,6 +48,17 @@ export const AVISOS: GrupoDeTexto<TextosDoAviso> = {
   aoPublicar: 'Avisos publicados na loja.',
   ler: lerAvisos,
 };
+
+export function grupoDoEmail(modelo: ModeloDeEmail): GrupoDeTexto<TextoDeEmail> {
+  return {
+    prefixo: `E-mail ${EMAILS_EDITAVEIS[modelo].rotulo}:`,
+    padrao: EMAILS_EDITAVEIS[modelo].padrao,
+    versoes: (t, criar) => (criar ? ((t.emails ??= {})[modelo] ??= {}) : t.emails?.[modelo]),
+    mudancas: mudancasDeEmail,
+    aoPublicar: 'Modelo publicado. As próximas mensagens usam este texto; as já preparadas não mudam.',
+    ler: (bruto) => lerTextoDeEmail(modelo, bruto),
+  };
+}
 
 const versoesDe = <T>(state: StoreState, g: GrupoDeTexto<T>) => (state.textos ? g.versoes(state.textos) : undefined);
 
@@ -163,5 +175,7 @@ export function operar(state: StoreState, chave: string, operacao: string, bruto
   if (chave === 'links') return executar(state, LINKS, operacao, bruto, actor, now);
   if (chave === 'politicas') return executar(state, POLITICAS, operacao, bruto, actor, now);
   if (chave === 'avisos') return executar(state, AVISOS, operacao, bruto, actor, now);
+  const modelo = chave.startsWith('email:') ? chave.slice('email:'.length) : '';
+  if (ehModeloDeEmail(modelo)) return executar(state, grupoDoEmail(modelo), operacao, bruto, actor, now);
   return falha('Este texto não existe mais. Recarregue a página.');
 }
