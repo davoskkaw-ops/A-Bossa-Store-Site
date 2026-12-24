@@ -17,7 +17,7 @@ const pedir = (kind: 'troca' | 'devolucao', qty = 2) =>
   solicitarTroca(getState(), o.customerId, o.id, { kind, sku: SKU, qty, motivo: 'Não serviu' }, AGORA);
 const mover = (status: string, voltaram?: number, texto = '') =>
   atualizarProtocolo(getState(), protocolo().id, { status, texto, voltaram }, ATOR, AGORA);
-const devolverDinheiro = (valorCents = 1000) => registrarReembolso(getState(), o.id, { valorCents, motivo: 'Devolução da peça', chave: 'r-1' }, ATOR, AGORA);
+const devolverDinheiro = (valorCents = protocolo().refundCents!) => registrarReembolso(getState(), o.id, { valorCents, motivo: 'Devolução da peça', chave: 'r-1' }, ATOR, AGORA);
 
 beforeEach(() => {
   resetState();

@@ -441,6 +441,10 @@
 .recompra {
   min-width: 0;
 }
+/* O contorno de foco do link passa 5 px para baixo dele: o retorno começa depois dessa faixa. */
+.recompra .nota {
+  margin-top: 10px;
+}
 .recompraRetorno {
   display: grid;
   gap: 4px;

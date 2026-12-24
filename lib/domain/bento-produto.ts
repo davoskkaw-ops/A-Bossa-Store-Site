@@ -10,13 +10,19 @@ const VAZIAS = new Set(
     'a o as os um uma uns umas de do da dos das no na nos nas em ao e ou com sem para pra por que qual quais quanto quantos quantas ' +
     'custa custam preco precos valor tem ter temos voce voces ha existe tamanho tamanhos medida medidas numero cor cores estoque disponivel ' +
     'disponiveis esta estao sao ser algo alguma algum algumas alguns peca pecas roupa roupas quero queria gostaria preciso ver mostrar mostra ' +
-    'procuro comprar loja ainda ai favor me eu meu minha material feito feita oi ola bom boa dia tarde noite reais ate mais outro outra nao sim'
+    'procuro comprar loja ainda ai favor me eu meu minha material feito feita oi ola bom boa dia tarde noite reais ate mais menos outro outra nao sim cm'
   ).split(' '),
 );
 const TAMANHO_RE = /^(pp|p|m|g|gg|xg|xxg|xs|s|l|xl|xxl|u|3[2-9]|4\d|5[0-6])$/;
 const VOLUME_RE = /(\d+)\s*ml\b/gi;
+/** "até 150 reais", "R$ 99,90": valor em dinheiro, que não é tamanho. */
+const VALOR_RE = /r\$\s*\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*\s*rea(?:is|l)\b/gi;
 /** Começo do nome de cores que a loja pode não ter: a resposta diz que não há, em vez de ignorar a cor pedida. */
 const OUTRAS_CORES = /^(azul|azui|pret|branc|vermelh|verde|rosa|cinza|bege|amarel|marro|nude|vinho|lilas|rox|laranja|prata|dourad)/;
+/** Tipos de peça que a loja pode não ter: a resposta diz que não há, em vez de "não entendi". */
+const OUTRAS_PECAS =
+  'sapato tenis sandalia chinelo saia short bermuda calca jeans casaco jaqueta moletom sueter terno gravata lenco cachecol macacao regata ' +
+  'camiseta polo cardigan biquini maio sunga pijama cueca sutia chapeu bone oculos colar brinco anel pulseira carteira mochila mala';
 const MAXIMO = 3;
 
 interface Pedido {
@@ -33,12 +39,16 @@ const palavras = (texto: string) => texto.split(/[^\p{L}\p{N}]+/u).filter(Boolea
 const lista = (itens: string[], ligacao = 'e') => (itens.length < 2 ? itens.join('') : `${itens.slice(0, -1).join(', ')} ${ligacao} ${itens[itens.length - 1]}`);
 const unicos = <T>(itens: (T | undefined)[]) => [...new Set(itens.filter((i): i is T => i !== undefined))];
 
-function lerPedido(texto: string, coresDaLoja: Set<string>): Pedido {
+function lerPedido(texto: string, products: Product[]): Pedido {
+  const variantes = products.flatMap((p) => p.variants);
+  const coresDaLoja = new Set(variantes.flatMap((v) => (v.color ? [raiz(v.color)] : [])));
+  // Peça com numeração (cinto 90): qualquer número da mesma ordem é um tamanho perguntado, exista ou não.
+  const numeros = variantes.flatMap((v) => (/^\d+$/.test(v.size ?? '') ? [Number(v.size)] : []));
+  const ehTamanho = (s: string) => TAMANHO_RE.test(s) || (/^\d{2,3}$/.test(s) && numeros.some((n) => Math.abs(n - Number(s)) <= 20));
   const pedido: Pedido = { termos: [], cores: [], tamanhos: [], volumes: [...texto.matchAll(VOLUME_RE)].map((m) => `${m[1]} ml`) };
-  const lidas = palavras(texto.replace(VOLUME_RE, ' '));
-  lidas.forEach((palavra, i) => {
+  palavras(texto.replace(VOLUME_RE, ' ').replace(VALOR_RE, ' ')).forEach((palavra) => {
     const simples = normalizeText(palavra);
-    if (TAMANHO_RE.test(simples) && normalizeText(lidas[i + 1] ?? '') !== 'reais') pedido.tamanhos.push(simples.toUpperCase());
+    if (ehTamanho(simples)) pedido.tamanhos.push(simples.toUpperCase());
     else if (VAZIAS.has(simples)) return;
     else if (coresDaLoja.has(raiz(palavra)) || OUTRAS_CORES.test(simples)) pedido.cores.push(palavra);
     else pedido.termos.push(raiz(palavra));
@@ -48,11 +58,14 @@ function lerPedido(texto: string, coresDaLoja: Set<string>): Pedido {
 
 const nomeTem = (p: Product, palavra: string) => palavras(p.name).some((n) => raiz(n) === raiz(palavra));
 
+const tipoDaPeca = (p: Product) => [raiz(palavras(p.name)[0] ?? ''), raiz(p.category)];
+const palavrasDaPeca = (p: Product) => new Set([...tipoDaPeca(p), ...palavras(p.name).map(raiz), ...p.tags.map(raiz)]);
+
 /** Peças citadas. Quem diz o tipo ("camisa") não recebe peça de outro tipo só porque o tecido é o mesmo. */
 function pecasCitadas(products: Product[], termos: string[]): Product[] {
   const citadas = products.map((p) => {
-    const tipo = [raiz(palavras(p.name)[0] ?? ''), raiz(p.category)];
-    const todas = new Set([...tipo, ...palavras(p.name).map(raiz), ...p.tags.map(raiz)]);
+    const tipo = tipoDaPeca(p);
+    const todas = palavrasDaPeca(p);
     return { p, achados: termos.filter((t) => todas.has(t)), doTipo: termos.some((t) => tipo.includes(t)) };
   });
   const comTipo = citadas.some((c) => c.doTipo);
@@ -115,10 +128,26 @@ export interface RespostaDeProduto {
   actions: { label: string; href: string }[];
 }
 
+const naVitrine = (products: Product[]) => products.filter((p) => p.status === 'publicado');
+
+/**
+ * A pergunta é sobre uma peça, mesmo sem "tamanho", "preço" ou "estoque": cita um tipo de peça ("tem blusa?", "polo") ou
+ * é feita só de palavras do catálogo ("seda", "bolsa caramelo"). Frase com palavra de fora ("vocês servem café?") não conta.
+ */
+export function citaPeca(products: Product[], texto: string): boolean {
+  const publicadas = naVitrine(products);
+  const pedido = lerPedido(texto, publicadas);
+  if (pedido.termos.length === 0) return pedido.cores.length + pedido.volumes.length > 0;
+  const tipos = new Set([...palavras(OUTRAS_PECAS).map(raiz), ...products.flatMap(tipoDaPeca)]);
+  if (pedido.termos.some((t) => tipos.has(t))) return true;
+  const conhecidas = new Set(publicadas.flatMap((p) => [...palavrasDaPeca(p)]));
+  return pedido.termos.every((t) => conhecidas.has(t));
+}
+
 /** null quando a pergunta não cita peça, cor, tamanho nem volume: falta saber qual peça a pessoa quer ver. */
 export function responderSobrePecas(products: Product[], texto: string): RespostaDeProduto | null {
-  const publicadas = products.filter((p) => p.status === 'publicado');
-  const pedido = lerPedido(texto, new Set(publicadas.flatMap((p) => p.variants.flatMap((v) => (v.color ? [raiz(v.color)] : [])))));
+  const publicadas = naVitrine(products);
+  const pedido = lerPedido(texto, publicadas);
   const especifica = pedido.cores.length + pedido.tamanhos.length + pedido.volumes.length > 0;
   if (pedido.termos.length === 0 && !especifica) return null;
 

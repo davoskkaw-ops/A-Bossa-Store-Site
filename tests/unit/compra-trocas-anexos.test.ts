@@ -55,7 +55,7 @@ describe('valor da devolução', () => {
   it('duas devoluções de uma unidade somam o mesmo que uma de duas', () => {
     const duas = valorDaDevolucao(o, CAMISA, 2, []);
     expect(pedir().ok).toBe(true);
-    expect(pedir().ok).toBe(true);
+    expect(pedir({}, depois(1)).ok).toBe(true);
     expect(state.exchanges.reduce((s, t) => s + t.refundCents!, 0)).toBe(duas);
   });
 
@@ -108,7 +108,7 @@ describe('andamento pela gestão', () => {
     pedir();
     mover('aprovada');
     expect(mover('concluida')).toMatchObject({ ok: false, erro: expect.stringContaining('registre em Ações') });
-    o.refunds = [{ id: 'r', at: depois(10).toISOString(), amountCents: 100, reason: 'x', by: 'g' } as never];
+    o.refunds = [{ id: 'r', at: depois(10).toISOString(), amountCents: ultimo().refundCents, reason: 'x', by: 'g' } as never];
     expect(mover('concluida', '', depois(11), 0).ok).toBe(true);
   });
 });

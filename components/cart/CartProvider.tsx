@@ -16,6 +16,8 @@ interface CartContextValue {
   remove: (productId: string, variantId: string) => void;
   clear: () => void;
   replaceLines: (lines: CartLine[]) => void;
+  /** Chamado antes de "Sair": grava na conta o que falta e deixa a sacola deste navegador pronta para esvaziar. */
+  prepararSaida: () => Promise<void>;
   drawerOpen: boolean;
   openDrawer: () => void;
   closeDrawer: () => void;
@@ -26,12 +28,9 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ catalog, contaId, children }: { catalog: SnapshotProduct[]; contaId: string | null; children: ReactNode }) {
-  const [lines, setLines] = useState<CartLine[]>([]);
-  const [ready, setReady] = useState(false);
+  const { lines, ready, mudar, prepararSaida } = useSacolaDaConta(contaId);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
-
-  useSacolaDaConta(contaId, lines, setLines, ready, setReady);
 
   const availableOf = useCallback(
     (productId: string, variantId: string) => {
@@ -49,29 +48,29 @@ export function CartProvider({ catalog, contaId, children }: { catalog: Snapshot
         return false;
       }
       const product = catalog.find((x) => x.id === productId);
-      setLines((prev) => addLine(prev, productId, variantId, qty, available, product?.priceCents));
+      mudar((prev) => addLine(prev, productId, variantId, qty, available, product?.priceCents));
       const name = product?.name ?? 'Item';
       setAnnouncement(`${name} adicionado à sacola.`);
       setDrawerOpen(true);
       return true;
     },
-    [availableOf, catalog],
+    [availableOf, catalog, mudar],
   );
 
   const setQty = useCallback(
     (productId: string, variantId: string, qty: number) => {
-      setLines((prev) => setLineQty(prev, productId, variantId, qty, availableOf(productId, variantId)));
+      mudar((prev) => setLineQty(prev, productId, variantId, qty, availableOf(productId, variantId)));
     },
-    [availableOf],
+    [availableOf, mudar],
   );
 
   const remove = useCallback((productId: string, variantId: string) => {
-    setLines((prev) => removeLine(prev, productId, variantId));
+    mudar((prev) => removeLine(prev, productId, variantId));
     setAnnouncement('Item removido da sacola.');
-  }, []);
+  }, [mudar]);
 
-  const clear = useCallback(() => setLines([]), []);
-  const replaceLines = useCallback((next: CartLine[]) => setLines(linhasValidas(next)), []);
+  const clear = useCallback(() => mudar((prev) => (prev.length ? [] : prev)), [mudar]);
+  const replaceLines = useCallback((next: CartLine[]) => mudar(() => linhasValidas(next)), [mudar]);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
 
@@ -86,12 +85,13 @@ export function CartProvider({ catalog, contaId, children }: { catalog: Snapshot
       remove,
       clear,
       replaceLines,
+      prepararSaida,
       drawerOpen,
       openDrawer,
       closeDrawer,
       announcement,
     }),
-    [lines, catalog, ready, add, setQty, remove, clear, replaceLines, drawerOpen, openDrawer, closeDrawer, announcement],
+    [lines, catalog, ready, add, setQty, remove, clear, replaceLines, prepararSaida, drawerOpen, openDrawer, closeDrawer, announcement],
   );
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>;

@@ -1,10 +1,11 @@
 'use client';
 
 // Navegação da conta. No computador, coluna em linho com a saudação; em telas menores, uma linha que abre a lista.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { logoutAction } from '@/app/actions/auth';
+import { useCart } from '@/components/cart/CartProvider';
 import styles from './conta.module.css';
 
 const LINKS = [
@@ -20,7 +21,9 @@ const LINKS = [
 
 export function AccountNav({ nome }: { nome: string }) {
   const pathname = usePathname();
+  const { prepararSaida } = useCart();
   const [aberta, setAberta] = useState(false);
+  const [saindo, sair] = useTransition();
   const botao = useRef<HTMLButtonElement>(null);
   const ativo = (href: string) => (href === '/conta' ? pathname === '/conta' : pathname.startsWith(href));
   const atual = LINKS.find((l) => ativo(l.href))?.label ?? 'Menu da conta';
@@ -71,8 +74,19 @@ export function AccountNav({ nome }: { nome: string }) {
             </li>
           ))}
           <li>
-            <form action={logoutAction}>
-              <button type="submit" className={styles.navLink}>
+            {/* A mudança da sacola que ainda não chegou à conta é gravada antes de a sessão acabar. */}
+            <form
+              action={logoutAction}
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (saindo) return;
+                sair(async () => {
+                  await prepararSaida();
+                  await logoutAction();
+                });
+              }}
+            >
+              <button type="submit" className={styles.navLink} aria-busy={saindo || undefined}>
                 Sair
               </button>
             </form>

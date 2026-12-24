@@ -82,6 +82,9 @@ export async function saveAddressAction(_prev: AccountState, formData: FormData)
       u.addresses[idx] = { id, label, ...normalized };
       return 'ok' as const;
     }
+    // O mesmo endereço enviado de novo (clique duplo, conexão ruim) já está salvo.
+    const texto = JSON.stringify({ label, ...normalized });
+    if (u.addresses.some(({ id: _id, ...a }) => JSON.stringify({ label: a.label, ...normalizeAddressInput(a) }) === texto)) return 'ok' as const;
     if (u.addresses.length >= ADDRESS_LIMIT) return 'limite' as const;
     u.addresses.push({ id: newId('addr'), label, ...normalized });
     return 'ok' as const;

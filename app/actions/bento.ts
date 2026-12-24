@@ -5,7 +5,7 @@
 import { getSessionUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { replyFor, type BentoReply } from '@/lib/domain/bento';
-import { responderSobrePecas } from '@/lib/domain/bento-produto';
+import { citaPeca, responderSobrePecas } from '@/lib/domain/bento-produto';
 import { formatBRL } from '@/lib/domain/money';
 import { quoteShipping } from '@/lib/domain/shipping';
 
@@ -36,9 +36,11 @@ export async function bentoReply(message: string): Promise<BentoReply> {
     return { ...base, text: quote.message, needsStoreData: false };
   }
 
-  if (base.intent === 'produto') {
-    const resposta = await read((s) => responderSobrePecas(s.products, text));
-    return resposta ? { ...base, ...resposta, needsStoreData: false } : base;
+  // "Tem blusa?" e "polo" não trazem palavra de regra nenhuma: quem diz que é pergunta de peça é o catálogo.
+  const semAssunto = base.intent === 'desconhecido' || base.intent === 'saudacao';
+  if (base.intent === 'produto' || semAssunto) {
+    const resposta = await read((s) => (semAssunto && !citaPeca(s.products, text) ? null : responderSobrePecas(s.products, text)));
+    return resposta ? { intent: 'produto', expression: 'neutro', ...resposta, needsStoreData: false } : base;
   }
 
   return base;

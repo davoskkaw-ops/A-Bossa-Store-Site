@@ -7,7 +7,7 @@ import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { dataHora } from '@/components/admin/format';
 import { lerPeriodo } from '@/components/admin/periodo';
 import { read } from '@/lib/data/repository';
-import { protocoloAberto, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
+import { faltaDevolver, protocoloAberto, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import styles from '../admin.module.css';
 
 export const metadata = { title: 'Atendimento' };
@@ -28,7 +28,13 @@ export default async function AtendimentoPage({ searchParams }: { searchParams: 
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((t) => {
         const pedido = s.orders.find((o) => o.id === t.orderId);
-        return { t, cliente: pedido?.customerName, numero: pedido?.number, item: pedido?.items.find((i) => i.sku === t.sku) };
+        return {
+          t,
+          cliente: pedido?.customerName,
+          numero: pedido?.number,
+          item: pedido?.items.find((i) => i.sku === t.sku),
+          falta: pedido && faltaDevolver(pedido, t, s.exchanges.filter((x) => x.orderId === t.orderId)),
+        };
       }),
     agora: new Date().toISOString(),
   }));
@@ -78,9 +84,9 @@ export default async function AtendimentoPage({ searchParams }: { searchParams: 
         <section className={styles.secao} aria-labelledby="protocolos">
           <h2 id="protocolos">Trocas e devoluções</h2>
           <ul className={styles.lista} aria-label="Protocolos de troca e devolução">
-            {protocolos.map(({ t, cliente, numero, item }) => (
+            {protocolos.map(({ t, cliente, numero, item, falta }) => (
               <li key={t.id} className={styles.mensagem}>
-                <ProtocoloTroca protocolo={t} item={item} podeGestao>
+                <ProtocoloTroca protocolo={t} item={item} faltaCents={falta} podeGestao>
                   {', '}{cliente}. <Link href={`/admin/pedidos/${t.orderId}`} className={styles.link}>Pedido #{numero}</Link>
                 </ProtocoloTroca>
               </li>
