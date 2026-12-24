@@ -504,7 +504,7 @@ export interface Order {
   /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
   cancelledAt?: string;
   fulfillment: FulfillmentStatus;
-  /** Reserva de estoque ativa até este horário. Ausente quando não há reserva em aberto. */
+  /** Reserva de estoque ativa até este horário; no cartão em processamento, até a resposta. Ausente = sem reserva. */
   reservationExpiresAt?: string;
   /** true depois que o pagamento aprovado baixou o estoque. */
   stockConsumed: boolean;

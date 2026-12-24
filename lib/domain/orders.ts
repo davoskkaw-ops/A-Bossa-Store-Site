@@ -124,8 +124,9 @@ export function isOpenForCustomer(order: Pick<Order, 'payment' | 'fulfillment'>)
   return order.payment.status === 'pendente' || (order.fulfillment !== 'entregue' && order.fulfillment !== 'cancelado');
 }
 
-/** Reserva de estoque ainda aberta cujo prazo já passou. */
-export function isReservationOverdue(order: Pick<Order, 'reservationExpiresAt'>, now: Date): boolean {
+/** Reserva de estoque ainda aberta cujo prazo já passou. Cartão em processamento segura a peça até a resposta. */
+export function isReservationOverdue(order: Pick<Order, 'reservationExpiresAt' | 'payment'>, now: Date): boolean {
+  if (order.payment.method === 'cartao' && order.payment.status === 'pendente') return false;
   return !!order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() < now.getTime();
 }
 
@@ -156,5 +157,5 @@ export function isFailedAttempt(order: Pick<Order, 'payment'>): boolean {
  * vai para conciliação antes da expedição, com ou sem estoque disponível.
  */
 export function isLateApproval(order: Pick<Order, 'reservationExpiresAt' | 'payment'>, now: Date): boolean {
-  return order.payment.status === 'expirado' || !(order.reservationExpiresAt && new Date(order.reservationExpiresAt).getTime() >= now.getTime());
+  return order.payment.status === 'expirado' || !order.reservationExpiresAt || isReservationOverdue(order, now);
 }

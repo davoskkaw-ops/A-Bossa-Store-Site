@@ -7,6 +7,7 @@ import type { Address, Order, OrderItem, Product, StoreState, Variant } from '@/
 import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
 import { isFailedAttempt } from '@/lib/domain/orders';
 import { opcoesDeParcelas } from '@/lib/domain/parcelas';
+import { PRAZO_DO_PAGAMENTO_MIN } from '@/lib/domain/prazos';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente, type Totals } from '@/lib/domain/pricing';
 import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { cotarRetirada, ENDERECO_DA_RETIRADA, instrucoesDeRetirada } from '@/lib/domain/retirada';
@@ -25,9 +26,6 @@ import { cancelCharge, createPixCharge, paymentsMode } from '@/lib/payments/prov
 import { encerrarCobranca } from './cancelamento';
 import { prepararEmail } from './emails-pedido';
 import { expireOverduePixInState, recordIntegrationAlert, releaseOverdueReservationsInState } from './payments';
-
-export const RESERVATION_MINUTES = 15;
-export const PIX_EXPIRY_MINUTES = 30;
 
 export interface CheckoutInput {
   customer: { id: string; name: string; email: string; phone?: string };
@@ -314,8 +312,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
     state.products = reserved.products;
 
     const now = input.now;
-    const reservationExpiresAt = new Date(now.getTime() + RESERVATION_MINUTES * 60_000).toISOString();
-    const pixExpiry = new Date(now.getTime() + PIX_EXPIRY_MINUTES * 60_000);
+    const pixExpiry = new Date(now.getTime() + PRAZO_DO_PAGAMENTO_MIN * 60_000);
     const at = now.toISOString();
     const compra = {
       customerName: input.customer.name,
@@ -341,7 +338,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         installments: parcelas,
       },
       fulfillment: 'a_separar',
-      reservationExpiresAt,
+      reservationExpiresAt: pixExpiry.toISOString(),
       updatedAt: at,
     } satisfies Partial<Order>;
 

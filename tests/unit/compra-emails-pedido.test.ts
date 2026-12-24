@@ -72,7 +72,7 @@ describe('A3-01: cada evento do pedido prepara uma mensagem', () => {
   it('pagamento atrasado não promete separação: diz que o pedido está em conferência', async () => {
     const r = await createCheckout(entrada());
     if (!r.ok) throw new Error('checkout');
-    await applyPaymentEvent({ eventId: 'ev-1', orderId: r.orderId, status: 'aprovado' }, new Date(AGORA.getTime() + 20 * 60_000));
+    await applyPaymentEvent({ eventId: 'ev-1', orderId: r.orderId, status: 'aprovado' }, new Date(AGORA.getTime() + 31 * 60_000));
     expect(caixa('pagamento_confirmado')[0].text).toContain('conferindo o pedido antes da separação');
   });
 

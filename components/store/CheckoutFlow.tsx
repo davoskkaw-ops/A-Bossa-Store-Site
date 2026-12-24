@@ -16,6 +16,7 @@ import type { CartLine } from '@/lib/domain/cart';
 import { lineKey } from '@/lib/domain/cart';
 import { textoCurtoDaParcela, textoDaParcela } from '@/lib/domain/parcelas';
 import { formatBRL } from '@/lib/domain/money';
+import { avisoDaReserva } from '@/lib/domain/prazos';
 import { PRAZO_RETIRADA, ROTULO_RETIRADA } from '@/lib/domain/retirada';
 import { useBuscaPorCep } from './busca-cep';
 import { AvisoPixAberto } from './AvisoPixAberto';
@@ -1176,7 +1177,7 @@ export function CheckoutFlow({
               </p>
             ) : null}
             <p id="confirmar-nota" className={s.nota}>
-              O estoque fica reservado por 15 minutos enquanto o pagamento não é confirmado.
+              {avisoDaReserva(method)}
             </p>
             {jaComprada ? (
               <div className={`notice notice--alerta ${s.erros}`} role="alert">
