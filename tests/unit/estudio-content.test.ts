@@ -66,7 +66,10 @@ describe('criação e geração simulada', () => {
     getState().products = getState().products.map((p) => (p.id === 'p-camisa-linho' ? { ...p, status: 'arquivado' as const } : p));
     const r = await createContentJob({ productId: 'p-camisa-linho', channels: ['instagram'], format: 'post' }, 'Ana', NOW);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toContain('arquivado');
+    if (!r.ok) {
+      expect(r.error).toContain('arquivada');
+      expect(r.field).toBe('produto');
+    }
   });
 
   it('avisa sobre foto provisória ou ausente', () => {

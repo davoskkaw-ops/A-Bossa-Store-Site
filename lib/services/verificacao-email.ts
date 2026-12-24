@@ -46,7 +46,7 @@ export type EmissaoCodigo =
 
 export type ValidacaoCadastro = { ok: true; userId: string } | { ok: false; error: string; tentativasRestantes?: number };
 
-const MENSAGEM_FALHA: Record<MotivoFalhaCodigo, string> = {
+export const MENSAGEM_FALHA: Record<MotivoFalhaCodigo, string> = {
   nao_encontrado: 'Código inválido. Confira os números ou peça um novo código.',
   usado: 'Este código já foi usado ou substituído. Peça um novo código.',
   expirado: 'Este código expirou. Peça um novo código.',
@@ -54,11 +54,11 @@ const MENSAGEM_FALHA: Record<MotivoFalhaCodigo, string> = {
   incorreto: 'Código incorreto.',
 };
 
-function hashCodigo(codigo: string, secret: string): string {
+export function hashCodigo(codigo: string, secret: string): string {
   return createHmac('sha256', secret).update(codigo).digest('hex');
 }
 
-function confereHash(codigo: string, codeHash: string, secret: string): boolean {
+export function confereHash(codigo: string, codeHash: string, secret: string): boolean {
   const esperado = Buffer.from(hashCodigo(codigo, secret), 'hex');
   const guardado = Buffer.from(codeHash, 'hex');
   return guardado.length === esperado.length && timingSafeEqual(esperado, guardado);
@@ -122,7 +122,7 @@ export function camposVisiveisDaEmissao(
 /** Reenvia pelo mesmo cadastro. Só depois do intervalo; o código anterior deixa de valer. */
 export async function reenviarCodigoCadastro(verificacaoId: string, env: NodeJS.ProcessEnv = process.env): Promise<EmissaoCodigo> {
   const registro = await read((s) => (s.emailVerifications ?? []).find((r) => r.id === verificacaoId));
-  if (!registro || registro.usedAt || !registro.passwordHash) {
+  if (!registro || registro.usedAt || !registro.passwordHash || registro.finalidade === 'recuperacao') {
     return { ok: false, error: 'Este código não vale mais. Preencha o cadastro de novo para receber outro.' };
   }
   return emitirCodigoCadastro({ name: registro.name, email: registro.email, passwordHash: registro.passwordHash }, env);
@@ -138,7 +138,8 @@ export async function validarCodigoCadastro(
   return write((s): ValidacaoCadastro => {
     s.emailVerifications = s.emailVerifications ?? [];
     const registros = s.emailVerifications;
-    const idx = registros.findIndex((r) => r.id === verificacaoId);
+    // Código de recuperação de senha não cria conta: aqui ele é tratado como inexistente.
+    const idx = registros.findIndex((r) => r.id === verificacaoId && r.finalidade !== 'recuperacao');
     const agora = new Date().toISOString();
     const resultado = conferirCodigo(idx >= 0 ? registros[idx] : undefined, codigo, agora, (c, h) => confereHash(c, h, secret));
     // Grava tentativas e uso, inclusive nas falhas. Ao validar, o registro guardado não leva mais a senha.
@@ -195,13 +196,35 @@ const EMAIL_SERIFA = "'Bodoni Moda', Didot, 'Bodoni 72', 'Bodoni MT', 'Playfair 
 const EMAIL_SANS = "Jost, 'Avenir Next', Avenir, 'Century Gothic', 'Segoe UI', Helvetica, Arial, sans-serif";
 const EMAIL_CAFE = '#39271f';
 
+/** Textos que mudam entre o e-mail do cadastro e o da recuperação de senha. A composição é a mesma. */
+const TEXTOS_EMAIL = {
+  cadastro: {
+    assunto: 'Confirme seu e-mail',
+    titulo: 'Confirme seu <span style="white-space:nowrap;">e-mail</span>',
+    frase: 'Para concluir seu cadastro na Bossa,<br>digite este código no site.',
+    fraseTexto: 'Para concluir seu cadastro na Bossa, digite este código no site:',
+    nota: 'Se você não solicitou este cadastro, ignore este <span style="white-space:nowrap;">e-mail.</span>',
+    notaTexto: 'Se você não solicitou este cadastro, ignore este e-mail.',
+  },
+  recuperacao: {
+    assunto: 'Crie uma nova senha',
+    titulo: 'Crie uma nova senha',
+    frase: 'Para criar uma nova senha na Bossa,<br>digite este código no site.',
+    fraseTexto: 'Para criar uma nova senha na Bossa, digite este código no site:',
+    nota: 'Se você não pediu uma nova senha, ignore este <span style="white-space:nowrap;">e-mail.</span> Sua senha continua a mesma.',
+    notaTexto: 'Se você não pediu uma nova senha, ignore este e-mail. Sua senha continua a mesma.',
+  },
+} as const;
+
 /**
- * Mensagem do código de confirmação, pronta para quando houver provedor de envio (hoje nenhum e-mail sai da loja).
+ * Mensagem do código, pronta para quando houver provedor de envio (hoje nenhum e-mail sai da loja). Serve ao
+ * cadastro e à recuperação de senha, com a mesma composição.
  * Tabelas e estilos embutidos, medidas para celular na base e aumento só em tela ampla. As cores ficam em cada célula
  * e o e-mail se declara claro, para o modo escuro não trocar só o fundo ou só a letra.
  */
-export function modeloEmailCodigo(codigo: string): ModeloEmail {
+export function modeloEmailCodigo(codigo: string, finalidade: keyof typeof TEXTOS_EMAIL = 'cadastro'): ModeloEmail {
   if (!/^\d{6}$/.test(codigo)) throw new Error('O código do e-mail precisa ter seis dígitos.');
+  const t = TEXTOS_EMAIL[finalidade];
   const emGrupos = `${codigo.slice(0, 3)} ${codigo.slice(3)}`;
   const validade = `${Math.round(CODIGO_VALIDADE_MS / 60000)} minutos`;
   const ajuda = `${BRAND.siteUrl}/ajuda#contato`;
@@ -214,7 +237,7 @@ export function modeloEmailCodigo(codigo: string): ModeloEmail {
 <meta name="color-scheme" content="light only">
 <meta name="supported-color-schemes" content="light only">
 <meta name="format-detection" content="telephone=no">
-<title>Confirme seu e-mail</title>
+<title>${t.assunto}</title>
 <style>
 :root { color-scheme: light only; supported-color-schemes: light only; }
 @media (max-width: 359px) {
@@ -241,13 +264,13 @@ export function modeloEmailCodigo(codigo: string): ModeloEmail {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
 <tr><td class="marca" style="${celula}font-family:${EMAIL_SERIFA};font-size:86px;font-variation-settings:'opsz' 30;line-height:1;letter-spacing:-0.03em;">Bossa</td></tr>
 <tr><td class="est" style="${celula}padding:8px 0 0 0.34em;font-family:${EMAIL_SANS};font-size:12px;line-height:1.4;letter-spacing:0.34em;">EST. 2026</td></tr>
-<tr><td class="titulo" style="${celula}padding:30px 0 0;font-family:${EMAIL_SERIFA};font-size:38px;font-variation-settings:'opsz' 28;line-height:1.1;letter-spacing:-0.03em;"><h1 style="margin:0;font-family:inherit;font-size:inherit;font-weight:500;line-height:inherit;letter-spacing:inherit;color:${EMAIL_CAFE};">Confirme seu <span style="white-space:nowrap;">e-mail</span></h1></td></tr>
-<tr><td class="frase" style="${celula}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:17px;line-height:1.45;">Para concluir seu cadastro na Bossa,<br>digite este código no site.</td></tr>
+<tr><td class="titulo" style="${celula}padding:30px 0 0;font-family:${EMAIL_SERIFA};font-size:38px;font-variation-settings:'opsz' 28;line-height:1.1;letter-spacing:-0.03em;"><h1 style="margin:0;font-family:inherit;font-size:inherit;font-weight:500;line-height:inherit;letter-spacing:inherit;color:${EMAIL_CAFE};">${t.titulo}</h1></td></tr>
+<tr><td class="frase" style="${celula}padding:26px 0 0;font-family:${EMAIL_SANS};font-size:17px;line-height:1.45;">${t.frase}</td></tr>
 <tr><td style="padding:28px 0 0;background-color:#f8f4eb;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="codigo" align="center" bgcolor="#efe7d9" style="padding:14px 4px;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SERIFA};font-size:64px;font-weight:500;font-variation-settings:'opsz' 18;line-height:1.1;letter-spacing:0.03em;white-space:nowrap;-webkit-user-select:all;user-select:all;">${emGrupos}</td></tr></table>
 </td></tr>
 <tr><td class="sigilo" style="${celula}padding:28px 0 0;font-family:${EMAIL_SANS};font-size:20px;font-weight:500;line-height:1.4;">Não compartilhe este código.</td></tr>
-<tr><td class="nota" style="${celula}padding:10px 0 0;font-family:${EMAIL_SANS};font-size:14px;line-height:1.5;">Se você não solicitou este cadastro, ignore este <span style="white-space:nowrap;">e-mail.</span></td></tr>
+<tr><td class="nota" style="${celula}padding:10px 0 0;font-family:${EMAIL_SANS};font-size:14px;line-height:1.5;">${t.nota}</td></tr>
 <tr><td class="ajuda" style="${celula}padding:34px 0 0;font-family:${EMAIL_SANS};font-size:16px;line-height:1.5;">Precisa de ajuda?<br><a href="${ajuda}" style="display:inline-block;padding:4px 8px;color:${EMAIL_CAFE};text-decoration:underline;text-underline-offset:4px;">Fale conosco</a></td></tr>
 <tr><td class="direitos" style="${celula}padding:24px 0 0;font-family:${EMAIL_SANS};font-size:13px;line-height:1.5;">© 2026 Bossa. Todos os direitos reservados.</td></tr>
 </table>
@@ -260,19 +283,19 @@ export function modeloEmailCodigo(codigo: string): ModeloEmail {
     'Bossa',
     BRAND.established,
     '',
-    'Confirme seu e-mail',
+    t.assunto,
     '',
-    'Para concluir seu cadastro na Bossa, digite este código no site:',
+    t.fraseTexto,
     '',
     emGrupos,
     '',
     `O código vale por ${validade}. Não compartilhe este código.`,
-    'Se você não solicitou este cadastro, ignore este e-mail.',
+    t.notaTexto,
     '',
     `Precisa de ajuda? Fale conosco: ${ajuda}`,
     '',
     '© 2026 Bossa. Todos os direitos reservados.',
     '',
   ].join('\n');
-  return { assunto: 'Confirme seu e-mail', html, texto };
+  return { assunto: t.assunto, html, texto };
 }

@@ -134,7 +134,7 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
                 <span className={styles.miudo}>
                   {formatDateTime(h.at)} · {h.actor}
                 </span>
-                {h.text}
+                {semPrefixo(h.text, c.id)}
               </li>
             ))}
           </ol>
@@ -142,4 +142,12 @@ export default async function CampanhaPage({ params }: { params: Promise<{ id: s
       </section>
     </>
   );
+}
+
+/** O registro guarda "Campanha <id>: ..." para o filtro; na tela, o nome da campanha já está no título. */
+function semPrefixo(text: string, id: string): string {
+  const prefixo = `Campanha ${id}`;
+  if (!text.startsWith(prefixo)) return text;
+  const resto = text.slice(prefixo.length).replace(/^:?\s*/, '');
+  return resto.charAt(0).toUpperCase() + resto.slice(1);
 }

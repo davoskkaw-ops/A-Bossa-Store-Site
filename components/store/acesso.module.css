@@ -300,6 +300,11 @@ div.senha .senhaEntrada {
   color: var(--cacau);
 }
 
+/* Nova senha, na recuperação: separada da nota do código pela mesma distância das casas. */
+.senhaNova {
+  margin-top: 22px;
+}
+
 .aviso {
   margin: 12px 0 0;
   text-align: center;

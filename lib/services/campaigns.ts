@@ -6,6 +6,7 @@ import type { AuditEntry, Campaign, CampaignStatus, Role } from '@/lib/data/type
 import { authorizeBudget, canActivateCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, isPaginaDestinoValida } from '@/lib/domain/content';
 import { activateGoogleAdsCampaign, isGoogleAdsConnected } from '@/lib/integrations/google-ads';
 import { activateMetaAdsCampaign, isMetaAdsConnected } from '@/lib/integrations/meta-ads';
+import { formatBRL } from '@/lib/domain/money';
 import { adsGate } from '@/lib/integrations/status';
 import type { Result } from './content';
 
@@ -170,7 +171,7 @@ export async function changeCampaignBudget(campaignId: string, dailyBudgetCents:
     c.budgetAuthorization = undefined;
     if (c.status === 'aprovada') c.status = 'aguardando_aprovacao';
     c.updatedAt = at;
-    audit(s, actor, `Campanha ${c.id}: verba alterada de ${before} para ${dailyBudgetCents} centavos. Nova autorização necessária.`, at);
+    audit(s, actor, `Campanha ${c.id}: verba diária alterada de ${formatBRL(before)} para ${formatBRL(dailyBudgetCents)}. Nova autorização necessária.`, at);
     return { ok: true };
   });
 }

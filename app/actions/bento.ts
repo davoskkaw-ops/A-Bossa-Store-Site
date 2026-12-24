@@ -5,7 +5,7 @@
 import { getSessionUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { replyFor, type BentoReply } from '@/lib/domain/bento';
-import { filterCatalog, availableCount } from '@/lib/domain/catalog';
+import { filterCatalog, availableCount, normalizeText } from '@/lib/domain/catalog';
 import { formatBRL } from '@/lib/domain/money';
 import { quoteShipping } from '@/lib/domain/shipping';
 
@@ -37,11 +37,17 @@ export async function bentoReply(message: string): Promise<BentoReply> {
   }
 
   if (base.intent === 'produto') {
-    const matches = await read((s) =>
-      filterCatalog(s.products, { query: text })
+    const alvo = normalizeText(text);
+    const matches = await read((s) => {
+      // Quando a pergunta traz o nome inteiro de uma peça, a resposta fica só com ela.
+      const nomeadas = s.products
+        .filter((p) => p.status === 'publicado' && alvo.includes(normalizeText(p.name)))
+        .sort((x, y) => y.name.length - x.name.length);
+      const exatas = nomeadas.filter((p, i) => !nomeadas.slice(0, i).some((maior) => normalizeText(maior.name).includes(normalizeText(p.name))));
+      return (exatas.length > 0 ? exatas : filterCatalog(s.products, { query: text }))
         .slice(0, 3)
-        .map((p) => ({ name: p.name, priceCents: p.priceCents, available: availableCount(p) })),
-    );
+        .map((p) => ({ name: p.name, slug: p.slug, priceCents: p.priceCents, available: availableCount(p) }));
+    });
     if (matches.length === 0) {
       return {
         ...base,
@@ -53,7 +59,12 @@ export async function bentoReply(message: string): Promise<BentoReply> {
     const list = matches
       .map((m) => `${m.name} (${formatBRL(m.priceCents)}, ${m.available > 0 ? 'com estoque' : 'esgotado no momento'})`)
       .join('; ');
-    return { ...base, text: `Encontrei: ${list}. Confirme tamanho e cor na página do produto.`, needsStoreData: false };
+    return {
+      ...base,
+      text: `Encontrei: ${list}. Confirme tamanho e cor na página da peça.`,
+      actions: matches.map((m) => ({ label: m.name, href: `/produto/${m.slug}` })),
+      needsStoreData: false,
+    };
   }
 
   return base;

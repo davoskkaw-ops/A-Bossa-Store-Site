@@ -4,7 +4,7 @@ import { RecoverForm } from '@/components/store/AuthForms';
 
 export const metadata: Metadata = {
   title: 'Recuperar acesso',
-  description: 'Peça ajuda para voltar a entrar na sua conta Bossa.',
+  description: 'Receba um código por e-mail e crie uma nova senha para a sua conta Bossa.',
   robots: { index: false, follow: false },
 };
 

@@ -3,10 +3,11 @@
 // Entrar e criar conta, na composição do modelo A do guia (página 12): título centralizado em serifa,
 // "Continuar com Google", separador "ou", campos com o rótulo dentro, um botão principal e o link para a outra tela.
 // O login responde com erro genérico (não revela se o e-mail existe). O cadastro confirma o e-mail por código de
-// seis dígitos; as regras do código (validade, tentativas, reenvio) ficam no servidor.
+// seis dígitos, e a recuperação de senha usa o mesmo código; as regras (validade, tentativas, reenvio) ficam no servidor.
 import Link from 'next/link';
 import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { cadastroAction, loginAction, type AuthState, type CadastroState } from '@/app/actions/auth';
+import { cadastroAction, loginAction, recuperarAction, type AuthState, type CadastroState, type RecuperarState } from '@/app/actions/auth';
+import { checkPasswordPolicy } from '@/lib/domain/validation';
 import { CODIGO_TAMANHO, CODIGO_VALIDADE_MS, codigoTemFormato, normalizarCodigo } from '@/lib/domain/verificacao-email';
 import { BRAND } from '@/lib/config/brand';
 import { TextField } from './Field';
@@ -215,65 +216,240 @@ export function LoginForm({ next }: { next: string }) {
   );
 }
 
+type AcaoRecuperar = 'pedir' | 'redefinir' | 'reenviar' | 'corrigir';
+
 /**
- * Recuperar acesso, na mesma composição. A loja ainda não envia link nem código de redefinição: o botão abre o
- * aplicativo de e-mail da pessoa com o pedido ao atendimento já escrito. Nada é enviado pelo site.
+ * Recuperar acesso, na mesma composição, em duas etapas: o e-mail da conta e, depois, o código de seis dígitos com a
+ * nova senha. O pedido responde do mesmo jeito com ou sem conta; as regras do código ficam no servidor.
+ * O formulário do e-mail nunca é desmontado, então o e-mail continua preenchido se a pessoa voltar para trocá-lo.
+ * (Não usa `action` no form: o React limparia os campos depois do envio.)
  */
 export function RecoverForm({ next }: { next: string }) {
-  const [erro, setErro] = useState<string | undefined>();
-  const [aberto, setAberto] = useState(false);
+  const [state, dispatch, pending] = useActionState<RecuperarState, FormData>(recuperarAction, {});
+  const [emailErro, setEmailErro] = useState<string | undefined>();
+  const [senhaErro, setSenhaErro] = useState<string | undefined>();
+  const [codigo, setCodigo] = useState('');
+  const [codigoErro, setCodigoErro] = useState<string | undefined>();
+  // A recusa do servidor vale para o código enviado: some quando a pessoa começa a digitar outro.
+  const [codigoMexido, setCodigoMexido] = useState(false);
+  const [prazoReenvio, setPrazoReenvio] = useState(0);
+  const [agora, setAgora] = useState(0);
+  const codigoRef = useRef<HTMLInputElement>(null);
+  const ultimaAcao = useRef<AcaoRecuperar>('pedir');
+  const passouPeloCodigo = useRef(false);
+  const etapa = state.etapa ?? 'pedir';
+  const validadeMinutos = Math.round(CODIGO_VALIDADE_MS / 60000);
 
-  function onSubmit(ev: FormEvent<HTMLFormElement>) {
+  // O servidor informa quantos segundos faltam para o reenvio; o navegador conta a partir do recebimento.
+  useEffect(() => {
+    if (state.reenvioEmSegundos === undefined) return;
+    setPrazoReenvio(Date.now() + state.reenvioEmSegundos * 1000);
+    setAgora(Date.now());
+  }, [state]);
+  useEffect(() => {
+    if (prazoReenvio <= Date.now()) return;
+    const id = window.setInterval(() => {
+      const instante = Date.now();
+      setAgora(instante);
+      if (instante >= prazoReenvio) window.clearInterval(id);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [prazoReenvio]);
+  const segundosReenvio = Math.max(0, Math.ceil((prazoReenvio - agora) / 1000));
+
+  // A cada resposta do servidor na segunda etapa, o foco vai para onde a pessoa precisa agir: a senha, se o erro
+  // for dela (o código digitado fica); senão o código, com as casas vazias quando ele é novo ou foi recusado.
+  useEffect(() => {
+    if (state.etapa !== 'redefinir') return;
+    setCodigoMexido(false);
+    if (state.campo === 'password') {
+      document.getElementById('rec-senha')?.focus();
+      return;
+    }
+    if (!(ultimaAcao.current === 'reenviar' && state.error)) setCodigo('');
+    codigoRef.current?.focus();
+  }, [state]);
+
+  // Ao voltar para trocar o e-mail, ou quando o pedido é recusado, o foco vai para o campo do e-mail.
+  useEffect(() => {
+    if (state.etapa === 'redefinir') {
+      passouPeloCodigo.current = true;
+      return;
+    }
+    if (passouPeloCodigo.current || state.error) document.getElementById('rec-email')?.focus();
+  }, [state]);
+
+  function enviar(acao: AcaoRecuperar, fd: FormData) {
+    ultimaAcao.current = acao;
+    fd.set('acao', acao);
+    startTransition(() => dispatch(fd));
+  }
+
+  function pedirCodigo(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
-    const email = String(new FormData(ev.currentTarget).get('email') ?? '').trim();
+    const fd = new FormData(ev.currentTarget);
     // Mesma regra de e-mail da entrada (a senha aqui é só para satisfazer a função; não existe neste formulário).
-    const falha = validateLogin({ email, password: '-' }).email;
-    setErro(falha);
-    setAberto(false);
+    const falha = validateLogin({ email: String(fd.get('email') ?? '').trim(), password: '-' }).email;
+    setEmailErro(falha);
     if (falha) {
       document.getElementById('rec-email')?.focus();
       return;
     }
-    const assunto = encodeURIComponent('Recuperar acesso à conta');
-    const corpo = encodeURIComponent(`Olá! Não consigo entrar na minha conta Bossa.\nE-mail da conta: ${email}\n`);
-    setAberto(true);
-    window.location.href = `mailto:${BRAND.supportEmail}?subject=${assunto}&body=${corpo}`;
+    enviar('pedir', fd);
   }
 
+  function salvarSenha(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget);
+    if (!codigoTemFormato(normalizarCodigo(String(fd.get('codigo') ?? '')))) {
+      setCodigoErro('Digite os seis números do código.');
+      codigoRef.current?.focus();
+      return;
+    }
+    setCodigoErro(undefined);
+    const senha = checkPasswordPolicy(String(fd.get('password') ?? ''));
+    setSenhaErro(senha.ok ? undefined : (senha.message ?? 'Senha inválida.'));
+    if (!senha.ok) {
+      document.getElementById('rec-senha')?.focus();
+      return;
+    }
+    enviar('redefinir', fd);
+  }
+
+  function acaoDoCodigo(acao: 'reenviar' | 'corrigir') {
+    const fd = new FormData();
+    fd.set('verificacaoId', state.verificacaoId ?? '');
+    setCodigoErro(undefined);
+    setSenhaErro(undefined);
+    enviar(acao, fd);
+  }
+
+  const erroDoEmail = emailErro ?? (etapa === 'pedir' && state.campo === 'email' ? state.error : undefined);
+  const erroDoPedido = etapa === 'pedir' && state.error && state.campo !== 'email' ? state.error : undefined;
+  const erroDoCodigo = codigoErro ?? (!codigoMexido && state.campo !== 'password' ? state.error : undefined);
+  const erroDaSenha = senhaErro ?? (state.campo === 'password' ? state.error : undefined);
+
   return (
-    <section className={styles.tela} aria-labelledby="recuperar-titulo">
+    <section className={styles.tela} aria-labelledby={etapa === 'redefinir' ? 'nova-senha-titulo' : 'recuperar-titulo'}>
       <div className={styles.coluna}>
-        <h1 id="recuperar-titulo" className={`h1 ${styles.titulo}`}>
-          Recuperar acesso
-        </h1>
-        <p className={styles.apoio}>Informe o e-mail da conta. O atendimento ajuda você a criar uma nova senha.</p>
-        <div className={styles.corpo}>
-          <form onSubmit={onSubmit} aria-labelledby="recuperar-titulo" noValidate>
-            <TextField
-              id="rec-email"
-              name="email"
-              type="email"
-              label="E-mail"
-              autoComplete="email"
-              inputMode="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              error={erro}
-            />
-            <button type="submit" className={`btn btn--primary btn--block ${styles.enviar}`}>
-              Pedir ajuda por e-mail
-            </button>
-          </form>
-          <p className={styles.nota} role="status">
-            {aberto ? 'Se o seu aplicativo de e-mail não abriu, escreva para ' : 'O pedido abre no seu aplicativo de e-mail. Se preferir, escreva para '}
-            <a className={styles.contato} href={`mailto:${BRAND.supportEmail}`}>
-              {BRAND.supportEmail}
-            </a>
-          </p>
-          <p className={styles.troca}>
-            Lembrou a senha? <Link href={`/entrar?next=${encodeURIComponent(next)}`}>Entrar</Link>
-          </p>
+        <div className={styles.etapa} hidden={etapa === 'redefinir'}>
+          <h1 id="recuperar-titulo" className={`h1 ${styles.titulo}`}>
+            Recuperar acesso
+          </h1>
+          <p className={styles.apoio}>Informe o e-mail da conta. Enviamos um código para você criar uma nova senha.</p>
+          <div className={styles.corpo}>
+            <form onSubmit={pedirCodigo} aria-labelledby="recuperar-titulo" noValidate>
+              {erroDoPedido ? (
+                <p className={`notice notice--erro ${styles.erroGeral}`} role="alert">
+                  {erroDoPedido}
+                </p>
+              ) : null}
+              <TextField
+                id="rec-email"
+                name="email"
+                type="email"
+                label="E-mail"
+                autoComplete="email"
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                error={erroDoEmail}
+              />
+              <button
+                type="submit"
+                className={`btn btn--primary btn--block ${styles.enviar}`}
+                disabled={pending}
+                aria-busy={pending || undefined}
+              >
+                {pending && etapa === 'pedir' ? 'Enviando código…' : 'Enviar código'}
+              </button>
+            </form>
+            <p className={styles.nota}>
+              Não lembra o e-mail da conta? Escreva para{' '}
+              <a className={styles.contato} href={`mailto:${BRAND.supportEmail}`}>
+                {BRAND.supportEmail}
+              </a>
+            </p>
+            <p className={styles.troca}>
+              Lembrou a senha? <Link href={`/entrar?next=${encodeURIComponent(next)}`}>Entrar</Link>
+            </p>
+          </div>
         </div>
+
+        {etapa === 'redefinir' ? (
+          <div className={styles.etapa}>
+            <h1 id="nova-senha-titulo" className={`h1 ${styles.titulo}`}>
+              Crie uma nova senha
+            </h1>
+            <p id="nova-senha-destino" className={styles.apoio}>
+              Se houver uma conta com <strong>{state.email}</strong>, o código de seis dígitos chega nesse e-mail.
+            </p>
+            {state.codigoSimulado ? (
+              <p className={`notice ${styles.previa}`} role="status">
+                Nesta prévia, nenhum e-mail é enviado. Use o código <strong>{emGrupos(state.codigoSimulado)}</strong>.
+              </p>
+            ) : (
+              <p className={`notice ${styles.previa}`} role="status">
+                Nesta prévia, nenhum e-mail é enviado e o código não aparece na tela.
+              </p>
+            )}
+            <form onSubmit={salvarSenha} aria-labelledby="nova-senha-titulo" noValidate>
+              <input type="hidden" name="verificacaoId" value={state.verificacaoId ?? ''} />
+              <input type="hidden" name="next" value={next} />
+              <CampoCodigo
+                id="rec-codigo"
+                valor={codigo}
+                aoMudar={(valor) => {
+                  setCodigo(valor);
+                  setCodigoMexido(true);
+                  if (codigoErro) setCodigoErro(undefined);
+                }}
+                erro={erroDoCodigo}
+                descritoPor="nova-senha-destino nova-senha-nota"
+                entradaRef={codigoRef}
+              />
+              <p id="nova-senha-nota" className={styles.nota}>
+                O código vale por {validadeMinutos} minutos. Não compartilhe com ninguém.
+              </p>
+              <div className={styles.senhaNova}>
+                <CampoSenha
+                  id="rec-senha"
+                  name="password"
+                  label="Nova senha"
+                  autoComplete="new-password"
+                  hint="Use pelo menos 8 caracteres, com letras e números."
+                  error={erroDaSenha}
+                />
+              </div>
+              {state.aviso ? (
+                <p className={styles.aviso} role="status">
+                  {state.aviso}
+                </p>
+              ) : null}
+              <button
+                type="submit"
+                className={`btn btn--primary btn--block ${styles.enviarCodigo}`}
+                disabled={pending}
+                aria-busy={pending || undefined}
+              >
+                {pending && ultimaAcao.current === 'redefinir' ? 'Salvando…' : 'Salvar nova senha'}
+              </button>
+            </form>
+            <div className={styles.acoes}>
+              <button
+                type="button"
+                className={styles.textoBotao}
+                disabled={pending || segundosReenvio > 0}
+                onClick={() => acaoDoCodigo('reenviar')}
+              >
+                {segundosReenvio > 0 ? `Reenviar código em ${segundosReenvio} s` : 'Reenviar código'}
+              </button>
+              <button type="button" className={styles.textoBotao} disabled={pending} onClick={() => acaoDoCodigo('corrigir')}>
+                Usar outro e-mail
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>
   );
@@ -354,6 +530,8 @@ export function RegisterForm({ next }: { next: string }) {
   const [clientErrors, setClientErrors] = useState<FieldErrors>({});
   const [codigo, setCodigo] = useState('');
   const [codigoErro, setCodigoErro] = useState<string | undefined>();
+  // A recusa do servidor vale para o código enviado: some quando a pessoa começa a digitar outro.
+  const [codigoMexido, setCodigoMexido] = useState(false);
   const [prazoReenvio, setPrazoReenvio] = useState(0);
   const [agora, setAgora] = useState(0);
   const codigoRef = useRef<HTMLInputElement>(null);
@@ -384,6 +562,7 @@ export function RegisterForm({ next }: { next: string }) {
   // e tentativa recusada recomeçam com as casas vazias; um reenvio recusado mantém o que já foi digitado.
   useEffect(() => {
     if (state.etapa !== 'verificar') return;
+    setCodigoMexido(false);
     if (!(ultimaAcao.current === 'reenviar' && state.error)) setCodigo('');
     codigoRef.current?.focus();
   }, [state]);
@@ -523,9 +702,10 @@ export function RegisterForm({ next }: { next: string }) {
                 valor={codigo}
                 aoMudar={(valor) => {
                   setCodigo(valor);
+                  setCodigoMexido(true);
                   if (codigoErro) setCodigoErro(undefined);
                 }}
-                erro={codigoErro ?? state.error}
+                erro={codigoErro ?? (codigoMexido ? undefined : state.error)}
                 descritoPor="verificacao-destino verificacao-nota"
                 entradaRef={codigoRef}
               />

@@ -98,7 +98,7 @@ export function replyFor(message: string, ctx: BentoContext): BentoReply {
     case 'humano':
       return {
         intent,
-        text: 'Posso encaminhar você para a equipe. Escolha o canal que preferir.',
+        text: 'Posso encaminhar você para a equipe. Na página de ajuda, sua mensagem recebe um protocolo e a resposta fica guardada lá.',
         expression: 'neutro',
         actions: [{ label: 'Fale conosco', href: '/ajuda#contato' }],
         needsStoreData: false,

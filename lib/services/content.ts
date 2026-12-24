@@ -444,9 +444,9 @@ export async function createContentJob(
   now: Date = new Date(),
 ): Promise<Result<{ jobId: string; status: ContentJobStatus; warnings: string[] }>> {
   const channels = [...new Set(input.channels)];
-  if (channels.length === 0) return { ok: false, error: 'Escolha pelo menos um canal.' };
-  if (!channels.every(isContentChannel)) return { ok: false, error: 'Canal inválido.' };
-  if (!isContentFormat(input.format)) return { ok: false, error: 'Escolha um formato.' };
+  if (channels.length === 0) return { ok: false, error: 'Escolha pelo menos um canal.', field: 'canais' };
+  if (!channels.every(isContentChannel)) return { ok: false, error: 'Canal inválido.', field: 'canais' };
+  if (!isContentFormat(input.format)) return { ok: false, error: 'Escolha um formato.', field: 'formato' };
   const format = input.format;
   const origem = input.origem ?? 'produto';
   if (!isOrigem(origem)) return { ok: false, error: 'Escolha a origem: produto ou campanha.', field: 'origem' };
@@ -467,8 +467,8 @@ export async function createContentJob(
     }
     const product = s.products.find((p) => p.id === productId);
     if (!product) return { ok: false, error: 'Escolha um produto da lista.', field: 'produto' };
-    if (product.status === 'arquivado') return { ok: false, error: 'Produto arquivado não pode gerar conteúdo. Escolha um produto publicado.' };
-    if (product.status !== 'publicado') return { ok: false, error: 'Só produtos publicados geram conteúdo.' };
+    if (product.status === 'arquivado') return { ok: false, error: 'Peça arquivada não gera conteúdo. Escolha uma peça publicada.', field: 'produto' };
+    if (product.status !== 'publicado') return { ok: false, error: 'Só peças publicadas geram conteúdo.', field: 'produto' };
     const at = now.toISOString();
     const job: ContentJob = {
       id: newId('job'),

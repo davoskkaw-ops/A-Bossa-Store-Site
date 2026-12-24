@@ -221,6 +221,8 @@ export interface EmailVerificationRecord {
   attempts: number;
   /** Usado para validar, ou substituído por reenvio ou correção de e-mail. Não vale mais depois disso. */
   usedAt?: string;
+  /** Para que o código serve. Ausente: cadastro. Um código de uma finalidade não vale na outra. */
+  finalidade?: 'cadastro' | 'recuperacao';
 }
 
 export type PaymentMethod = 'pix' | 'cartao';
