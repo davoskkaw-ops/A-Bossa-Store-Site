@@ -1,5 +1,5 @@
 // Listas do painel: o que cada filtro procura, a ordem e o tamanho da página. Funções puras; a tela lê o endereço e mostra a fatia.
-import type { FinanceEntry } from '@/lib/data/types';
+import type { Exchange, FinanceEntry, SupportMessage } from '@/lib/data/types';
 import { contemPalavras } from '@/lib/domain/busca';
 import { DIVERGENCIA_LABEL, type Divergencia, type TipoDivergencia } from '@/lib/domain/finance';
 import { filtrarLista, type ListaFiltrada } from '@/lib/domain/listas';
@@ -19,6 +19,9 @@ interface FiltroComPeriodo extends Filtro {
   dias?: number;
   agora: Date;
 }
+
+/** Quem procura um pedido digita o número com ou sem #. */
+const semCerquilha = (q = ''): string => q.replace(/^#/, '');
 
 // ---------------------------------------------------------------- Financeiro
 
@@ -48,6 +51,41 @@ export const MOTIVOS_DE_DIVERGENCIA = Object.keys(DIVERGENCIA_LABEL) as TipoDive
 export const nomeDoMotivo = (tipo: TipoDivergencia): string => MOTIVO_CURTO[tipo] ?? DIVERGENCIA_LABEL[tipo];
 
 export function filtrarDivergencias(divergencias: readonly Divergencia[], f: Filtro & { motivo?: TipoDivergencia | '' }): ListaFiltrada<Divergencia> {
-  const q = (f.q ?? '').replace(/^#/, '');
-  return filtrarLista(divergencias, (d) => (!f.motivo || d.tipo === f.motivo) && contemPalavras(`${d.number} ${d.texto}`, q), f.pagina, EM_TABELA);
+  return filtrarLista(divergencias, (d) => (!f.motivo || d.tipo === f.motivo) && contemPalavras(`${d.number} ${d.texto}`, semCerquilha(f.q)), f.pagina, EM_TABELA);
+}
+
+// ---------------------------------------------------------------- Atendimento
+
+/** Sem resposta primeiro, da mais antiga para a mais nova; depois as respondidas, da mais nova para a mais antiga. */
+export function filtrarMensagens(
+  mensagens: readonly SupportMessage[],
+  numeroDoPedido: Record<string, number>,
+  f: FiltroComPeriodo & { soAbertas: boolean; tema?: SupportMessage['tema'] | '' },
+): ListaFiltrada<SupportMessage> {
+  const abertas = mensagens.filter((m) => m.status === 'aberta').sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const respondidas = f.soAbertas ? [] : mensagens.filter((m) => m.status !== 'aberta').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return filtrarLista(
+    [...abertas, ...respondidas],
+    (m) =>
+      (!f.tema || m.tema === f.tema) &&
+      dentroDosDias(m.createdAt, f.dias, f.agora) &&
+      contemPalavras([m.customerName, m.protocolo, m.orderId && numeroDoPedido[m.orderId], m.body].filter(Boolean).join(' '), semCerquilha(f.q)),
+    f.pagina,
+    EM_CARTOES,
+  );
+}
+
+export function filtrarProtocolos<T extends { t: Exchange; cliente?: string; numero?: number; item?: { name: string; optionsLabel: string } }>(
+  linhas: readonly T[],
+  f: FiltroComPeriodo & { tipo?: NonNullable<Exchange['kind']> | '' },
+): ListaFiltrada<T> {
+  return filtrarLista(
+    linhas,
+    ({ t, cliente, numero, item }) =>
+      (!f.tipo || (t.kind ?? 'troca') === f.tipo) &&
+      dentroDosDias(t.createdAt, f.dias, f.agora) &&
+      contemPalavras([cliente, numero, t.protocolo, t.sku, item?.name, item?.optionsLabel, t.motivo].filter(Boolean).join(' '), semCerquilha(f.q)),
+    f.pagina,
+    EM_CARTOES,
+  );
 }
