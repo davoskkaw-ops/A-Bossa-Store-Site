@@ -380,63 +380,6 @@
   }
 }
 
-/* Carregando: a frase só aparece se a espera passar de um instante, para a tela não piscar. */
-.carregando {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 20px;
-  min-height: calc(100svh - var(--header-h));
-  padding: 24px var(--gutter);
-  color: var(--cafe);
-  animation: surgir 0.24s var(--ease) 0.18s both;
-}
-
-.carregando p {
-  margin: 0;
-  font-size: 16px;
-}
-
-.linhaEspera {
-  position: relative;
-  overflow: hidden;
-  width: 120px;
-  height: 1px;
-  background: var(--linha);
-}
-
-.linhaEspera::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--cafe);
-  transform: translateX(-100%);
-  animation: correr 1.2s var(--ease) infinite;
-}
-
-@keyframes surgir {
-  from {
-    opacity: 0;
-  }
-}
-
-@keyframes correr {
-  to {
-    transform: translateX(100%);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .carregando {
-    animation: none;
-  }
-
-  .linhaEspera::after {
-    animation: none;
-    transform: scaleX(0.4);
-  }
-}
-
 /* Histórico de atendimento da própria pessoa: protocolo, assunto, texto e a resposta da equipe. */
 .mensagens {
   display: grid;

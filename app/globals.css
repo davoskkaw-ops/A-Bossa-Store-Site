@@ -938,3 +938,55 @@ textarea {
   text-transform: uppercase;
   color: rgba(86, 64, 54, 0.6);
 }
+
+/* Espera entre as seções da loja. Fica aqui, e não em um CSS Module: a folha própria entra na tela antes do aviso,
+   o Next toma essa folha como início do conteúdo e deixa de levar a página nova ao topo.
+   A frase só aparece se a espera passar de um instante, para a tela não piscar. */
+.loja-espera {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 20px;
+  min-height: calc(100svh - var(--header-h));
+  padding: 24px var(--gutter);
+  color: var(--cafe);
+  animation: loja-espera-surge 0.24s var(--ease) 0.18s both;
+}
+.loja-espera p {
+  margin: 0;
+  font-size: 16px;
+}
+.loja-espera__linha {
+  position: relative;
+  overflow: hidden;
+  width: 120px;
+  height: 1px;
+  background: var(--linha);
+}
+.loja-espera__linha::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--cafe);
+  transform: translateX(-100%);
+  animation: loja-espera-corre 1.2s var(--ease) infinite;
+}
+@keyframes loja-espera-surge {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes loja-espera-corre {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loja-espera {
+    animation: none;
+  }
+  .loja-espera__linha::after {
+    animation: none;
+    transform: scaleX(0.4);
+  }
+}
