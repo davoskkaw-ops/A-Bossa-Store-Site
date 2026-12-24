@@ -9,8 +9,8 @@
   --passo: 0.8;
   /* Largura máxima do blazer: em retrato, a largura limita a peça e deixa ar dos dois lados. */
   --larg-max: 60vw;
-  /* Parte do espaço livre que fica acima da peça. */
-  --k: 0.36;
+  /* Parte do espaço livre que fica acima da peça: a gola fica pouco abaixo da assinatura e a sobra vai para a base. */
+  --k: 0.1;
   /* Blazer (recorte 1200 × 1441): 74% da altura útil quando a largura permite. */
   --base-h: min(calc(var(--palco) * 0.74), calc(var(--larg-max) * 1.2008));
   --livre: calc(var(--palco) - var(--base-h));
