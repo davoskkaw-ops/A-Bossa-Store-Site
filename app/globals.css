@@ -835,6 +835,18 @@ textarea {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* No toque, cada link tem 44 px de altura; o respiro da lista passa para dentro do alvo. */
+@media (max-width: 719px), (pointer: coarse) {
+  .site-footer__list {
+    gap: 0;
+  }
+  .site-footer__list a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .site-footer__pay {
   display: flex;
   flex-wrap: wrap;
