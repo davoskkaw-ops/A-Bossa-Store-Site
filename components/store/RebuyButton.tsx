@@ -12,7 +12,7 @@ const ROTULO_AVISO: Record<AvisoCompra['motivo'], string> = {
   indisponivel: 'Fora de venda',
   esgotado: 'Esgotado',
   parcial: 'Quantidade reduzida',
-  preco_alterado: 'Preço mudou',
+  preco_alterado: 'Preço atualizado',
 };
 
 export function RebuyButton({ orderId }: { orderId: string }) {

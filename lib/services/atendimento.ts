@@ -238,7 +238,7 @@ export function planejarCompraNovamente(state: StoreState, order: Pick<Order, 'i
         sku: item.sku,
         nome,
         motivo: 'preco_alterado',
-        detalhe: `Preço atual diferente do pedido anterior (${item.unitPriceCents} → ${produto.priceCents} centavos).`,
+        detalhe: `O preço mudou de ${formatBRL(item.unitPriceCents)} para ${formatBRL(produto.priceCents)}.`,
       });
     }
     const disponivel = availableOf(variante);
