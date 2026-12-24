@@ -232,7 +232,8 @@
   }
 
   .faixaLink {
-    min-height: 32px;
+    /* Alvo de 44 px que ocupa 32 px na composição: o bloco de texto não muda de lugar. */
+    margin-block: -6px;
     font-size: clamp(13px, 1.05vw, 16px);
   }
 }
@@ -686,6 +687,13 @@
   line-height: 1.2;
   letter-spacing: -0.01em;
   color: var(--cafe);
+}
+
+/* Nome que abre a linha: alvo de 44 px, também sem mudar a altura do texto. */
+button.linhaNome {
+  position: relative;
+  min-height: 44px;
+  margin-block: -11px;
   cursor: pointer;
 }
 
@@ -773,15 +781,14 @@
 .cores {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-left: -8px;
+  margin-left: -10px;
 }
 
 .cor {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -929,7 +936,12 @@
 }
 
 .textoBotao {
+  /* Alvo de 44 x 44 px sem aumentar a linha de texto. */
+  min-width: 44px;
+  min-height: 44px;
+  margin-block: -8px;
   padding: 0;
+  text-align: left;
   border: 0;
   background: none;
   font-size: 14px;
@@ -937,7 +949,6 @@
   text-decoration: underline;
   text-underline-offset: 4px;
   cursor: pointer;
-  min-height: 32px;
 }
 
 /* Celular em pé: o nome da cor fica na linha das amostras, para miniatura, nome, preço e tamanhos caberem juntos.
@@ -1068,10 +1079,6 @@
   .acao > .total + .botao {
     grid-column: 1 / -1;
     padding-inline: 20px;
-  }
-
-  .tamanho {
-    height: 40px;
   }
 }
 
