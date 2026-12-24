@@ -204,6 +204,17 @@ export interface CustomerPreferences {
   frequencia: 'semanal' | 'mensal';
 }
 
+/** Verificação em duas etapas de uma conta interna. Nada daqui sai do servidor. */
+export interface TwoFactor {
+  /** Segredo do aplicativo autenticador, em Base32. */
+  secret: string;
+  enabledAt: string;
+  /** Passo (30 segundos) do último código aceito: ele não vale de novo. */
+  lastStep: number;
+  /** Hash de cada código de recuperação ainda não usado. */
+  recoveryHashes: string[];
+}
+
 export interface UserAccount {
   id: string;
   name: string;
@@ -216,6 +227,8 @@ export interface UserAccount {
   addresses: Address[];
   /** Preferências de canal e de alerta. Ausente = padrão (ver lib/domain/preferences.ts). */
   preferences?: CustomerPreferences;
+  /** Verificação em duas etapas (contas internas). Ausente = desligada. */
+  twoFactor?: TwoFactor;
   createdAt: string;
   /** Conta desativada: não entra e nenhuma sessão vale, mas os dados são mantidos. */
   disabledAt?: string;
@@ -227,6 +240,10 @@ export interface SessionRecord {
   userId: string;
   createdAt: string;
   revokedAt?: string;
+  /** Quando a sessão passou pela verificação em duas etapas. Ausente = entrou só com a senha. */
+  verifiedAt?: string;
+  /** Segredo mostrado na tela de ligar ou trocar o aplicativo, ainda sem confirmação. Vale só nesta sessão. */
+  twoFactorSetup?: { secret: string; createdAt: string };
 }
 
 /**

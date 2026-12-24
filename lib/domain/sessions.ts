@@ -7,8 +7,13 @@ export const INTERNAL_SESSION_TTL_SECONDS = 60 * 60 * 8;
 
 const INTERNAL_ROLES: Role[] = ['gestao', 'expedicao', 'estudio'];
 
+/** Conta da equipe: tem pelo menos um papel interno. */
+export function isInternalAccount(roles: Role[]): boolean {
+  return roles.some((r) => INTERNAL_ROLES.includes(r));
+}
+
 export function sessionTtlSeconds(roles: Role[]): number {
-  return roles.some((r) => INTERNAL_ROLES.includes(r)) ? INTERNAL_SESSION_TTL_SECONDS : CLIENT_SESSION_TTL_SECONDS;
+  return isInternalAccount(roles) ? INTERNAL_SESSION_TTL_SECONDS : CLIENT_SESSION_TTL_SECONDS;
 }
 
 export function isAccountActive(user: Pick<UserAccount, 'disabledAt'>): boolean {
@@ -34,11 +39,11 @@ export function revokeSession(sessions: SessionRecord[], sid: string, userId: st
   return true;
 }
 
-/** Revoga todas as sessões ativas do usuário. Retorna quantas foram encerradas. */
-export function revokeAllSessions(sessions: SessionRecord[], userId: string, nowIso: string): number {
+/** Revoga todas as sessões ativas do usuário, menos a indicada em `exceptSid`. Retorna quantas foram encerradas. */
+export function revokeAllSessions(sessions: SessionRecord[], userId: string, nowIso: string, exceptSid?: string): number {
   let count = 0;
   for (const s of sessions) {
-    if (s.userId === userId && !s.revokedAt) {
+    if (s.userId === userId && !s.revokedAt && s.id !== exceptSid) {
       s.revokedAt = nowIso;
       count++;
     }

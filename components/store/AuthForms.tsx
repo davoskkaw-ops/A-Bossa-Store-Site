@@ -41,7 +41,7 @@ function IconeOlho({ riscado }: { riscado: boolean }) {
 }
 
 /** Senha com o rótulo dentro do campo e o botão de mostrar ou ocultar à direita, dentro do mesmo campo. */
-function CampoSenha({
+export function CampoSenha({
   id,
   name,
   label,
@@ -465,7 +465,7 @@ export function RecoverForm({ next }: { next: string }) {
  * Código de seis dígitos. Um único campo de verdade (aceita colagem com espaços ou hífen, teclado numérico e o
  * preenchimento automático do aparelho) fica sobre seis casas que mostram os números e a posição do foco.
  */
-function CampoCodigo({
+export function CampoCodigo({
   id,
   valor,
   aoMudar,

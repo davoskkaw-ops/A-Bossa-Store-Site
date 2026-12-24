@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { listActiveSessions } from '@/lib/domain/sessions';
+import { isInternalAccount, listActiveSessions } from '@/lib/domain/sessions';
 import { NameForm, PasswordForm } from '@/components/store/AccountForms';
 import { SessionsPanel } from '@/components/store/SessionsPanel';
 import { PreferencesForm } from '@/components/store/PreferencesForm';
@@ -28,6 +29,19 @@ export default async function DadosPage() {
       <div className={styles.secao}>
         <PasswordForm />
       </div>
+      {account && isInternalAccount(account.roles) ? (
+        <div className={styles.secao}>
+          <h2 className="h3">Verificação em duas etapas</h2>
+          <p className={styles.texto}>
+            {account.twoFactor
+              ? 'Ligada. A entrada pede a senha e um código do aplicativo autenticador.'
+              : 'Desligada. Com ela, a entrada pede também um código do aplicativo autenticador.'}
+          </p>
+          <Link href="/verificacao?next=/conta/dados" className={styles.link}>
+            {account.twoFactor ? 'Trocar o aplicativo ou gerar códigos' : 'Ligar a verificação'}
+          </Link>
+        </div>
+      ) : null}
       <div className={styles.secao}>
         <SessionsPanel
           sessions={sessions.map((s) => ({ id: s.id, createdAt: s.createdAt }))}
