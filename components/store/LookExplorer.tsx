@@ -20,6 +20,16 @@ import { enquadramentoDaTela, pontoNoPalco, transformDoEnquadramento } from '@/l
 import type { Enquadramento } from '@/lib/data/types';
 import { swatchFor } from './labels';
 import {
+  SELECAO_VAZIA,
+  escolherNaPeca,
+  esgotado,
+  incluirPeca,
+  pecaDaAcao,
+  retirarPeca,
+  tocarPeca,
+  type SelecaoDoLook,
+} from './look-selecao';
+import {
   colorsOf,
   findVariant,
   missingChoice,
@@ -101,10 +111,6 @@ function posicaoDe(d: number): 'centro' | 'esq' | 'dir' | 'fora-esq' | 'fora-dir
   return d < 0 ? 'fora-esq' : 'fora-dir';
 }
 
-function esgotado(p: ProductView): boolean {
-  return p.variants.every((v) => v.available <= 0);
-}
-
 function IconeMais() {
   return (
     <svg viewBox="0 0 14 14" aria-hidden="true">
@@ -127,9 +133,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const [indice, setIndice] = useState(() => (looks.length >= 3 ? 1 : 0));
   const [aberto, setAberto] = useState(false);
   const [expandido, setExpandido] = useState(false);
-  const [emEdicao, setEmEdicao] = useState<number | null>(null);
-  const [incluidas, setIncluidas] = useState<number[]>([]);
-  const [selecoes, setSelecoes] = useState<Record<number, Selection>>({});
+  const [selecao, setSelecao] = useState<SelecaoDoLook>(SELECAO_VAZIA);
+  const { emEdicao, incluidas, selecoes } = selecao;
   const [aviso, setAviso] = useState<Aviso>(null);
   const estreita = useEstreita();
 
@@ -177,25 +182,24 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     if (i < 0 || i >= looks.length || i === indice) return;
     setIndice(i);
     // A seleção temporária do look anterior sai. A sacola continua como está.
-    setSelecoes({});
-    setIncluidas([]);
-    setEmEdicao(null);
+    setSelecao(SELECAO_VAZIA);
     setAviso(null);
     setAberto(false);
     setExpandido(false);
     ultimaMarca.current = null;
   }
 
-  /** Abre a peça no painel: ela passa a ser a linha em edição e entra na seleção. As outras não mudam. */
-  function editar(n: number, viaMarca: boolean) {
+  /**
+   * Abre a peça no painel como linha em edição. "+" inclui; o número e o nome só incluem quando abrem o painel.
+   * As outras linhas não mudam.
+   */
+  function editar(n: number, via: 'marca' | 'nome' | 'mais') {
     const h = look.hotspots.find((x) => x.n === n);
     if (!h) return;
-    if (viaMarca) ultimaMarca.current = n;
+    if (via === 'marca') ultimaMarca.current = n;
     else if (ultimaMarca.current === null) ultimaMarca.current = n;
     setAviso(null);
-    setEmEdicao(n);
-    if (!esgotado(h.product)) setIncluidas((atual) => (atual.includes(n) ? atual : [...atual, n]));
-    setSelecoes((atual) => (atual[n] ? atual : { ...atual, [n]: selecaoComOpcoesUnicas(h.product) }));
+    setSelecao((atual) => (via === 'mais' ? incluirPeca(atual, h) : tocarPeca(atual, h, aberto)));
     if (!aberto) {
       setAberto(true);
       if (estreita) {
@@ -204,24 +208,23 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
         secao.current?.scrollIntoView({ block: 'start', behavior: reduzido ? 'auto' : 'smooth' });
       }
       focarTitulo();
+    } else if (via === 'nome') {
+      // O botão do nome dá lugar às opções: o foco fica na linha que abriu.
+      window.requestAnimationFrame(() => linhas.current[n]?.focus({ preventScroll: true }));
     }
   }
 
   function alternarInclusao(n: number) {
     setAviso(null);
     if (incluidas.includes(n)) {
-      const restantes = incluidas.filter((x) => x !== n);
-      setIncluidas(restantes);
-      // A linha desmarcada recolhe; a edição volta para a última peça que continua na seleção.
-      if (emEdicao === n) setEmEdicao(restantes.length > 0 ? restantes[restantes.length - 1] : null);
+      setSelecao((atual) => retirarPeca(atual, n));
       return;
     }
-    editar(n, false);
+    editar(n, 'mais');
   }
 
   function escolher(h: LookHotspotView, proxima: Selection, nota?: string) {
-    setSelecoes((atual) => ({ ...atual, [h.n]: proxima }));
-    setIncluidas((atual) => (atual.includes(h.n) ? atual : [...atual, h.n]));
+    setSelecao((atual) => escolherNaPeca(atual, h.n, proxima));
     setAviso(nota ? { tom: 'alerta', texto: nota } : null);
   }
 
@@ -235,13 +238,13 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
       const sel = selDe(h);
       const falta = missingChoice(h.product, sel);
       if (falta) {
-        setEmEdicao(h.n);
+        setSelecao((atual) => tocarPeca(atual, h, true));
         setAviso({ tom: 'alerta', texto: `Escolha ${FALTA[falta]} de ${h.product.name}.` });
         return;
       }
       const v = findVariant(h.product, sel);
       if (!v || v.available <= 0) {
-        setEmEdicao(h.n);
+        setSelecao((atual) => tocarPeca(atual, h, true));
         setAviso({ tom: 'erro', texto: `${h.product.name}: esta combinação está esgotada. Escolha outra.` });
         return;
       }
@@ -371,7 +374,10 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
   const incluidasNoLook = look.hotspots.filter((h) => incluidas.includes(h.n));
   const total = incluidasNoLook.reduce((soma, h) => soma + h.product.priceCents, 0);
   const tudoNaSacola = incluidasNoLook.length > 0 && incluidasNoLook.every((h) => naSacola(h));
-  const linhaDaAcao = emEdicao ?? incluidasNoLook[incluidasNoLook.length - 1]?.n ?? look.hotspots[0]?.n ?? 1;
+  // Com outra peça aberta só para consulta, o total diz o que o botão vai adicionar.
+  const consultando = emEdicao !== null && !incluidas.includes(emEdicao);
+  const mostrarTotal = incluidasNoLook.length > 1 || (consultando && incluidasNoLook.length === 1);
+  const linhaDaAcao = pecaDaAcao(selecao, look.hotspots.map((h) => h.n));
   const ordemDaAcao = Math.max(0, look.hotspots.findIndex((h) => h.n === linhaDaAcao)) * 2 + 1;
 
   return (
@@ -442,7 +448,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                           onClick={(e) => {
                             // Depois de um arrasto, o clique do ponteiro não abre a peça. Enter e Espaço (detail 0) sempre abrem.
                             if (e.detail > 0 && arrastou.current) return;
-                            editar(h.n, true);
+                            editar(h.n, 'marca');
                           }}
                         >
                           <span className={styles.marcaPonto} aria-hidden="true">
@@ -530,6 +536,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                       }}
                       className={styles.linha}
                       role="group"
+                      tabIndex={-1}
                       aria-label={`${h.n}, ${p.name}`}
                       data-edicao={emLinha ? 'true' : 'false'}
                       data-primeira={k === 0 ? 'true' : 'false'}
@@ -540,8 +547,8 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                       </span>
 
                       <div className={styles.linhaCorpo}>
-                        {incluida && !emLinha ? (
-                          <button type="button" className={styles.linhaNome} onClick={() => editar(h.n, false)}>
+                        {!emLinha ? (
+                          <button type="button" className={styles.linhaNome} onClick={() => editar(h.n, 'nome')}>
                             {rotulo}
                           </button>
                         ) : (
@@ -661,9 +668,11 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
                 })}
 
                 <div className={styles.acao} style={{ ['--ordem' as string]: ordemDaAcao } as CSSProperties}>
-                  {incluidasNoLook.length > 1 ? (
+                  {mostrarTotal ? (
                     <p className={styles.total}>
-                      <span>Total · {incluidasNoLook.length} peças</span>
+                      <span>
+                        Total · {incluidasNoLook.length} {incluidasNoLook.length === 1 ? 'peça' : 'peças'}
+                      </span>
                       <strong>{formatBRL(total)}</strong>
                     </p>
                   ) : null}
