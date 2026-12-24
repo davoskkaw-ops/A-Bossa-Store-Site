@@ -302,6 +302,11 @@
   }
 }
 .verTodos,
+.quisDizer {
+  margin: 4px 0 0;
+  font-size: 15px;
+  color: var(--cacau);
+}
 .discreto {
   display: inline-flex;
   align-items: center;

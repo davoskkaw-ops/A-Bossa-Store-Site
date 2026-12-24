@@ -5,7 +5,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SearchIcon } from '@/components/site/Icons';
-import { atalhoDaCategoria, atalhosProximos, type Atalho } from '@/components/site/busca-atalhos';
+import { atalhoDaCategoria, atalhoDoTermo, atalhosProximos, type Atalho } from '@/components/site/busca-atalhos';
 import s from '@/components/site/busca.module.css';
 import { CatalogPage } from '@/components/store/CatalogPage';
 import { GradeDePecas } from '@/components/store/GradeDePecas';
@@ -13,7 +13,7 @@ import { ProductCard } from '@/components/store/ProductCard';
 import { activeFilterCount, catalogOptions, readCatalogQuery, type CatalogQuery } from '@/components/store/catalog-params';
 import { loadPublishedProducts } from '@/components/store/data';
 import { categoryLabel } from '@/components/store/labels';
-import { filterCatalog } from '@/lib/domain/catalog';
+import { correcaoDaBusca, filterCatalog } from '@/lib/domain/catalog';
 
 export const metadata: Metadata = {
   title: 'Busca',
@@ -150,6 +150,9 @@ export default async function BuscaPage({
     </div>
   );
 
+  // Parte do que foi digitado existe e parte não ("camisa de lino"): a grade aparece e a grafia certa fica à mão.
+  const correcao = query.q ? correcaoDaBusca(products, query.q) : null;
+
   return (
     <CatalogPage
       base="/busca"
@@ -158,6 +161,17 @@ export default async function BuscaPage({
       products={products}
       params={params}
       emptyExtra={semResultado}
+      aviso={
+        correcao ? (
+          <p className={s.quisDizer}>
+            Você quis dizer{' '}
+            <Link href={atalhoDoTermo(correcao).href} className={s.discreto}>
+              {correcao}
+            </Link>
+            ?
+          </p>
+        ) : null
+      }
     />
   );
 }

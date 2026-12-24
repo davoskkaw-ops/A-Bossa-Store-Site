@@ -34,6 +34,8 @@ interface CatalogPageProps {
   products: Product[];
   params: Record<string, string | string[] | undefined>;
   emptyExtra?: ReactNode;
+  /** Linha discreta entre o título e a grade, quando há peças (ex.: a grafia sugerida da busca). */
+  aviso?: ReactNode;
   /** Para onde "Voltar ao catálogo" leva quando a busca não tem resultado. */
   backHref?: string;
   /**
@@ -137,7 +139,7 @@ function Marcar({
   );
 }
 
-export function CatalogPage({ base, title, department, products, params, emptyExtra, backHref }: CatalogPageProps) {
+export function CatalogPage({ base, title, department, products, params, emptyExtra, aviso, backHref }: CatalogPageProps) {
   const query = readCatalogQuery(params);
   const options = catalogOptions(products, department);
   const results = filterCatalog(products, toCatalogFilters(query, department));
@@ -320,6 +322,8 @@ export function CatalogPage({ base, title, department, products, params, emptyEx
           </div>
         </details>
       </div>
+
+      {count > 0 ? aviso : null}
 
       {chips.length > 0 ? (
         <ul className={styles.aplicados} aria-label="Filtros aplicados">
