@@ -78,3 +78,23 @@ describe('abertura só com foto recortada (A4-07)', () => {
     }
   });
 });
+
+describe('restaurar um look devolve o enquadramento (A4-EXTRA1)', () => {
+  it('volta o enquadramento do computador e o do celular', () => {
+    const state = estadoLimpo();
+    const look = state.looks.find((l) => l.id === 'look-linho')!;
+    const entrada = { id: look.id, title: look.title, alt: look.alt, published: false, hotspots: look.hotspots };
+    salvarLook(state, {
+      ...entrada,
+      enquadramento: { scale: 1.5, offsetX: 0.1, offsetY: 0 },
+      enquadramentoMovel: { scale: 2, offsetX: 0, offsetY: 0 },
+    }, ATOR, em(1));
+    restaurarVersaoLook(state, look.id, ATOR, em(2));
+    const atual = () => state.looks.find((l) => l.id === look.id)!;
+    expect(atual().frame).toBeUndefined();
+    expect(atual().frameMobile).toBeUndefined();
+    restaurarVersaoLook(state, look.id, ATOR, em(3));
+    expect(atual().frame).toEqual({ scale: 1.5, offsetX: 0.1, offsetY: 0 });
+    expect(atual().frameMobile).toEqual({ scale: 2, offsetX: 0, offsetY: 0 });
+  });
+});

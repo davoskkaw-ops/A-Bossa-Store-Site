@@ -808,6 +808,8 @@ export function restaurarVersaoLook(state: StoreState, id: string, actor: string
   atual.title = anterior.title;
   atual.alt = anterior.alt;
   atual.hotspots = anterior.hotspots;
+  atual.frame = anterior.frame;
+  atual.frameMobile = anterior.frameMobile;
   atual.mobileChecked = anterior.mobileChecked;
   atual.published = anterior.published && avisos.length === 0 && !semConferencia;
   auditar(
