@@ -1,18 +1,23 @@
 'use client';
 
-// Pedido de troca parcial de um pedido entregue (C-02, C-12). Quantidade máxima calculada no servidor.
-import { useActionState, useEffect, useRef, useState } from 'react';
-import { solicitarTrocaAction, type AccountState } from '@/app/actions/conta';
+// Pedido de troca ou devolução de parte de um pedido entregue (C-02, C-12). O máximo de cada peça e o valor a devolver
+// vêm calculados do servidor, que confere tudo de novo ao receber.
+import { useEffect, useRef, useState } from 'react';
+import { solicitarTrocaAction } from '@/app/actions/conta';
+import { TIPO_PROTOCOLO, type TipoDeProtocolo } from '@/lib/domain/atendimento';
+import { formatBRL } from '@/lib/domain/money';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { focoDaMiniatura, PROPORCAO_MINIATURA } from '@/components/cart/miniatura';
 import { SelectField, TextField } from './Field';
-import { enviarSemLimpar } from './conta-envio';
+import { useEnvioComAnexo } from './conta-envio';
 import styles from './conta.module.css';
 
 export interface ItemTrocavel {
   sku: string;
   nome: string;
   maximo: number;
+  /** Valor a devolver para 1, 2, 3... unidades, na ordem. */
+  devolucaoCents: number[];
   /** Cor e tamanho comprados, para distinguir duas variações da mesma peça. */
   opcoes?: string;
   /** Fotografia da peça na cor comprada (caminho-base). */
@@ -20,27 +25,59 @@ export interface ItemTrocavel {
 }
 
 export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemTrocavel[] }) {
-  const [state, formAction, pending] = useActionState<AccountState, FormData>(solicitarTrocaAction, {});
+  const { state, pending, aoEnviar, aoEscolherAnexo, erroDoAnexo } = useEnvioComAnexo(solicitarTrocaAction);
+  const [tipo, setTipo] = useState<TipoDeProtocolo>('troca');
   const [sku, setSku] = useState(itens[0]?.sku ?? '');
+  const [qty, setQty] = useState('1');
   const [motivo, setMotivo] = useState('');
   const item = itens.find((i) => i.sku === sku) ?? itens[0];
+  const valor = item?.devolucaoCents[Number(qty) - 1];
 
   const anexo = useRef<HTMLInputElement>(null);
+  const resposta = useRef<HTMLParagraphElement>(null);
 
-  // Troca registrada: motivo e anexo voltam vazios. Com erro, o que foi preenchido continua nos campos.
+  // Pedido registrado: motivo e anexo voltam vazios. Com erro, o que foi preenchido continua nos campos.
   useEffect(() => {
     if (!state.ok) return;
     setMotivo('');
+    setQty('1');
     if (anexo.current) anexo.current.value = '';
+    // Era a última peça: o formulário deu lugar à resposta, e é para ela que a pessoa vai.
+    resposta.current?.focus();
   }, [state]);
 
+  if (itens.length === 0) {
+    return (
+      <>
+        <h2 className="h3">Trocar ou devolver uma peça</h2>
+        <p ref={resposta} tabIndex={-1} className={state.ok ? styles.mensagem : styles.texto}>
+          {state.ok ? state.message : 'Todas as peças deste pedido já têm protocolo.'}
+        </p>
+      </>
+    );
+  }
+
   return (
-    <form action={formAction} onSubmit={enviarSemLimpar(formAction)} className={styles.formulario} aria-labelledby="titulo-troca" noValidate>
+    <form onSubmit={aoEnviar} className={styles.formulario} aria-labelledby="titulo-troca" noValidate>
       <h2 id="titulo-troca" className="h3">
-        Pedir troca de uma peça
+        Trocar ou devolver uma peça
       </h2>
-      <p className={styles.texto}>Você pode trocar parte do pedido. Depois, acompanhe a resposta da equipe pelo protocolo.</p>
+      <p className={styles.texto}>Pode ser só parte do pedido. Depois, acompanhe a resposta da equipe pelo protocolo.</p>
       <input type="hidden" name="orderId" value={orderId} />
+      <fieldset className={styles.grupo} aria-describedby={state.errors?.kind ? 'troca-tipo-erro' : undefined}>
+        <legend>O que você quer fazer?</legend>
+        {(['troca', 'devolucao'] as const).map((t) => (
+          <label key={t} className={styles.marcar}>
+            <input type="radio" name="kind" value={t} checked={tipo === t} onChange={() => setTipo(t)} />
+            {t === 'troca' ? 'Trocar a peça por outra cor ou tamanho' : 'Devolver a peça e receber o valor'}
+          </label>
+        ))}
+        {state.errors?.kind ? (
+          <p id="troca-tipo-erro" className="field-error" role="alert">
+            {state.errors.kind}
+          </p>
+        ) : null}
+      </fieldset>
       <div className={styles.trocaPeca}>
         <FotoPeca
           src={item?.src}
@@ -56,7 +93,10 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
             name="sku"
             label="Peça"
             value={item?.sku ?? ''}
-            onChange={(e) => setSku(e.target.value)}
+            onChange={(e) => {
+              setSku(e.target.value);
+              setQty('1');
+            }}
             error={state.errors?.sku ?? state.errors?.pedido}
           >
             {itens.map((i) => (
@@ -67,7 +107,6 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
             ))}
           </SelectField>
           <TextField
-            key={item?.sku}
             id="troca-qty"
             name="qty"
             label="Quantidade"
@@ -76,14 +115,23 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
             inputMode="numeric"
             min={1}
             max={item?.maximo}
-            defaultValue={1}
+            value={qty}
+            onChange={(e) => setQty(e.target.value)}
             error={state.errors?.qty}
           />
         </div>
       </div>
+      <div aria-live="polite">
+        {tipo === 'devolucao' && valor !== undefined ? (
+          <p className={styles.valorADevolver}>
+            <strong>Valor a devolver: {formatBRL(valor)}</strong>
+            <span>É o preço pago na peça, já com o desconto do pedido. A equipe confirma o valor e informa sobre o frete na resposta.</span>
+          </p>
+        ) : null}
+      </div>
       <div className={styles.area}>
         <label htmlFor="troca-motivo" className={styles.rotulo}>
-          Motivo
+          {tipo === 'troca' ? 'Motivo, com a cor ou o tamanho que você quer' : 'Motivo'}
         </label>
         <textarea
           id="troca-motivo"
@@ -113,21 +161,22 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
           type="file"
           accept=".pdf,.jpg,.jpeg,.png,.webp"
           className={styles.arquivo}
-          aria-invalid={state.errors?.attachment ? true : undefined}
-          aria-describedby={state.errors?.attachment ? 'troca-anexo-erro' : undefined}
+          onChange={(e) => aoEscolherAnexo(e.target.files?.[0])}
+          aria-invalid={erroDoAnexo ? true : undefined}
+          aria-describedby={erroDoAnexo ? 'troca-anexo-erro' : undefined}
         />
-        {state.errors?.attachment ? (
+        {erroDoAnexo ? (
           <p id="troca-anexo-erro" className="field-error" role="alert">
-            {state.errors.attachment}
+            {erroDoAnexo}
           </p>
         ) : null}
       </div>
       <div className={styles.acoes}>
-        <button type="submit" className="btn btn--primary" disabled={pending || itens.length === 0} aria-busy={pending || undefined}>
-          {pending ? 'Enviando…' : 'Pedir troca'}
+        <button type="submit" className="btn btn--primary" disabled={pending} aria-busy={pending || undefined}>
+          {pending ? 'Enviando…' : `Pedir ${TIPO_PROTOCOLO[tipo].toLowerCase()}`}
         </button>
         {state.message ? (
-          <p role="status" className={state.ok ? styles.mensagem : styles.mensagemErro}>
+          <p ref={resposta} tabIndex={-1} role="status" className={state.ok ? styles.mensagem : styles.mensagemErro}>
             {state.message}
           </p>
         ) : null}

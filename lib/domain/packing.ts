@@ -14,7 +14,11 @@ export interface PackingCheck {
 }
 
 /** Registro de um volume (ou do pedido, quando há um volume só). */
-export type RegistroVolume = Pick<Packing, 'checkedSkus' | 'photos' | 'released'> & { trackingCode?: string };
+export type RegistroVolume = Pick<Packing, 'checkedSkus' | 'photos' | 'released'> & {
+  trackingCode?: string;
+  /** Pedido de retirada: não há postagem, então não há código a registrar. */
+  semRastreio?: boolean;
+};
 
 export function skusUnicos(items: { sku: string }[]): string[] {
   return Array.from(new Set(items.map((i) => i.sku)));
@@ -75,7 +79,7 @@ export function evaluateRegistro(skus: string[], reg: RegistroVolume, needsProte
     missing.push('Foto da proteção aplicada');
   }
   if (!reg.photos.some((p) => p.step === 'caixa_fechada')) missing.push('Foto da caixa fechada com o lacre');
-  if (!reg.trackingCode?.trim()) missing.push('Código de rastreio da caixa, separado da foto');
+  if (!reg.semRastreio && !reg.trackingCode?.trim()) missing.push('Código de rastreio da caixa, separado da foto');
   return { complete: missing.length === 0, missing };
 }
 
@@ -201,8 +205,8 @@ export function etapaPendenteRegistro(
   const geral = reg.photos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral');
   const protecao = reg.photos.some((p) => p.step === 'caixa_aberta' && p.label === 'protecao');
   if (!geral || (needsProtection && !protecao)) return { etapa: 'caixa_aberta', rotulo: '3 · Caixa aberta' };
-  if (!reg.photos.some((p) => p.step === 'caixa_fechada') || !reg.trackingCode?.trim()) {
-    return { etapa: 'caixa_fechada', rotulo: '4 · Caixa fechada, lacre e rastreio' };
+  if (!reg.photos.some((p) => p.step === 'caixa_fechada') || (!reg.semRastreio && !reg.trackingCode?.trim())) {
+    return { etapa: 'caixa_fechada', rotulo: reg.semRastreio ? '4 · Caixa fechada e lacre' : '4 · Caixa fechada, lacre e rastreio' };
   }
   return null;
 }

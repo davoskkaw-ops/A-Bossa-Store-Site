@@ -15,8 +15,11 @@ import {
   validarFotoDataUrl,
   type RegistroVolume,
 } from '@/lib/domain/packing';
+import { anotarRestante } from '@/lib/domain/reembolso';
+import { pecaSaiu } from '@/lib/domain/retirada';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
+import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';
 import type {
   FulfillmentStatus,
   Order,
@@ -60,7 +63,7 @@ export function etapaPendenteExpedicao(o: Order): { etapa: PackingStepKey; rotul
     if (v.enviado) continue;
     const pendente = etapaPendenteRegistro(
       v.skus,
-      { checkedSkus: v.checkedSkus, photos: v.photos, released: v.released, trackingCode: v.trackingCode },
+      { checkedSkus: v.checkedSkus, photos: v.photos, released: v.released, trackingCode: v.trackingCode, semRastreio: !!o.pickup },
       o.needsProtection,
     );
     if (pendente) {
@@ -122,7 +125,8 @@ function orderOf(state: StoreState, id: string): Order | null {
   return state.orders.find((o) => o.id === id) ?? null;
 }
 
-function log(state: StoreState, o: Order, actor: string, texto: string, now: Date) {
+/** Linha do histórico do pedido e da auditoria, com quem fez e o horário. */
+export function log(state: StoreState, o: Order, actor: string, texto: string, now: Date) {
   const at = now.toISOString();
   o.events.push({ at, actor, text: texto });
   o.updatedAt = at;
@@ -177,7 +181,7 @@ function rastreioDoAlvo(o: Order, alvo: Alvo): string | undefined {
 }
 
 function registroDoAlvo(o: Order, alvo: Alvo): RegistroVolume {
-  return { ...alvo.registro, trackingCode: rastreioDoAlvo(o, alvo) };
+  return { ...alvo.registro, trackingCode: rastreioDoAlvo(o, alvo), semRastreio: !!o.pickup };
 }
 
 function gravarRastreioDoAlvo(o: Order, alvo: Alvo, codigo: string) {
@@ -211,6 +215,7 @@ export function definirVolumes(state: StoreState, orderId: string, grupos: strin
   if (!o) return falha('Pedido não encontrado.');
   if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.');
   if (o.fulfillment !== 'em_separacao') return falha('Inicie a separação antes de dividir o pedido em volumes.');
+  if (o.pickup) return falha('Pedido de retirada não se divide em volumes.');
   if (o.packages?.length) return falha('O pedido já está dividido em volumes.');
   if (o.packing.checkedSkus.length || o.packing.photos.length) {
     return falha('Já há conferência ou fotos neste pedido. Divida o pedido antes de registrar.');
@@ -270,28 +275,9 @@ export function cancelarPedido(state: StoreState, orderId: string, motivo: strin
   }
   if (o.payment.status === 'pendente') o.payment.status = 'expirado';
   o.fulfillment = 'cancelado';
+  o.cancelledAt = now.toISOString();
   log(state, o, actor, `cancelado: ${motivo.trim()}. Cobrança encerrada e reserva liberada.`, now);
   return ok('Pedido cancelado.');
-}
-
-/** Pré-verificação do estorno. A escrita do pagamento é feita por applyPaymentEvent (lib/services/payments.ts). */
-export function preverEstorno(state: StoreState, orderId: string, motivo: string): Resultado {
-  const o = orderOf(state, orderId);
-  if (!o) return falha('Pedido não encontrado.');
-  const erroMotivo = motivoValido(motivo);
-  if (erroMotivo) return falha(erroMotivo);
-  if (o.payment.status !== 'aprovado') return falha('Só é possível estornar pagamento aprovado.');
-  return ok('Estorno pode ser registrado.');
-}
-
-export function registrarEstornoNoPedido(state: StoreState, orderId: string, motivo: string, actor: string, now: Date): Resultado {
-  const o = orderOf(state, orderId);
-  if (!o) return falha('Pedido não encontrado.');
-  const aviso = o.fulfillment === 'enviado' || o.fulfillment === 'entregue'
-    ? ' Pedido já enviado: a devolução física é tratada fora do painel.'
-    : '';
-  log(state, o, actor, `estorno registrado: ${motivo.trim()}.${aviso}`, now);
-  return ok('Estorno registrado no pedido.');
 }
 
 /** Reabre a separação de um pedido embalado, ou de um volume liberado e ainda não enviado. */
@@ -458,6 +444,7 @@ export function salvarRastreio(
 ): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
+  if (o.pickup) return falha('Pedido de retirada não tem código de rastreio.');
   const res = resolverAlvo(o, volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -493,7 +480,7 @@ export function liberarExpedicao(state: StoreState, orderId: string, actor: stri
   if (alvo.multiplo && !todosLiberados(o)) {
     return ok(`Volume ${alvo.numero} liberado. Os demais volumes ainda precisam ser liberados.`);
   }
-  return ok('Expedição liberada. Agora é possível marcar como enviado.');
+  return ok(`Expedição liberada. Agora é possível marcar como ${o.pickup ? 'disponível para retirada' : 'enviado'}.`);
 }
 
 /** "Marcar como enviado" só com registro completo, postagem confirmada e código de rastreio. Com volumes, por volume. */
@@ -506,6 +493,7 @@ export function marcarEnviado(
 ): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
+  if (o.pickup) return falha('Pedido de retirada não é enviado. Marque como disponível para retirada.');
   const res = resolverAlvo(o, input.volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -519,6 +507,7 @@ export function marcarEnviado(
     o.trackingCode = code;
     o.fulfillment = 'enviado';
     log(state, o, actor, `marcado como enviado. Rastreio ${code}.`, now);
+    prepararEmail(state, o, 'envio', now);
     return ok('Pedido marcado como enviado.');
   }
 
@@ -532,14 +521,35 @@ export function marcarEnviado(
     o.trackingCode = codigosDosVolumes(o);
   }
   log(state, o, actor, `${alvo.rotulo}marcado como enviado. Rastreio ${code}.`, now);
+  prepararEmail(state, o, 'envio', now, { volume: alvo.pacote });
   return ok(todos ? 'Pedido marcado como enviado. Todos os volumes foram postados.' : `Volume ${alvo.numero} marcado como enviado.`);
+}
+
+/** Retirada: a peça separada e conferida está pronta para a pessoa buscar. Usa o mesmo passo do envio. */
+export function marcarDisponivelParaRetirada(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (!o.pickup) return falha('Este pedido é de entrega, e não de retirada.');
+  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.');
+  if (o.fulfillment !== 'embalado' || !o.packing.released) return falha('Libere a expedição antes de marcar como disponível.');
+  o.fulfillment = 'enviado';
+  log(state, o, actor, 'marcado como disponível para retirada.', now);
+  prepararEmail(state, o, 'envio', now);
+  return ok('Pedido marcado como disponível para retirada.');
 }
 
 export function marcarEntregue(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (!canTransitionFulfillment(o.fulfillment, 'entregue')) return falha('Só é possível marcar como entregue um pedido enviado.');
+  if (!canTransitionFulfillment(o.fulfillment, 'entregue')) {
+    return falha(o.pickup ? 'Marque como disponível antes de registrar a retirada.' : 'Só é possível marcar como entregue um pedido enviado.');
+  }
   o.fulfillment = 'entregue';
+  prepararEmail(state, o, 'entrega', now);
+  if (o.pickup) {
+    log(state, o, actor, 'marcado como retirado.', now);
+    return ok('Retirada registrada.');
+  }
   log(state, o, actor, 'marcado como entregue.', now);
   return ok('Pedido marcado como entregue.');
 }
@@ -592,7 +602,7 @@ export function resolverConciliacao(
   if (o.payment.status !== 'estornado' && !canTransitionPayment(o.payment.status, 'estornado')) {
     return falha('Só é possível estornar pagamento aprovado.');
   }
-  if (o.fulfillment === 'enviado' || o.fulfillment === 'entregue') {
+  if (pecaSaiu(o)) {
     return falha('Pedido já enviado: a devolução é tratada fora do painel.');
   }
   if (o.stockConsumed) {
@@ -602,9 +612,11 @@ export function resolverConciliacao(
     if (reposicao.length) state.products = restock(state.products, reposicao);
     o.stockConsumed = false;
   }
+  anotarRestante(o, { id: `conciliacao-${now.getTime()}`, reason: motivo.trim(), actor, at: now.toISOString() });
   o.payment.status = 'estornado';
   o.fulfillment = 'cancelado';
   o.reconciliationNeeded = false;
+  prepararEmailsDeDevolucao(state, o, now);
   log(state, o, actor, `conciliação resolvida com estorno. Motivo: ${motivo.trim()}. O reembolso é feito no painel do provedor.`, now);
   return ok('Conciliação resolvida com estorno registrado.');
 }

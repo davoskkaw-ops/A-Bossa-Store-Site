@@ -13,7 +13,8 @@ export const metadata: Metadata = {
 export default async function SacolaPage() {
   const { pixDiscountPercent } = await loadStoreSettings();
   return (
-    <section className="container" aria-labelledby="sacola-titulo">
+    // Sem a largura máxima de .container: em tela larga, a sacola começa na mesma margem do cabeçalho.
+    <section className="container" style={{ maxWidth: 'none' }} aria-labelledby="sacola-titulo">
       <CartReview pixDiscountPercent={pixDiscountPercent} />
     </section>
   );

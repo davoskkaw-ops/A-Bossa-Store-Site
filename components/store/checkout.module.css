@@ -5,8 +5,6 @@
 /* ---------- Estrutura ---------- */
 .pagina {
   width: 100%;
-  max-width: var(--max);
-  margin: 0 auto;
   padding: 0 var(--gutter) clamp(56px, 8vw, 112px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -443,6 +441,16 @@
 .endereco > .c4 {
   grid-column: span 4;
 }
+.cepSituacao {
+  align-self: center;
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cacau);
+}
+.cepSituacao:empty {
+  margin: 0;
+}
 .salvar {
   display: inline-flex;
   align-items: center;
@@ -495,6 +503,11 @@
   font-size: clamp(14.5px, 1.1vw, 16px);
   line-height: 1.45;
   color: var(--cacau);
+}
+/* Texto escrito pela gestão: as quebras de linha dela valem. */
+.instrucoes {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 .estadoEnvio {
   margin: 0;
@@ -674,6 +687,26 @@
 .aviso {
   margin: 0 0 22px;
 }
+.avisoPix {
+  margin: 0 0 22px;
+  line-height: 1.5;
+}
+.avisoPix p {
+  margin: 0;
+}
+.avisoPix strong {
+  font-weight: 500;
+}
+.avisoPixLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 22px;
+}
+.avisoPixLinks a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
 
 /* Sacola vazia e carregamento */
 .vazio {
@@ -765,6 +798,9 @@
 .estado > p strong {
   font-weight: 500;
   color: var(--cafe);
+}
+.estado .aviso {
+  margin: 0 0 22px;
 }
 .estadoAcoes {
   display: flex;

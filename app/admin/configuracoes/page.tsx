@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
 import { Badge, PageHead } from '@/components/admin/ui';
 import { ConfigForm } from '@/components/admin/ConfigForm';
@@ -29,6 +30,7 @@ function integracoes() {
     { nome: 'Publicação', status: publicacao ? 'Ligada' : 'Desligada', tom: publicacao ? 'alerta' as const : 'ok' as const, nota: 'Só o responsável liga. Enquanto desligada, nada é publicado.' },
     { nome: 'Anúncios (Google Ads e Meta Ads)', status: anuncios ? 'Ligados' : 'Desligados', tom: anuncios ? 'alerta' as const : 'ok' as const, nota: 'Campanhas ficam no Estúdio. Verba exige autorização.' },
     { nome: 'Melhor Envio (frete)', status: 'Não conectado', tom: 'alerta' as const, nota: 'Só a entrega local tem valor. Cotação fora da área fica indisponível.' },
+    { nome: 'E-mail para clientes', status: 'Não conectado', tom: 'alerta' as const, nota: 'Nenhum e-mail sai da loja. As mensagens dos pedidos ficam preparadas em E-mails da loja.' },
     { nome: 'Banco de dados (Supabase)', status: 'Não conectado', tom: 'alerta' as const, nota: 'Os dados são de demonstração e voltam ao início quando o sistema reinicia.' },
   ];
 }
@@ -45,6 +47,10 @@ export default async function Configuracoes() {
       cepAte: s.settings.localDeliveryCep.to,
       freteGratisDe: s.settings.freeShippingFromCents === null ? '' : (s.settings.freeShippingFromCents / 100).toFixed(2).replace('.', ','),
       taxasPercent: String(s.settings.feesPercent ?? 0).replace('.', ','),
+      parcelasMax: String(s.settings.installments?.max ?? 1),
+      parcelaMinima: s.settings.installments?.minCents ? (s.settings.installments.minCents / 100).toFixed(2).replace('.', ',') : '',
+      retirada: s.settings.pickup?.enabled ?? false,
+      retiradaInstrucoes: s.settings.pickup?.instructions ?? '',
       margens: Object.fromEntries(
         ART_KINDS.map((k) => [k, s.settings.marginByCategory?.[k] === undefined ? '' : String(s.settings.marginByCategory[k]).replace('.', ',')]),
       ),
@@ -55,7 +61,9 @@ export default async function Configuracoes() {
 
   return (
     <>
-      <PageHead titulo="Configurações" texto="Regras comerciais da loja. Confirme os valores com o responsável antes de publicar." />
+      <PageHead titulo="Configurações" texto="Regras comerciais da loja. Confirme os valores com o responsável antes de publicar.">
+        <Link href="/admin/configuracoes/emails" className="btn">E-mails da loja</Link>
+      </PageHead>
 
       <ConfigForm inicial={dados.settings} categorias={ART_KINDS.map((k) => ({ chave: k, rotulo: ART_LABEL[k] }))} />
 

@@ -1,5 +1,6 @@
 // Atendimento do cliente (C-14, C-16) e trocas (C-02, C-12, P-11). Funções puras, sem escrita.
-import type { Exchange, FulfillmentStatus, Order, SupportMessage } from '@/lib/data/types';
+import type { CustomerFile, Exchange, FulfillmentStatus, Order, SupportMessage } from '@/lib/data/types';
+import { restanteADevolver, totalDevolvido } from './reembolso';
 
 export const TEMAS_ATENDIMENTO: Record<SupportMessage['tema'], string> = {
   pedido: 'Pedido',
@@ -15,15 +16,36 @@ const ANEXO_EXTENSOES = ['pdf', 'jpg', 'jpeg', 'png', 'webp'];
 export interface AnexoInput {
   name: string;
   sizeBytes: number;
+  /** Bytes do arquivo (no navegador, bastam os primeiros). Ausente quando ele passou do limite e nem foi lido. */
+  conteudo?: Uint8Array;
 }
 
-/** Anexo opcional: até 5 MB, somente PDF ou imagem. Retorna a mensagem de erro ou null. */
+/** Tipo pelos primeiros bytes. A extensão é escolha de quem envia e não prova nada. */
+export function tipoDoArquivo(bytes: Uint8Array): CustomerFile['type'] | null {
+  const texto = (de: number, ate: number) => String.fromCharCode(...bytes.slice(de, ate));
+  if (texto(0, 5) === '%PDF-') return 'application/pdf';
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
+  if (texto(1, 4) === 'PNG' && bytes[0] === 0x89) return 'image/png';
+  if (texto(0, 4) === 'RIFF' && texto(8, 12) === 'WEBP') return 'image/webp';
+  return null;
+}
+
+/** "340 KB" ou "4,5 MB". */
+export function tamanhoEmTexto(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return mb < 1 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${mb.toFixed(1).replace('.', ',')} MB`;
+}
+
+/** Anexo opcional: até 5 MB, somente PDF ou imagem. Retorna a mensagem de erro ou null. Vale no navegador e no servidor. */
 export function validarAnexo(anexo: AnexoInput | undefined | null): string | null {
   if (!anexo) return null;
   const ext = anexo.name.split('.').pop()?.toLowerCase() ?? '';
-  if (!ANEXO_EXTENSOES.includes(ext)) return 'Anexo deve ser PDF ou imagem (JPG, PNG ou WEBP).';
-  if (anexo.sizeBytes <= 0) return 'Anexo vazio.';
-  if (anexo.sizeBytes > ANEXO_LIMITE_BYTES) return 'Anexo com mais de 5 MB.';
+  if (!ANEXO_EXTENSOES.includes(ext)) return 'O anexo precisa ser PDF ou imagem (JPG, PNG ou WEBP).';
+  if (anexo.sizeBytes <= 0) return 'Este arquivo está vazio. Escolha outro.';
+  if (anexo.sizeBytes > ANEXO_LIMITE_BYTES) {
+    return `Este arquivo passa do limite de 5 MB (tem ${tamanhoEmTexto(anexo.sizeBytes)}). Escolha um menor.`;
+  }
+  if (anexo.conteudo && !tipoDoArquivo(anexo.conteudo)) return 'Não reconhecemos este arquivo como PDF ou imagem. Escolha outro.';
   return null;
 }
 
@@ -64,24 +86,48 @@ export function validarMensagem(input: MensagemInput): { ok: true; value: Mensag
 }
 
 /** Protocolo legível: prefixo, data civil AAMMDD e sufixo de 4 caracteres (informado por quem chama). */
-export function gerarProtocolo(prefixo: 'TRC' | 'ATE', now: Date, sufixo: string): string {
+export function gerarProtocolo(prefixo: 'TRC' | 'DEV' | 'ATE', now: Date, sufixo: string): string {
   const aa = `${now.getUTCFullYear()}`.slice(2);
   const mm = `${now.getUTCMonth() + 1}`.padStart(2, '0');
   const dd = `${now.getUTCDate()}`.padStart(2, '0');
   return `${prefixo}-${aa}${mm}${dd}-${sufixo.toUpperCase().replace(/[^A-Z0-9]/g, '').padEnd(4, '0').slice(0, 4)}`;
 }
 
-/** Situações em que a troca pode ser pedida: depois da entrega. */
+export type TipoDeProtocolo = NonNullable<Exchange['kind']>;
+
+export const TIPO_PROTOCOLO: Record<TipoDeProtocolo, string> = { troca: 'Troca', devolucao: 'Devolução' };
+
+export const SITUACAO_PROTOCOLO: Record<Exchange['status'], string> = {
+  solicitada: 'Solicitada',
+  em_analise: 'Em análise',
+  aprovada: 'Aprovada',
+  recusada: 'Recusada',
+  concluida: 'Concluída',
+};
+
+/** Para onde a gestão pode levar cada protocolo. Recusada e concluída encerram. */
+export const PROXIMAS_SITUACOES: Record<Exchange['status'], Exchange['status'][]> = {
+  solicitada: ['em_analise', 'aprovada', 'recusada'],
+  em_analise: ['aprovada', 'recusada'],
+  aprovada: ['concluida', 'recusada'],
+  recusada: [],
+  concluida: [],
+};
+
+export const protocoloAberto = (t: Pick<Exchange, 'status'>) => PROXIMAS_SITUACOES[t.status].length > 0;
+
+/** Situações em que a troca ou a devolução pode ser pedida: depois da entrega. */
 export const SITUACOES_TROCA: FulfillmentStatus[] = ['entregue'];
 
 export interface TrocaInput {
+  kind: string;
   sku: string;
   qty: number;
   motivo: string;
   attachment?: AnexoInput;
 }
 
-/** Quantidade já comprada de um SKU menos o que já está em troca aberta (recusadas não contam). */
+/** Quantidade comprada de um SKU menos a que já está em protocolo de troca ou devolução (recusadas não contam). */
 export function quantidadeTrocavel(order: Pick<Order, 'items'>, sku: string, trocas: Exchange[]): number {
   const comprada = order.items.filter((i) => i.sku === sku).reduce((acc, i) => acc + i.qty, 0);
   const emTroca = trocas
@@ -90,18 +136,40 @@ export function quantidadeTrocavel(order: Pick<Order, 'items'>, sku: string, tro
   return Math.max(0, comprada - emTroca);
 }
 
-/** Valida um pedido de troca parcial. Não altera nada. */
+/**
+ * Valor de uma devolução: o preço pago pelas peças, com a parte delas no desconto do pedido. O frete fica de fora: quem
+ * decide sobre ele é a equipe. Conta pelo acumulado, para várias devoluções somarem o mesmo que uma só, e nunca passa do
+ * que ainda falta devolver no pedido.
+ */
+export function valorDaDevolucao(
+  order: Pick<Order, 'items' | 'subtotalCents' | 'discountCents' | 'totalCents' | 'refunds' | 'payment'>,
+  sku: string,
+  qty: number,
+  protocolos: Exchange[],
+): number {
+  const item = order.items.find((i) => i.sku === sku);
+  if (!item || order.subtotalCents <= 0) return 0;
+  const pago = Math.max(0, order.subtotalCents - order.discountCents);
+  const ate = (unidades: number) => Math.round((pago * item.unitPriceCents * unidades) / order.subtotalCents);
+  const devolucoes = protocolos.filter((t) => t.kind === 'devolucao' && t.status !== 'recusada');
+  const antes = devolucoes.filter((t) => t.sku === sku).reduce((soma, t) => soma + t.qty, 0);
+  const pedidoEmAberto = devolucoes.reduce((soma, t) => soma + (t.refundCents ?? 0), 0) - totalDevolvido(order);
+  return Math.max(0, Math.min(ate(antes + qty) - ate(antes), restanteADevolver(order) - Math.max(0, pedidoEmAberto)));
+}
+
+/** Valida um pedido de troca ou devolução de parte do pedido. Não altera nada. */
 export function validarTroca(
   order: Pick<Order, 'items' | 'fulfillment'>,
   input: TrocaInput,
   trocasDoPedido: Exchange[],
 ): { ok: true } | { ok: false; erros: Record<string, string> } {
   const erros: Record<string, string> = {};
-  if (!SITUACOES_TROCA.includes(order.fulfillment)) erros.pedido = 'A troca fica disponível depois da entrega do pedido.';
-  if (!order.items.some((i) => i.sku === input.sku)) erros.sku = 'Este item não faz parte do pedido.';
+  if (!SITUACOES_TROCA.includes(order.fulfillment)) erros.pedido = 'A troca e a devolução ficam disponíveis depois da entrega do pedido.';
+  if (!(input.kind in TIPO_PROTOCOLO)) erros.kind = 'Escolha entre trocar e devolver.';
+  if (!order.items.some((i) => i.sku === input.sku)) erros.sku = 'Esta peça não faz parte do pedido.';
   const max = quantidadeTrocavel(order, input.sku, trocasDoPedido);
   if (!Number.isInteger(input.qty) || input.qty < 1) erros.qty = 'Informe uma quantidade válida.';
-  else if (input.qty > max) erros.qty = max > 0 ? `Você pode trocar até ${max} unidade(s) deste item.` : 'Este item já está em troca.';
+  else if (input.qty > max) erros.qty = max > 0 ? `Você pode incluir até ${max} ${max === 1 ? 'unidade' : 'unidades'} desta peça.` : 'Esta peça já está em um protocolo.';
   const motivo = input.motivo.trim();
   if (motivo.length < 3) erros.motivo = 'Informe o motivo com pelo menos 3 caracteres.';
   else if (motivo.length > 300) erros.motivo = 'O motivo tem no máximo 300 caracteres.';

@@ -12,6 +12,7 @@ import {
   validateNomeCompleto,
 } from '@/components/store/checkout-rules';
 import { normalizarPreferencias } from '@/lib/domain/preferences';
+import { ANEXO_LIMITE_BYTES, type AnexoInput } from '@/lib/domain/atendimento';
 import { cancelarPeloCliente, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
 
 export interface AccountState {
@@ -67,7 +68,7 @@ export async function saveAddressAction(_prev: AccountState, formData: FormData)
   };
   const normalized = normalizeAddressInput(values);
   const errors = validateEndereco(normalized);
-  const labelError = requireText(label, 'Identificação', 30);
+  const labelError = requireText(label, 'Identificação', 30, 'Dê um nome a este endereço, como Casa ou Trabalho.');
   if (labelError) errors.label = labelError;
   if (Object.keys(errors).length > 0) return { ok: false, errors, values };
 
@@ -156,22 +157,25 @@ export async function changePasswordAction(_prev: AccountState, formData: FormDa
 
 // ---------------------------------------------------------------- Atendimento, trocas, cancelamento e preferências
 
-function arquivoAnexo(formData: FormData): { name: string; sizeBytes: number } | undefined {
+/** Arquivo do formulário. O que passa do limite nem é lido: segue só com o tamanho, para a mensagem de erro. */
+async function arquivoAnexo(formData: FormData): Promise<AnexoInput | undefined> {
   const anexo = formData.get('anexo');
-  if (anexo instanceof File && anexo.size > 0) return { name: anexo.name, sizeBytes: anexo.size };
-  return undefined;
+  if (!(anexo instanceof File) || (!anexo.name && anexo.size === 0)) return undefined;
+  const conteudo = anexo.size <= ANEXO_LIMITE_BYTES ? new Uint8Array(await anexo.arrayBuffer()) : undefined;
+  return { name: anexo.name, sizeBytes: anexo.size, conteudo };
 }
 
-/** Mensagem ao atendimento. Só aceita pedido da própria conta; o anexo guarda apenas nome e tamanho. */
+/** Mensagem ao atendimento. Só aceita pedido da própria conta. */
 export async function enviarAtendimentoAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
   const user = await getSessionUser();
   if (!user) return { ok: false, message: 'Entre na sua conta para enviar uma mensagem.' };
   const orderId = field(formData, 'orderId').trim();
+  const attachment = await arquivoAnexo(formData);
   const result = await write((s) =>
     registrarMensagem(
       s,
       user.id,
-      { tema: field(formData, 'tema'), orderId: orderId || undefined, body: field(formData, 'body'), attachment: arquivoAnexo(formData) },
+      { tema: field(formData, 'tema'), orderId: orderId || undefined, body: field(formData, 'body'), attachment },
       new Date(),
     ),
   );
@@ -180,18 +184,19 @@ export async function enviarAtendimentoAction(_prev: AccountState, formData: For
   return { ok: true, message: result.mensagem };
 }
 
-/** Pedido de troca parcial. Protocolo é devolvido na mensagem de sucesso. */
+/** Pedido de troca ou devolução de parte do pedido. O protocolo volta na mensagem de sucesso. */
 export async function solicitarTrocaAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
   const user = await getSessionUser();
-  if (!user) return { ok: false, message: 'Entre na sua conta para pedir uma troca.' };
+  if (!user) return { ok: false, message: 'Entre na sua conta para pedir uma troca ou devolução.' };
   const orderId = field(formData, 'orderId').trim();
   const qty = Number(field(formData, 'qty'));
+  const attachment = await arquivoAnexo(formData);
   const result = await write((s) =>
     solicitarTroca(
       s,
       user.id,
       orderId,
-      { sku: field(formData, 'sku'), qty, motivo: field(formData, 'motivo'), attachment: arquivoAnexo(formData) },
+      { kind: field(formData, 'kind'), sku: field(formData, 'sku'), qty, motivo: field(formData, 'motivo'), attachment },
       new Date(),
     ),
   );

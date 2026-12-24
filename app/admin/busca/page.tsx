@@ -23,7 +23,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
         const pedidos = filtrarPedidos(s.orders, { q, porPagina: 6 });
         return {
           totalPedidos: pedidos.total,
-          pedidos: pedidos.itens.map((o) => ({ id: o.id, number: o.number, cliente: o.customerName, em: o.createdAt, pagamento: o.payment.status, expedicao: o.fulfillment, conciliacao: o.reconciliationNeeded, total: o.totalCents })),
+          pedidos: pedidos.itens.map((o) => ({ id: o.id, number: o.number, cliente: o.customerName, em: o.createdAt, pagamento: o.payment.status, expedicao: o.fulfillment, conciliacao: o.reconciliationNeeded, retirada: !!o.pickup, total: o.totalCents })),
           produtos: s.products
             .filter((p) => normalizeText(`${p.name} ${p.brand} ${p.variants.map((v) => v.sku).join(' ')}`).includes(termo))
             .map((p) => ({ id: p.id, nome: p.name, src: srcPrincipal(p.images), status: p.status, preco: p.priceCents })),
@@ -56,7 +56,7 @@ export default async function Busca({ searchParams }: { searchParams: Promise<{ 
                   <td><Link href={`/admin/pedidos/${o.id}`} aria-label={`Pedido ${o.number}`}>#{o.number}</Link></td>
                   <td data-rotulo="Cliente">{o.cliente}</td>
                   <td data-rotulo="Criado em">{dataHora(o.em)}</td>
-                  <td data-rotulo="Situação"><span><BadgeSituacao pagamento={o.pagamento} expedicao={o.expedicao} conciliacao={o.conciliacao} /></span></td>
+                  <td data-rotulo="Situação"><span><BadgeSituacao pagamento={o.pagamento} expedicao={o.expedicao} conciliacao={o.conciliacao} retirada={o.retirada} /></span></td>
                   <td className="num" data-rotulo="Total">{reais(o.total)}</td>
                 </tr>
               ))}

@@ -11,11 +11,15 @@ export interface SituacaoDoPedido {
   destaque: { texto: string; tom: Tom };
   /** Etapas concluídas de "Confirmado, Em preparação, Em transporte, Entregue". Ausente = pedido encerrado. */
   etapas?: number;
+  /** Nome das etapas: as da entrega ou as da retirada. */
+  nomes: readonly string[];
   /** Pix ou cartão ainda por concluir, dentro do prazo. */
   aguardaPagamento: boolean;
 }
 
-export const ETAPAS = ['Confirmado', 'Em preparação', 'Em transporte', 'Entregue'] as const;
+const ETAPAS = ['Confirmado', 'Em preparação', 'Em transporte', 'Entregue'] as const;
+
+const ETAPAS_DA_RETIRADA = ['Confirmado', 'Em preparação', 'Disponível para retirada', 'Retirado'] as const;
 
 const ENTREGA: Record<OrderView['fulfillment'], { texto: string; tom: Tom; etapas?: number }> = {
   a_separar: { texto: 'Confirmado', tom: 'ok', etapas: 1 },
@@ -26,17 +30,27 @@ const ENTREGA: Record<OrderView['fulfillment'], { texto: string; tom: Tom; etapa
   cancelado: { texto: 'Cancelado', tom: 'neutro' },
 };
 
+/** Só muda o que a pessoa lê nos dois últimos passos; os demais são os mesmos da entrega. */
+const RETIRADA: typeof ENTREGA = {
+  ...ENTREGA,
+  enviado: { texto: 'Disponível para retirada', tom: 'ok', etapas: 3 },
+  entregue: { texto: 'Retirado', tom: 'ok', etapas: 4 },
+};
+
 const ENCERRADO: Partial<Record<OrderView['paymentStatus'], { texto: string; tom: Tom }>> = {
   recusado: { texto: 'Recusado', tom: 'erro' },
   expirado: { texto: 'Prazo encerrado', tom: 'neutro' },
   estornado: { texto: 'Estornado', tom: 'neutro' },
 };
 
-export function situacaoDoPedido(
-  o: Pick<OrderView, 'paymentStatus' | 'paymentMethod' | 'pixExpiresAt' | 'fulfillment'>,
-  agora: Date,
-): SituacaoDoPedido {
-  const entrega = ENTREGA[o.fulfillment];
+type PedidoLido = Pick<OrderView, 'paymentStatus' | 'paymentMethod' | 'pixExpiresAt' | 'fulfillment' | 'retirada'>;
+
+export function situacaoDoPedido(o: PedidoLido, agora: Date): SituacaoDoPedido {
+  return { ...lerSituacao(o, agora), nomes: o.retirada ? ETAPAS_DA_RETIRADA : ETAPAS };
+}
+
+function lerSituacao(o: PedidoLido, agora: Date): Omit<SituacaoDoPedido, 'nomes'> {
+  const entrega = (o.retirada ? RETIRADA : ENTREGA)[o.fulfillment];
   const vencido =
     o.paymentStatus === 'pendente' && !!o.pixExpiresAt && new Date(o.pixExpiresAt).getTime() < agora.getTime();
 
@@ -57,7 +71,7 @@ export function situacaoDoPedido(
     const saiu = o.fulfillment === 'enviado' || o.fulfillment === 'entregue';
     return {
       pagamento: encerrado,
-      entrega: saiu ? { texto: entrega.texto, tom: 'neutro' } : { texto: 'Sem envio', tom: 'neutro' },
+      entrega: saiu ? { texto: entrega.texto, tom: 'neutro' } : { texto: o.retirada ? 'Sem retirada' : 'Sem envio', tom: 'neutro' },
       destaque: { texto: o.paymentStatus === 'recusado' ? 'Pagamento recusado' : o.paymentStatus === 'estornado' ? 'Pagamento estornado' : 'Encerrado sem pagamento', tom: encerrado.tom },
       etapas: saiu ? entrega.etapas : undefined,
       aguardaPagamento: false,
@@ -80,15 +94,6 @@ export function situacaoDoPedido(
     aguardaPagamento: false,
   };
 }
-
-/** Situação de um pedido de troca, em palavras. */
-export const SITUACAO_TROCA: Record<string, string> = {
-  solicitada: 'Solicitada',
-  em_analise: 'Em análise',
-  aprovada: 'Aprovada',
-  recusada: 'Recusada',
-  concluida: 'Concluída',
-};
 
 /** Recorte da mesma peça e da mesma cor, para as fotos que não funcionam soltas sobre a superfície do pedido. */
 const RECORTE: Record<string, string> = {

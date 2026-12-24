@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { focoDaMiniatura, PROPORCAO_MINIATURA, PROPORCAO_RESUMO, type Miniatura } from '@/components/cart/miniatura';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { formatBRL } from '@/lib/domain/money';
+import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 import type { OrderView } from './data';
 import s from './checkout.module.css';
 
@@ -78,19 +79,53 @@ export function TotaisDoPedido({ order }: { order: OrderView }) {
         ) : null}
         <div>
           <dt>Frete</dt>
-          <dd>{order.shippingCents === 0 ? 'Grátis' : formatBRL(order.shippingCents)}</dd>
+          <dd>{order.retirada ? 'Sem frete' : order.shippingCents === 0 ? 'Grátis' : formatBRL(order.shippingCents)}</dd>
         </div>
       </dl>
       <dl className={s.total}>
         <dt>Total</dt>
         <dd>{formatBRL(order.totalCents)}</dd>
       </dl>
+      {order.devolvidoCents > 0 ? (
+        <dl className={s.linhasTotais}>
+          <div>
+            <dt>Já devolvido a você</dt>
+            <dd>{formatBRL(order.devolvidoCents)}</dd>
+          </div>
+        </dl>
+      ) : null}
+      {order.parcelas && order.parcelas > 1 ? (
+        <p className={s.pedidoNota}>No cartão, em {textoDaParcela(dividirEmParcelas(order.totalCents, order.parcelas))}.</p>
+      ) : null}
     </>
   );
 }
 
 export function EntregaDoPedido({ order }: { order: OrderView }) {
   const a = order.address;
+  if (order.retirada) {
+    return (
+      <section className={s.secao} aria-labelledby="entrega-pedido">
+        <h2 id="entrega-pedido" className="h3">
+          Retirada
+        </h2>
+        {order.fulfillment === 'cancelado' ? (
+          <p className={s.suave}>Pedido encerrado: não há retirada.</p>
+        ) : (
+          <>
+            <p className={s.instrucoes}>{order.retirada}</p>
+            <p className={s.suave}>
+              {order.fulfillment === 'entregue'
+                ? 'Retirado.'
+                : order.fulfillment === 'enviado'
+                  ? 'Disponível para retirada.'
+                  : 'Esta página mostra quando o pedido estiver disponível para retirada.'}
+            </p>
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <section className={s.secao} aria-labelledby="entrega-pedido">
       <h2 id="entrega-pedido" className="h3">

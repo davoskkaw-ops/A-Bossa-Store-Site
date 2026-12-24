@@ -56,6 +56,37 @@ export function tentativasRecentes(registros: EmailVerificationRecord[], email: 
   return total;
 }
 
+/**
+ * Segundos até o e-mail poder pedir outro código depois do limite de erros. Zero quando está abaixo do limite.
+ * O pedido volta a ser aceito quando os códigos mais antigos saem da janela e a soma dos demais fica abaixo dele.
+ */
+export function segundosPeloLimite(registros: EmailVerificationRecord[], email: string, agoraIso: string): number {
+  const agora = Date.parse(agoraIso);
+  let soma = tentativasRecentes(registros, email, agoraIso);
+  if (soma < LIMITE_TENTATIVAS_POR_EMAIL) return 0;
+  const recentes = registros
+    .filter((r) => r.email === email && Date.parse(r.createdAt) >= agora - JANELA_TENTATIVAS_MS)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+  let saida = agora;
+  for (const r of recentes) {
+    if (soma < LIMITE_TENTATIVAS_POR_EMAIL) break;
+    soma -= r.attempts;
+    saida = Date.parse(r.createdAt) + JANELA_TENTATIVAS_MS;
+  }
+  // No instante exato da saída o código ainda conta: por isso o milissegundo a mais. O intervalo entre envios
+  // também vale aqui, para a hora informada não terminar em outra recusa.
+  return Math.max(Math.ceil((saida + 1 - agora) / 1000), segundosParaReenvio(registros, email, agoraIso));
+}
+
+const HORA = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Recife', hour: '2-digit', minute: '2-digit' });
+
+/** Diz a hora em que o novo código pode ser pedido, no minuto cheio seguinte: nela, o pedido já é aceito. */
+export function quandoPedirCodigo(agoraIso: string, segundos: number): string {
+  const minuto = 60 * 1000;
+  const hora = HORA.format(Math.ceil((Date.parse(agoraIso) + segundos * 1000) / minuto) * minuto);
+  return `Você pode pedir um novo código a partir das ${hora}.`;
+}
+
 /** Cópia do registro sem a senha guardada. O original não muda. */
 export function removerSenha(registro: EmailVerificationRecord): EmailVerificationRecord {
   const copia = { ...registro };

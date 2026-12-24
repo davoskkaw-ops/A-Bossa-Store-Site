@@ -28,11 +28,13 @@ export const metadata: Metadata = {
 };
 
 type Params = Promise<{ id: string }>;
+type Busca = Promise<Record<string, string | string[] | undefined>>;
 
 // Página do pedido logo depois da compra (prompt, seção 13; guia, página 13, "Resposta").
 // A situação vem sempre do servidor: nada aqui declara o pagamento aprovado antes da confirmação real.
-export default async function PedidoPage({ params }: { params: Params }) {
+export default async function PedidoPage({ params, searchParams }: { params: Params; searchParams: Busca }) {
   const { id } = await params;
+  const { aberto } = await searchParams;
   const user = await requireUser(`/pedido/${id}`);
   // Consulta: Pix que passou do prazo vira expirado antes de a tela mostrar a situação.
   await expireOverduePix(new Date());
@@ -43,9 +45,8 @@ export default async function PedidoPage({ params }: { params: Params }) {
   const pixVencido = !!order.pixExpiresAt && new Date(order.pixExpiresAt).getTime() < Date.now();
   const pixAberto = pendente && order.paymentMethod === 'pix' && !!order.pixCopyPaste && !pixVencido;
   const encerradoSemPagar = order.paymentStatus === 'expirado' || (pendente && order.paymentMethod === 'pix' && pixVencido);
-  const podeTentarDeNovo = order.paymentStatus === 'recusado' || order.paymentStatus === 'expirado';
-  // Pedido cancelado antes de pagar também fica com o pagamento "expirado": o histórico diz qual foi o caso.
-  const cancelado = order.events.some((e) => /cancelado:/i.test(e.text));
+  // Pedido cancelado antes de pagar também fica com o pagamento "expirado".
+  const { podeTentarDeNovo, cancelado } = order;
 
   // Miniaturas no mesmo desenho do resumo do checkout: a peça na cor comprada.
   const noCorpo = fotosNoCorpoPorSku(produtos);
@@ -85,6 +86,11 @@ export default async function PedidoPage({ params }: { params: Params }) {
         </dl>
 
         <section className={s.estado} aria-labelledby="estado-titulo">
+          {aberto === '1' && pendente ? (
+            <p className={`notice ${s.aviso}`} role="status">
+              Esta compra já estava esperando o pagamento. Você está no mesmo pedido e nada foi cobrado de novo.
+            </p>
+          ) : null}
           {pixAberto ? (
             <>
               <h2 id="estado-titulo" className="h2">
@@ -122,8 +128,9 @@ export default async function PedidoPage({ params }: { params: Params }) {
                     : 'Pedido encerrado sem pagamento'}
               </h2>
               <p>
-                Este pedido foi encerrado sem cobrança. Sua sacola e seus dados de entrega continuam guardados para uma
-                nova tentativa.
+                {cancelado
+                  ? 'Este pedido foi encerrado sem cobrança.'
+                  : 'Nada foi cobrado. Você pode tentar de novo neste mesmo pedido, com os itens e os dados de entrega já preenchidos.'}
               </p>
             </>
           ) : pendente && order.paymentMethod === 'cartao' ? (
@@ -158,8 +165,8 @@ export default async function PedidoPage({ params }: { params: Params }) {
                 Pagamento recusado
               </h2>
               <p>
-                O pagamento não foi aprovado e nada foi cobrado. Sua sacola e seus dados de entrega continuam guardados
-                para uma nova tentativa.
+                O pagamento não foi aprovado e nada foi cobrado. Você pode tentar de novo neste mesmo pedido, com os
+                itens e os dados de entrega já preenchidos.
               </p>
             </>
           ) : (
@@ -178,6 +185,12 @@ export default async function PedidoPage({ params }: { params: Params }) {
             <div className={s.estadoAcoes}>
               <Link href={`/checkout?retomar=${encodeURIComponent(order.id)}`} className="btn btn--primary">
                 Tentar de novo
+              </Link>
+            </div>
+          ) : pixAberto ? (
+            <div className={s.estadoAcoes}>
+              <Link href={`/checkout?retomar=${encodeURIComponent(order.id)}`} className={s.voltar}>
+                Trocar a forma de pagamento
               </Link>
             </div>
           ) : null}
@@ -208,7 +221,7 @@ export default async function PedidoPage({ params }: { params: Params }) {
         {pendente && canSimulatePayment(process.env) ? <SimularPagamento orderId={order.id} /> : null}
       </div>
 
-      <ClearCartWhenPaid paid={order.paymentStatus === 'aprovado'} />
+      <ClearCartWhenPaid orderId={order.id} paid={order.paymentStatus === 'aprovado'} linhas={order.linhas} />
     </div>
   );
 }

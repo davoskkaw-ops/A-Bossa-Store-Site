@@ -706,6 +706,16 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.cepSituacao {
+  grid-column: 1 / -1;
+  margin: 0 0 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--cacau);
+}
+.cepSituacao:empty {
+  margin: 0;
+}
 .grupo {
   margin: 0 0 18px;
   padding: 0;
@@ -816,6 +826,36 @@
 }
 .trocaFoto:global(.foto-peca--recorte) img {
   padding: 5%;
+}
+
+.valorADevolver {
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  background: var(--linho);
+  color: var(--cafe);
+}
+.valorADevolver strong {
+  display: block;
+  font-weight: 500;
+}
+.valorADevolver span {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* ---------- Andamento de um protocolo ---------- */
+.respostas {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0 0 0 14px;
+  border-left: 1px solid var(--linha);
+  list-style: none;
+}
+.respostas p {
+  margin: 2px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- Detalhe do pedido ---------- */

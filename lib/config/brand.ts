@@ -35,4 +35,8 @@ export const COMMERCIAL_DEFAULTS = {
   localDeliveryCents: 1200,
   localDeliveryCep: { from: '50000000', to: '53999999' },
   freeShippingFromCents: null as number | null,
+  /** Só à vista, até a responsável definir o parcelamento em Configurações. */
+  installments: { max: 1, minCents: 0 },
+  /** Desligada até a responsável dizer onde e como a retirada acontece. */
+  pickup: { enabled: false as boolean, instructions: '' as string },
 } as const;

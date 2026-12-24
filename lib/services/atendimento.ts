@@ -2,10 +2,25 @@
 // Funções sobre StoreState: quem chama (app/actions/*) valida a sessão e faz a escrita dentro de write().
 // Todo registro do cliente é filtrado pelo dono (userId): um cliente nunca lê ou altera o pedido de outro.
 import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
-import { FULFILLMENT_LABEL } from '@/lib/domain/orders';
-import { gerarProtocolo, validarMensagem, validarTroca, type MensagemInput, type TrocaInput } from '@/lib/domain/atendimento';
+import { rotuloDaExpedicao } from '@/lib/domain/orders';
+import {
+  gerarProtocolo,
+  PROXIMAS_SITUACOES,
+  SITUACAO_PROTOCOLO,
+  tipoDoArquivo,
+  TIPO_PROTOCOLO,
+  validarMensagem,
+  validarTroca,
+  valorDaDevolucao,
+  type AnexoInput,
+  type MensagemInput,
+  type TipoDeProtocolo,
+  type TrocaInput,
+} from '@/lib/domain/atendimento';
+import { formatBRL } from '@/lib/domain/money';
+import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { availableOf } from '@/lib/domain/stock';
-import type { Exchange, Order, StoreState, SupportMessage } from '@/lib/data/types';
+import type { AttachmentRef, Exchange, Order, StoreState, SupportMessage } from '@/lib/data/types';
 import { cancelarPedido, falha, ok, type Resultado } from './fulfillment';
 
 const novoId = (prefixo: string) => `${prefixo}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
@@ -14,6 +29,23 @@ const sufixo = () => Math.random().toString(36).slice(2, 6).toUpperCase();
 /** Pedido do próprio cliente ou null. Único ponto de acesso a pedidos vindos de ações do cliente. */
 export function pedidoDoCliente(state: StoreState, userId: string, orderId: string): Order | null {
   return state.orders.find((o) => o.id === orderId && o.customerId === userId) ?? null;
+}
+
+/** Sem armazenamento privado ligado (produção), o arquivo é recusado com aviso: nunca se diz que ficou guardado. */
+function semLugarParaAnexo(anexo: AnexoInput | undefined): Resultado | null {
+  if (!anexo || fotosDisponiveis(process.env)) return null;
+  const erro = 'O envio de arquivos ainda não está ligado. Envie sem o anexo.';
+  return { ok: false, erro, erros: { attachment: erro } };
+}
+
+/** Guarda o arquivo já validado fora da mensagem e devolve a referência a ele. */
+function guardarAnexo(state: StoreState, userId: string, anexo: AnexoInput | undefined, at: string): AttachmentRef | undefined {
+  const type = anexo?.conteudo && tipoDoArquivo(anexo.conteudo);
+  if (!anexo?.conteudo || !type) return undefined;
+  const name = [...anexo.name.replace(/[\p{Cc}/\\]/gu, '')].slice(-120).join('');
+  const fileId = crypto.randomUUID();
+  (state.customerFiles ??= []).push({ id: fileId, userId, name, type, base64: Buffer.from(anexo.conteudo).toString('base64'), createdAt: at });
+  return { name, sizeBytes: anexo.conteudo.length, fileId };
 }
 
 export function registrarMensagem(
@@ -30,6 +62,8 @@ export function registrarMensagem(
   if (value.orderId && !pedidoDoCliente(state, userId, value.orderId)) {
     return falha('Este pedido não está na sua conta.');
   }
+  const semLugar = semLugarParaAnexo(value.attachment);
+  if (semLugar) return semLugar;
   const at = now.toISOString();
   const protocolo = gerarProtocolo('ATE', now, sufixo());
   const msg: SupportMessage = {
@@ -40,7 +74,7 @@ export function registrarMensagem(
     tema: value.tema,
     orderId: value.orderId,
     body: value.body,
-    attachment: value.attachment ? { name: value.attachment.name, sizeBytes: value.attachment.sizeBytes } : undefined,
+    attachment: guardarAnexo(state, userId, value.attachment, at),
     status: 'aberta',
     createdAt: at,
     updatedAt: at,
@@ -72,7 +106,7 @@ export function responderMensagem(state: StoreState, id: string, texto: string, 
   return ok('Resposta registrada.');
 }
 
-/** Pedido de troca de parte de um item, com protocolo. Só depois da entrega e só para o dono do pedido. */
+/** Pedido de troca ou devolução de parte do pedido, com protocolo. Só depois da entrega e só para o dono. */
 export function solicitarTroca(
   state: StoreState,
   userId: string,
@@ -85,8 +119,16 @@ export function solicitarTroca(
   const doPedido = state.exchanges.filter((t) => t.orderId === o.id);
   const valida = validarTroca(o, input, doPedido);
   if (!valida.ok) return { ok: false, erro: Object.values(valida.erros)[0], erros: valida.erros };
+  const kind = input.kind as TipoDeProtocolo;
+  const refundCents = kind === 'devolucao' ? valorDaDevolucao(o, input.sku, input.qty, doPedido) : undefined;
+  if (refundCents === 0) {
+    const erro = 'O valor deste pedido já foi devolvido. Para outra necessidade, fale com o atendimento.';
+    return { ok: false, erro, erros: { kind: erro } };
+  }
+  const semLugar = semLugarParaAnexo(input.attachment);
+  if (semLugar) return semLugar;
   const at = now.toISOString();
-  const protocolo = gerarProtocolo('TRC', now, sufixo());
+  const protocolo = gerarProtocolo(kind === 'devolucao' ? 'DEV' : 'TRC', now, sufixo());
   const troca: Exchange = {
     id: novoId('trc'),
     protocolo,
@@ -95,16 +137,57 @@ export function solicitarTroca(
     sku: input.sku,
     qty: input.qty,
     motivo: input.motivo.trim(),
-    attachment: input.attachment ? { name: input.attachment.name, sizeBytes: input.attachment.sizeBytes } : undefined,
+    kind,
+    refundCents,
+    attachment: guardarAnexo(state, userId, input.attachment, at),
     status: 'solicitada',
     createdAt: at,
     updatedAt: at,
   };
   state.exchanges.push(troca);
-  o.events.push({ at, actor: `cliente:${userId}`, text: `Troca solicitada (${protocolo}): ${input.qty}× ${input.sku}.` });
+  o.events.push({ at, actor: `cliente:${userId}`, text: `${TIPO_PROTOCOLO[kind]} solicitada (${protocolo}): ${input.qty}× ${input.sku}.` });
   o.updatedAt = at;
-  state.audit.push({ at, actor: `cliente:${userId}`, area: 'pedidos', text: `Pedido #${o.number}: troca ${protocolo} solicitada.` });
-  return { ok: true, mensagem: `Troca solicitada. Protocolo ${protocolo}.`, id: protocolo };
+  state.audit.push({ at, actor: `cliente:${userId}`, area: 'pedidos', text: `Pedido #${o.number}: ${TIPO_PROTOCOLO[kind].toLowerCase()} ${protocolo} solicitada.` });
+  return {
+    ok: true,
+    mensagem: `${TIPO_PROTOCOLO[kind]} solicitada. Protocolo ${protocolo}. Espere a resposta da equipe antes de enviar a peça.`,
+    id: protocolo,
+  };
+}
+
+/** A gestão muda a situação do protocolo, responde ao cliente, ou faz as duas coisas de uma vez. */
+export function atualizarProtocolo(
+  state: StoreState,
+  id: string,
+  input: { status: string; texto: string },
+  actor: string,
+  now: Date,
+): Resultado {
+  const t = state.exchanges.find((x) => x.id === id);
+  const o = t && state.orders.find((x) => x.id === t.orderId);
+  if (!t || !o) return falha('Protocolo não encontrado.');
+  const proximas = PROXIMAS_SITUACOES[t.status];
+  if (proximas.length === 0) return falha('Este protocolo já foi encerrado.');
+  const status = [t.status, ...proximas].find((x) => x === input.status);
+  if (!status) return falha(`O protocolo está em "${SITUACAO_PROTOCOLO[t.status]}" e não pode ir para essa situação.`);
+  const texto = input.texto.trim();
+  if (texto.length > 1000) return falha('A resposta tem no máximo 1000 caracteres.');
+  if (status === t.status && texto.length < 3) return falha('Mude a situação ou escreva uma resposta.');
+  if (status === 'recusada' && texto.length < 3) return falha('Explique ao cliente por que o pedido foi recusado.');
+  // O cliente não pode ler "concluída" sem que o dinheiro tenha sido registrado como devolvido.
+  if (status === 'concluida' && t.kind === 'devolucao' && !(o.refunds ?? []).some((r) => r.at >= t.createdAt)) {
+    return falha(`Antes de concluir, registre em Ações, no pedido #${o.number}, a devolução de ${formatBRL(t.refundCents ?? 0)}.`);
+  }
+  const at = now.toISOString();
+  const nome = `${TIPO_PROTOCOLO[t.kind ?? 'troca']} ${t.protocolo}`;
+  const oQueHouve = status === t.status ? 'resposta enviada' : SITUACAO_PROTOCOLO[status].toLowerCase();
+  (t.updates ??= []).push({ at, by: actor, status, text: texto || undefined });
+  t.status = status;
+  t.updatedAt = at;
+  o.events.push({ at, actor, text: `${nome}: ${oQueHouve}.` });
+  o.updatedAt = at;
+  state.audit.push({ at, actor, area: 'pedidos', text: `Pedido #${o.number}: ${nome}, ${oQueHouve}.` });
+  return ok('Protocolo atualizado. O cliente já vê a mudança na conta.');
 }
 
 /**
@@ -118,7 +201,7 @@ export function cancelarPeloCliente(state: StoreState, userId: string, orderId: 
     return falha('Pedido pago: o cancelamento depende do estorno pelo pagamento, que ainda não está ligado. Fale com o atendimento.');
   }
   if (o.fulfillment !== 'a_separar') {
-    return falha(`Não é possível cancelar: o pedido está ${FULFILLMENT_LABEL[o.fulfillment].toLowerCase()}. Fale com o atendimento.`);
+    return falha(`Não é possível cancelar: o pedido está ${rotuloDaExpedicao(o.fulfillment, !!o.pickup).toLowerCase()}. Fale com o atendimento.`);
   }
   return cancelarPedido(state, o.id, motivo, `cliente:${userId}`, now);
 }
@@ -155,7 +238,7 @@ export function planejarCompraNovamente(state: StoreState, order: Pick<Order, 'i
         sku: item.sku,
         nome,
         motivo: 'preco_alterado',
-        detalhe: `Preço atual diferente do pedido anterior (${item.unitPriceCents} → ${produto.priceCents} centavos).`,
+        detalhe: `O preço mudou de ${formatBRL(item.unitPriceCents)} para ${formatBRL(produto.priceCents)}.`,
       });
     }
     const disponivel = availableOf(variante);

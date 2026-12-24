@@ -6,7 +6,8 @@ import { revalidatePath } from 'next/cache';
 import { requireRole } from '@/lib/auth/session';
 import { read, write } from '@/lib/data/repository';
 import type { Role, StoreState } from '@/lib/data/types';
-import { applyPaymentEvent } from '@/lib/services/payments';
+import { registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
+import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 import * as Catalogo from '@/lib/services/admin-catalog';
 import * as Expedicao from '@/lib/services/fulfillment';
 import * as Financeiro from '@/lib/services/financeiro';
@@ -51,21 +52,9 @@ export async function cancelarPedidoAction(orderId: string, motivo: string): Pro
   return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Expedicao.cancelarPedido(s, orderId, motivo, a, n));
 }
 
-/** Estorno: o estado do pagamento muda pelo applyPaymentEvent (idempotente); depois o pedido recebe o registro. */
-export async function registrarEstornoAction(orderId: string, motivo: string): Promise<Resultado> {
-  const usuario = await requireRole(SO_GESTAO, '/admin/pedidos');
-  try {
-    const pre = await read((s) => Expedicao.preverEstorno(s, orderId, motivo));
-    if (!pre.ok) return pre;
-    const agora = new Date();
-    const pagamento = await applyPaymentEvent({ eventId: `estorno-${orderId}-${agora.getTime()}`, orderId, status: 'estornado' }, agora);
-    if (!pagamento.ok) return { ok: false, erro: pagamento.error };
-    const r = await write((s) => Expedicao.registrarEstornoNoPedido(s, orderId, motivo, usuario.name, agora));
-    revalidatePath('/admin', 'layout');
-    return r;
-  } catch {
-    return { ok: false, erro: 'Não foi possível registrar o estorno agora. Nada foi alterado; tente de novo.' };
-  }
+/** Devolução de parte ou de todo o valor. Ao completar o total, o pagamento fica estornado. */
+export async function registrarReembolsoAction(orderId: string, input: ReembolsoInput): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => registrarReembolso(s, orderId, input, a, n));
 }
 
 export async function reabrirSeparacaoAction(orderId: string, motivo: string, volumeId?: string): Promise<Resultado> {
@@ -76,6 +65,10 @@ export async function marcarEnviadoAction(orderId: string, trackingCode: string,
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) =>
     Expedicao.marcarEnviado(s, orderId, { trackingCode, postado, volumeId }, a, n),
   );
+}
+
+export async function marcarDisponivelAction(orderId: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.marcarDisponivelParaRetirada(s, orderId, a, n));
 }
 
 export async function marcarEntregueAction(orderId: string): Promise<Resultado> {
@@ -194,14 +187,18 @@ export async function salvarCupomAction(input: Catalogo.CupomInput): Promise<Res
   return executar(SO_GESTAO, '/admin/promocoes', (s, a, n) => Catalogo.salvarCupom(s, input, a, n));
 }
 
-export async function salvarConfigAction(input: Catalogo.ConfigInput): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/configuracoes', (s, a, n) => Catalogo.salvarConfig(s, input, a, n));
+export async function salvarConfigAction(input: ConfigLojaInput): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/configuracoes', (s, a, n) => salvarConfiguracoes(s, input, a, n));
 }
 
 // ---------------------------------------------------------------- Atendimento, financeiro
 
 export async function responderMensagemAction(id: string, texto: string): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/atendimento', (s, a, n) => Atendimento.responderMensagem(s, id, texto, a, n));
+}
+
+export async function atualizarProtocoloAction(id: string, status: string, texto: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => Atendimento.atualizarProtocolo(s, id, { status, texto }, a, n));
 }
 
 export async function registrarLancamentoAction(input: Financeiro.LancamentoInput): Promise<Resultado> {

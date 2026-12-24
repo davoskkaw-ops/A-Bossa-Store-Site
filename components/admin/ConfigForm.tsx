@@ -3,17 +3,17 @@
 import styles from '@/app/admin/admin.module.css';
 import { useState } from 'react';
 import { TextField } from '@/components/store/Field';
-import { Marcar } from './campos';
+import { AreaField, Marcar } from './campos';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarConfigAction } from '@/app/actions/admin';
-import type { ConfigInput } from '@/lib/services/admin-catalog';
+import type { ConfigLojaInput } from '@/lib/services/configuracoes';
 
-export function ConfigForm({ inicial, categorias }: { inicial: ConfigInput; categorias: { chave: string; rotulo: string }[] }) {
+export function ConfigForm({ inicial, categorias }: { inicial: ConfigLojaInput; categorias: { chave: string; rotulo: string }[] }) {
   const acao = useAcao();
   const [erros, setErros] = useState<Record<string, string>>({});
-  const [v, setV] = useState<ConfigInput>(inicial);
-  const set = <K extends keyof ConfigInput>(k: K, x: ConfigInput[K]) => setV((a) => ({ ...a, [k]: x }));
+  const [v, setV] = useState<ConfigLojaInput>(inicial);
+  const set = <K extends keyof ConfigLojaInput>(k: K, x: ConfigLojaInput[K]) => setV((a) => ({ ...a, [k]: x }));
   return (
     <form
       noValidate
@@ -33,6 +33,15 @@ export function ConfigForm({ inicial, categorias }: { inicial: ConfigInput; cate
       </fieldset>
 
       <fieldset className={styles.fieldset}>
+        <legend>Parcelas no cartão</legend>
+        <div className={styles.formGrid}>
+          <TextField id="parcelas" error={erros.parcelasMax} label="Parcelar em até" inputMode="numeric" value={v.parcelasMax} onChange={(e) => set('parcelasMax', e.target.value)} maxLength={2} hint="De 1 a 12 parcelas. Com 1, a loja vende só à vista." />
+          <TextField id="parcela-minima" error={erros.parcelaMinima} label="Valor mínimo da parcela" inputMode="decimal" value={v.parcelaMinima} onChange={(e) => set('parcelaMinima', e.target.value)} hint="Em reais. Vazio não define mínimo." />
+        </div>
+        <p className="hint" style={{ margin: 0 }}>O total da compra não muda com as parcelas: a loja não acrescenta juros.</p>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
         <legend>Entrega</legend>
         <div className={styles.formGrid}>
           <TextField id="entrega" error={erros.entregaLocal} label="Entrega local em reais" inputMode="decimal" value={v.entregaLocal} onChange={(e) => set('entregaLocal', e.target.value)} />
@@ -40,6 +49,12 @@ export function ConfigForm({ inicial, categorias }: { inicial: ConfigInput; cate
           <TextField id="cep-ate" label="CEP final" inputMode="numeric" value={v.cepAte} onChange={(e) => set('cepAte', e.target.value)} maxLength={8} hint="Fim da área de entrega local." />
           <TextField id="gratis" error={erros.freteGratisDe} label="Frete grátis a partir de" inputMode="decimal" value={v.freteGratisDe} onChange={(e) => set('freteGratisDe', e.target.value)} hint="Em reais. Vazio não oferece frete grátis." />
         </div>
+      </fieldset>
+
+      <fieldset className={styles.fieldset}>
+        <legend>Retirada combinada</legend>
+        <Marcar checked={v.retirada} onChange={(e) => set('retirada', e.target.checked)}>Oferecer a retirada na compra, sem frete.</Marcar>
+        <AreaField id="retirada-instrucoes" error={erros.retiradaInstrucoes} label="Onde e como retirar" value={v.retiradaInstrucoes} onChange={(e) => set('retiradaInstrucoes', e.target.value)} maxLength={400} rows={4} hint="O cliente lê este texto na etapa Entrega e no pedido. Informe local, dias e horários." />
       </fieldset>
 
       <fieldset className={styles.fieldset}>

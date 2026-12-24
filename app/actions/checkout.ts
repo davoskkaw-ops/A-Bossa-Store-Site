@@ -7,6 +7,8 @@ import { getSessionUser } from '@/lib/auth/session';
 import { newId, read, write } from '@/lib/data/repository';
 import type { Address } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
+import { ENDERECO_DA_RETIRADA } from '@/lib/domain/retirada';
+import { mesmoEndereco } from '@/lib/domain/tentativas';
 import { createCheckout } from '@/lib/services/checkout';
 import { pedidoDoCliente, planejarCompraNovamente, type AvisoCompra } from '@/lib/services/atendimento';
 import { buildCartQuote } from '@/components/store/cart-quote';
@@ -26,6 +28,9 @@ export async function quoteCartAction(input: {
   cep: string;
   couponCode?: string;
   method: 'pix' | 'cartao';
+  /** Nova tentativa: a cotação é feita com os itens do pedido, e não com os da sacola. */
+  pedidoId?: string;
+  retirada?: boolean;
 }): Promise<CartQuoteResult> {
   const lines = sanitizeLines(input?.lines);
   if (!lines) return { ok: false, error: 'Sua sacola precisa ser atualizada. Recarregue a página.' };
@@ -33,17 +38,27 @@ export async function quoteCartAction(input: {
   const cep = typeof input.cep === 'string' ? input.cep.slice(0, 12) : '';
   const coupon = typeof input.couponCode === 'string' ? input.couponCode.trim().slice(0, 40) : '';
   const usuario = await getSessionUser();
-  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date(), usuario?.id ?? null));
+  return read((state) => buildCartQuote(state, lines, cep, coupon, method, new Date(), usuario?.id ?? null, idDePedido(input.pedidoId), input.retirada === true));
+}
+
+function idDePedido(valor: unknown): string | undefined {
+  return typeof valor === 'string' && valor.length > 0 && valor.length <= 60 ? valor : undefined;
 }
 
 export interface CheckoutSubmitInput {
   lines: CartLine[];
+  /** Nova tentativa de um pedido próprio: valem os itens dele. */
+  pedidoId?: string;
   name: string;
   phone: string;
   addressId?: string;
   address?: AddressInput;
   saveAddress?: boolean;
+  /** Retirada combinada: o endereço não é pedido nem guardado. O servidor confere se a loja oferece. */
+  retirada?: boolean;
   method: 'pix' | 'cartao';
+  /** Parcelas no cartão, conferidas de novo no servidor. */
+  installments?: number;
   couponCode?: string;
   idempotencyKey: string;
   /** Total que o cliente viu na revisão. Se o servidor calcular outro, o pedido não é criado. */
@@ -51,7 +66,7 @@ export interface CheckoutSubmitInput {
 }
 
 export type CheckoutSubmitResult =
-  | { ok: true; orderId: string; orderNumber: number }
+  | { ok: true; orderId: string; orderNumber: number; jaAberto?: true }
   | {
       ok: false;
       errors: string[];
@@ -83,9 +98,12 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     return { ok: false, errors: Object.values(dados), fieldErrors: dados };
   }
 
+  const retirada = input.retirada === true;
   let address: Address;
   let saveForAccount = false;
-  if (input.addressId) {
+  if (retirada) {
+    address = ENDERECO_DA_RETIRADA;
+  } else if (input.addressId) {
     const saved = await read((s) => s.users.find((u) => u.id === user.id)?.addresses.find((a) => a.id === input.addressId));
     if (!saved) {
       return { ok: false, errors: ['Escolha um endereço salvo válido.'], fieldErrors: { addressId: 'Endereço não encontrado.' } };
@@ -107,8 +125,11 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
   const result = await createCheckout({
     customer: { id: user.id, name, email: user.email, phone: phone.replace(/\D/g, '') },
     lines,
+    pedidoId: idDePedido(input.pedidoId),
     address,
+    retirada,
     method: input.method,
+    installments: typeof input.installments === 'number' ? input.installments : undefined,
     couponCode: coupon || undefined,
     idempotencyKey: input.idempotencyKey,
     expectedTotalCents,
@@ -129,13 +150,13 @@ export async function createCheckoutAction(input: CheckoutSubmitInput): Promise<
     const copy = { ...address };
     await write((s) => {
       const u = s.users.find((x) => x.id === user.id);
-      if (u && u.addresses.length < ADDRESS_LIMIT) u.addresses.push(copy);
+      if (u && u.addresses.length < ADDRESS_LIMIT && !u.addresses.some((a) => mesmoEndereco(a, copy))) u.addresses.push(copy);
     });
   }
 
   revalidatePath('/conta');
   revalidatePath('/conta/pedidos');
-  return { ok: true, orderId: result.orderId, orderNumber: result.orderNumber };
+  return { ok: true, orderId: result.orderId, orderNumber: result.orderNumber, jaAberto: result.jaAberto };
 }
 
 /** "Comprar novamente": devolve linhas para a sacola com estoque e preço atuais, e avisos do que mudou. */

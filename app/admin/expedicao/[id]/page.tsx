@@ -30,7 +30,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
     const pagamentoOk = o.payment.status === 'aprovado' && !o.reconciliationNeeded;
     // A página leva só rótulo e horário. A miniatura vem de uma rota própria, que confere a função a cada pedido.
     const pacotes = pacotesDoPedido(o).map((p) => {
-      const reg = { checkedSkus: p.checkedSkus, photos: p.photos, released: p.released, trackingCode: p.trackingCode };
+      const reg = { checkedSkus: p.checkedSkus, photos: p.photos, released: p.released, trackingCode: p.trackingCode, semRastreio: !!o.pickup };
       const pendente = etapaPendenteRegistro(p.skus, reg, o.needsProtection);
       return {
         id: p.id,
@@ -53,6 +53,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       id: o.id,
       number: o.number,
       customerName: o.customerName,
+      retirada: o.pickup?.instructions,
       endereco: `${o.address.street}, ${o.address.number}${o.address.complement ? `, ${o.address.complement}` : ''}, ${o.address.district}, ${o.address.city}/${o.address.uf}, CEP ${o.address.cep}`,
       itens: itens.map((i) => ({ src: fotoDoItem(s.products, i), sku: i.sku, name: i.name, optionsLabel: i.optionsLabel, qty: i.qty })),
       precisaProtecao: o.needsProtection,
@@ -60,7 +61,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       pagamentoOk,
       pacotes,
       podeDividir:
-        o.fulfillment === 'em_separacao' && pagamentoOk && !o.packages?.length && !jaRegistrou && skusDoPedido(o).length >= 2,
+        o.fulfillment === 'em_separacao' && pagamentoOk && !o.packages?.length && !o.pickup && !jaRegistrou && skusDoPedido(o).length >= 2,
       ultimoSalvamento,
       podeIniciar: o.fulfillment === 'a_separar' && pagamentoOk,
       acessos: s.audit
@@ -76,7 +77,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
     <>
       <Voltar href={`/admin/expedicao${periodo ? `?periodo=${periodo}` : ''}`}>Expedição</Voltar>
       <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}. ${v.pacotes.length > 1 ? `${v.pacotes.length} volumes` : 'Um volume'}. Operador: ${usuario.name}.`}>
-        <BadgeExpedicao status={v.fulfillment} />
+        <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />
       </PageHead>
 
       {!v.pagamentoOk ? (
@@ -92,6 +93,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
         orderId={v.id}
         itens={v.itens}
         precisaProtecao={v.precisaProtecao}
+        retirada={!!v.retirada}
         fulfillment={v.fulfillment}
         pagamentoOk={v.pagamentoOk}
         pacotes={v.pacotes}
@@ -103,9 +105,9 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       />
 
       <section className={styles.secao} aria-labelledby="endereco-titulo">
-        <h2 id="endereco-titulo">Endereço para envio</h2>
-        <p style={{ margin: 0 }}>{v.endereco}</p>
-        <p className={styles.nota}>Não fotografe a etiqueta. {v.ultimoSalvamento ? `Último registro salvo em ${dataHora(v.ultimoSalvamento)}.` : 'Nenhum registro salvo ainda.'}</p>
+        <h2 id="endereco-titulo">{v.retirada ? 'Retirada combinada' : 'Endereço para envio'}</h2>
+        <p style={{ margin: 0, whiteSpace: 'pre-line' }}>{v.retirada ?? v.endereco}</p>
+        <p className={styles.nota}>{v.retirada ? '' : 'Não fotografe a etiqueta. '}{v.ultimoSalvamento ? `Último registro salvo em ${dataHora(v.ultimoSalvamento)}.` : 'Nenhum registro salvo ainda.'}</p>
       </section>
     </>
   );

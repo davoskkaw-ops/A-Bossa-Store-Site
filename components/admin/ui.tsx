@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import styles from '@/app/admin/admin.module.css';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { srcPrincipal } from '@/lib/domain/fotos';
-import { FULFILLMENT_LABEL, PAYMENT_LABEL } from '@/lib/domain/orders';
+import { PAYMENT_LABEL, rotuloDaExpedicao } from '@/lib/domain/orders';
 import type { FulfillmentStatus, PaymentStatus, Product } from '@/lib/data/types';
 import cls from './admin.module.css';
 import { dataHora } from './format';
@@ -81,15 +81,15 @@ export function BadgePagamento({ status, conciliacao }: { status: PaymentStatus;
   );
 }
 
-export function BadgeExpedicao({ status }: { status: FulfillmentStatus }) {
+export function BadgeExpedicao({ status, retirada = false }: { status: FulfillmentStatus; retirada?: boolean }) {
   const tom = status === 'enviado' || status === 'entregue' ? 'ok' : status === 'cancelado' ? 'erro' : status === 'a_separar' ? 'neutro' : 'alerta';
-  return <Badge tom={tom}>{FULFILLMENT_LABEL[status]}</Badge>;
+  return <Badge tom={tom}>{rotuloDaExpedicao(status, retirada)}</Badge>;
 }
 
 /** Um só estado por pedido, como na visão geral do guia: enquanto não há pagamento aprovado, vale o do pagamento. */
-export function BadgeSituacao({ pagamento, expedicao, conciliacao }: { pagamento: PaymentStatus; expedicao: FulfillmentStatus; conciliacao?: boolean }) {
+export function BadgeSituacao({ pagamento, expedicao, conciliacao, retirada }: { pagamento: PaymentStatus; expedicao: FulfillmentStatus; conciliacao?: boolean; retirada?: boolean }) {
   if (conciliacao) return <Badge tom="alerta">Em conciliação</Badge>;
-  if (expedicao === 'cancelado' || pagamento === 'aprovado') return <BadgeExpedicao status={expedicao} />;
+  if (expedicao === 'cancelado' || pagamento === 'aprovado') return <BadgeExpedicao status={expedicao} retirada={retirada} />;
   return <BadgePagamento status={pagamento} />;
 }
 

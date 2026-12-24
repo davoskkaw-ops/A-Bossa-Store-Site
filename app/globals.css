@@ -666,14 +666,17 @@ textarea {
   stroke-linejoin: round;
 }
 @media (max-width: 479px) {
-  /* Em tela estreita fica só a seta, com o nome acessível preservado. */
+  .site-header__voltar {
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.2;
+  }
+}
+@media (max-width: 389px) {
+  /* Em duas linhas, o texto não encosta na assinatura centralizada. */
   .site-header__voltar span {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
+    max-width: 52px;
+    white-space: normal;
   }
 }
 .foco-main {

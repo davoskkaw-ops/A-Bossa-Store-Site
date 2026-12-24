@@ -37,6 +37,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
         pagamento: o.payment.status,
         expedicao: o.fulfillment,
         conciliacao: o.reconciliationNeeded,
+        retirada: !!o.pickup,
         totalCents: o.totalCents,
       })),
   }));
@@ -124,7 +125,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
                   <td><Link href={`/admin/pedidos/${o.id}`} aria-label={`Pedido ${o.number}`}>#{o.number}</Link></td>
                   <td data-rotulo="Cliente">{o.cliente}</td>
                   <td data-rotulo="Pagamento">{METODO_LABEL[o.metodo]}</td>
-                  <td data-rotulo="Situação"><span><BadgeSituacao pagamento={o.pagamento} expedicao={o.expedicao} conciliacao={o.conciliacao} /></span></td>
+                  <td data-rotulo="Situação"><span><BadgeSituacao pagamento={o.pagamento} expedicao={o.expedicao} conciliacao={o.conciliacao} retirada={o.retirada} /></span></td>
                   <td data-rotulo="Total" style={{ fontVariantNumeric: 'tabular-nums' }}>{reais(o.totalCents)}</td>
                 </tr>
               ))}

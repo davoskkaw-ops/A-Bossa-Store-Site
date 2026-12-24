@@ -1,29 +1,43 @@
 // Cálculo da sacola no servidor: preço, estoque, frete e cupom. Função pura sobre o estado.
 import type { StoreState } from '@/lib/data/types';
 import type { CartLine } from '@/lib/domain/cart';
+import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente } from '@/lib/domain/pricing';
+import { cotarRetirada } from '@/lib/domain/retirada';
 import { quoteShipping } from '@/lib/domain/shipping';
 import { availableOf } from '@/lib/domain/stock';
+import { linhasDoPedido, pedidoDaMesmaCompra, pixAbertoDoCliente } from '@/lib/domain/tentativas';
 import type { CartQuote, CartQuoteItem, ShippingView } from './checkout-rules';
 
-function shippingFor(rawCep: string, subtotalCents: number, state: StoreState): ShippingView {
+function shippingFor(rawCep: string, subtotalCents: number, state: StoreState, retirada: boolean): ShippingView {
   const cep = rawCep.replace(/\D/g, '');
-  if (!cep) return { status: 'sem_cep', message: 'Informe o CEP para calcular o frete.' };
-  const q = quoteShipping(cep, subtotalCents, state.settings);
+  if (!retirada && !cep) return { status: 'sem_cep', message: 'Informe o CEP para calcular o frete.' };
+  const q = retirada ? cotarRetirada(state.settings) : quoteShipping(cep, subtotalCents, state.settings);
   if (q.status === 'ok') return { status: 'ok', label: q.label, priceCents: q.priceCents, days: q.days };
   return { status: q.status, message: q.message };
 }
 
 export function buildCartQuote(
   state: StoreState,
-  lines: CartLine[],
+  sacola: CartLine[],
   rawCep: string,
   couponCode: string,
   method: 'pix' | 'cartao',
   now: Date,
   /** Cliente logado: o limite de uso do cupom por pessoa é conferido pelo mesmo cálculo do checkout. */
   customerId?: string | null,
+  /** Nova tentativa de um pedido: valem os itens dele. */
+  pedidoId?: string,
+  /** Retirada combinada: sem CEP e sem frete, quando a loja oferece. */
+  retirada = false,
 ): CartQuote {
+  const pedido = customerId
+    ? pedidoId
+      ? state.orders.find((o) => o.id === pedidoId && o.customerId === customerId) ?? null
+      : pedidoDaMesmaCompra(state.orders, customerId, sacola, now)
+    : null;
+  const lines = pedidoId && pedido ? linhasDoPedido(pedido) : sacola;
+  const aviso = customerId ? pixAbertoDoCliente(state.orders, customerId, lines, now) : null;
   const items: CartQuoteItem[] = lines.map((line) => {
     const product = state.products.find((p) => p.id === line.productId && p.status === 'publicado');
     const variant = product?.variants.find((v) => v.sku === line.variantId);
@@ -40,7 +54,11 @@ export function buildCartQuote(
         status: 'indisponivel',
       };
     }
-    const available = availableOf(variant);
+    // O que esta mesma compra já reservou continua disponível para ela.
+    const reservado = pedido?.reservationExpiresAt
+      ? pedido.items.filter((i) => i.sku === variant.sku).reduce((soma, i) => soma + i.qty, 0)
+      : 0;
+    const available = availableOf(variant) + reservado;
     const status = available <= 0 ? 'indisponivel' : available < line.qty ? 'estoque_insuficiente' : 'ok';
     return {
       productId: product.id,
@@ -56,7 +74,7 @@ export function buildCartQuote(
   });
 
   const subtotalCents = items.reduce((acc, i) => acc + i.lineTotalCents, 0);
-  const shipping = shippingFor(rawCep, subtotalCents, state);
+  const shipping = shippingFor(rawCep, subtotalCents, state, retirada);
   const shippingCents = shipping.status === 'ok' ? shipping.priceCents : 0;
   const coupon = couponCode
     ? state.coupons.find((c) => c.code.toLowerCase() === couponCode.toLowerCase()) ?? null
@@ -70,7 +88,7 @@ export function buildCartQuote(
     settings: state.settings,
     now,
     itens: itensParaCupom(state.products, lines),
-    usosDoCliente: couponCode && customerId ? usosDoCupomPorCliente(state.orders, couponCode, customerId) : 0,
+    usosDoCliente: couponCode && customerId ? usosDoCupomPorCliente(state.orders.filter((o) => o !== pedido), couponCode, customerId) : 0,
   });
 
   const canCheckout =
@@ -96,6 +114,17 @@ export function buildCartQuote(
           }
         : null,
     couponError: totals.couponError,
+    parcelas:
+      shipping.status === 'ok' && method === 'cartao' ? opcoesDeParcelas(totals.totalCents, state.settings.installments) : undefined,
     canCheckout,
+    pixAberto: aviso
+      ? {
+          id: aviso.order.id,
+          number: aviso.order.number,
+          totalCents: aviso.order.totalCents,
+          expiresAt: aviso.order.payment.expiresAt ?? '',
+          mesmaSacola: aviso.mesmaSacola,
+        }
+      : undefined,
   };
 }

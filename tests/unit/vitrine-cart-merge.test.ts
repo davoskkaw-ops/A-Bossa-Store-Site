@@ -1,37 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { acceptCurrentPrices, addLine, mergeLines, priceChanges } from '@/lib/domain/cart';
-
-const stock = (available: Record<string, number>) => (productId: string, variantId: string) =>
-  available[`${productId}:${variantId}`] ?? 0;
-
-describe('sacola: união da sacola local com a da conta', () => {
-  it('soma quantidades da mesma variante sem duplicar linhas', () => {
-    const local = [{ productId: 'a', variantId: 'A-M', qty: 2 }];
-    const saved = [{ productId: 'a', variantId: 'A-M', qty: 1 }];
-    expect(mergeLines(local, saved, stock({ 'a:A-M': 10 }))).toEqual([{ productId: 'a', variantId: 'A-M', qty: 3 }]);
-  });
-
-  it('respeita o teto de estoque ao somar', () => {
-    const local = [{ productId: 'a', variantId: 'A-M', qty: 5 }];
-    const saved = [{ productId: 'a', variantId: 'A-M', qty: 3 }];
-    expect(mergeLines(local, saved, stock({ 'a:A-M': 4 }))).toEqual([{ productId: 'a', variantId: 'A-M', qty: 4 }]);
-  });
-
-  it('mantém linhas da conta e acrescenta as novas da sacola local', () => {
-    const local = [{ productId: 'b', variantId: 'B-P', qty: 1 }];
-    const saved = [{ productId: 'a', variantId: 'A-M', qty: 1 }];
-    const out = mergeLines(local, saved, stock({ 'a:A-M': 2, 'b:B-P': 2 }));
-    expect(out).toEqual([
-      { productId: 'a', variantId: 'A-M', qty: 1 },
-      { productId: 'b', variantId: 'B-P', qty: 1 },
-    ]);
-  });
-
-  it('descarta item sem estoque', () => {
-    const local = [{ productId: 'c', variantId: 'C-G', qty: 1 }];
-    expect(mergeLines(local, [], stock({}))).toEqual([]);
-  });
-});
+import { acceptCurrentPrices, addLine, priceChanges } from '@/lib/domain/cart';
 
 describe('sacola: preço alterado desde que a peça entrou', () => {
   const precos: Record<string, number> = { a: 19000, b: 25000 };

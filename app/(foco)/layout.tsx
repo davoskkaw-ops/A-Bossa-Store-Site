@@ -15,7 +15,7 @@ export default async function FocoLayout({ children }: { children: React.ReactNo
     read((s) => s.products.filter((p) => p.status === 'publicado').map(toSnapshot)),
   ]);
   return (
-    <CartProvider catalog={catalog}>
+    <CartProvider catalog={catalog} contaId={user?.id ?? null}>
       <a href="#conteudo" className="skip-link">
         Pular para o conteúdo
       </a>

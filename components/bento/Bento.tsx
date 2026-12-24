@@ -55,6 +55,7 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
   const listRef = useRef<HTMLDivElement>(null);
   const seeded = useRef(false);
   const prevCount = useRef(0);
+  const alegriaPendente = useRef(false);
 
   const reduced = reducePref || reduceSystem;
   const lugar = useLugarDoAtalho(rootRef, bubbleRef, pathname);
@@ -74,19 +75,34 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
     return () => mq.removeEventListener('change', sync);
   }, []);
 
-  // Carrinho: item adicionado -> feliz. A primeira leitura da sacola salva não conta como adição.
+  const oculto = open || drawerOpen || lugar.oculto;
+  const aVista = !oculto && !lugar.passando;
+
+  // Carrinho: item adicionado -> feliz. A leitura da sacola salva, ao abrir a página ou ao entrar, não conta como adição.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready) {
+      seeded.current = false;
+      return;
+    }
     if (!seeded.current) {
       seeded.current = true;
       prevCount.current = count;
       return;
     }
-    if (count > prevCount.current) setExpression((e) => nextExpression(e, { type: 'item_added' }));
+    if (count > prevCount.current) alegriaPendente.current = true;
     // A sacola só se esvazia sozinha na página do pedido quando o pagamento é confirmado.
     else if (emPedido && count === 0 && prevCount.current > 0) setExpression((e) => nextExpression(e, { type: 'order_confirmed' }));
     prevCount.current = count;
   }, [count, ready, emPedido]);
+
+  // A comemoração espera a lateral da sacola fechar: com o Bento escondido, ninguém veria a subida.
+  useEffect(() => {
+    if (!alegriaPendente.current) return;
+    if (aVista) {
+      alegriaPendente.current = false;
+      setExpression((e) => nextExpression(e, { type: 'item_added' }));
+    } else if (drawerOpen) setExpression('neutro');
+  }, [count, aVista, drawerOpen]);
 
   // Carrinho: variante esgotada ou erro -> triste.
   useEffect(() => {
@@ -219,8 +235,6 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
     }
   }
 
-  const oculto = open || drawerOpen || lugar.oculto;
-
   return (
     <div ref={rootRef} className={styles.root} data-reduced={reduced ? 'true' : 'false'}>
       {open && (
@@ -314,6 +328,7 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
         className={styles.bubble}
         data-oculto={oculto ? 'true' : 'false'}
         data-recolhido={lugar.recolhido ? 'true' : 'false'}
+        data-passando={lugar.passando ? 'true' : undefined}
         style={{ '--subida': `${-lugar.subida}px` } as CSSProperties}
         aria-label="Abrir conversa com o Bento"
         aria-haspopup="dialog"

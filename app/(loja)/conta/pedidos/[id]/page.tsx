@@ -6,14 +6,15 @@ import { read } from '@/lib/data/repository';
 import { loadOwnOrder } from '@/components/store/data';
 import { OrderDetails, formatDateTime } from '@/components/store/OrderDetails';
 import { CancelOrderForm } from '@/components/store/CancelOrderForm';
+import { DetalhesDoProtocolo } from '@/components/store/DetalhesDoProtocolo';
 import { ExchangeForm, type ItemTrocavel } from '@/components/store/ExchangeForm';
 import { RebuyButton } from '@/components/store/RebuyButton';
 import { pedidoDoCliente } from '@/lib/services/atendimento';
-import { quantidadeTrocavel, SITUACOES_TROCA } from '@/lib/domain/atendimento';
+import { quantidadeTrocavel, SITUACAO_PROTOCOLO, SITUACOES_TROCA, TIPO_PROTOCOLO, valorDaDevolucao } from '@/lib/domain/atendimento';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import styles from '@/components/store/conta.module.css';
 import { Andamento, Destaque } from '../../Andamento';
-import { eventosParaCliente, formatarDia, situacaoDoPedido, SITUACAO_TROCA } from '../../situacao';
+import { eventosParaCliente, formatarDia, situacaoDoPedido } from '../../situacao';
 
 export const metadata: Metadata = { title: 'Detalhes do pedido', robots: { index: false, follow: false } };
 
@@ -34,12 +35,14 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
         const item = o.items.find((i) => i.sku === sku);
         const peca = s.products.find((p) => p.id === item?.productId);
         const cor = peca?.variants.find((v) => v.sku === sku)?.color;
+        const maximo = quantidadeTrocavel(o, sku, trocas);
         return {
           sku,
           nome: item?.name ?? sku,
           opcoes: item?.optionsLabel || undefined,
           src: peca ? srcPrincipal(peca.images, cor) : undefined,
-          maximo: quantidadeTrocavel(o, sku, trocas),
+          maximo,
+          devolucaoCents: Array.from({ length: maximo }, (_, n) => valorDaDevolucao(o, sku, n + 1, trocas)),
         };
       })
       .filter((i) => i.maximo > 0);
@@ -54,7 +57,7 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
   });
   const situacao = situacaoDoPedido(order, new Date());
   const podeCancelar = order.paymentStatus === 'pendente' && order.fulfillment === 'a_separar';
-  const podeTrocar = !!own && SITUACOES_TROCA.includes(own.fulfillment) && own.trocaveis.length > 0;
+  const podeTrocar = !!own && SITUACOES_TROCA.includes(own.fulfillment);
 
   return (
     <>
@@ -74,7 +77,14 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
               {order.paymentMethod === 'pix' ? 'Abrir o código Pix' : 'Ver o pagamento'}
             </Link>
           ) : (
-            <RebuyButton orderId={order.id} />
+            <>
+              {order.podeTentarDeNovo ? (
+                <Link href={`/checkout?retomar=${encodeURIComponent(order.id)}`} className="btn btn--primary">
+                  Tentar de novo
+                </Link>
+              ) : null}
+              <RebuyButton orderId={order.id} />
+            </>
           )}
         </Andamento>
       </section>
@@ -84,22 +94,24 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
       {own && own.trocas.length > 0 ? (
         <section aria-labelledby="trocas-pedido" className={styles.secao}>
           <h2 id="trocas-pedido" className="h3">
-            Trocas deste pedido
+            Trocas e devoluções deste pedido
           </h2>
           <ul className={styles.lista}>
             {own.trocas.map((t) => (
               <li key={t.id} className={styles.linhaDupla}>
                 <div>
-                  <span className={styles.protocolo}>Protocolo {t.protocolo}</span>
+                  <span className={styles.protocolo}>
+                    {TIPO_PROTOCOLO[t.kind ?? 'troca']}, protocolo {t.protocolo}
+                  </span>
                   <p>
                     {own.nomes[t.sku] ?? t.sku}, {t.qty === 1 ? '1 unidade' : `${t.qty} unidades`}
                   </p>
                   <p className={styles.data}>
                     Pedida em {formatarDia(t.createdAt)}. Motivo: {t.motivo}
-                    {t.attachment ? ` Anexo: ${t.attachment.name}` : ''}
                   </p>
+                  <DetalhesDoProtocolo protocolo={t} />
                 </div>
-                <span className="badge">{SITUACAO_TROCA[t.status] ?? t.status}</span>
+                <span className="badge">{SITUACAO_PROTOCOLO[t.status]}</span>
               </li>
             ))}
           </ul>
@@ -111,8 +123,8 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
           <ExchangeForm orderId={order.id} itens={own!.trocaveis} />
         ) : (
           <>
-            <h2 className="h3">Trocas</h2>
-            <p className={styles.texto}>A troca fica disponível depois da entrega, para as peças ainda não trocadas.</p>
+            <h2 className="h3">Trocas e devoluções</h2>
+            <p className={styles.texto}>Ficam disponíveis depois da entrega do pedido.</p>
           </>
         )}
       </div>

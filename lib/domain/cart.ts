@@ -1,4 +1,5 @@
 // Sacola: regras puras de linhas e quantidades. A precificação fica em pricing.ts.
+import { formatBRL } from './money';
 
 export interface CartLine {
   productId: string;
@@ -16,6 +17,7 @@ export interface PriceChange {
 }
 
 export const MAX_QTY_PER_LINE = 10;
+const MAX_LINES = 50;
 
 export function lineKey(line: Pick<CartLine, 'productId' | 'variantId'>): string {
   return `${line.productId}:${line.variantId}`;
@@ -54,6 +56,11 @@ export function priceChanges(
   });
 }
 
+/** Aviso junto do item: o mesmo texto na lateral e na página da sacola. */
+export function avisoDePreco(change: PriceChange): string {
+  return `Preço alterado: era ${formatBRL(change.fromCents)}, agora ${formatBRL(change.toCents)}.`;
+}
+
 /** Aceita os preços atuais: a sacola passa a registrar o preço que a pessoa confirmou. */
 export function acceptCurrentPrices(lines: CartLine[], currentPriceOf: (productId: string) => number | undefined): CartLine[] {
   return lines.map((l) => {
@@ -88,22 +95,46 @@ export function removeLines(lines: CartLine[], keys: string[]): CartLine[] {
   return lines.filter((l) => !set.has(lineKey(l)));
 }
 
+/** Mesmas variantes nas mesmas quantidades, em qualquer ordem. */
+export function sameLines(a: readonly CartLine[], b: readonly CartLine[]): boolean {
+  const somar = (lines: readonly CartLine[]) => {
+    const porItem = new Map<string, number>();
+    for (const l of lines) porItem.set(lineKey(l), (porItem.get(lineKey(l)) ?? 0) + l.qty);
+    return porItem;
+  };
+  const x = somar(a);
+  const y = somar(b);
+  return x.size === y.size && [...x].every(([chave, qty]) => y.get(chave) === qty);
+}
+
 export function totalQty(lines: CartLine[]): number {
   return lines.reduce((acc, l) => acc + l.qty, 0);
 }
 
+/** Linhas aproveitáveis de um texto vindo de fora (navegador ou pedido): cada variante uma vez só, na maior quantidade. */
+export function linhasValidas(raw: unknown): CartLine[] {
+  if (!Array.isArray(raw)) return [];
+  const linhas = raw.flatMap((l: Partial<CartLine> | null): CartLine[] => {
+    if (!l || typeof l.productId !== 'string' || typeof l.variantId !== 'string') return [];
+    const { productId, variantId, qty, unitPriceCents } = l;
+    if (!Number.isInteger(qty) || qty! < 1 || qty! > MAX_QTY_PER_LINE) return [];
+    const preco = Number.isSafeInteger(unitPriceCents) && unitPriceCents! >= 0 ? { unitPriceCents } : {};
+    return [{ productId, variantId, qty: qty!, ...preco }];
+  });
+  return mergeLines(linhas, []).slice(0, MAX_LINES);
+}
+
 /**
- * Une a sacola local à sacola salva da conta: soma quantidades da mesma variante,
- * com teto de estoque. Linhas sem estoque são descartadas. Não duplica linhas.
+ * Une a sacola do navegador à sacola da conta: a mesma variante vira uma linha só, com a maior das duas
+ * quantidades. Nunca soma: a mesma escolha feita em dois aparelhos não pode dobrar. A falta de estoque é avisada
+ * na sacola, por isso nada é retirado aqui.
  */
-export function mergeLines(
-  local: CartLine[],
-  saved: CartLine[],
-  availableOf: (productId: string, variantId: string) => number,
-): CartLine[] {
-  let merged = [...saved];
-  for (const line of local) {
-    merged = addLine(merged, line.productId, line.variantId, line.qty, availableOf(line.productId, line.variantId));
+export function mergeLines(local: readonly CartLine[], saved: readonly CartLine[]): CartLine[] {
+  const porItem = new Map<string, CartLine>();
+  for (const l of [...saved, ...local]) {
+    const outra = porItem.get(lineKey(l));
+    // O preço visto fica com o da conta, que veio antes: se mudou desde então, a sacola avisa.
+    porItem.set(lineKey(l), outra ? { ...l, ...outra, qty: Math.max(outra.qty, l.qty) } : l);
   }
-  return merged;
+  return [...porItem.values()];
 }

@@ -1,0 +1,62 @@
+/* Prévia dos e-mails: a mensagem no tamanho de um celular ou de um computador, ao lado da versão em texto simples. */
+.previa {
+  display: grid;
+  gap: 14px;
+  scroll-margin-top: 16px;
+}
+.previa h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-variation-settings: 'opsz' 18;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  font-size: 22px;
+  color: var(--cafe);
+}
+.versoes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 32px;
+  align-items: flex-start;
+}
+.versoes > div {
+  min-width: 0;
+  max-width: 100%;
+}
+.versoes > div:last-child {
+  flex: 1 1 320px;
+}
+.quadro {
+  display: block;
+  width: 390px;
+  max-width: 100%;
+  height: 820px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  background: #f8f4eb;
+}
+.quadro[data-tela='computador'] {
+  width: 680px;
+}
+.rotulo {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0 0 18px;
+  font-weight: 400;
+  font-size: 15px;
+  color: var(--cafe);
+}
+.texto {
+  margin: 0;
+  padding: 18px;
+  border: 1px solid var(--borda);
+  border-radius: var(--raio);
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--cafe);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -13,7 +13,7 @@ export const POLICY_PAGES = {
   cookies: {
     title: 'Cookies',
     paragraphs: [
-      'Usamos um cookie de sessão para manter você conectado e um armazenamento local do navegador para guardar a sacola neste aparelho.',
+      'Usamos um cookie de sessão para manter você conectado e o armazenamento local do navegador para guardar a sacola neste aparelho. Depois que você entra, a sacola também fica guardada na sua conta e aparece em outros aparelhos.',
       'Não usamos cookies de publicidade. Se isso mudar, esta página será atualizada antes.',
     ],
   },
@@ -34,8 +34,8 @@ export const POLICY_PAGES = {
   trocas: {
     title: 'Trocas e devoluções',
     paragraphs: [
-      'Trocas de tamanho ou cor, quando houver estoque, são pedidas pela conta, em Meus pedidos.',
-      'Para devolver uma peça, fale com o atendimento antes de enviar. Assim você recebe a orientação para o seu pedido.',
+      'A troca de tamanho ou cor, quando houver estoque, e a devolução são pedidas pela conta, no pedido já entregue.',
+      'Cada pedido recebe um protocolo. Espere a resposta da equipe antes de enviar a peça: ela traz a orientação para o seu caso.',
     ],
   },
   entregas: {
@@ -72,7 +72,7 @@ export const FAQ: { question: string; answer: string }[] = [
   },
   {
     question: 'Como troco de tamanho ou cor?',
-    answer: 'Veja as regras em Trocas e devoluções. O pedido de troca depende de estoque e de análise do atendimento.',
+    answer: 'Veja as regras em Trocas e devoluções. O pedido é feito pela conta, depois da entrega, e passa pela análise do atendimento. A troca também depende de estoque.',
   },
 ];
 

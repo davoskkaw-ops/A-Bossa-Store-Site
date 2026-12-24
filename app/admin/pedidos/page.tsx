@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { filtrarPedidos, type FiltroExpedicao, type FiltroPagamento } from '@/lib/services/fulfillment';
-import { FULFILLMENT_LABEL, PAYMENT_LABEL } from '@/lib/domain/orders';
+import { PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
 import { BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
@@ -33,6 +33,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
     const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina, dias: periodo ? diasDoPeriodo(periodo, agora) : undefined, agora });
     return {
       ...r,
+      temRetirada: s.orders.some((o) => o.pickup),
       itens: r.itens.map((o) => ({
         id: o.id,
         number: o.number,
@@ -42,6 +43,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         payment: o.payment.status,
         conciliacao: o.reconciliationNeeded,
         fulfillment: o.fulfillment,
+        retirada: !!o.pickup,
         totalCents: podeGestao ? o.totalCents : 0,
       })),
     };
@@ -66,7 +68,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
           {PAG_OPCOES.map((o) => <option key={o} value={o}>{ROTULO_PAG[o]}</option>)}
         </SelectField>
         <SelectField id="expedicao" name="expedicao" label="Expedição" defaultValue={expedicao}>
-          {EXP_OPCOES.map((o) => <option key={o} value={o}>{o === 'todos' ? 'Todas' : FULFILLMENT_LABEL[o]}</option>)}
+          {EXP_OPCOES.map((o) => <option key={o} value={o}>{o === 'todos' ? 'Todas' : rotuloDoFiltro(o, pag.temRetirada)}</option>)}
         </SelectField>
         <SelectField id="periodo" name="periodo" label="Período" defaultValue={periodo ?? ''}>
           <option value="">Todo o período</option>
@@ -101,7 +103,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                 <td data-rotulo="Criado em">{dataHora(o.createdAt)}</td>
                 <td className="num" data-rotulo="Itens">{o.qtdItens}</td>
                 <td data-rotulo="Pagamento"><BadgePagamento status={o.payment} conciliacao={o.conciliacao} /></td>
-                <td data-rotulo="Expedição"><span><BadgeExpedicao status={o.fulfillment} /></span></td>
+                <td data-rotulo="Expedição"><span><BadgeExpedicao status={o.fulfillment} retirada={o.retirada} /></span></td>
                 {podeGestao ? <td className="num" data-rotulo="Total">{reais(o.totalCents)}</td> : null}
               </tr>
             ))}

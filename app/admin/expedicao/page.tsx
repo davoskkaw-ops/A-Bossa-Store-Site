@@ -25,13 +25,14 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
         src: fotoDoItem(s.products, o.items[0]),
         unidades: o.items.reduce((n, i) => n + i.qty, 0),
         customerName: o.customerName,
-        cidade: `${o.address.city}/${o.address.uf}`,
+        cidade: o.pickup ? 'Retirada' : `${o.address.city}/${o.address.uf}`,
         fulfillment: o.fulfillment,
+        retirada: !!o.pickup,
         // Com volumes, conta por volume: cada caixa tem a própria conferência.
         conferidos: pacotesDoPedido(o).reduce((n, v) => n + v.checkedSkus.filter((s) => v.skus.includes(s)).length, 0),
         totalSkus: pacotesDoPedido(o).reduce((n, v) => n + v.skus.length, 0),
         proxima: pacotesDoPedido(o).every((v) => v.released)
-          ? 'Liberado: aguardando postagem'
+          ? o.pickup ? 'Liberado: avisar que está disponível' : 'Liberado: aguardando postagem'
           : pendente
             ? textoEtapa(pendente)
             : 'Pronto para liberar',
@@ -72,7 +73,7 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
                     </span>
                   </span>
                 </td>
-                <td data-rotulo="Situação"><span><BadgeExpedicao status={p.fulfillment} /></span></td>
+                <td data-rotulo="Situação"><span><BadgeExpedicao status={p.fulfillment} retirada={p.retirada} /></span></td>
                 <td data-rotulo="Próxima etapa">{p.proxima}</td>
                 <td data-rotulo="Conferidos">{p.conferidos} de {p.totalSkus} {p.totalSkus === 1 ? 'item' : 'itens'}</td>
                 <td data-rotulo="Cidade">{p.cidade}</td>

@@ -43,9 +43,10 @@ export function checkPasswordPolicy(password: string): PasswordCheck {
   return { ok: true };
 }
 
-export function requireText(value: string | null | undefined, label: string, max = 200): string | null {
+/** `vazio` é a frase para o campo em branco: a padrão só concorda com rótulos no masculino. */
+export function requireText(value: string | null | undefined, label: string, max = 200, vazio = `${label} é obrigatório.`): string | null {
   const v = (value ?? '').trim();
-  if (!v) return `${label} é obrigatório.`;
+  if (!v) return vazio;
   if (v.length > max) return `${label} tem no máximo ${max} caracteres.`;
   return null;
 }

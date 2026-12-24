@@ -1,6 +1,7 @@
 // Regras de formulário e tipos da compra. Usadas no navegador (feedback imediato) e no servidor
 // (validação final nas server actions). Funções puras.
 import type { CartLine } from '@/lib/domain/cart';
+import type { Parcela } from '@/lib/domain/parcelas';
 import type { DiscountSource } from '@/lib/domain/pricing';
 import { checkPasswordPolicy, isValidCep, isValidEmail, normalizeCep, requireText } from '@/lib/domain/validation';
 
@@ -60,16 +61,16 @@ export function normalizeAddressInput(
 export function validateEndereco(input: AddressInput): FieldErrors {
   const errors: FieldErrors = {};
   if (!isValidCep(input.cep)) errors.cep = 'Informe um CEP com 8 números.';
-  const street = requireText(input.street, 'Logradouro', 160);
+  const street = requireText(input.street, 'Logradouro', 160, 'Informe a rua, avenida ou logradouro.');
   if (street) errors.street = street;
-  const number = requireText(input.number, 'Número', 20);
+  const number = requireText(input.number, 'Número', 20, 'Informe o número ou s/n.');
   if (number) errors.number = number;
   if (input.complement && input.complement.length > 60) errors.complement = 'Complemento tem no máximo 60 caracteres.';
-  const district = requireText(input.district, 'Bairro', 80);
+  const district = requireText(input.district, 'Bairro', 80, 'Informe o bairro.');
   if (district) errors.district = district;
-  const city = requireText(input.city, 'Cidade', 80);
+  const city = requireText(input.city, 'Cidade', 80, 'Informe a cidade.');
   if (city) errors.city = city;
-  if (!(UF_LIST as readonly string[]).includes(input.uf)) errors.uf = 'Escolha uma UF válida.';
+  if (!(UF_LIST as readonly string[]).includes(input.uf)) errors.uf = 'Escolha a UF.';
   return errors;
 }
 
@@ -129,6 +130,15 @@ export interface CartTotalsView {
   totalCents: number;
 }
 
+export interface PixAbertoView {
+  id: string;
+  number: number;
+  totalCents: number;
+  expiresAt: string;
+  /** true quando o pedido tem exatamente os itens da sacola: confirmar de novo leva a ele. */
+  mesmaSacola: boolean;
+}
+
 export interface CartQuote {
   ok: true;
   items: CartQuoteItem[];
@@ -137,7 +147,11 @@ export interface CartQuote {
   /** Só existe quando há frete cotado. Cotação indisponível nunca vira total com frete zero. */
   totals: CartTotalsView | null;
   couponError?: string;
+  /** Parcelas vigentes para o total, só quando a cotação é para cartão. */
+  parcelas?: Parcela[];
   canCheckout: boolean;
+  /** Pix ainda no prazo de um pedido desta pessoa. A sacola e o checkout avisam antes de outra confirmação. */
+  pixAberto?: PixAbertoView;
 }
 
 export type CartQuoteResult = CartQuote | { ok: false; error: string };

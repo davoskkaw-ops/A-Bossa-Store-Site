@@ -2,9 +2,13 @@
 import 'server-only';
 import { read } from '@/lib/data/repository';
 import type { Address, ArtKind, Order, Product, SupportMessage } from '@/lib/data/types';
+import type { CartLine } from '@/lib/domain/cart';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { eventosParaCliente } from '@/lib/domain/historico-cliente';
-import { FULFILLMENT_LABEL, PAYMENT_LABEL, isOpenForCustomer } from '@/lib/domain/orders';
+import { isOpenForCustomer, PAYMENT_LABEL, rotuloDaExpedicao } from '@/lib/domain/orders';
+import { linhasDoPedido, podeTentarDeNovo } from '@/lib/domain/tentativas';
+import { totalDevolvido } from '@/lib/domain/reembolso';
+import { instrucoesDeRetirada } from '@/lib/domain/retirada';
 import { avisosPedidosPor } from '@/lib/services/reposicao';
 
 export async function loadPublishedProducts(): Promise<Product[]> {
@@ -18,10 +22,13 @@ export async function loadPublishedProductBySlug(slug: string): Promise<Product 
 export async function loadStoreSettings(): Promise<{
   pixDiscountPercent: number;
   lowStockThreshold: number;
+  /** Instruções da retirada combinada, ou null quando a loja não oferece. */
+  retirada: string | null;
 }> {
   return read((s) => ({
     pixDiscountPercent: s.settings.pixDiscountPercent,
     lowStockThreshold: s.settings.lowStockThreshold,
+    retirada: instrucoesDeRetirada(s.settings),
   }));
 }
 
@@ -81,20 +88,31 @@ export interface OrderView {
   paymentMethod: 'pix' | 'cartao';
   paymentStatus: Order['payment']['status'];
   paymentLabel: string;
+  /** Parcelas escolhidas no cartão. Ausente no Pix. */
+  parcelas?: number;
   pixCopyPaste?: string;
   pixQrCodeImage?: string;
   pixExpiresAt?: string;
   fulfillment: Order['fulfillment'];
   fulfillmentLabel: string;
   isOpen: boolean;
+  /** Pagamento recusado ou vencido, sem cancelamento: a pessoa pode pagar de novo no mesmo pedido. */
+  podeTentarDeNovo: boolean;
+  cancelado: boolean;
+  /** Itens como linhas da sacola, para saber se ela ainda é a desta compra. */
+  linhas: CartLine[];
   /** src = foto da peça na cor comprada (caminho-base); slug = página da peça. Ausentes se a peça saiu do catálogo. */
   items: { name: string; optionsLabel: string; qty: number; unitPriceCents: number; src?: string; slug?: string }[];
   subtotalCents: number;
   discountCents: number;
   shippingCents: number;
   totalCents: number;
+  /** Quanto já voltou ao cliente. 0 = nada foi devolvido. */
+  devolvidoCents: number;
   shippingLabel: string;
   trackingCode?: string;
+  /** Instruções da retirada combinada. Ausente = entrega no endereço. */
+  retirada?: string;
   address: Omit<Address, 'id'>;
   events: { at: string; text: string }[];
 }
@@ -115,12 +133,16 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     paymentMethod: o.payment.method,
     paymentStatus: o.payment.status,
     paymentLabel: PAYMENT_LABEL[o.payment.status],
+    parcelas: o.payment.installments,
     pixCopyPaste: o.payment.method === 'pix' ? o.payment.pixCopyPaste : undefined,
     pixQrCodeImage: o.payment.method === 'pix' ? o.payment.qrCodeImage : undefined,
     pixExpiresAt: o.payment.method === 'pix' ? o.payment.expiresAt : undefined,
     fulfillment: o.fulfillment,
-    fulfillmentLabel: FULFILLMENT_LABEL[o.fulfillment],
+    fulfillmentLabel: rotuloDaExpedicao(o.fulfillment, !!o.pickup),
     isOpen: isOpenForCustomer(o),
+    podeTentarDeNovo: podeTentarDeNovo(o),
+    cancelado: !!o.cancelledAt,
+    linhas: linhasDoPedido(o),
     items: o.items.map((i) => ({
       name: i.name,
       optionsLabel: i.optionsLabel,
@@ -132,8 +154,10 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     discountCents: o.discountCents,
     shippingCents: o.shippingCents,
     totalCents: o.totalCents,
+    devolvidoCents: totalDevolvido(o),
     shippingLabel: o.shippingLabel,
     trackingCode: o.trackingCode,
+    retirada: o.pickup?.instructions,
     address: {
       label: o.address.label,
       cep: o.address.cep,
@@ -176,6 +200,7 @@ export interface MensagemView {
   protocolo?: string;
   tema: SupportMessage['tema'];
   body: string;
+  attachment?: SupportMessage['attachment'];
   status: SupportMessage['status'];
   createdAt: string;
   reply?: { text: string; at: string };
@@ -192,6 +217,7 @@ export async function loadOwnMessages(userId: string): Promise<MensagemView[]> {
         protocolo: m.protocolo,
         tema: m.tema,
         body: m.body,
+        attachment: m.attachment,
         status: m.status,
         createdAt: m.createdAt,
         reply: m.reply ? { text: m.reply.text, at: m.reply.at } : undefined,

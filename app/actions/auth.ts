@@ -110,10 +110,15 @@ async function validarEtapa(prev: CadastroState, formData: FormData): Promise<Ca
   if (!codigoTemFormato(codigo)) return { ...manterVerificacao(prev), error: 'Digite os seis números do código.' };
   const validacao = await validarCodigoCadastro(verificacaoId, codigo);
   if (!validacao.ok) {
-    return { ...manterVerificacao(prev), error: validacao.error, tentativasRestantes: validacao.tentativasRestantes };
+    return {
+      ...manterVerificacao(prev),
+      error: validacao.error,
+      tentativasRestantes: validacao.tentativasRestantes,
+      reenvioEmSegundos: validacao.reenvioEmSegundos,
+    };
   }
   await writeSessionCookie(validacao.userId, ['cliente']);
-  // Volta para onde a pessoa estava (ex.: o checkout). A sacola fica no navegador e não é refeita.
+  // Volta para onde a pessoa estava (ex.: o checkout). A sacola do navegador se une à da conta.
   redirect(safeNext(formData.get('next')));
 }
 
@@ -177,9 +182,11 @@ export async function recuperarAction(prev: RecuperarState, formData: FormData):
     const policy = checkPasswordPolicy(password);
     if (!policy.ok) return { ...manter, error: policy.message, campo: 'password' };
     const resultado = await redefinirSenhaComCodigo(verificacaoId, codigo, password);
-    if (!resultado.ok) return { ...manter, error: resultado.error, campo: 'codigo' };
+    if (!resultado.ok) {
+      return { ...manter, error: resultado.error, campo: 'codigo', reenvioEmSegundos: resultado.reenvioEmSegundos };
+    }
     await writeSessionCookie(resultado.userId, resultado.roles);
-    // Volta para onde a pessoa estava (ex.: o checkout). A sacola fica no navegador e não é refeita.
+    // Volta para onde a pessoa estava (ex.: o checkout). A sacola do navegador se une à da conta.
     redirect(safeNext(formData.get('next')));
   }
 

@@ -27,6 +27,19 @@ export const FULFILLMENT_LABEL: Record<FulfillmentStatus, string> = {
   cancelado: 'Cancelado',
 };
 
+/** Na retirada, os mesmos passos têm outro nome: a peça fica disponível e depois é retirada. */
+export function rotuloDaExpedicao(status: FulfillmentStatus, retirada: boolean): string {
+  if (retirada && status === 'enviado') return 'Disponível para retirada';
+  if (retirada && status === 'entregue') return 'Retirado';
+  return FULFILLMENT_LABEL[status];
+}
+
+/** Nome da situação em filtros e contagens, que somam entrega e retirada quando a loja já teve as duas. */
+export function rotuloDoFiltro(status: FulfillmentStatus, temRetirada: boolean): string {
+  const [entrega, retirada] = [FULFILLMENT_LABEL[status], rotuloDaExpedicao(status, true)];
+  return temRetirada && entrega !== retirada ? `${entrega} ou ${retirada.toLowerCase()}` : entrega;
+}
+
 export const PAYMENT_LABEL: Record<PaymentStatus, string> = {
   pendente: 'Aguardando pagamento',
   aprovado: 'Pagamento aprovado',

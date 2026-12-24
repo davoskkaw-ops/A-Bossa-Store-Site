@@ -13,17 +13,19 @@ import {
   conferirCodigo,
   encerrarCodigosAtivos,
   gerarCodigo,
-  LIMITE_TENTATIVAS_POR_EMAIL,
   REENVIO_INTERVALO_MS,
-  segundosParaReenvio,
-  tentativasRecentes,
 } from '@/lib/domain/verificacao-email';
 import { canSimulateEmail } from '@/lib/integrations/email-preview';
-import { confereHash, hashCodigo, MENSAGEM_FALHA, type EmissaoCodigo } from './verificacao-email';
+import {
+  confereHash,
+  hashCodigo,
+  recusarCodigo,
+  recusarPedidoDeCodigo,
+  type EmissaoCodigo,
+  type RecusaDeCodigo,
+} from './verificacao-email';
 
-export type RedefinicaoSenha =
-  | { ok: true; userId: string; roles: Role[] }
-  | { ok: false; error: string; tentativasRestantes?: number };
+export type RedefinicaoSenha = { ok: true; userId: string; roles: Role[] } | RecusaDeCodigo;
 
 /**
  * Emite o código de recuperação e encerra os códigos ainda válidos do e-mail.
@@ -38,14 +40,8 @@ export async function emitirCodigoRecuperacao(email: string, env: NodeJS.Process
   return write((s): EmissaoCodigo => {
     const registros = s.emailVerifications ?? [];
     const agora = new Date().toISOString();
-    // Os erros dos códigos da última hora somam: pedir outro código não zera a conta do e-mail.
-    if (tentativasRecentes(registros, email, agora) >= LIMITE_TENTATIVAS_POR_EMAIL) {
-      return { ok: false, error: 'Muitas tentativas para este e-mail. Tente de novo em alguns minutos.' };
-    }
-    const espera = segundosParaReenvio(registros, email, agora);
-    if (espera > 0) {
-      return { ok: false, error: `Aguarde ${espera} segundos para pedir um novo código.`, reenvioEmSegundos: espera };
-    }
+    const recusa = recusarPedidoDeCodigo(registros, email, agora);
+    if (recusa) return recusa;
     const codigo = gerarCodigo((max) => randomInt(max));
     const verificacaoId = randomUUID();
     s.emailVerifications = [
@@ -95,12 +91,7 @@ export async function redefinirSenhaComCodigo(
     const resultado = conferirCodigo(idx >= 0 ? registros[idx] : undefined, codigo, agora, (c, h) => confereHash(c, h, secret));
     // Grava tentativas e uso, inclusive nas falhas.
     if (idx >= 0 && resultado.registro) registros[idx] = resultado.registro;
-    if (!resultado.ok) {
-      const restantes = resultado.tentativasRestantes;
-      const aviso =
-        restantes === undefined ? '' : restantes === 1 ? ' Resta 1 tentativa.' : ` Restam ${restantes} tentativas.`;
-      return { ok: false, error: `${MENSAGEM_FALHA[resultado.motivo]}${aviso}`, tentativasRestantes: restantes };
-    }
+    if (!resultado.ok) return recusarCodigo(resultado, registros, agora);
     const user = s.users.find((u) => u.email === resultado.registro.email);
     // Código certo de um e-mail sem conta, ou de conta desativada: nada a redefinir. A mensagem não diz qual dos dois.
     if (!user || !isAccountActive(user)) {

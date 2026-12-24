@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CHANNELS, FAQ } from '@/components/store/institutional';
+import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { SupportForm } from '@/components/store/SupportForm';
 import { loadOwnMessages, loadOwnOrders } from '@/components/store/data';
 import { formatDateTime } from '@/components/store/OrderDetails';
@@ -105,6 +106,11 @@ export default async function AjudaPage() {
                   </span>
                 </p>
                 <p className={styles.mensagemTexto}>{m.body}</p>
+                {m.attachment ? (
+                  <p className={styles.mensagemTexto}>
+                    Anexo: <LinkDoAnexo anexo={m.attachment} className={styles.link} />
+                  </p>
+                ) : null}
                 {m.reply ? (
                   <p className={styles.mensagemResposta}>
                     <strong>Resposta da Bossa, {formatDateTime(m.reply.at)}</strong>

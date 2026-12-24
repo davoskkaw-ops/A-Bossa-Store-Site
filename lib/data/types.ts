@@ -1,5 +1,6 @@
 // Modelo de dados compartilhado por vitrine, compra, gestão e estúdio.
 // Todos os valores monetários ficam em centavos (inteiros). Nunca use float para dinheiro.
+import type { CartLine } from '@/lib/domain/cart';
 
 export type Department = 'feminino' | 'masculino' | 'complementos';
 
@@ -210,6 +211,8 @@ export interface UserAccount {
   passwordHash: string;
   roles: Role[];
   favorites: string[];
+  /** Sacola guardada na conta, a mesma em qualquer navegador. Ausente = vazia. */
+  cart?: CartLine[];
   addresses: Address[];
   /** Preferências de canal e de alerta. Ausente = padrão (ver lib/domain/preferences.ts). */
   preferences?: CustomerPreferences;
@@ -313,6 +316,34 @@ export interface Package extends Packing {
   shippedAt?: string;
 }
 
+/** Valores e itens de uma tentativa, para saber o que foi cobrado nela. */
+export type OrderAmounts = Pick<
+  Order,
+  'items' | 'subtotalCents' | 'discountCents' | 'pixDiscountCents' | 'couponDiscountCents' | 'shippingCents' | 'totalCents' | 'couponCode'
+>;
+
+/** Tentativa de pagamento já encerrada ou trocada por outra, no mesmo pedido. Não guarda o código do Pix. */
+export interface PaymentAttempt extends OrderAmounts {
+  method: PaymentMethod;
+  status: PaymentStatus;
+  providerRef: string;
+  idempotencyKey: string;
+  expiresAt?: string;
+  installments?: number;
+  /** Como a pessoa ia receber nesta tentativa. Volta a valer se ela for a paga e a forma tiver mudado depois. */
+  delivery?: Pick<Order, 'address' | 'shippingLabel' | 'pickup'>;
+  endedAt: string;
+}
+
+/** Valor devolvido ao cliente, no todo ou em parte. O id vem do envio que o criou e impede registro repetido. */
+export interface Refund {
+  id: string;
+  amountCents: number;
+  reason: string;
+  actor: string;
+  at: string;
+}
+
 export interface Order {
   id: string;
   number: number;
@@ -331,6 +362,8 @@ export interface Order {
   customerPhone?: string;
   address: Address;
   shippingLabel: string;
+  /** Retirada combinada, com as instruções mostradas na compra. Ausente = entrega no endereço. */
+  pickup?: { instructions: string };
   payment: {
     method: PaymentMethod;
     status: PaymentStatus;
@@ -340,7 +373,17 @@ export interface Order {
     /** QR Code do Pix como data URL (PNG). Gerado a partir do copia e cola, ou vindo do provedor. */
     qrCodeImage?: string;
     expiresAt?: string;
+    /** Parcelas escolhidas no cartão (1 = à vista). Ausente no Pix. */
+    installments?: number;
   };
+  /** Tentativas anteriores desta compra, da mais antiga para a mais nova. Ausente = só houve uma. */
+  previousPayments?: PaymentAttempt[];
+  /** Cupom que a pessoa aplicou, mesmo quando o desconto do Pix foi maior. A nova tentativa parte dele. */
+  requestedCoupon?: string;
+  /** Devoluções de dinheiro, da mais antiga para a mais nova. Ausente = nada foi devolvido. */
+  refunds?: Refund[];
+  /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
+  cancelledAt?: string;
   fulfillment: FulfillmentStatus;
   /** Reserva de estoque ativa até este horário. Ausente quando não há reserva em aberto. */
   reservationExpiresAt?: string;
@@ -360,6 +403,23 @@ export interface Order {
   events: OrderEvent[];
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * E-mail pronto sobre um pedido. A loja ainda não tem serviço de envio: a mensagem fica guardada, com a situação real,
+ * e não sai daqui.
+ */
+export interface OrderEmail {
+  /** Evento que a gerou: o mesmo evento repetido não prepara outra. */
+  id: string;
+  kind: 'pedido_recebido' | 'pagamento_confirmado' | 'envio' | 'entrega' | 'devolucao';
+  orderId: string;
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  status: 'nao_enviada';
+  createdAt: string;
 }
 
 export interface Coupon {
@@ -482,6 +542,10 @@ export interface SiteSettings {
   localDeliveryCents: number;
   localDeliveryCep: { from: string; to: string };
   freeShippingFromCents: number | null;
+  /** Parcelas no cartão: número máximo (1 = só à vista) e valor mínimo de cada uma. Ausente = só à vista. */
+  installments?: { readonly max: number; readonly minCents: number };
+  /** Retirada combinada. Só aparece na compra ligada e com instruções. Ausente = desligada. */
+  pickup?: { readonly enabled: boolean; readonly instructions: string };
   /** Taxas sobre a venda (marketplace, pagamento etc.), em percentual. Usadas no preço sugerido e no lucro. */
   feesPercent?: number;
   /** Margem-alvo por categoria, em percentual. Categoria sem valor = margem incompleta. */
@@ -498,15 +562,39 @@ export interface SupportMessage {
   tema: 'pedido' | 'entrega' | 'troca' | 'pagamento' | 'outro';
   orderId?: string;
   body: string;
-  /** Só o nome e o tamanho do anexo ficam guardados. O arquivo não é armazenado nesta prévia. */
-  attachment?: { name: string; sizeBytes: number };
+  attachment?: AttachmentRef;
   status: 'aberta' | 'respondida';
   reply?: { by: string; text: string; at: string };
   createdAt: string;
   updatedAt: string;
 }
 
-/** Troca de parte de um pedido, com protocolo de acompanhamento (C-02, P-11). */
+/** Referência ao arquivo que o cliente anexou. Sem fileId, só o nome e o tamanho foram guardados (registros antigos). */
+export interface AttachmentRef {
+  name: string;
+  sizeBytes: number;
+  fileId?: string;
+}
+
+/** Arquivo anexado pelo cliente. Fica fora das listas e só sai por /api/anexos, para o dono e a gestão. */
+export interface CustomerFile {
+  id: string;
+  userId: string;
+  name: string;
+  /** Tipo lido no conteúdo do arquivo, e não na extensão. */
+  type: 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp';
+  base64: string;
+  createdAt: string;
+}
+
+export interface ExchangeUpdate {
+  at: string;
+  by: string;
+  status: Exchange['status'];
+  text?: string;
+}
+
+/** Troca ou devolução de parte de um pedido, com protocolo de acompanhamento (C-02, P-11). */
 export interface Exchange {
   id: string;
   protocolo: string;
@@ -515,7 +603,13 @@ export interface Exchange {
   sku: string;
   qty: number;
   motivo: string;
-  attachment?: { name: string; sizeBytes: number };
+  /** Ausente nos protocolos antigos, que eram todos de troca. */
+  kind?: 'troca' | 'devolucao';
+  /** Valor a devolver, calculado pelo servidor quando a devolução foi pedida. */
+  refundCents?: number;
+  attachment?: AttachmentRef;
+  /** Mudanças de situação e respostas da equipe, em ordem. O cliente vê a situação e o texto, nunca o nome de quem respondeu. */
+  updates?: ExchangeUpdate[];
   status: 'solicitada' | 'em_analise' | 'aprovada' | 'recusada' | 'concluida';
   createdAt: string;
   updatedAt: string;
@@ -565,6 +659,10 @@ export interface StoreState {
   heroCutouts?: Record<string, RecorteDaAbertura>;
   users: UserAccount[];
   orders: Order[];
+  /** Caixa de saída dos e-mails de pedido. Ausente = nenhum preparado. */
+  orderEmails?: OrderEmail[];
+  /** Arquivos anexados por clientes. Ausente = nenhum. */
+  customerFiles?: CustomerFile[];
   nextOrderNumber: number;
   coupons: Coupon[];
   contentJobs: ContentJob[];
