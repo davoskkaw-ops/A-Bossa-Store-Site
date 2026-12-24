@@ -30,13 +30,16 @@ export interface CatalogFilters {
   sort?: SortKey;
 }
 
-/** Campos usados pela busca. Produto e item da sacola (snapshot) atendem a este formato. */
+/**
+ * Campos usados pela busca. Produto e item da sacola (snapshot) atendem a este formato: o painel da busca e a página de
+ * resultados olham os mesmos campos. A descrição fica de fora ("gola de camisa" não faz da blusa uma camisa); termo que
+ * deva achar a peça entra em "Palavras de busca", no cadastro.
+ */
 export interface SearchableProduct {
   name: string;
   category: string;
   brand: string;
   tags: string[];
-  description?: string;
   status?: string;
 }
 
@@ -84,16 +87,23 @@ export function searchScore(p: SearchableProduct, query: string): number {
   const nome = palavras(p.name);
   const tipo = [p.category, ...p.tags].flatMap(palavras);
   const marca = palavras(p.brand);
-  const descricao = palavras(p.description ?? '');
   let score = 0;
   for (const termo of palavrasDaBusca(query)) {
     const em = (lista: string[]) => lista.some((w) => combina(termo, w));
     if (em(nome)) score += 4;
     if (em(tipo)) score += 3;
     if (em(marca)) score += 2;
-    if (em(descricao)) score += 1;
   }
   return score;
+}
+
+/** Peças que combinam com a busca, da mais provável à menos. É a mesma lista no painel da busca e na página de resultados. */
+export function buscarPecas<T extends SearchableProduct>(pecas: readonly T[], query: string): T[] {
+  return pecas
+    .map((p) => ({ p, pontos: searchScore(p, query) }))
+    .filter((x) => x.pontos > 0)
+    .sort((a, b) => b.pontos - a.pontos)
+    .map((x) => x.p);
 }
 
 /**
@@ -113,9 +123,8 @@ export function filterCatalog(products: Product[], f: CatalogFilters): Product[]
   let list = products.filter((p) => p.status === 'publicado');
   list = list.filter((p) => matchesDepartment(p, f.department));
 
-  if (f.query && normalizeText(f.query)) {
-    list = list.map((p) => ({ p, s: searchScore(p, f.query!) })).filter((x) => x.s > 0).map((x) => x.p);
-  }
+  // A busca já devolve a lista por relevância, a ordem padrão.
+  if (f.query && normalizeText(f.query)) list = buscarPecas(list, f.query);
   if (f.categories?.length) list = list.filter((p) => f.categories!.includes(p.category));
   if (f.publics?.length) list = list.filter((p) => f.publics!.some((pb) => matchesPublico(p, pb)));
   if (f.brands?.length) list = list.filter((p) => f.brands!.includes(p.brand));
@@ -135,7 +144,6 @@ export function filterCatalog(products: Product[], f: CatalogFilters): Product[]
   if (sort === 'preco-asc') sorted.sort((a, b) => a.priceCents - b.priceCents);
   else if (sort === 'preco-desc') sorted.sort((a, b) => b.priceCents - a.priceCents);
   else if (sort === 'novidades') sorted.sort((a, b) => Number(b.isNew) - Number(a.isNew) || b.createdAt.localeCompare(a.createdAt));
-  else if (f.query) sorted.sort((a, b) => searchScore(b, f.query!) - searchScore(a, f.query!));
   return sorted;
 }
 
