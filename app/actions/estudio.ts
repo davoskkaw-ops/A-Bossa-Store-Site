@@ -119,10 +119,11 @@ export async function aprovarPeca(_prev: StudioState, formData: FormData): Promi
 
 export async function rejeitarPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
-  const result = await rejectContentJob(text(formData, 'job'), text(formData, 'motivo'), user.name);
-  if (!result.ok) return { error: result.error, field: result.field ?? 'motivo' };
+  const result = await rejectContentJob(text(formData, 'job'), text(formData, 'versao'), text(formData, 'motivo'), user.name);
+  if (!result.ok) return { error: result.error, field: result.field };
   refreshStudio();
-  return { message: 'Peça rejeitada. O motivo aparece na peça e na lista de aprovações.' };
+  if (result.versaoEmRevisao) return { message: `Versão ${result.versionNumber} rejeitada. A versão ${result.versaoEmRevisao} continua em revisão.` };
+  return { message: `Versão ${result.versionNumber} rejeitada. O motivo aparece na peça e na lista de aprovações.` };
 }
 
 export async function refazerPeca(_prev: StudioState, formData: FormData): Promise<StudioState> {

@@ -322,6 +322,8 @@ function generate(job: ContentJob, product: Product, at: string): void {
 
 export interface StudioOverview {
   prontosParaRevisao: number;
+  /** Rejeitadas, à espera de quem vai refazer. */
+  rejeitadas: number;
   falhas: number;
   emProducao: number;
   agendadas: number;
@@ -331,6 +333,7 @@ export interface StudioOverview {
 export async function studioOverview(): Promise<StudioOverview> {
   return read((s) => ({
     prontosParaRevisao: s.contentJobs.filter((j) => j.status === 'pronto_para_revisao').length,
+    rejeitadas: s.contentJobs.filter((j) => j.status === 'rejeitado').length,
     falhas: s.contentJobs.filter((j) => j.status === 'falhou').length,
     emProducao: s.contentJobs.filter((j) => j.status === 'na_fila' || j.status === 'gerando').length,
     agendadas: s.contentJobs.filter((j) => j.status === 'agendado').length,
@@ -607,21 +610,39 @@ export async function approveContentJob(
   });
 }
 
-export async function rejectContentJob(jobId: string, reason: string, actor: string, now: Date = new Date()): Promise<Result> {
+/**
+ * Rejeitar a versão que a pessoa estava vendo. Só a rejeição da versão mais nova muda a situação da peça:
+ * a de uma versão antiga fica registrada nela, e a mais nova continua em revisão.
+ */
+export async function rejectContentJob(
+  jobId: string,
+  versionId: string,
+  reason: string,
+  actor: string,
+  now: Date = new Date(),
+): Promise<Result<{ versionNumber: number; versaoEmRevisao?: number }>> {
   const text = reason.trim();
-  if (text.length < 3) return { ok: false, error: 'Informe o motivo da rejeição (pelo menos 3 caracteres).' };
-  if (text.length > 300) return { ok: false, error: 'O motivo tem no máximo 300 caracteres.' };
+  if (text.length < 3) return { ok: false, error: 'Informe o motivo da rejeição (pelo menos 3 caracteres).', field: 'motivo' };
+  if (text.length > 300) return { ok: false, error: 'O motivo tem no máximo 300 caracteres.', field: 'motivo' };
   return write((s) => {
     const job = s.contentJobs.find((j) => j.id === jobId);
     if (!job) return { ok: false, error: 'Tarefa não encontrada.' };
     if (!canTransitionJob(job.status, 'rejeitado')) return { ok: false, error: 'Só peças prontas para revisão podem ser rejeitadas.' };
+    const index = job.versions.findIndex((v) => v.id === versionId);
+    const versao = job.versions[index];
+    if (!versao) return { ok: false, error: 'Esta versão não existe mais. Abra a peça de novo e escolha a versão.' };
+    if (versao.rejeicao) return { ok: false, error: `A versão ${index + 1} já foi rejeitada.` };
     const at = now.toISOString();
-    job.status = 'rejeitado';
+    const total = job.versions.length;
+    versao.rejeicao = { por: actor, motivo: text, em: at };
     job.updatedAt = at;
-    const versao = job.versions[job.versions.length - 1];
-    if (versao) versao.rejeicao = { por: actor, motivo: text, em: at };
-    audit(s, actor, `Peça ${job.id} rejeitada por ${actor}. Motivo: ${text}`, at);
-    return { ok: true };
+    if (index === total - 1) {
+      job.status = 'rejeitado';
+      audit(s, actor, `Peça ${job.id}, versão ${total}, rejeitada por ${actor}. Motivo: ${text}`, at);
+      return { ok: true, versionNumber: total };
+    }
+    audit(s, actor, `Peça ${job.id}, versão ${index + 1}, rejeitada por ${actor}. A versão ${total} continua em revisão. Motivo: ${text}`, at);
+    return { ok: true, versionNumber: index + 1, versaoEmRevisao: total };
   });
 }
 

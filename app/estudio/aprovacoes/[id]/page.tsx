@@ -32,6 +32,7 @@ export default async function RevisaoPage({
   const latest = versions[versions.length - 1];
   const approved = versions.find((v) => v.id === job.approvedVersionId);
   const atual = versions.find((v) => v.id === versao) ?? approved ?? latest;
+  const numeroAtual = atual ? versions.indexOf(atual) + 1 : 0;
   // Exportar leva a versão aprovada quando existir; senão, a que está na tela.
   const exportVersion = approved ?? atual;
   const situations = channelSituations(job.channels, env);
@@ -87,7 +88,13 @@ export default async function RevisaoPage({
               <Link href="/estudio/calendario">Abrir no calendário</Link>
             </p>
           )}
-          {row.rejeicao && (
+          {atual.rejeicao && (
+            <p role="status" className="notice notice--alerta">
+              Versão {numeroAtual} rejeitada por {atual.rejeicao.por}.{emRevisao && ` A versão ${versions.length} continua em revisão.`} Motivo:{' '}
+              {atual.rejeicao.motivo}
+            </p>
+          )}
+          {row.rejeicao && atual.id !== latest?.id && (
             <p className="notice notice--alerta">
               Versão {versions.length} rejeitada por {row.rejeicao.por}. Motivo: {row.rejeicao.motivo}
             </p>
@@ -168,7 +175,9 @@ export default async function RevisaoPage({
               pendingText="Gerando…"
               reason={regen.ok ? 'Gera outra versão e guarda a atual.' : regen.reason}
             />
-            {emRevisao && <RejeitarForm jobId={job.id} />}
+            {emRevisao && atual && !atual.rejeicao && (
+              <RejeitarForm key={atual.id} jobId={job.id} versaoId={atual.id} numero={numeroAtual} total={versions.length} />
+            )}
           </div>
         </section>
       )}

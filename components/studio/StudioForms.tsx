@@ -347,17 +347,24 @@ export function AgendarForm({ jobId, date, time, label }: { jobId: string; date?
   );
 }
 
-export function RejeitarForm({ jobId }: { jobId: string }) {
+/** A rejeição vale para a versão que está na tela. Com versão mais nova, o aviso vem antes do campo. */
+export function RejeitarForm({ jobId, versaoId, numero, total }: { jobId: string; versaoId: string; numero: number; total: number }) {
   const { state, pending, erro, form } = useEnvio(rejeitarPeca);
   const id = useId();
   return (
     <form {...form} className={styles.form}>
       <input type="hidden" name="job" value={jobId} />
+      <input type="hidden" name="versao" value={versaoId} />
+      {numero < total && (
+        <p className="notice notice--alerta">
+          Você está vendo a versão {numero} de {total}. A rejeição fica nesta versão, e a versão {total} continua em revisão.
+        </p>
+      )}
       <AreaTexto
         id={`${id}-motivo`}
         name="motivo"
         label="Motivo da rejeição"
-        hint="Conte o que precisa mudar. O motivo aparece na peça e na lista de aprovações."
+        hint={`Conte o que precisa mudar. O motivo aparece ${numero < total ? 'nesta versão.' : 'na peça e na lista de aprovações.'}`}
         rows={3}
         maxLength={300}
         error={erro('motivo')}
@@ -365,7 +372,7 @@ export function RejeitarForm({ jobId }: { jobId: string }) {
       <RetornoGeral state={state} />
       <div className={styles.linhaAcoes}>
         <button type="submit" className="btn" disabled={pending}>
-          {pending ? 'Rejeitando…' : 'Rejeitar peça'}
+          {pending ? 'Rejeitando…' : total > 1 ? `Rejeitar a versão ${numero}` : 'Rejeitar peça'}
         </button>
       </div>
     </form>

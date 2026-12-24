@@ -21,6 +21,7 @@ export default async function VisaoGeralPage() {
     fotosDosProdutos(),
   ]);
   const revisar = jobs.filter((j) => j.status === 'pronto_para_revisao');
+  const rejeitadas = jobs.filter((j) => j.status === 'rejeitado');
   const falhas = jobs.filter((j) => j.status === 'falhou');
   const producao = jobs.filter((j) => j.status === 'na_fila' || j.status === 'gerando');
   const comAviso = publicados.filter((p) => p.warnings.length > 0);
@@ -33,7 +34,7 @@ export default async function VisaoGeralPage() {
     { valor: o.agendadas, rotulo: 'Agendadas', href: '/estudio/calendario' },
     { valor: o.campanhasAguardando, rotulo: 'Campanhas à espera de verba', href: '/estudio/campanhas' },
   ];
-  const linha = (j: JobRow, acao: string, tom?: 'ok' | 'erro') => (
+  const linha = (j: JobRow, acao: string, tom?: 'ok' | 'erro' | 'alerta') => (
     <Tarefa
       key={j.id}
       id={j.id}
@@ -48,6 +49,11 @@ export default async function VisaoGeralPage() {
         </Link>
       }
     >
+      {j.rejeicao && (
+        <p className="notice notice--alerta">
+          Rejeitada por {j.rejeicao.por}. Motivo: {j.rejeicao.motivo}
+        </p>
+      )}
       {j.failureReason && <p className="notice notice--erro">{j.failureReason}</p>}
     </Tarefa>
   );
@@ -83,6 +89,13 @@ export default async function VisaoGeralPage() {
           <ul className={styles.lista}>{revisar.map((j) => linha(j, 'Revisar', 'ok'))}</ul>
         )}
       </section>
+
+      {rejeitadas.length > 0 && (
+        <section className={styles.secao} aria-labelledby="rejeitadas-titulo">
+          <h2 id="rejeitadas-titulo">Rejeitadas, para refazer</h2>
+          <ul className={styles.lista}>{rejeitadas.map((j) => linha(j, 'Refazer', 'alerta'))}</ul>
+        </section>
+      )}
 
       {falhas.length > 0 && (
         <section className={styles.secao} aria-labelledby="falhas-titulo">
