@@ -83,26 +83,35 @@ function combina(procurada: string, doTexto: string): boolean {
   return procurada.length > 3 && procurada.endsWith('s') && doTexto.startsWith(procurada.slice(0, -1));
 }
 
-export function searchScore(p: SearchableProduct, query: string): number {
+/** Quantas palavras da busca a peça tem e quanto elas pesam: no nome, no tipo (categoria e etiquetas) e na marca. */
+function pontuar(p: SearchableProduct, query: string): { casadas: number; pontos: number } {
   const nome = palavras(p.name);
   const tipo = [p.category, ...p.tags].flatMap(palavras);
   const marca = palavras(p.brand);
-  let score = 0;
-  for (const termo of palavrasDaBusca(query)) {
+  let casadas = 0;
+  let pontos = 0;
+  for (const termo of new Set(palavrasDaBusca(query))) {
     const em = (lista: string[]) => lista.some((w) => combina(termo, w));
-    if (em(nome)) score += 4;
-    if (em(tipo)) score += 3;
-    if (em(marca)) score += 2;
+    const daPalavra = (em(nome) ? 4 : 0) + (em(tipo) ? 3 : 0) + (em(marca) ? 2 : 0);
+    if (daPalavra > 0) casadas += 1;
+    pontos += daPalavra;
   }
-  return score;
+  return { casadas, pontos };
 }
 
-/** Peças que combinam com a busca, da mais provável à menos. É a mesma lista no painel da busca e na página de resultados. */
+export function searchScore(p: SearchableProduct, query: string): number {
+  return pontuar(p, query).pontos;
+}
+
+/**
+ * Peças que combinam com a busca, da mais provável à menos: quem tem mais palavras da busca vem antes e, no empate, quem
+ * pontua mais. É a mesma lista no painel da busca e na página de resultados.
+ */
 export function buscarPecas<T extends SearchableProduct>(pecas: readonly T[], query: string): T[] {
   return pecas
-    .map((p) => ({ p, pontos: searchScore(p, query) }))
-    .filter((x) => x.pontos > 0)
-    .sort((a, b) => b.pontos - a.pontos)
+    .map((p) => ({ p, ...pontuar(p, query) }))
+    .filter((x) => x.casadas > 0)
+    .sort((a, b) => b.casadas - a.casadas || b.pontos - a.pontos)
     .map((x) => x.p);
 }
 
