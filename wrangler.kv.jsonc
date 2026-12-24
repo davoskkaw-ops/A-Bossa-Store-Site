@@ -1,0 +1,25 @@
+// Loja pública sem o envio de assets do wrangler: os arquivos de /_next/static vão embutidos no script e as
+// fotos e bandeiras de public/ vêm de um namespace do Workers KV (binding ARQUIVOS). Ver docs/CLOUDFLARE.md.
+// Publicar exige autorização expressa de Davi.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bossa-site",
+  "main": "tools/cloudflare/entrada-kv.mjs",
+  "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true
+  },
+  "workers_dev": true,
+  "kv_namespaces": [
+    // Marcador: troque pelo id do namespace depois de criá-lo na conta.
+    { "binding": "ARQUIVOS", "id": "00000000000000000000000000000000" }
+  ],
+  "vars": {
+    "BOSSA_PREVIEW": "1",
+    "BOSSA_CONTAS_DEMO": "0",
+    "BOSSA_PREVIEW_MOSTRAR_CODIGO": "0",
+    "PUBLISH_ENABLED": "false",
+    "ADS_ENABLED": "false"
+  }
+}

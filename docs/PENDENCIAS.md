@@ -9,7 +9,7 @@ Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluí
 | # | Item | O que é preciso |
 |---|------|-----------------|
 | 1 | Publicação em abossastore.com.br | O domínio está ligado ao Worker `bossa-site`, na Cloudflare, e ainda mostra a versão anterior (commit `ad07b3e`), rejeitada por Davi. A versão refeita está só no branch. Publicar exige nova autorização expressa. |
-| 2 | Hospedagem na Cloudflare | Plano gratuito. O script do Worker tem limite de 3 MiB e as fotos somam cerca de 8 MB: para publicar, as fotos vão para um espaço de arquivos gratuito (Workers KV), que ainda não existe. Criar esse espaço também exige autorização. A Vercel não é usada. |
+| 2 | Hospedagem na Cloudflare | Plano gratuito. O script do Worker tem limite de 3 MiB e as fotos somam cerca de 8 MB: para publicar, as fotos vão para um espaço de arquivos gratuito (Workers KV), que ainda não existe. Criar esse espaço também exige autorização. O pacote de publicação já está montado e foi testado localmente, sem envio (`docs/CLOUDFLARE.md`, seção "Loja pública com as fotos no KV"). A Vercel não é usada. |
 | 3 | Banco de dados real (Supabase) | Hoje os dados ficam em memória, na prévia. As migrações 0001 e 0002 se aplicam em ordem num Postgres local, mas **não foram aplicadas a nenhum projeto**. Criar o projeto pode gerar custo. |
 | 4 | Armazenamento de fotos da expedição | Em produção, a liberação de volume com foto fica bloqueada até existir um serviço de armazenamento de imagens. Contratar esse serviço exige autorização. |
 | 5 | Mercado Pago (Pix e cartão) | Sem credenciais. A integração real não foi testada. Ver seção 3. |

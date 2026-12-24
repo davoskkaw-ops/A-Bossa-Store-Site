@@ -2,7 +2,7 @@
 
 Esta página explica como gerar, rodar e (depois de aprovado) publicar a prévia da loja no Cloudflare Workers, usando o adaptador OpenNext (`@opennextjs/cloudflare`).
 
-Estado atual: o build sai sem erro, o gate está verificado localmente e as contas de demonstração ficam desligadas no link de teste (`BOSSA_CONTAS_DEMO=0`). **Nada foi publicado ainda.** O upload depende de o ambiente liberar `api.cloudflare.com` e de um token da Cloudflare (ver "Publicar"). Não há DNS envolvido: a prévia fica no endereço `workers.dev`.
+Estado atual (2026-12-24): a loja de demonstração foi publicada em 2026-12-23 no Worker `bossa-site`, no plano gratuito, ligado a abossastore.com.br, na versão do commit `ad07b3e`. A versão refeita (commit `3f6934a` em diante) **ainda não foi publicada**: depende de autorização expressa de Davi. O caminho usado para a loja pública está na seção "Loja pública com as fotos no KV". O gate com Basic Auth (`src/worker.ts`, Worker `bossa-previa`) continua descrito abaixo como opção para uma prévia fechada.
 
 ## Arquivos envolvidos
 
@@ -106,6 +106,42 @@ npx wrangler deploy
 ```
 
 Esses comandos não foram rodados. Para rodar daqui, o ambiente precisa liberar `api.cloudflare.com` e o `wrangler` precisa de um token de API da Cloudflare com permissão de Workers. Depois de publicar, confirme que a URL `workers.dev` pede credenciais e que o status sem credenciais é 401.
+
+## Loja pública com as fotos no KV (`wrangler.kv.jsonc`)
+
+O envio de assets do `wrangler` não funcionou a partir do ambiente em que a loja foi construída. Por isso a loja pública (Worker `bossa-site`) é montada de outro jeito:
+
+- os arquivos de `/_next/static` (JS, CSS e fontes) vão embutidos no script do Worker, gerados por `tools/cloudflare/gerar-estaticos.mjs`;
+- as fotos e as bandeiras de `public/` ficam em um namespace do Workers KV, com a chave igual ao caminho público, enviadas por `tools/cloudflare/subir-arquivos.mjs`. O plano gratuito aceita no máximo 3 MiB de script comprimido e as fotos somam cerca de 8 MB;
+- `tools/cloudflare/entrada-kv.mjs` é o `main`: responde os estáticos embutidos, busca fotos e bandeiras no KV (com cache da borda) e passa o resto ao Worker do OpenNext;
+- `tools/cloudflare/prefixos.mjs` lista as pastas de `public/` que vão para o KV. Um arquivo de `public/` fora dessas pastas faz o gerador parar com erro, para não ficar sem destino.
+
+As variáveis são as mesmas de `wrangler.publico.jsonc`: contas de demonstração e código na tela desligados.
+
+Montar o pacote e conferir o tamanho, sem enviar nada:
+
+```bash
+npm run cf:build
+node tools/cloudflare/gerar-estaticos.mjs
+npx wrangler deploy --dry-run --outdir .open-next/dry --config wrangler.kv.jsonc
+```
+
+Testar localmente, sem conta e sem envio:
+
+```bash
+node tools/cloudflare/subir-arquivos.mjs --arquivo .open-next/kv-local.json
+npx wrangler kv bulk put .open-next/kv-local.json --binding ARQUIVOS --local --config wrangler.kv.jsonc
+npx wrangler dev --config wrangler.kv.jsonc
+```
+
+Publicar (só com autorização expressa de Davi):
+
+1. Criar o namespace KV na conta e colocar o id em `wrangler.kv.jsonc`, no lugar do marcador.
+2. Enviar os arquivos: `node tools/cloudflare/subir-arquivos.mjs <namespace_id>`, com `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` no ambiente.
+3. Publicar: `npx wrangler deploy --config wrangler.kv.jsonc`.
+4. Conferir no endereço publicado: a home com as fotos, a sacola, a recusa das contas de demonstração e a página 404.
+
+Medido em 2026-12-24 no commit `3f6934a`: 128 arquivos embutidos, 100 arquivos para o KV (8,08 MB) e script com 2.495 KiB comprimido, abaixo do limite de 3.072 KiB. No teste local as fotos e as bandeiras vieram do KV, a sacola funcionou, as contas de demonstração foram recusadas, as áreas restritas levaram à tela de entrada e a página inexistente respondeu 404. O envio real para a conta não foi feito.
 
 ## Limitações conhecidas
 
