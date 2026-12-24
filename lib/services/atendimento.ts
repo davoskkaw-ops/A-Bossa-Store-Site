@@ -7,7 +7,9 @@ import {
   gerarProtocolo,
   PROXIMAS_SITUACOES,
   SITUACAO_PROTOCOLO,
+  textoDaVolta,
   tipoDoArquivo,
+  TEMAS_ATENDIMENTO,
   TIPO_PROTOCOLO,
   validarMensagem,
   validarTroca,
@@ -19,8 +21,10 @@ import {
 } from '@/lib/domain/atendimento';
 import { formatBRL } from '@/lib/domain/money';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
-import { availableOf } from '@/lib/domain/stock';
-import type { AttachmentRef, Exchange, Order, StoreState, SupportMessage } from '@/lib/data/types';
+import { availableOf, restock } from '@/lib/domain/stock';
+import type { AttachmentRef, Exchange, Order, OrderItem, StoreState, SupportMessage } from '@/lib/data/types';
+import { registrarMovimento } from './admin-catalog';
+import { prepararEmailDoProtocolo } from './emails-protocolo';
 import { cancelarPedido, falha, ok, type Resultado } from './fulfillment';
 
 const novoId = (prefixo: string) => `${prefixo}-${Math.random().toString(36).slice(2, 8)}${Date.now().toString(36).slice(-4)}`;
@@ -95,7 +99,7 @@ export function responderMensagem(state: StoreState, id: string, texto: string, 
   msg.status = 'respondida';
   msg.reply = { by: actor, text: t, at };
   msg.updatedAt = at;
-  state.audit.push({ at, actor, area: 'conta', text: `Resposta ao atendimento ${id}.` });
+  state.audit.push({ at, actor, area: 'conta', text: `Resposta ao atendimento ${msg.protocolo ?? `sobre ${TEMAS_ATENDIMENTO[msg.tema].toLowerCase()}`}.` });
   if (msg.orderId) {
     const o = state.orders.find((x) => x.id === msg.orderId);
     if (o) {
@@ -155,11 +159,31 @@ export function solicitarTroca(
   };
 }
 
+/** Confere quantas unidades voltaram. Devolve o item a repor, null quando nenhuma volta, ou o texto do erro. */
+function pecaDaVolta(state: StoreState, o: Order, t: Exchange, voltaram: number): OrderItem | string | null {
+  if (!Number.isInteger(voltaram) || voltaram < 0 || voltaram > t.qty) {
+    return `Informe quantas unidades voltaram em condição de venda, de 0 a ${t.qty}.`;
+  }
+  if (voltaram === 0) return null;
+  const item = o.items.find((i) => i.sku === t.sku);
+  const cadastrada = state.products.some((p) => p.id === item?.productId && p.variants.some((v) => v.sku === t.sku));
+  return item && cadastrada ? item : 'Esta peça saiu do cadastro e não pode voltar ao estoque. Informe 0 para concluir.';
+}
+
+/** Volta ao estoque com o mesmo registro dos ajustes manuais, para aparecer no histórico do produto. */
+function reporNoEstoque(state: StoreState, o: Order, item: OrderItem, qty: number, motivo: string, actor: string, at: string): void {
+  const estoque = () => state.products.flatMap((p) => p.variants).find((v) => v.sku === item.sku)!.stock;
+  const antes = estoque();
+  state.products = restock(state.products, [{ ...item, qty }]);
+  registrarMovimento(state, { sku: item.sku, delta: qty, tipo: 'devolucao', motivo, ator: actor, pedidoId: o.id, criadoEm: at });
+  state.audit.push({ at, actor, area: 'estoque', text: `${item.sku}: devolução +${qty} (${antes} → ${estoque()}). Motivo: ${motivo}. Responsável: ${actor}.` });
+}
+
 /** A gestão muda a situação do protocolo, responde ao cliente, ou faz as duas coisas de uma vez. */
 export function atualizarProtocolo(
   state: StoreState,
   id: string,
-  input: { status: string; texto: string },
+  input: { status: string; texto: string; voltaram?: number },
   actor: string,
   now: Date,
 ): Resultado {
@@ -178,15 +202,25 @@ export function atualizarProtocolo(
   if (status === 'concluida' && t.kind === 'devolucao' && !(o.refunds ?? []).some((r) => r.at >= t.createdAt)) {
     return falha(`Antes de concluir, registre em Ações, no pedido #${o.number}, a devolução de ${formatBRL(t.refundCents ?? 0)}.`);
   }
+  const voltaram = input.voltaram ?? NaN;
+  const volta = status === 'concluida' ? pecaDaVolta(state, o, t, voltaram) : null;
+  if (typeof volta === 'string') return { ok: false, erro: 'Revise o campo destacado.', erros: { voltaram: volta } };
   const at = now.toISOString();
   const nome = `${TIPO_PROTOCOLO[t.kind ?? 'troca']} ${t.protocolo}`;
   const oQueHouve = status === t.status ? 'resposta enviada' : SITUACAO_PROTOCOLO[status].toLowerCase();
   (t.updates ??= []).push({ at, by: actor, status, text: texto || undefined });
+  const anterior = t.status;
   t.status = status;
   t.updatedAt = at;
+  if (status === 'concluida') {
+    t.restocked = { qty: voltaram, by: actor, at };
+    if (volta) reporNoEstoque(state, o, volta, voltaram, `${nome}: peça em condição de venda`, actor, at);
+    o.events.push({ at, actor, soGestao: true, text: `${nome}: ${textoDaVolta(voltaram, t.qty)}.` });
+  }
   o.events.push({ at, actor, text: `${nome}: ${oQueHouve}.` });
   o.updatedAt = at;
   state.audit.push({ at, actor, area: 'pedidos', text: `Pedido #${o.number}: ${nome}, ${oQueHouve}.` });
+  if (status !== anterior) prepararEmailDoProtocolo(state, o, t, texto, at);
   return ok('Protocolo atualizado. O cliente já vê a mudança na conta.');
 }
 

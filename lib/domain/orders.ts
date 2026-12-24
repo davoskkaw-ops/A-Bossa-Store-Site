@@ -1,5 +1,6 @@
 // Máquinas de estado separadas: pagamento e expedição. Expedição só começa com pagamento aprovado.
 import type { FulfillmentStatus, Order, PaymentStatus } from '@/lib/data/types';
+import { expedicaoRetida } from './contestacao';
 
 export const PAYMENT_TRANSITIONS: Record<PaymentStatus, PaymentStatus[]> = {
   pendente: ['aprovado', 'recusado', 'expirado'],
@@ -7,15 +8,6 @@ export const PAYMENT_TRANSITIONS: Record<PaymentStatus, PaymentStatus[]> = {
   recusado: [],
   expirado: [],
   estornado: [],
-};
-
-export const FULFILLMENT_TRANSITIONS: Record<FulfillmentStatus, FulfillmentStatus[]> = {
-  a_separar: ['em_separacao', 'cancelado'],
-  em_separacao: ['embalado', 'cancelado'],
-  embalado: ['enviado', 'em_separacao'],
-  enviado: ['entregue'],
-  entregue: [],
-  cancelado: [],
 };
 
 export const FULFILLMENT_LABEL: Record<FulfillmentStatus, string> = {
@@ -52,10 +44,6 @@ export function canTransitionPayment(from: PaymentStatus, to: PaymentStatus): bo
   return PAYMENT_TRANSITIONS[from].includes(to);
 }
 
-export function canTransitionFulfillment(from: FulfillmentStatus, to: FulfillmentStatus): boolean {
-  return FULFILLMENT_TRANSITIONS[from].includes(to);
-}
-
 /** Pode iniciar separação? Só com pagamento aprovado e sem conciliação pendente. */
 export function canStartFulfillment(order: Pick<Order, 'payment' | 'reconciliationNeeded'>): {
   ok: boolean;
@@ -65,14 +53,68 @@ export function canStartFulfillment(order: Pick<Order, 'payment' | 'reconciliati
     return { ok: false, reason: 'O pagamento ainda não foi aprovado.' };
   }
   if (order.reconciliationNeeded) {
-    return { ok: false, reason: 'Pagamento chegou após a liberação do estoque. Conclua a conciliação antes da expedição.' };
+    return { ok: false, reason: 'O pagamento está em conciliação. Conclua a conciliação antes da expedição.' };
   }
   return { ok: true };
 }
 
-/** Cancelar é permitido antes do envio. Pedido já pago exige estorno pelo fluxo de pagamento. */
-export function canCancel(order: Pick<Order, 'fulfillment'>): boolean {
-  return canTransitionFulfillment(order.fulfillment, 'cancelado');
+export type AcaoDaExpedicao =
+  | 'iniciar' | 'dividir' | 'registrar' | 'rastreio' | 'liberar' | 'enviar' | 'disponivel' | 'entregar' | 'reabrir' | 'cancelar';
+
+/** Situações em que cada ação cabe. A tela e o servidor leem a mesma tabela. */
+const SITUACOES_DA_ACAO: Record<AcaoDaExpedicao, FulfillmentStatus[]> = {
+  iniciar: ['a_separar'],
+  dividir: ['em_separacao'],
+  registrar: ['em_separacao'],
+  rastreio: ['em_separacao'],
+  liberar: ['em_separacao'],
+  enviar: ['embalado'],
+  disponivel: ['embalado'],
+  entregar: ['enviado'],
+  reabrir: ['embalado'],
+  cancelar: ['a_separar'],
+};
+
+function foraDeHora(o: Pick<Order, 'fulfillment' | 'pickup'>, acao: AcaoDaExpedicao): string {
+  const { fulfillment: situacao } = o;
+  if (situacao === 'cancelado') return 'O pedido está cancelado: não há expedição a fazer.';
+  if (situacao === 'entregue') return o.pickup ? 'O pedido já foi retirado.' : 'O pedido já foi entregue.';
+  if (situacao === 'enviado') return o.pickup ? 'O pedido já está disponível para retirada.' : 'O pedido já foi enviado.';
+  if (acao === 'entregar') return o.pickup ? 'Marque como disponível antes de registrar a retirada.' : 'Só é possível marcar como entregue um pedido enviado.';
+  if (acao === 'enviar') return 'Libere a expedição antes de marcar como enviado.';
+  if (acao === 'disponivel') return 'Libere a expedição antes de marcar como disponível.';
+  if (acao === 'reabrir') return 'Só é possível reabrir a separação de um pedido embalado.';
+  if (acao === 'cancelar') return 'Este pedido não pode mais ser cancelado.';
+  if (situacao === 'a_separar') return 'Inicie a separação antes de registrar a expedição.';
+  return situacao === 'embalado'
+    ? 'A expedição já foi liberada. Reabra a separação para alterar o registro.'
+    : 'A separação deste pedido já começou.';
+}
+
+/** Aviso para quem separa: diz por que parou e quem resolve, sem valor nem motivo da contestação. */
+export const RETIDA = 'Expedição retida: a cobrança deste pedido está em contestação. Só a gestão pode liberar.';
+
+type PedidoNaExpedicao = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded' | 'pickup' | 'packages' | 'disputes'>;
+
+/**
+ * Por que a ação não cabe agora, ou null quando cabe. Com volumes, enviar e reabrir valem para uma caixa enquanto as
+ * outras ainda estão em separação; a situação de cada caixa é conferida à parte.
+ */
+export function recusaDaAcao(o: PedidoNaExpedicao, acao: AcaoDaExpedicao): string | null {
+  if (acao === 'cancelar') {
+    if (o.payment.status === 'aprovado') return 'Pedido pago não se cancela. Registre o estorno pelo fluxo de pagamento.';
+    if (o.payment.status === 'estornado') return 'O pagamento deste pedido já foi estornado.';
+  }
+  if (o.pickup && acao === 'dividir') return 'Pedido de retirada não se divide em volumes.';
+  if (o.pickup && acao === 'rastreio') return 'Pedido de retirada não tem código de rastreio.';
+  if (o.pickup && acao === 'enviar') return 'Pedido de retirada não é enviado. Marque como disponível para retirada.';
+  if (!o.pickup && acao === 'disponivel') return 'Este pedido é de entrega, e não de retirada.';
+  const porCaixa = !!o.packages?.length && (acao === 'enviar' || acao === 'reabrir') && o.fulfillment === 'em_separacao';
+  if (!porCaixa && !SITUACOES_DA_ACAO[acao].includes(o.fulfillment)) return foraDeHora(o, acao);
+  if (acao === 'cancelar') return null;
+  if (expedicaoRetida(o)) return RETIDA;
+  if (acao === 'entregar') return null;
+  return canStartFulfillment(o).reason ?? null;
 }
 
 /** Pedido ainda aberto para o cliente: aguardando pagamento ou pago e não entregue. */

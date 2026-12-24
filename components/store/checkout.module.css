@@ -697,6 +697,11 @@
 .avisoPix strong {
   font-weight: 500;
 }
+.avisoPixLateral {
+  padding: 12px 14px 2px;
+  font-size: 14px;
+  line-height: 1.45;
+}
 .avisoPixLinks {
   display: flex;
   flex-wrap: wrap;

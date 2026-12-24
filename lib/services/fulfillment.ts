@@ -4,7 +4,10 @@
 // liberação validada no servidor. Pedido com mais de um volume registra cada volume separadamente.
 // Cada mudança grava operador e horário em order.events e em state.audit.
 import { normalizeText } from '@/lib/domain/catalog';
-import { canCancel, canStartFulfillment, canTransitionFulfillment, canTransitionPayment, FULFILLMENT_LABEL } from '@/lib/domain/orders';
+import { contestacaoAberta } from '@/lib/domain/contestacao';
+import { movimentoDoPedido } from '@/lib/domain/finance';
+import { acharOriginal, comVersaoAnterior, origemDoAcesso, rotuloDaFoto } from '@/lib/domain/fotos-expedicao';
+import { canTransitionPayment, recusaDaAcao } from '@/lib/domain/orders';
 import {
   canMarkShipped,
   canMarkVolumeShipped,
@@ -28,6 +31,7 @@ import type {
   PackingPhoto,
   PackingStepKey,
   PaymentStatus,
+  Role,
   StoreState,
 } from '@/lib/data/types';
 
@@ -73,7 +77,7 @@ export function etapaPendenteExpedicao(o: Order): { etapa: PackingStepKey; rotul
   return null;
 }
 
-export type FiltroPagamento = 'todos' | PaymentStatus | 'conciliacao';
+export type FiltroPagamento = 'todos' | PaymentStatus | 'conciliacao' | 'contestacao' | 'vendas';
 export type FiltroExpedicao = 'todos' | FulfillmentStatus;
 
 export interface FiltroPedidos {
@@ -93,6 +97,8 @@ export interface PaginaPedidos {
   total: number;
   pagina: number;
   paginas: number;
+  /** Vendas menos devoluções destes pedidos no período, em todas as páginas. */
+  movimentoCents: number;
 }
 
 /** Busca por número (com ou sem #), cliente, produto, SKU e opção. Mais recentes primeiro. */
@@ -101,10 +107,16 @@ export function filtrarPedidos(orders: Order[], f: FiltroPedidos = {}): PaginaPe
   const pagamento = f.pagamento ?? 'todos';
   const expedicao = f.expedicao ?? 'todos';
   const inicioPeriodo = f.dias !== undefined ? (f.agora ?? new Date()).getTime() - f.dias * 86_400_000 : null;
+  const movimento = (o: Order) => movimentoDoPedido(o, inicioPeriodo ?? undefined);
   const filtrados = orders.filter((o) => {
-    if (inicioPeriodo !== null && new Date(o.createdAt).getTime() < inicioPeriodo) return false;
+    if (pagamento === 'vendas') {
+      // Compõem o indicador de vendas: compras pagas do período e devoluções registradas nele, de qualquer compra.
+      const m = movimento(o);
+      if (!m.vendaCents && !m.devolvidoCents) return false;
+    } else if (inicioPeriodo !== null && new Date(o.createdAt).getTime() < inicioPeriodo) return false;
     if (pagamento === 'conciliacao' && !o.reconciliationNeeded) return false;
-    if (pagamento !== 'todos' && pagamento !== 'conciliacao' && o.payment.status !== pagamento) return false;
+    if (pagamento === 'contestacao' && !contestacaoAberta(o)) return false;
+    if (!['todos', 'conciliacao', 'contestacao', 'vendas'].includes(pagamento) && o.payment.status !== pagamento) return false;
     if (expedicao !== 'todos' && o.fulfillment !== expedicao) return false;
     if (!termo) return true;
     const alvo = normalizeText(
@@ -118,7 +130,8 @@ export function filtrarPedidos(orders: Order[], f: FiltroPedidos = {}): PaginaPe
   const paginas = Math.max(1, Math.ceil(total / porPagina));
   const pedido = Number.isFinite(f.pagina) ? Math.floor(f.pagina as number) : 1;
   const pagina = Math.min(Math.max(1, pedido), paginas);
-  return { itens: ordenados.slice((pagina - 1) * porPagina, pagina * porPagina), total, pagina, paginas };
+  const movimentoCents = filtrados.reduce((soma, o) => soma + movimento(o).vendaCents - movimento(o).devolvidoCents, 0);
+  return { itens: ordenados.slice((pagina - 1) * porPagina, pagina * porPagina), total, pagina, paginas, movimentoCents };
 }
 
 function orderOf(state: StoreState, id: string): Order | null {
@@ -126,9 +139,9 @@ function orderOf(state: StoreState, id: string): Order | null {
 }
 
 /** Linha do histórico do pedido e da auditoria, com quem fez e o horário. */
-export function log(state: StoreState, o: Order, actor: string, texto: string, now: Date) {
+export function log(state: StoreState, o: Order, actor: string, texto: string, now: Date, soGestao = false) {
   const at = now.toISOString();
-  o.events.push({ at, actor, text: texto });
+  o.events.push({ at, actor, text: texto, ...(soGestao ? { soGestao } : {}) });
   o.updatedAt = at;
   state.audit.push({ at, actor, area: 'pedidos', text: `Pedido #${o.number}: ${texto}` });
 }
@@ -213,9 +226,8 @@ function codigosDosVolumes(o: Order): string {
 export function definirVolumes(state: StoreState, orderId: string, grupos: string[][], actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.');
-  if (o.fulfillment !== 'em_separacao') return falha('Inicie a separação antes de dividir o pedido em volumes.');
-  if (o.pickup) return falha('Pedido de retirada não se divide em volumes.');
+  const recusa = recusaDaAcao(o, 'dividir');
+  if (recusa) return falha(recusa);
   if (o.packages?.length) return falha('O pedido já está dividido em volumes.');
   if (o.packing.checkedSkus.length || o.packing.photos.length) {
     return falha('Já há conferência ou fotos neste pedido. Divida o pedido antes de registrar.');
@@ -248,11 +260,8 @@ export function definirVolumes(state: StoreState, orderId: string, grupos: strin
 export function iniciarSeparacao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  const gate = canStartFulfillment(o);
-  if (!gate.ok) return falha(gate.reason ?? 'Pedido não pode ser separado.');
-  if (!canTransitionFulfillment(o.fulfillment, 'em_separacao')) {
-    return falha(`Não é possível iniciar a separação de um pedido ${FULFILLMENT_LABEL[o.fulfillment].toLowerCase()}.`);
-  }
+  const recusa = recusaDaAcao(o, 'iniciar');
+  if (recusa) return falha(recusa);
   o.fulfillment = 'em_separacao';
   log(state, o, actor, 'separação iniciada.', now);
   return ok('Separação iniciada.');
@@ -264,10 +273,8 @@ export function cancelarPedido(state: StoreState, orderId: string, motivo: strin
   if (!o) return falha('Pedido não encontrado.');
   const erroMotivo = motivoValido(motivo);
   if (erroMotivo) return falha(erroMotivo);
-  if (o.payment.status === 'aprovado') {
-    return falha('Pedido pago não se cancela. Registre o estorno pelo fluxo de pagamento.');
-  }
-  if (!canCancel(o)) return falha('Este pedido não pode mais ser cancelado.');
+  const recusa = recusaDaAcao(o, 'cancelar');
+  if (recusa) return falha(recusa);
   if (o.reservationExpiresAt) {
     const itens = o.items.map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
     state.products = releaseReservation(state.products, itens);
@@ -293,6 +300,8 @@ export function reabrirSeparacao(
   if (!o) return falha('Pedido não encontrado.');
   const erroMotivo = motivoValido(motivo);
   if (erroMotivo) return falha(erroMotivo);
+  const recusa = recusaDaAcao(o, 'reabrir');
+  if (recusa) return falha(recusa);
   const res = resolverAlvo(o, volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -306,7 +315,6 @@ export function reabrirSeparacao(
     log(state, o, actor, `${alvo.rotulo}separação reaberta: ${motivo.trim()}.`, now);
     return ok(`Volume ${alvo.numero} reaberto.`);
   }
-  if (o.fulfillment !== 'embalado') return falha('Só é possível reabrir a separação de um pedido embalado.');
   o.fulfillment = 'em_separacao';
   o.packing.released = false;
   o.packing.lastSavedAt = now.toISOString();
@@ -316,17 +324,10 @@ export function reabrirSeparacao(
 
 /** Estado de edição do registro de expedição. Bloqueia qualquer alteração fora da separação. */
 function bloqueioEdicao(o: Order, alvo: Alvo): Extract<Resultado, { ok: false }> | null {
-  if (o.payment.status !== 'aprovado') return falha('O pagamento ainda não foi aprovado.');
-  if (o.reconciliationNeeded) return falha('Pagamento em conciliação. Resolva antes da expedição.');
+  const recusa = recusaDaAcao(o, 'registrar');
+  if (recusa) return falha(recusa);
   if (alvo.pacote?.shippedAt) return falha('Este volume já foi enviado.');
-  if (alvo.registro.released) {
-    return falha(
-      alvo.multiplo
-        ? 'Este volume já foi liberado. Reabra o volume para alterar o registro.'
-        : 'A expedição já foi liberada. Reabra a separação para alterar o registro.',
-    );
-  }
-  if (o.fulfillment !== 'em_separacao') return falha('Inicie a separação antes de registrar a expedição.');
+  if (alvo.registro.released) return falha('Este volume já foi liberado. Reabra o volume para alterar o registro.');
   return null;
 }
 
@@ -368,7 +369,7 @@ export interface FotoInput {
 
 /**
  * Registra uma foto no volume indicado. Cada etapa só aceita o que a anterior já permitiu.
- * Uma imagem diferente substitui a anterior e fica no histórico; a mesma imagem de novo não gera registro.
+ * Uma imagem diferente passa a ser a atual e a anterior fica guardada para a gestão; a mesma imagem de novo não gera registro.
  * Fora de produção (ou com BOSSA_PREVIEW=1) a imagem é guardada no estado da prévia. Em produção recusa.
  */
 export function registrarFoto(
@@ -401,7 +402,7 @@ export function registrarFoto(
   if (input.step === 'fotos_produtos') {
     const sku = input.sku ?? '';
     if (!alvo.skus.includes(sku)) return falha('Este produto não faz parte deste volume.', 'fotos_produtos');
-    nova = { id, step: 'fotos_produtos', sku, label: `Produto ${sku}`, takenAt: at, dataUrl: input.dataUrl };
+    nova = { id, step: 'fotos_produtos', sku, label: `Produto ${sku}`, takenAt: at, by: actor, dataUrl: input.dataUrl };
     manter = fotos.filter((p) => !(p.step === 'fotos_produtos' && p.sku === sku));
   } else if (input.step === 'caixa_aberta') {
     const tipo = input.tipo;
@@ -415,7 +416,7 @@ export function registrarFoto(
     } else if (!fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral')) {
       return falha('Tire primeiro a foto geral da caixa aberta.', 'caixa_aberta');
     }
-    nova = { id, step: 'caixa_aberta', label: tipo, takenAt: at, dataUrl: input.dataUrl };
+    nova = { id, step: 'caixa_aberta', label: tipo, takenAt: at, by: actor, dataUrl: input.dataUrl };
     manter = fotos.filter((p) => !(p.step === 'caixa_aberta' && p.label === tipo));
   } else {
     if (!fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'geral')) {
@@ -424,7 +425,7 @@ export function registrarFoto(
     if (o.needsProtection && !fotos.some((p) => p.step === 'caixa_aberta' && p.label === 'protecao')) {
       return falha('Falta a foto da proteção aplicada.', 'caixa_aberta');
     }
-    nova = { id, step: 'caixa_fechada', label: 'lacre', takenAt: at, dataUrl: input.dataUrl };
+    nova = { id, step: 'caixa_fechada', label: 'lacre', takenAt: at, by: actor, dataUrl: input.dataUrl };
     manter = fotos.filter((p) => p.step !== 'caixa_fechada');
   }
 
@@ -432,9 +433,9 @@ export function registrarFoto(
   const atual = fotos.find((p) => !manter.includes(p));
   if (atual?.dataUrl === nova.dataUrl) return ok('Esta foto já estava registrada.');
 
-  alvo.registro.photos = [...manter, nova];
+  alvo.registro.photos = [...manter, comVersaoAnterior(nova, atual)];
   alvo.registro.lastSavedAt = at;
-  log(state, o, actor, `${alvo.rotulo}foto registrada: ${nova.label}${nova.sku ? ` (${nova.sku})` : ''}.`, now);
+  log(state, o, actor, `${alvo.rotulo}foto registrada: ${rotuloDaFoto(o, nova)}${atual ? ', nova versão' : ''}.`, now);
   return ok('Foto registrada.');
 }
 
@@ -449,13 +450,11 @@ export function salvarRastreio(
 ): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (o.pickup) return falha('Pedido de retirada não tem código de rastreio.');
+  const recusa = recusaDaAcao(o, 'rastreio');
+  if (recusa) return falha(recusa, 'caixa_fechada');
   const res = resolverAlvo(o, volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
-  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.', 'caixa_fechada');
-  if (o.fulfillment !== 'em_separacao' && o.fulfillment !== 'embalado') return falha('O pedido não está em separação.', 'caixa_fechada');
-  if (alvo.pacote?.shippedAt) return falha('Este volume já foi enviado.', 'caixa_fechada');
   const bloqueio = bloqueioEdicao(o, alvo);
   if (bloqueio) return { ...bloqueio, etapa: 'caixa_fechada' };
   const code = normalizarRastreio(codigo);
@@ -474,13 +473,15 @@ export function liberarExpedicao(state: StoreState, orderId: string, actor: stri
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
   if (alvo.registro.released) return falha(alvo.multiplo ? 'Este volume já foi liberado.' : 'A expedição já foi liberada.');
+  const recusa = recusaDaAcao(o, 'liberar');
+  if (recusa) return falha(recusa);
   const check = canReleaseVolume(o, alvo.skus, registroDoAlvo(o, alvo), o.needsProtection);
   if (!check.ok) {
     return falha(`Não é possível liberar: ${check.reasons.join(' ')}`, etapaDoAlvo(o, alvo)?.etapa);
   }
   alvo.registro.released = true;
   alvo.registro.lastSavedAt = now.toISOString();
-  if (o.fulfillment === 'em_separacao' && todosLiberados(o)) o.fulfillment = 'embalado';
+  if (todosLiberados(o)) o.fulfillment = 'embalado';
   log(state, o, actor, `${alvo.rotulo}expedição liberada após conferência e fotos.`, now);
   if (alvo.multiplo && !todosLiberados(o)) {
     return ok(`Volume ${alvo.numero} liberado. Os demais volumes ainda precisam ser liberados.`);
@@ -498,7 +499,8 @@ export function marcarEnviado(
 ): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (o.pickup) return falha('Pedido de retirada não é enviado. Marque como disponível para retirada.');
+  const recusa = recusaDaAcao(o, 'enviar');
+  if (recusa) return falha(recusa);
   const res = resolverAlvo(o, input.volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -534,9 +536,8 @@ export function marcarEnviado(
 export function marcarDisponivelParaRetirada(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (!o.pickup) return falha('Este pedido é de entrega, e não de retirada.');
-  if (o.payment.status !== 'aprovado' || o.reconciliationNeeded) return falha('Pagamento não aprovado ou em conciliação.');
-  if (o.fulfillment !== 'embalado' || !o.packing.released) return falha('Libere a expedição antes de marcar como disponível.');
+  const recusa = recusaDaAcao(o, 'disponivel');
+  if (recusa) return falha(recusa);
   o.fulfillment = 'enviado';
   log(state, o, actor, 'marcado como disponível para retirada.', now);
   prepararEmail(state, o, 'envio', now);
@@ -546,9 +547,8 @@ export function marcarDisponivelParaRetirada(state: StoreState, orderId: string,
 export function marcarEntregue(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  if (!canTransitionFulfillment(o.fulfillment, 'entregue')) {
-    return falha(o.pickup ? 'Marque como disponível antes de registrar a retirada.' : 'Só é possível marcar como entregue um pedido enviado.');
-  }
+  const recusa = recusaDaAcao(o, 'entregar');
+  if (recusa) return falha(recusa);
   o.fulfillment = 'entregue';
   prepararEmail(state, o, 'entrega', now);
   if (o.pickup) {
@@ -559,11 +559,40 @@ export function marcarEntregue(state: StoreState, orderId: string, actor: string
   return ok('Pedido marcado como entregue.');
 }
 
-/** Consulta do registro de expedição (etapa 6): só fica registrada, sem alterar o pedido. */
-export function registrarConsultaExpedicao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+/**
+ * Entrega o original de uma foto e registra quem abriu, na mesma escrita: não há abertura sem registro.
+ * A expedição vê só a foto atual; as versões anteriores são da gestão. Sem função ou sem foto, devolve null.
+ */
+export function abrirOriginal(
+  state: StoreState,
+  orderId: string,
+  fotoId: string,
+  usuario: { id: string; name: string; roles: Role[] },
+  de: string | null,
+  now: Date,
+): string | null {
+  const gestao = usuario.roles.includes('gestao');
+  if (!gestao && !usuario.roles.includes('expedicao')) return null;
+  const o = orderOf(state, orderId);
+  const achada = o && acharOriginal(o, fotoId);
+  if (!achada?.dataUrl || (achada.anterior && !gestao)) return null;
+  (state.photoAccesses ??= []).push({
+    orderId,
+    photoId: fotoId,
+    photo: achada.nome,
+    userId: usuario.id,
+    actor: usuario.name,
+    at: now.toISOString(),
+    from: origemDoAcesso(de, achada.anterior),
+  });
+  return achada.dataUrl;
+}
+
+/** Consulta do registro de expedição (etapa 6) ou do relatório: só fica registrada, sem alterar o pedido. */
+export function registrarConsultaExpedicao(state: StoreState, orderId: string, actor: string, now: Date, oQue: 'registro' | 'relatorio' = 'registro'): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
-  state.audit.push({ at: now.toISOString(), actor, area: 'pedidos', text: `Pedido #${o.number}: registro de expedição consultado.` });
+  state.audit.push({ at: now.toISOString(), actor, area: 'pedidos', text: `Pedido #${o.number}: ${oQue === 'relatorio' ? 'relatório' : 'registro'} de expedição consultado.` });
   return ok('Consulta registrada.');
 }
 
@@ -599,6 +628,10 @@ export function resolverConciliacao(
       o.stockConsumed = true;
     }
     o.reconciliationNeeded = false;
+    if (pecaSaiu(o)) {
+      log(state, o, actor, `conciliação concluída com o pedido já enviado. Motivo: ${motivo.trim()}.`, now, true);
+      return ok('Conciliação concluída.');
+    }
     log(state, o, actor, `conciliação resolvida: liberado para expedição. Motivo: ${motivo.trim()}.`, now);
     return ok('Conciliação resolvida. Pedido liberado para expedição.');
   }

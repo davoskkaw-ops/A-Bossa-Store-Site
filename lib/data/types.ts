@@ -325,6 +325,8 @@ export interface OrderEvent {
   at: string;
   actor: string;
   text: string;
+  /** Anotação só da gestão: a expedição e o cliente não recebem. */
+  soGestao?: true;
 }
 
 export type PackingStepKey =
@@ -332,6 +334,27 @@ export type PackingStepKey =
   | 'fotos_produtos'
   | 'caixa_aberta'
   | 'caixa_fechada';
+
+/** Foto que já foi a atual e deu lugar a outra. Fica no mesmo lugar privado. */
+export interface PhotoVersion {
+  id: string;
+  takenAt: string;
+  /** Quem enviou. Ausente em fotos anteriores a este registro. */
+  by?: string;
+  dataUrl?: string;
+}
+
+/** Abertura de um original da expedição: quem, qual foto e quando. */
+export interface PhotoAccess {
+  orderId: string;
+  photoId: string;
+  /** Nome da foto na hora do acesso. */
+  photo: string;
+  userId: string;
+  actor: string;
+  at: string;
+  from: 'registro' | 'ampliada' | 'pedido' | 'versao' | 'relatorio';
+}
 
 export interface PackingPhoto {
   id: string;
@@ -345,6 +368,10 @@ export interface PackingPhoto {
    * disponível, ou seja, na prévia (simulação). Fora dela a foto é recusada.
    */
   dataUrl?: string;
+  /** Quem enviou. Ausente em fotos anteriores a este registro. */
+  by?: string;
+  /** Versões anteriores desta foto, da mais nova à mais antiga (no máximo cinco). */
+  previous?: PhotoVersion[];
 }
 
 export interface Packing {
@@ -394,6 +421,21 @@ export interface Refund {
   at: string;
 }
 
+/** Cobrança que o comprador contestou no banco ou no provedor. Só a gestão registra e vê. */
+export interface Dispute {
+  id: string;
+  amountCents: number;
+  reason: string;
+  /** Dia em que o provedor avisou, no formato AAAA-MM-DD. */
+  notifiedOn: string;
+  openedBy: string;
+  openedAt: string;
+  /** Expedição liberada pela gestão com a contestação ainda aberta. */
+  release?: { by: string; at: string; reason: string };
+  /** Ausente = aberta. Quando a loja perde, o valor entra em refunds. */
+  closed?: { by: string; at: string; result: 'ganhou' | 'perdeu'; note: string };
+}
+
 export interface Order {
   id: string;
   number: number;
@@ -432,6 +474,8 @@ export interface Order {
   requestedCoupon?: string;
   /** Devoluções de dinheiro, da mais antiga para a mais nova. Ausente = nada foi devolvido. */
   refunds?: Refund[];
+  /** Contestações da cobrança, da mais antiga para a mais nova. Ausente = nenhuma. */
+  disputes?: Dispute[];
   /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
   cancelledAt?: string;
   fulfillment: FulfillmentStatus;
@@ -471,6 +515,9 @@ export interface OrderEmail {
   status: 'nao_enviada';
   createdAt: string;
 }
+
+/** Mensagem sobre a situação de uma troca ou devolução, na mesma caixa de saída. */
+export type ProtocolEmail = Omit<OrderEmail, 'kind'> & { kind: 'protocolo' };
 
 export interface Coupon {
   code: string;
@@ -724,6 +771,8 @@ export interface Exchange {
   /** Valor a devolver, calculado pelo servidor quando a devolução foi pedida. */
   refundCents?: number;
   attachment?: AttachmentRef;
+  /** Unidades que voltaram em condição de venda, informadas ao concluir. Zero também é resposta. */
+  restocked?: { qty: number; by: string; at: string };
   /** Mudanças de situação e respostas da equipe, em ordem. O cliente vê a situação e o texto, nunca o nome de quem respondeu. */
   updates?: ExchangeUpdate[];
   status: 'solicitada' | 'em_analise' | 'aprovada' | 'recusada' | 'concluida';
@@ -776,10 +825,12 @@ export interface StoreState {
   users: UserAccount[];
   orders: Order[];
   /** Caixa de saída dos e-mails de pedido. Ausente = nenhum preparado. */
-  orderEmails?: OrderEmail[];
+  orderEmails?: (OrderEmail | ProtocolEmail)[];
   /** Arquivos anexados por clientes. Ausente = nenhum. */
   customerFiles?: CustomerFile[];
   nextOrderNumber: number;
+  /** Aberturas dos originais da expedição. Ausente = nenhuma. */
+  photoAccesses?: PhotoAccess[];
   coupons: Coupon[];
   contentJobs: ContentJob[];
   campaigns: Campaign[];

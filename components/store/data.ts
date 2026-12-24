@@ -182,7 +182,7 @@ export function toOrderView(o: Order, produtos: readonly Product[] = []): OrderV
     },
     // Histórico na linguagem de quem compra: sem anotações internas da equipe e com a peça pelo nome.
     events: eventosParaCliente(
-      o.events.map((e) => ({ at: e.at, text: e.text })),
+      o.events.filter((e) => !e.soGestao).map((e) => ({ at: e.at, text: e.text })),
       Object.fromEntries(o.items.map((i) => [i.sku, i.name])),
     ),
   };

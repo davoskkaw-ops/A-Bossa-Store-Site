@@ -4,15 +4,21 @@
 // Mostra a mesma seleção da revisão ampliada (/sacola), para onde leva o botão principal: o painel não tem
 // atalho direto para o checkout. Fechar, Esc, tocar fora ou "Continuar comprando" devolvem a pessoa, e o foco,
 // ao ponto em que ela estava.
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { quoteCartAction } from '@/app/actions/checkout';
 import { CloseIcon } from '@/components/site/Icons';
+import type { PixAbertoView } from '@/components/store/checkout-rules';
 import { avisoDePreco, lineKey, priceChanges } from '@/lib/domain/cart';
 import { formatBRL } from '@/lib/domain/money';
 import { useCart } from './CartProvider';
 import { LinhaSacola } from './LinhaSacola';
 import s from './sacola.module.css';
+
+// Só quem tem um Pix aberto baixa o aviso: o painel existe em todas as páginas.
+const AvisoPixAberto = dynamic(() => import('@/components/store/AvisoPixAberto').then((m) => m.AvisoPixAberto));
 
 /** Tempo da saída (ms), igual ao da animação em sacola.module.css: o painel sai da tela antes de sair do documento. */
 const SAIDA_MS = 200;
@@ -25,6 +31,7 @@ export function CartDrawer() {
   const { lines, catalog, drawerOpen, closeDrawer, setQty, remove, count, announcement } = useCart();
   const caminho = usePathname();
   const [fase, setFase] = useState<Fase>('fechada');
+  const [pix, setPix] = useState<PixAbertoView>();
   const painel = useRef<HTMLDivElement>(null);
   const botaoFechar = useRef<HTMLButtonElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -63,6 +70,22 @@ export function CartDrawer() {
     const t = window.setTimeout(() => setFase('fechada'), SAIDA_MS);
     return () => window.clearTimeout(t);
   }, [fase]);
+
+  // Pix ainda no prazo, conferido no servidor ao abrir o painel e a cada mudança na sacola. Sem resposta, não há aviso.
+  useEffect(() => {
+    if (fase === 'fechada') setPix(undefined);
+    if (fase !== 'aberta' || lines.length === 0) return;
+    let vale = true;
+    const espera = window.setTimeout(() => {
+      quoteCartAction({ lines, cep: '', method: 'pix' })
+        .then((r) => vale && setPix(r.ok ? r.pixAberto : undefined))
+        .catch(() => undefined);
+    }, 250);
+    return () => {
+      vale = false;
+      window.clearTimeout(espera);
+    };
+  }, [fase, lines]);
 
   // Mudou de página com o painel aberto (voltar do navegador, link de uma peça): o painel fecha.
   useEffect(() => {
@@ -167,6 +190,7 @@ export function CartDrawer() {
         ) : (
           <>
             <div className={s.corpo}>
+              {pix ? <AvisoPixAberto pix={pix} aoSair={closeDrawer} /> : null}
               <ul className={s.lista} aria-label="Itens da sacola">
                 {itens.map(({ line, product, variant }) => {
                   const avisos: string[] = [];

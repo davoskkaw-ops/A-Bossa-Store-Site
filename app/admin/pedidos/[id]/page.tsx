@@ -2,18 +2,20 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
-import { canCancel, canStartFulfillment, canTransitionFulfillment } from '@/lib/domain/orders';
-import { canMarkShipped } from '@/lib/domain/packing';
-import { estaNaFilaExpedicao } from '@/lib/services/fulfillment';
 import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
-import { dataHora, reais } from '@/components/admin/format';
+import { dataHora, quemRegistrou, reais } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
+import { FotosDaExpedicao } from '@/components/admin/FotosDaExpedicao';
 import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
 import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
-import { PAYMENT_LABEL } from '@/lib/domain/orders';
+import { contestacaoAberta, devolvivelAgora, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
+import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
+import { diaLocal } from '@/lib/services/admin-catalog';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
+import { pecaSaiu } from '@/lib/domain/retirada';
+import { acessosDoPedido, fotosDoPedido } from '@/lib/domain/fotos-expedicao';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
@@ -38,8 +40,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
   const v = await read((s) => {
     const o = s.orders.find((x) => x.id === id);
     if (!o) return null;
-    const inicio = canStartFulfillment(o);
-    const envio = canMarkShipped({ ...o, trackingCode: o.trackingCode });
+    const aberta = contestacaoAberta(o);
     return {
       id: o.id,
       number: o.number,
@@ -51,7 +52,10 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       shippingCents: o.shippingCents,
       totalCents: o.totalCents,
       devolvidoCents: totalDevolvido(o),
-      restanteCents: restanteADevolver(o),
+      contestacoes: podeGestao ? o.disputes ?? [] : [],
+      retida: expedicaoRetida(o),
+      fotos: podeGestao ? fotosDoPedido(o) : [],
+      acessos: podeGestao ? acessosDoPedido(s, o) : [],
       couponCode: o.couponCode,
       method: o.payment.method,
       parcelas: o.payment.installments,
@@ -63,35 +67,30 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       fulfillment: o.fulfillment,
       trackingCode: o.trackingCode,
       needsProtection: o.needsProtection,
-      naFila: estaNaFilaExpedicao(o),
       events: o.events
-        .filter((e) => podeGestao || e.actor !== 'pagamento')
+        .filter((e) => podeGestao || (e.actor !== 'pagamento' && !e.soGestao))
         .map((e) => ({ at: e.at, actor: e.actor, text: e.text }))
         .reverse(),
       acoes: {
-        inicio: { ok: inicio.ok && canTransitionFulfillment(o.fulfillment, 'em_separacao'), reason: inicio.reason },
-        podeCancelar: o.payment.status !== 'aprovado' && canCancel(o),
-        motivoCancelar:
-          o.payment.status === 'aprovado'
-            ? 'Pedido pago não se cancela. Registre o estorno abaixo, pelo fluxo de pagamento.'
-            : 'Este pedido não pode mais ser cancelado.',
-        retirada: o.pickup
+        recusa: {
+          iniciar: recusaDaAcao(o, 'iniciar'),
+          enviar: recusaDaAcao(o, 'enviar'),
+          disponivel: recusaDaAcao(o, 'disponivel'),
+          entregar: recusaDaAcao(o, 'entregar'),
+          cancelar: recusaDaAcao(o, 'cancelar'),
+        },
+        emVolumes: !!o.packages?.length,
+        emSeparacao: o.fulfillment === 'em_separacao',
+        podeEstornarConciliacao: !pecaSaiu(o),
+        aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0,
+        contestacao: podeGestao
           ? {
-              disponivel: o.fulfillment === 'embalado' && o.packing.released,
-              aviso:
-                o.fulfillment === 'entregue'
-                  ? 'Retirada registrada.'
-                  : o.fulfillment === 'cancelado'
-                    ? 'Pedido encerrado: não há retirada.'
-                    : o.fulfillment === 'enviado'
-                      ? 'O cliente já vê o pedido como disponível.'
-                      : 'Libere a expedição antes de marcar como disponível. Veja o registro de expedição.',
+              aberta: aberta && { id: aberta.id, valorCents: aberta.amountCents },
+              retida: expedicaoRetida(o),
+              contestavelCents: o.payment.status === 'aprovado' ? restanteADevolver(o) : 0,
+              hoje: diaLocal(new Date()),
             }
           : undefined,
-        envio: envio.ok
-          ? { ok: true as const }
-          : { ok: false as const, reason: `${envio.reason ?? 'Não é possível marcar como enviado.'} Veja o registro de expedição.` },
-        podeEntregar: o.fulfillment === 'enviado',
       },
     };
   });
@@ -101,13 +100,15 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
     <>
       <Voltar href={`/admin/pedidos${volta ? `?${volta}` : ''}`}>Pedidos</Voltar>
       <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}, criado em ${dataHora(v.createdAt)}`}>
-        <BadgePagamento status={v.payment} conciliacao={v.conciliacao} />
+        <BadgePagamento status={v.payment} conciliacao={v.conciliacao} contestacao={v.contestacoes.some((d) => !d.closed)} />
         <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />
       </PageHead>
 
       {v.conciliacao ? (
         <Aviso titulo="Em conciliação">O pagamento chegou fora do prazo ou com valor diferente. A separação fica parada até a decisão.</Aviso>
       ) : null}
+
+      {v.retida ? <Aviso titulo="Expedição retida">{podeGestao ? 'A cobrança está em contestação. Para seguir antes do resultado, use Liberar mesmo assim, em Ações.' : RETIDA}</Aviso> : null}
 
       <div className={styles.grid2}>
         <div>
@@ -147,6 +148,24 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                 <dt>Total</dt><dd><strong style={{ fontWeight: 500, fontSize: 18 }}>{reais(v.totalCents)}</strong></dd>
                 {v.devolvidoCents > 0 ? <><dt>Devolvido ao cliente</dt><dd>{reais(v.devolvidoCents)}</dd></> : null}
               </dl>
+            </section>
+          ) : null}
+
+          {v.contestacoes.length > 0 ? (
+            <section className={styles.secao} aria-labelledby="contestacao-titulo">
+              <h2 id="contestacao-titulo">Contestação da cobrança</h2>
+              <ul className={styles.history}>
+                {v.contestacoes.map((d) => (
+                  <li key={d.id}>
+                    <time dateTime={d.openedAt}>{dataHora(d.openedAt)}, {d.openedBy}</time>
+                    {reais(d.amountCents)}, avisada pelo provedor em {d.notifiedOn.split('-').reverse().join('/')}. Motivo: {d.reason}
+                    {d.release ? <span className={styles.sub}>Expedição liberada por {d.release.by} em {dataHora(d.release.at)}. Motivo: {d.release.reason}</span> : null}
+                    <span className={styles.sub}>
+                      {d.closed ? `${RESULTADO_CONTESTACAO[d.closed.result]}. Encerrada por ${d.closed.by} em ${dataHora(d.closed.at)}. Observação: ${d.closed.note}` : 'Aberta, à espera do resultado'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
 
@@ -213,11 +232,13 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             ) : null}
           </section>
 
+          {v.fotos.length > 0 || v.acessos.length > 0 ? <FotosDaExpedicao orderId={v.id} fotos={v.fotos} acessos={v.acessos} /> : null}
+
           <section className={styles.secao} aria-labelledby="historico-titulo">
             <h2 id="historico-titulo">Histórico</h2>
             <ol className={styles.history}>
               {v.events.map((e, idx) => (
-                <li key={`${e.at}-${idx}`}><time dateTime={e.at}>{dataHora(e.at)}, {e.actor}</time>{e.text}</li>
+                <li key={`${e.at}-${idx}`}><time dateTime={e.at}>{dataHora(e.at)}, {quemRegistrou(e.actor)}</time>{e.text}</li>
               ))}
             </ol>
           </section>
@@ -228,15 +249,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
           <OrderActions
             orderId={v.id}
             podeGestao={podeGestao}
-            aDevolverCents={v.payment === 'aprovado' ? v.restanteCents : 0}
-            inicio={v.acoes.inicio}
-            podeCancelar={v.acoes.podeCancelar}
-            motivoCancelar={v.acoes.motivoCancelar}
-            envio={v.acoes.envio}
-            retirada={v.acoes.retirada}
-            podeEntregar={v.acoes.podeEntregar}
+            {...v.acoes}
+            retirada={!!v.retirada}
             trackingCode={v.trackingCode}
-            naFila={v.naFila}
             emConciliacao={v.conciliacao}
           />
           <p className={styles.nota}>Cada ação registra quem fez e o horário.</p>

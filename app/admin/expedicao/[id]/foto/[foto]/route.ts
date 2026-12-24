@@ -1,18 +1,14 @@
-// Miniatura privada do registro de expedição. Só gestão e expedição, conferido a cada pedido; nunca fica em cache público.
+// Original de uma foto da expedição. A função é conferida a cada pedido, cada abertura fica registrada com quem e
+// quando (inclusive a das versões anteriores, que são só da gestão), e nada fica em cache público.
 import { getSessionUser } from '@/lib/auth/session';
-import { read } from '@/lib/data/repository';
-import { pacotesDoPedido } from '@/lib/domain/packing';
+import { write } from '@/lib/data/repository';
+import { abrirOriginal } from '@/lib/services/fulfillment';
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string; foto: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string; foto: string }> }) {
   const { id, foto } = await params;
   const usuario = await getSessionUser();
-  const autorizado = usuario?.roles.some((r) => r === 'gestao' || r === 'expedicao');
-  const dataUrl = autorizado
-    ? await read((s) => {
-        const o = s.orders.find((x) => x.id === id);
-        return o ? pacotesDoPedido(o).flatMap((p) => p.photos).find((f) => f.id === foto)?.dataUrl : undefined;
-      })
-    : undefined;
+  const de = new URL(req.url).searchParams.get('de');
+  const dataUrl = usuario ? await write((s) => abrirOriginal(s, id, foto, usuario, de, new Date())) : null;
   const partes = dataUrl?.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
   // Sem função ou sem foto, a resposta é a mesma: não revela se o registro existe.
   if (!partes) return new Response(null, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });

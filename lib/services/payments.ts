@@ -2,7 +2,8 @@
 import { read, write } from '@/lib/data/repository';
 import type { Order, OrderAmounts, PaymentAttempt, PaymentStatus, StoreState } from '@/lib/data/types';
 import { arquivarTentativa } from '@/lib/domain/tentativas';
-import { canTransitionPayment, isLateApproval } from '@/lib/domain/orders';
+import { formatBRL } from '@/lib/domain/money';
+import { canTransitionPayment, isLateApproval, PAYMENT_LABEL } from '@/lib/domain/orders';
 import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
@@ -116,19 +117,25 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
 
     if (event.amountCents !== undefined && event.amountCents !== order.totalCents) {
       order.reconciliationNeeded = true;
-      pushEvent(order, 'pagamento', `Valor recebido (${event.amountCents}) difere do total (${order.totalCents}). Conciliação necessária.`, at);
+      pushEvent(order, 'pagamento', `Valor recebido (${formatBRL(event.amountCents)}) diferente do total do pedido (${formatBRL(order.totalCents)}). Conciliação necessária.`, at);
       return { ok: true, duplicate: false, orderId: order.id, note: 'Valor divergente: enviado para conciliação.' };
     }
 
     const current = order.payment.status;
     if (current === event.status) {
-      return { ok: true, duplicate: false, orderId: order.id, note: 'Status já aplicado.' };
+      return { ok: true, duplicate: false, orderId: order.id, note: 'O pagamento já estava nesta situação.' };
     }
     // Pix vencido que é pago mesmo assim: o dinheiro entrou, então a aprovação segue para conciliação.
     const lateAfterExpiry = current === 'expirado' && event.status === 'aprovado';
     if (!lateAfterExpiry && !canTransitionPayment(current, event.status)) {
-      pushEvent(order, 'pagamento', `Aviso ignorado: ${current} → ${event.status} não é permitido.`, at);
-      return { ok: true, duplicate: false, orderId: order.id, note: 'Transição ignorada.' };
+      order.events.push({
+        at,
+        actor: 'pagamento',
+        soGestao: true,
+        text: `Aviso de pagamento ignorado: o pedido está em "${PAYMENT_LABEL[current]}" e não pode passar para "${PAYMENT_LABEL[event.status]}".`,
+      });
+      order.updatedAt = at;
+      return { ok: true, duplicate: false, orderId: order.id, note: 'Aviso ignorado: esta mudança não é possível na situação atual.' };
     }
 
     const items = itemsOf(order);

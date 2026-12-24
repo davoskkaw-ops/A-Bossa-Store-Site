@@ -1,6 +1,6 @@
 // Protocolo de troca ou devolução na gestão: o que foi pedido, o anexo, o andamento e, para a gestão, o próximo passo.
 import type { Exchange, OrderItem } from '@/lib/data/types';
-import { protocoloAberto, SITUACAO_PROTOCOLO, TIPO_PROTOCOLO } from '@/lib/domain/atendimento';
+import { protocoloAberto, SITUACAO_PROTOCOLO, textoDaVolta, TIPO_PROTOCOLO } from '@/lib/domain/atendimento';
 import styles from '@/app/admin/admin.module.css';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import { dataHora, reais } from './format';
@@ -26,6 +26,7 @@ export function ProtocoloTroca({ protocolo: t, item, podeGestao, children }: { p
         {t.refundCents ? <><br />Valor a devolver: {reais(t.refundCents)}, sem o frete. O dinheiro é registrado em Ações, no pedido.</> : null}
         {t.attachment ? <><br />Anexo: {podeGestao ? <LinkDoAnexo anexo={t.attachment} className={styles.linkAcao} /> : t.attachment.name}</> : null}
       </p>
+      {t.restocked ? <p className={styles.mensagemCorpo}>Estoque: {textoDaVolta(t.restocked.qty, t.qty)}. Informado por {t.restocked.by}.</p> : null}
       {t.updates?.length ? (
         <ul className={styles.history} aria-label={`Andamento de ${t.protocolo}`}>
           {t.updates.map((u) => (
@@ -36,7 +37,7 @@ export function ProtocoloTroca({ protocolo: t, item, podeGestao, children }: { p
           ))}
         </ul>
       ) : null}
-      {podeGestao && protocoloAberto(t) ? <ProtocoloForm id={t.id} status={t.status} /> : null}
+      {podeGestao && protocoloAberto(t) ? <ProtocoloForm id={t.id} status={t.status} qty={t.qty} /> : null}
     </>
   );
 }

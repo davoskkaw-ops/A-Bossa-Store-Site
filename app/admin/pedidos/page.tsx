@@ -2,8 +2,11 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { filtrarPedidos, type FiltroExpedicao, type FiltroPagamento } from '@/lib/services/fulfillment';
+import type { Order } from '@/lib/data/types';
+import { movimentoDoPedido } from '@/lib/domain/finance';
+import { contestacaoAberta, expedicaoRetida } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
-import { BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
+import { Badge, BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
 import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { SelectField, TextField } from '@/components/store/Field';
@@ -14,23 +17,31 @@ export const metadata = { title: 'Pedidos' };
 type SP = { q?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
-const PAG_OPCOES: FiltroPagamento[] = ['todos', 'pendente', 'aprovado', 'conciliacao', 'recusado', 'expirado', 'estornado'];
-const ROTULO_PAG: Record<string, string> = { todos: 'Todos', conciliacao: 'Em conciliação', ...PAYMENT_LABEL };
+const PAG_OPCOES: FiltroPagamento[] = ['todos', 'vendas', 'pendente', 'aprovado', 'conciliacao', 'contestacao', 'recusado', 'expirado', 'estornado'];
+const ROTULO_PAG: Record<string, string> = { todos: 'Todos', vendas: 'Vendas e devoluções', conciliacao: 'Em conciliação', contestacao: 'Em contestação', ...PAYMENT_LABEL };
 const EXP_OPCOES: FiltroExpedicao[] = ['todos', 'a_separar', 'em_separacao', 'embalado', 'enviado', 'entregue', 'cancelado'];
+
+function movimentoNoPeriodo(o: Order, dias: number | undefined, agora: Date): number {
+  const m = movimentoDoPedido(o, dias === undefined ? undefined : agora.getTime() - dias * 86_400_000);
+  return m.vendaCents - m.devolvidoCents;
+}
 
 export default async function Pedidos({ searchParams }: { searchParams: Promise<SP> }) {
   const usuario = await requireRole(['gestao', 'expedicao'], '/admin/pedidos');
   const podeGestao = usuario.roles.includes('gestao');
   const sp = await searchParams;
   const q = um(sp.q).slice(0, 80);
-  const pagamento = (PAG_OPCOES as string[]).includes(um(sp.pagamento)) ? (um(sp.pagamento) as FiltroPagamento) : 'todos';
+  // Quem é da expedição sabe que o pedido está retido, mas a contestação em si e os valores são da gestão.
+  const opcoesPagamento = PAG_OPCOES.filter((o) => podeGestao || (o !== 'contestacao' && o !== 'vendas'));
+  const pagamento = (opcoesPagamento as string[]).includes(um(sp.pagamento)) ? (um(sp.pagamento) as FiltroPagamento) : 'todos';
   const expedicao = (EXP_OPCOES as string[]).includes(um(sp.expedicao)) ? (um(sp.expedicao) as FiltroExpedicao) : 'todos';
   const pagina = Number(um(sp.pagina)) || 1;
   const periodo = lerPeriodo(um(sp.periodo));
   const agora = new Date();
 
+  const dias = periodo ? diasDoPeriodo(periodo, agora) : undefined;
   const pag = await read((s) => {
-    const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina, dias: periodo ? diasDoPeriodo(periodo, agora) : undefined, agora });
+    const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina, dias, agora });
     return {
       ...r,
       temRetirada: s.orders.some((o) => o.pickup),
@@ -42,9 +53,13 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         qtdItens: o.items.reduce((acc, i) => acc + i.qty, 0),
         payment: o.payment.status,
         conciliacao: o.reconciliationNeeded,
+        contestacao: podeGestao && !!contestacaoAberta(o),
+        retida: expedicaoRetida(o),
         fulfillment: o.fulfillment,
         retirada: !!o.pickup,
         totalCents: podeGestao ? o.totalCents : 0,
+        // O que este pedido soma ou tira do indicador que abriu a lista.
+        noPeriodoCents: pagamento === 'vendas' ? movimentoNoPeriodo(o, dias, agora) : null,
       })),
     };
   });
@@ -65,7 +80,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
       <form method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar pedidos">
         <TextField id="q" name="q" type="search" label="Número, cliente, produto ou código" defaultValue={q} />
         <SelectField id="pagamento" name="pagamento" label="Pagamento" defaultValue={pagamento}>
-          {PAG_OPCOES.map((o) => <option key={o} value={o}>{ROTULO_PAG[o]}</option>)}
+          {opcoesPagamento.map((o) => <option key={o} value={o}>{ROTULO_PAG[o]}</option>)}
         </SelectField>
         <SelectField id="expedicao" name="expedicao" label="Expedição" defaultValue={expedicao}>
           {EXP_OPCOES.map((o) => <option key={o} value={o}>{o === 'todos' ? 'Todas' : rotuloDoFiltro(o, pag.temRetirada)}</option>)}
@@ -77,7 +92,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         <button type="submit" className="btn">Filtrar</button>
       </form>
 
-      <p className={styles.contagem} aria-live="polite">{pag.total} {pag.total === 1 ? 'pedido' : 'pedidos'}</p>
+      <p className={styles.contagem} aria-live="polite">{pag.total} {pag.total === 1 ? 'pedido' : 'pedidos'}{pagamento === 'vendas' ? `. Vendas menos devoluções: ${reais(pag.movimentoCents)}` : ''}</p>
 
       {pag.itens.length === 0 ? (
         <Vazio>Nenhum pedido com estes filtros. <Link href="/admin/pedidos">Ver todos os pedidos</Link></Vazio>
@@ -102,9 +117,9 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                 <td data-rotulo="Cliente">{o.customerName}</td>
                 <td data-rotulo="Criado em">{dataHora(o.createdAt)}</td>
                 <td className="num" data-rotulo="Itens">{o.qtdItens}</td>
-                <td data-rotulo="Pagamento"><BadgePagamento status={o.payment} conciliacao={o.conciliacao} /></td>
-                <td data-rotulo="Expedição"><span><BadgeExpedicao status={o.fulfillment} retirada={o.retirada} /></span></td>
-                {podeGestao ? <td className="num" data-rotulo="Total">{reais(o.totalCents)}</td> : null}
+                <td data-rotulo="Pagamento"><BadgePagamento status={o.payment} conciliacao={o.conciliacao} contestacao={o.contestacao} /></td>
+                <td data-rotulo="Expedição"><span className={styles.selos}><BadgeExpedicao status={o.fulfillment} retirada={o.retirada} />{o.retida ? <Badge tom="alerta">Retida</Badge> : null}</span></td>
+                {podeGestao ? <td className="num" data-rotulo="Total"><span>{reais(o.totalCents)}{o.noPeriodoCents !== null && o.noPeriodoCents !== o.totalCents ? <span className={styles.sub}>Conta {reais(o.noPeriodoCents)}</span> : null}</span></td> : null}
               </tr>
             ))}
           </tbody>

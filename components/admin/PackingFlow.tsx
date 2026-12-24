@@ -52,15 +52,14 @@ export interface PackingFlowProps {
   precisaProtecao: boolean;
   /** Pedido de retirada: não tem postagem nem código de rastreio. */
   retirada: boolean;
-  fulfillment: string;
-  pagamentoOk: boolean;
+  /** Por que cada passo não cabe agora. Null = cabe, e só então o controle aparece. */
+  recusa: Record<'iniciar' | 'registrar' | 'enviar' | 'disponivel' | 'reabrir', string | null>;
   pacotes: PacoteTela[];
   podeDividir: boolean;
   fotosDisponiveis: boolean;
   /** true na prévia: a foto é simulada, guardada só no estado da prévia. */
   fotosEmPrevia: boolean;
   acessos: { at: string; actor: string }[];
-  podeIniciar: boolean;
 }
 
 type FotoEnvio = Omit<FotoInput, 'dataUrl'>;
@@ -208,7 +207,7 @@ function DadosItem({ item }: { item: Item }) {
 
 /** Registro de expedição. Um pedido de um volume usa um bloco; com volumes, um bloco por caixa. O servidor valida tudo de novo. */
 export function PackingFlow(p: PackingFlowProps) {
-  const acao = useAcao();
+  const acao = useAcao({ atualizarNaRecusa: true });
   const rascunhos = useRascunhos(p.orderId);
   const [marcadosLocais, setMarcadosLocais] = useState<Record<string, string[]>>({});
   const [rastreioLocal, setRastreioLocal] = useState<Record<string, string>>({});
@@ -258,15 +257,17 @@ export function PackingFlow(p: PackingFlowProps) {
     setMarcadosLocais((m) => ({ ...m, [pk.id]: proximo }));
   }
 
-  function renderFoto(pk: PacoteTela, foto: FotoEnvio, titulo: string, apoio: string, feita: FotoTela | undefined, rotuloNovo: string, desabilitado: boolean) {
+  function renderFoto(pk: PacoteTela, foto: FotoEnvio, titulo: string, apoio: string, feita: FotoTela | undefined, rotuloNovo: string, editavel: boolean) {
     const chave = chaveRascunho(p.orderId, pk.id, foto);
     const rascunho = rascunhos.mapa[chave];
     const emEnvio = pendente && enviando === chave;
-    const src = rascunho?.dataUrl ?? (feita?.imagem ? `/admin/expedicao/${p.orderId}/foto/${feita.id}` : undefined);
+    const original = feita?.imagem ? `/admin/expedicao/${p.orderId}/foto/${feita.id}` : undefined;
+    const src = rascunho?.dataUrl ?? original;
     return (
       <div className={cls.photoRow} key={chave}>
+        {/* Ampliar busca o original de novo, com endereço próprio, para esta abertura também ficar registrada. */}
         {src ? (
-          <button type="button" className={cls.registro} aria-label={`Ampliar: ${titulo}`} onClick={() => setAmpliada({ src, titulo })}>
+          <button type="button" className={cls.registro} aria-label={`Ampliar: ${titulo}`} onClick={() => setAmpliada({ src: rascunho?.dataUrl ?? `${original}?de=ampliada&em=${Date.now()}`, titulo })}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={src} alt="" />
           </button>
@@ -286,16 +287,18 @@ export function PackingFlow(p: PackingFlowProps) {
                   : 'Falta registrar'}
           </small>
           <span className={cls.actions}>
-            {rascunho ? (
-              <button type="button" className={cls.botaoFoto} disabled={desabilitado || pendente} onClick={() => enviarFoto(chave, rascunho.foto, rascunho.dataUrl)}>
+            {rascunho && editavel ? (
+              <button type="button" className={cls.botaoFoto} disabled={!p.fotosDisponiveis || pendente} onClick={() => enviarFoto(chave, rascunho.foto, rascunho.dataUrl)}>
                 Enviar de novo
               </button>
             ) : null}
-            <BotaoFoto
-              rotulo={feita || rascunho ? 'Repetir a foto' : rotuloNovo}
-              desabilitado={desabilitado || pendente}
-              aoEscolher={(arquivo) => void capturar(pk, foto, arquivo)}
-            />
+            {editavel ? (
+              <BotaoFoto
+                rotulo={feita || rascunho ? 'Repetir a foto' : rotuloNovo}
+                desabilitado={!p.fotosDisponiveis || pendente}
+                aoEscolher={(arquivo) => void capturar(pk, foto, arquivo)}
+              />
+            ) : null}
             {rascunho ? <button type="button" className={cls.botaoFoto} onClick={() => rascunhos.remover(chave)}>Descartar</button> : null}
           </span>
         </div>
@@ -307,8 +310,7 @@ export function PackingFlow(p: PackingFlowProps) {
     const vol = volDe(pk);
     const marcados = marcadosLocais[pk.id] ?? pk.marcados;
     const rastreio = rastreioLocal[pk.id] ?? pk.rastreio ?? '';
-    const editavel = p.pagamentoOk && !pk.liberado && !pk.enviado && p.fulfillment === 'em_separacao';
-    const fotoLiberada = editavel && p.fotosDisponiveis;
+    const editavel = !p.recusa.registrar && !pk.liberado && !pk.enviado;
     const fotoProduto = (sku: string) => pk.fotos.find((f) => f.step === 'fotos_produtos' && f.sku === sku);
     const fotoCaixa = (label: string) => pk.fotos.find((f) => f.step === 'caixa_aberta' && f.label === label);
     const lacre = pk.fotos.find((f) => f.step === 'caixa_fechada');
@@ -316,7 +318,6 @@ export function PackingFlow(p: PackingFlowProps) {
     const passo2 = pk.skus.every((s) => !!fotoProduto(s));
     const passo3 = !!fotoCaixa('geral') && (!p.precisaProtecao || !!fotoCaixa('protecao'));
     const passo4 = !!lacre && (p.retirada || !!pk.rastreio);
-    const podeEnviar = pk.liberado && !pk.enviado && (pk.multiplo || p.fulfillment === 'embalado');
     const situacao = pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
 
     const etapa = (n: number, titulo: string, feito: boolean, conteudo: ReactNode, estado = feito ? 'Concluído' : 'Pendente') => (
@@ -349,9 +350,11 @@ export function PackingFlow(p: PackingFlowProps) {
                 </li>
               ))}
             </ul>
-            <button type="button" className="btn" style={{ marginTop: 16 }} disabled={!editavel || pendente} onClick={() => acao.executar(() => salvarConferenciaAction(p.orderId, marcados, vol))}>
-              Salvar conferência
-            </button>
+            {editavel ? (
+              <button type="button" className="btn" style={{ marginTop: 16 }} disabled={pendente} onClick={() => acao.executar(() => salvarConferenciaAction(p.orderId, marcados, vol))}>
+                Salvar conferência
+              </button>
+            ) : null}
           </>
         ))}
 
@@ -360,7 +363,7 @@ export function PackingFlow(p: PackingFlowProps) {
             <p>Uma foto de cada peça, com o estado visível e os acessórios. Amplie para conferir a nitidez.</p>
             {pk.skus.map((sku) => {
               const item = p.itens.find((i) => i.sku === sku);
-              return renderFoto(pk, { step: 'fotos_produtos', sku, volumeId: vol }, item?.name ?? sku, item?.optionsLabel ?? '', fotoProduto(sku), 'Fotografar', !fotoLiberada);
+              return renderFoto(pk, { step: 'fotos_produtos', sku, volumeId: vol }, item?.name ?? sku, item?.optionsLabel ?? '', fotoProduto(sku), 'Fotografar', editavel);
             })}
           </>
         ))}
@@ -368,17 +371,19 @@ export function PackingFlow(p: PackingFlowProps) {
         {etapa(3, 'Caixa aberta', passo3, (
           <>
             <p>Foto de cima, com todos os produtos à vista. Sem endereço, telefone ou documentos.</p>
-            {renderFoto(pk, { step: 'caixa_aberta', tipo: 'geral', volumeId: vol }, 'Caixa com todos os produtos', '', fotoCaixa('geral'), 'Fotografar', !fotoLiberada)}
+            {renderFoto(pk, { step: 'caixa_aberta', tipo: 'geral', volumeId: vol }, 'Caixa com todos os produtos', '', fotoCaixa('geral'), 'Fotografar', editavel)}
             {p.precisaProtecao
-              ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Proteção aplicada', 'Obrigatória neste pedido', fotoCaixa('protecao'), 'Fotografar', !fotoLiberada)
+              ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Proteção aplicada', 'Obrigatória neste pedido', fotoCaixa('protecao'), 'Fotografar', editavel)
               : null}
           </>
         ))}
 
         {etapa(4, 'Caixa fechada e lacre', passo4, (
           <>
-            {renderFoto(pk, { step: 'caixa_fechada', volumeId: vol }, 'Caixa fechada com o lacre', '', lacre, 'Fotografar', !fotoLiberada)}
-            {!p.retirada ? <form
+            {renderFoto(pk, { step: 'caixa_fechada', volumeId: vol }, 'Caixa fechada com o lacre', '', lacre, 'Fotografar', editavel)}
+            {p.retirada ? null : !editavel ? (
+              pk.rastreio ? <p style={{ margin: '18px 0 0' }}>Código de rastreio da caixa: {pk.rastreio}</p> : null
+            ) : <form
               style={{ marginTop: 18, maxWidth: 460 }}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -392,15 +397,16 @@ export function PackingFlow(p: PackingFlowProps) {
                 onChange={(e) => setRastreioLocal((m) => ({ ...m, [pk.id]: e.target.value }))}
                 autoComplete="off"
                 hint="Letras e números, de 8 a 30 caracteres."
-                disabled={!editavel}
               />
-              <button type="submit" className="btn" disabled={!editavel || pendente}>Salvar código</button>
-            </form> : null}
+              <button type="submit" className="btn" disabled={pendente}>Salvar código</button>
+            </form>}
           </>
         ))}
 
         {etapa(5, `Liberar ${nomeAcao}`, pk.liberado, (
-          !pk.liberado ? (
+          !pk.liberado && !editavel ? (
+            <p style={{ margin: 0 }}>{p.recusa.registrar}</p>
+          ) : !pk.liberado ? (
             <>
               {pk.faltam.length > 0 ? (
                 <div className={styles.larga}>
@@ -413,7 +419,7 @@ export function PackingFlow(p: PackingFlowProps) {
               <button
                 type="button"
                 className="btn btn--primary"
-                disabled={!editavel || pk.faltam.length > 0 || pendente}
+                disabled={pk.faltam.length > 0 || pendente}
                 onClick={() => acao.executar(() => liberarExpedicaoAction(p.orderId, vol))}
               >
                 Liberar {nomeAcao}
@@ -421,6 +427,8 @@ export function PackingFlow(p: PackingFlowProps) {
             </>
           ) : pk.enviado ? (
             <p style={{ margin: 0 }}>{p.retirada ? 'O cliente já vê o pedido como disponível para retirada.' : `Enviado com o rastreio ${pk.rastreio}.`}</p>
+          ) : p.recusa[p.retirada ? 'disponivel' : 'enviar'] ? (
+            <p style={{ margin: 0 }}>{p.recusa[p.retirada ? 'disponivel' : 'enviar']}</p>
           ) : (
             <div style={{ maxWidth: 460 }}>
               <p>{p.retirada ? 'Marque quando a peça puder ser retirada. O pedido do cliente passa a mostrar.' : 'Confirme a postagem antes de marcar como enviado.'}</p>
@@ -436,11 +444,11 @@ export function PackingFlow(p: PackingFlowProps) {
               >
                 <TextField id={`rastreio-envio-${pk.id}`} label="Código de rastreio da postagem" value={rastreio} onChange={(e) => setRastreioLocal((m) => ({ ...m, [pk.id]: e.target.value }))} autoComplete="off" />
                 <Marcar checked={!!postado[pk.id]} onChange={(e) => setPostado((m) => ({ ...m, [pk.id]: e.target.checked }))}>Confirmo que o pacote foi postado.</Marcar>
-                <button type="submit" className="btn btn--primary" style={{ marginTop: 8 }} disabled={!postado[pk.id] || pendente || !podeEnviar}>
+                <button type="submit" className="btn btn--primary" style={{ marginTop: 8 }} disabled={!postado[pk.id] || pendente}>
                   {pk.multiplo ? 'Marcar volume como enviado' : 'Marcar como enviado'}
                 </button>
               </form>}
-              <form
+              {!p.recusa.reabrir ? <form
                 style={{ marginTop: 28 }}
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -459,7 +467,7 @@ export function PackingFlow(p: PackingFlowProps) {
                 <button type="submit" className={cls.botaoFoto} disabled={pendente || (motivoReabrir[pk.id] ?? '').trim().length < 3}>
                   Reabrir {pk.multiplo ? 'volume' : 'separação'}
                 </button>
-              </form>
+              </form> : null}
             </div>
           )
         ), pk.enviado ? (p.retirada ? 'Disponível' : 'Enviado') : pk.liberado ? 'Liberado' : 'Bloqueado')}
@@ -471,7 +479,7 @@ export function PackingFlow(p: PackingFlowProps) {
     <div>
       <StatusMsg aviso={acao.aviso} />
 
-      {p.podeIniciar ? (
+      {!p.recusa.iniciar ? (
         <section className={cls.step} aria-labelledby="iniciar-sep">
           <h3 id="iniciar-sep">A separação ainda não começou</h3>
           <p>Inicie para liberar a conferência e as fotos.</p>
@@ -490,7 +498,7 @@ export function PackingFlow(p: PackingFlowProps) {
       <section className={cls.step} aria-labelledby="passo-6">
         <h3 id="passo-6">6. Consulta restrita</h3>
         <p>
-          As fotos só aparecem aqui, para gestão e expedição. Cada consulta fica registrada.
+          As fotos só aparecem para a gestão e a expedição. Cada abertura fica registrada.
           {p.fotosEmPrevia ? ' Nesta versão de teste, elas ficam guardadas só até o sistema reiniciar.' : ''}
         </p>
         <button type="button" className={cls.botaoFoto} disabled={pendente} onClick={() => acao.executar(() => registrarConsultaAction(p.orderId))}>

@@ -71,12 +71,13 @@ export function papelLabel(roles: string[]): string {
 
 export const METODO_LABEL = { pix: 'Pix', cartao: 'Cartão' } as const;
 
-export function BadgePagamento({ status, conciliacao }: { status: PaymentStatus; conciliacao?: boolean }) {
+export function BadgePagamento({ status, conciliacao, contestacao }: { status: PaymentStatus; conciliacao?: boolean; contestacao?: boolean }) {
   const tom = status === 'aprovado' ? 'ok' : status === 'pendente' ? 'alerta' : 'erro';
   return (
     <span className={styles.selos}>
       <Badge tom={tom}>{PAYMENT_LABEL[status]}</Badge>
       {conciliacao ? <Badge tom="alerta">Em conciliação</Badge> : null}
+      {contestacao ? <Badge tom="alerta">Em contestação</Badge> : null}
     </span>
   );
 }

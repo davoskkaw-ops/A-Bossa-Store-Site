@@ -51,7 +51,7 @@ export default async function VisaoGeral({ searchParams }: { searchParams: Promi
   }));
   const { resumo, serie, para } = dados;
   const fila = (extra = '') => `/admin/pedidos?periodo=${periodo}${extra}`;
-  const pagos = fila('&pagamento=aprovado');
+  const pagos = fila('&pagamento=vendas');
   const indicadores: { rotulo: string; valor: string; icone: NomeIcone; href: string; incompleto?: boolean }[] = [
     { rotulo: 'Vendas', valor: reais(resumo.vendasCents), icone: 'carrinho', href: pagos },
     { rotulo: 'Pedidos', valor: String(resumo.pedidos), icone: 'sacola', href: fila() },

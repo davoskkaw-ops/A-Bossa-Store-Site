@@ -7,7 +7,7 @@ import { reais } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
 import { linhasFinanceiro, lerTaxas } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
-import { conciliarPedidos, DIVERGENCIA_LABEL, regraLucroTexto, resumoLancamentos, type PriceSuggestion } from '@/lib/domain/finance';
+import { conciliarPedidos, regraLucroTexto, resumoConciliacao, resumoLancamentos, type PriceSuggestion } from '@/lib/domain/finance';
 import { diaLocal } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
 import { LancamentoForm } from '@/components/admin/LancamentoForm';
@@ -52,6 +52,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
     lancamentos: resumoLancamentos(s.financeEntries),
     recentes: [...s.financeEntries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
     divergencias: conciliarPedidos(s.orders),
+    dinheiro: resumoConciliacao(s.orders),
     verbas: verbasAguardando(s),
     hoje: diaLocal(new Date()),
     fotos: Object.fromEntries(s.products.map((p) => [p.id, srcPrincipal(p.images)])),
@@ -182,6 +183,20 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
 
       <section aria-labelledby="conciliacao-titulo" className={styles.secao}>
         <h2 id="conciliacao-titulo">Conciliação de pedidos</h2>
+        <dl className={styles.indicadores} data-quatro="" style={{ margin: '0 0 12px' }}>
+          {([
+            ['Recebido', dados.dinheiro.recebidoCents],
+            ['Devolvido', dados.dinheiro.devolvidoCents],
+            ['Recebido menos devolvido', dados.dinheiro.liquidoCents],
+            ['Em contestação', dados.dinheiro.emContestacaoCents],
+          ] as const).map(([rotulo, valor]) => (
+            <div key={rotulo} className={styles.indicador}>
+              <dt className={styles.indicadorRotulo}>{rotulo}</dt>
+              <dd className={styles.indicadorValor}>{reais(valor)}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className={styles.nota} style={{ marginBottom: 24 }}>Soma de todos os pedidos pagos, com frete. O valor em contestação ainda não saiu do recebido.</p>
         {dados.divergencias.length === 0 ? (
           <Vazio>Nenhuma divergência entre pedidos, valores e estornos.</Vazio>
         ) : (
@@ -190,7 +205,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
             <ul className={styles.history} aria-label="Divergências de conciliação">
               {dados.divergencias.map((d, i) => (
                 <li key={`${d.orderId}-${d.tipo}-${i}`}>
-                  <Link href={`/admin/pedidos/${d.orderId}`} className={styles.link}>Pedido #{d.number}</Link>: {DIVERGENCIA_LABEL[d.tipo]}
+                  <Link href={`/admin/pedidos/${d.orderId}`} className={styles.link}>Pedido #{d.number}</Link>: {d.texto}
                 </li>
               ))}
             </ul>

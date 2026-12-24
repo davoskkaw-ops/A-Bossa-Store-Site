@@ -1,6 +1,7 @@
 // Registro de devolução de dinheiro pela gestão. O dinheiro em si volta pelo painel do provedor de pagamento:
 // aqui ficam o valor, o motivo, quem registrou e o horário.
 import type { StoreState } from '@/lib/data/types';
+import { devolvivelAgora } from '@/lib/domain/contestacao';
 import { formatBRL } from '@/lib/domain/money';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
@@ -25,6 +26,11 @@ export function registrarReembolso(state: StoreState, orderId: string, input: Re
 
   const erros: Record<string, string> = {};
   const restante = restanteADevolver(o);
+  const devolvivel = devolvivelAgora(o);
+  if (devolvivel < restante && input.valorCents > devolvivel) {
+    const erro = `Há ${formatBRL(restante - devolvivel)} em contestação. ${devolvivel > 0 ? `Até o resultado, dá para devolver até ${formatBRL(devolvivel)}.` : 'Encerre a contestação antes de devolver.'}`;
+    return { ok: false, erro, erros: { valor: erro } };
+  }
   if (!Number.isSafeInteger(input.valorCents) || input.valorCents <= 0) erros.valor = 'Informe o valor em reais, por exemplo 50,00.';
   else if (input.valorCents > restante) erros.valor = `O valor passa do que ainda pode ser devolvido: ${formatBRL(restante)}.`;
   const erroMotivo = motivoValido(String(input.motivo ?? ''));

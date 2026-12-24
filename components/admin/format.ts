@@ -18,5 +18,10 @@ export function dataHora(iso: string | undefined | null): string {
   return Number.isNaN(t) ? '—' : fmtDataHora.format(new Date(t));
 }
 
+const ORIGEM: Record<string, string> = { cliente: 'Cliente', sistema: 'Sistema', pagamento: 'Pagamento' };
+
+/** Quem fez o registro, sem o código interno da conta do cliente. */
+export const quemRegistrou = (ator: string): string => (ator.startsWith('cliente:') ? 'Cliente' : ORIGEM[ator] ?? ator);
+
 /** Converte um texto de percentual (0 a 1) em número exibido de 0 a 100. */
 export const pct = (fracao: number): string => `${Math.round(fracao * 100)}%`;
