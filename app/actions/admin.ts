@@ -186,8 +186,9 @@ export async function salvarVitrineAction(itens: Catalogo.MomentoInput[]): Promi
   return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.salvarVitrine(s, itens, a, n));
 }
 
-export async function publicarVitrineAction(itens: Catalogo.MomentoInput[]): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.publicarVitrine(s, itens, a, n));
+/** versaoVista: marca da abertura que a tela mostrava. Sem ela, vale como tela antiga, e nada é publicado por cima. */
+export async function publicarVitrineAction(itens: Catalogo.MomentoInput[], versaoVista: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.publicarVitrine(s, itens, a, n, versaoVista ?? ''));
 }
 
 export async function descartarRascunhoVitrineAction(): Promise<Resultado> {
@@ -203,7 +204,7 @@ export async function salvarLookAction(input: Catalogo.LookInput): Promise<Resul
 }
 
 export async function publicarLookAction(input: Catalogo.LookInput): Promise<Resultado> {
-  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.publicarLook(s, input, a, n));
+  return executar(SO_GESTAO, '/admin/vitrine', (s, a, n) => Catalogo.publicarLook(s, { ...input, versaoVista: input.versaoVista ?? '' }, a, n));
 }
 
 export async function tirarLookDaLojaAction(id: string): Promise<Resultado> {

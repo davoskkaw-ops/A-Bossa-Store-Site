@@ -6,6 +6,7 @@ import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
 import { CenaDaAbertura } from './CenaDaAbertura';
+import { OutraVersao, RecarregarPagina, type MudancaDaVersao } from './OutraVersao';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import {
@@ -33,7 +34,7 @@ const limite = (v: string) => Math.min(100, Math.max(0, Number(v) || 0));
  * Os quatro destaques da abertura, na ordem de exibição: rascunho, comparação com a loja, publicação e restauração.
  * A ordem muda por botões de subir e descer (sem arrastar), com 44 px de alvo.
  */
-export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, temVersao, reposicao }: {
+export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, temVersao, reposicao, versao, recusa }: {
   /** O rascunho, quando existe; senão, a abertura publicada. */
   momentos: MomentoEditavel[];
   naLoja: MomentoEditavel[];
@@ -42,10 +43,17 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
   temVersao: boolean;
   /** Muda a cada restauração ou descarte: os campos passam a mostrar a versão que ficou. */
   reposicao: string;
+  /** Marca da abertura publicada. */
+  versao: string;
+  /** O rascunho veio de uma publicação recusada: quem mudou a loja antes, e quando. */
+  recusa: MudancaDaVersao | null;
 }) {
   const acao = useAcao();
   const [itens, setItens] = useState<MomentoEditavel[]>(inicial);
-  const [comparando, setComparando] = useState(false);
+  const [comparando, setComparando] = useState(!!recusa);
+  // A marca é a da abertura que esta tela mostrou: só muda quando a própria tela publica ou repõe os campos.
+  const [vista, setVista] = useState(versao);
+  const [antiga, setAntiga] = useState(false);
   /** Destaques com texto alternativo escrito nesta edição. */
   const altEscrito = useRef(new Set<string>());
   const [reposto, setReposto] = useState(reposicao);
@@ -53,12 +61,20 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
     setReposto(reposicao);
     setItens(inicial);
     setComparando(false);
+    setVista(versao);
+    setAntiga(false);
   }
 
   const pecaDe = (id: string) => produtos.find((p) => p.id === id);
   const nomeDe = (id: string) => pecaDe(id)?.name ?? 'Peça removida';
   const faltas = pendenciasDaAbertura(itens, produtos);
   const envio = () => itens.map((m, i) => ({ ...m, ordem: i + 1 }));
+  const publicar = () =>
+    acao.executar(
+      () => publicarVitrineAction(envio(), vista),
+      (r) => r.id && setVista(r.id),
+      (r) => setAntiga(!!r?.erros?.versao),
+    );
 
   const mover = (i: number, d: -1 | 1) =>
     setItens((atual) => {
@@ -86,6 +102,7 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
 
   return (
     <div>
+      {recusa && temRascunho ? <OutraVersao mudanca={recusa} oque="a abertura" /> : null}
       <div className={cls.situacao}>
         <p>{temRascunho ? 'Você está editando um rascunho. A loja continua com a abertura publicada.' : 'Esta é a abertura que está na loja.'}</p>
         <button type="button" className={cls.botaoFoto} aria-expanded={comparando} aria-controls="abertura-na-loja" onClick={() => setComparando((x) => !x)}>
@@ -183,8 +200,9 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
         </div>
       ) : null}
       <StatusMsg aviso={acao.aviso} />
+      {antiga && acao.aviso?.tipo === 'erro' ? <RecarregarPagina /> : null}
       <div className={cls.publicar}>
-        <button type="button" className="btn btn--primary" disabled={acao.pendente} onClick={() => acao.executar(() => publicarVitrineAction(envio()))}>
+        <button type="button" className="btn btn--primary" disabled={acao.pendente} onClick={publicar}>
           Publicar abertura
         </button>
         <button type="button" className="btn" disabled={acao.pendente} onClick={() => acao.executar(() => salvarVitrineAction(envio()))}>

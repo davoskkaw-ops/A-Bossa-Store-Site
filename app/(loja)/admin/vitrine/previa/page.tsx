@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Prévia da vitrine', robots: { index
 export default async function PreviaDaVitrine({ searchParams }: { searchParams: Promise<{ look?: string }> }) {
   await exigirGestao();
   const { look } = await searchParams;
-  const { heroes, looks, temRascunho } = await read((s) => ({
+  const { temRascunho, ...vitrine } = await read((s) => ({
     ...montarVitrine(s, { rascunhos: true, look }),
     temRascunho: !!s.heroDraft || s.looks.some((l) => l.draft || (l.id === look && !l.published)),
   }));
@@ -23,7 +23,7 @@ export default async function PreviaDaVitrine({ searchParams }: { searchParams: 
         <span>{temRascunho ? 'Prévia do rascunho. Só a gestão vê esta página.' : 'Não há rascunho salvo: esta é a página que está na loja.'}</span>
         <Link href={look ? `/admin/vitrine/looks/${encodeURIComponent(look)}` : '/admin/vitrine'}>Voltar à edição</Link>
       </p>
-      <PaginaInicial heroes={heroes} looks={looks} lookInicial={look} />
+      <PaginaInicial {...vitrine} lookInicial={look} />
     </>
   );
 }

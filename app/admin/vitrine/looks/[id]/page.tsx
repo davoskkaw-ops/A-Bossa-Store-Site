@@ -4,9 +4,10 @@ import { Badge, Historico, PageHead, Voltar } from '@/components/admin/ui';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import styles from '../../../admin.module.css';
 import { LookEditor } from '@/components/admin/LookEditor';
+import { OutraVersao } from '@/components/admin/OutraVersao';
 import type { LookVersao } from '@/lib/data/types';
 import { read } from '@/lib/data/repository';
-import { coresDaPeca, historicoDe, temVersaoAnterior, ultimaReposicao } from '@/lib/services/admin-catalog';
+import { coresDaPeca, historicoDe, publicacaoRecusada, temVersaoAnterior, ultimaReposicao, versaoGravadaDoLook } from '@/lib/services/admin-catalog';
 
 export const metadata = { title: 'Editor de look' };
 
@@ -32,6 +33,8 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
       historico: historicoDe(s, `Look ${look.id}:`),
       temVersao: temVersaoAnterior(s, `Look ${look.id}:`),
       reposicao: ultimaReposicao(s, `Look ${look.id}:`),
+      versao: versaoGravadaDoLook(look),
+      recusa: publicacaoRecusada(s, `Look ${look.id}:`),
     };
   });
   if (!v) notFound();
@@ -43,7 +46,8 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
         <Badge tom={v.look.published ? 'ok' : 'neutro'}>{v.look.published ? 'Publicado' : 'Rascunho'}</Badge>
         {v.look.temRascunho ? <Badge tom="alerta">Rascunho pendente</Badge> : null}
       </PageHead>
-      <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} reposicao={v.reposicao} />
+      {v.recusa && v.look.temRascunho ? <OutraVersao mudanca={v.recusa} oque="este look" /> : null}
+      <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} reposicao={v.reposicao} versao={v.versao} />
       <section className={styles.secao} aria-labelledby="historico-look">
         <h2 id="historico-look">Histórico</h2>
         <Historico itens={v.historico} />

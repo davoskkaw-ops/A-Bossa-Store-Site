@@ -28,8 +28,8 @@ export interface HeroItem {
   recorte: PosicaoFoto;
 }
 
-/** Largura do blazer na tela, a mesma de --larg-max em home.module.css; em janela baixa quem limita é a altura. */
-const LARGURA_DA_PECA = '(min-width: 900px) min(46vw, 62vh), (min-aspect-ratio: 1/1) min(46vw, 62vh), (min-width: 600px) 52vw, 60vw';
+/** Largura do blazer na tela, a mesma de --larg-max em home.module.css; quando a peça chega a 74% da altura útil, quem limita é a altura. */
+const LARGURA_DA_PECA = '(min-width: 900px) min(46vw, 62vh), (min-aspect-ratio: 1/1) min(46vw, 62vh), min(76vw, 62vh)';
 
 /** A troca ocupa a metade central de cada trecho de rolagem; antes e depois dela a peça fica parada. */
 const TROCA_INICIO = 0.25;

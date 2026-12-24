@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import styles from '@/app/admin/admin.module.css';
 import cls from './admin.module.css';
+import { RecarregarPagina } from './OutraVersao';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { Foto, fotoInfo } from '@/components/ui/Foto';
@@ -48,14 +49,19 @@ const percentual = (v: number) => Math.round(v * 100);
  * Editor de look sobre a fotografia publicada. Na vista de computador, o toque cria ou move um número;
  * na de celular, ajusta a posição do número selecionado. Salvar guarda um rascunho; a loja só muda ao publicar.
  */
-export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVersao, reposicao }: {
+export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVersao, reposicao, versao }: {
   look: LookEditavel;
   produtos: ProdutoLook[];
   temVersao: boolean;
   /** Muda a cada restauração ou descarte: os campos passam a mostrar a versão que ficou. */
   reposicao: string;
+  /** Marca da versão gravada. */
+  versao: string;
 }) {
   const acao = useAcao();
+  // A marca é a da versão que esta tela mostrou: só muda quando a própria tela grava ou repõe os campos.
+  const [vista, setVista] = useState(versao);
+  const [antiga, setAntiga] = useState(false);
   const [titulo, setTitulo] = useState(edicao.title);
   const [alt, setAlt] = useState(edicao.alt);
   // Começa desmarcada: a conferência vale para a versão que está sendo publicada agora.
@@ -74,6 +80,8 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
   const [reposto, setReposto] = useState(reposicao);
   if (reposto !== reposicao) {
     setReposto(reposicao);
+    setVista(versao);
+    setAntiga(false);
     setTitulo(edicao.title);
     setAlt(edicao.alt);
     setVersaoMovel(false);
@@ -158,13 +166,20 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
         title: titulo,
         alt,
         versaoMovelConferida: versaoMovel,
+        versaoVista: vista,
         enquadramento,
         enquadramentoMovel: celularProprio ? enquadramentoCelular : null,
         hotspots: marcadores.map((m) => ({ n: m.n, productId: m.productId, x: m.x, y: m.y, ...(m.mobile ? { mobile: m.mobile } : {}), ...(m.color ? { color: m.color } : {}) })),
       }),
       // A conferência valia para a versão que acabou de ser publicada.
-      () => acaoDoLook === publicarLookAction && setVersaoMovel(false),
-      (r) => setErros(r?.erros ?? {}),
+      (r) => {
+        if (acaoDoLook === publicarLookAction) setVersaoMovel(false);
+        if (r.id) setVista(r.id);
+      },
+      (r) => {
+        setErros(r?.erros ?? {});
+        setAntiga(!!r?.erros?.versao);
+      },
     );
   }
 
@@ -329,6 +344,7 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
         </fieldset>
 
         <StatusMsg aviso={acao.aviso} />
+        {antiga && acao.aviso?.tipo === 'erro' ? <RecarregarPagina /> : null}
         <div className={cls.publicar}>
           <button type="button" className="btn btn--primary" disabled={acao.pendente} onClick={() => enviar(publicarLookAction)}>Publicar look</button>
           <button type="submit" className="btn" disabled={acao.pendente}>Salvar rascunho</button>
@@ -348,7 +364,7 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
             </button>
           ) : null}
           {look.published ? (
-            <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => tirarLookDaLojaAction(look.id))}>
+            <button type="button" className={cls.botaoFoto} disabled={acao.pendente} onClick={() => acao.executar(() => tirarLookDaLojaAction(look.id), (r) => r.id && setVista(r.id))}>
               Tirar da loja
             </button>
           ) : null}
