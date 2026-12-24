@@ -11,6 +11,7 @@ import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
 import { faltaDevolver, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { contestacaoAberta, devolvivelAgora, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
+import { enderecoDeVolta } from '@/lib/domain/listas';
 import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { diaLocal } from '@/lib/services/admin-catalog';
 import { recebimentoEmAberto, valorPago } from '@/lib/domain/recebimento';
@@ -25,7 +26,7 @@ export const metadata = { title: 'Pedido' };
 const METODO = { pix: 'Pix', cartao: 'Cartão de crédito' } as const;
 
 export default async function PedidoDetalhe({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ volta?: string }> }) {
-  const volta = new URLSearchParams(String((await searchParams).volta ?? '')).toString();
+  const { volta } = await searchParams;
   const { id } = await params;
   const usuario = await requireRole(['gestao', 'expedicao'], `/admin/pedidos/${id}`);
   const podeGestao = usuario.roles.includes('gestao');
@@ -112,7 +113,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
 
   return (
     <>
-      <Voltar href={`/admin/pedidos${volta ? `?${volta}` : ''}`}>Pedidos</Voltar>
+      <Voltar href={enderecoDeVolta('/admin/pedidos', volta)}>Pedidos</Voltar>
       <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}, criado em ${dataHora(v.createdAt)}`}>
         <BadgePagamento status={v.payment} conciliacao={v.conciliacao} contestacao={v.contestacoes.some((d) => !d.closed)} />
         <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />

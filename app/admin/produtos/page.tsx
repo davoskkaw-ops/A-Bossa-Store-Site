@@ -8,6 +8,7 @@ import { SelectField, TextField } from '@/components/store/Field';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { produtoTemEstoqueBaixo, PRODUCT_STATUS_LABEL } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
+import { comVolta, naPagina } from '@/lib/domain/listas';
 import { paginar } from '@/lib/domain/paginacao';
 import { availableOf } from '@/lib/domain/stock';
 import { contemPalavras } from '@/lib/domain/busca';
@@ -27,9 +28,9 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
   const estoque = um(sp.estoque);
   const periodo = lerPeriodo(um(sp.periodo));
 
-  const todos = await read((s) => {
+  const { semProdutos, todos } = await read((s) => {
     const limiar = s.settings.lowStockThreshold;
-    return s.products
+    const filtrados = s.products
       .filter((p) => !status || p.status === status)
       .filter((p) => contemPalavras(`${p.name} ${p.brand} ${p.variants.map((v) => v.sku).join(' ')}`, q))
       .filter((p) => estoque !== 'baixo' || produtoTemEstoqueBaixo(p, limiar))
@@ -47,6 +48,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
         atualizado: p.updatedAt,
       }))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+    return { semProdutos: s.products.length === 0, todos: filtrados };
   });
   const lista = paginar(todos, Number(um(sp.pagina)), POR_PAGINA);
   const query: Record<string, string> = {
@@ -55,6 +57,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
     ...(estoque ? { estoque } : {}),
     ...(periodo ? { periodo } : {}),
   };
+  const escolhas = { ...query, pagina: naPagina(lista) };
 
   return (
     <>
@@ -63,7 +66,8 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
         <Link className="btn btn--primary" href="/admin/produtos/novo"><Icone nome="mais" className={styles.mais} />Novo produto</Link>
       </PageHead>
 
-      <form method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar produtos">
+      {/* A chave refaz os campos quando o filtro muda por um atalho: sem ela, a lista de opções guardaria a escolha antiga. */}
+      <form key={[q, status, estoque].join('|')} method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar produtos">
         <TextField id="q" name="q" type="search" label="Título, marca ou código" defaultValue={q} />
         <SelectField id="status" name="status" label="Situação" defaultValue={status}>
           <option value="">Todas</option>
@@ -79,7 +83,9 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
 
       <p className={styles.contagem} aria-live="polite">{lista.total} {lista.total === 1 ? 'produto' : 'produtos'}</p>
 
-      {lista.itens.length === 0 ? (
+      {semProdutos ? (
+        <Vazio>Nenhum produto cadastrado. <Link href="/admin/produtos/novo">Cadastrar o primeiro produto</Link></Vazio>
+      ) : lista.itens.length === 0 ? (
         <Vazio>Nenhum produto com estes filtros. <Link href="/admin/produtos">Ver todos os produtos</Link></Vazio>
       ) : (
         <table className={styles.tabela}>
@@ -98,7 +104,7 @@ export default async function Produtos({ searchParams }: { searchParams: Promise
             {lista.itens.map((p) => (
               <tr key={p.id}>
                 <td>
-                  <Peca src={p.src} nome={p.name} href={`/admin/produtos/${p.id}`}>
+                  <Peca src={p.src} nome={p.name} href={comVolta(`/admin/produtos/${p.id}`, escolhas)}>
                     {p.brand}{p.pedidos ? `, ${p.pedidos} ${p.pedidos === 1 ? 'pedido' : 'pedidos'}` : ''}
                   </Peca>
                 </td>
