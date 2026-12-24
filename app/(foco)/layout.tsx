@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { CartProvider } from '@/components/cart/CartProvider';
 import { HeaderSimples } from '@/components/site/HeaderSimples';
 import { Bento } from '@/components/bento/Bento';
+import { FotosQueFalham } from '@/components/ui/FotosQueFalham';
 import { getSessionUser } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { toSnapshot } from '@/lib/domain/snapshot';
@@ -33,6 +34,7 @@ export default async function FocoLayout({ children }: { children: React.ReactNo
         <Link href="/ajuda">Ajuda</Link>
       </footer>
       <Bento isLoggedIn={!!user} />
+      <FotosQueFalham />
     </CartProvider>
   );
 }
