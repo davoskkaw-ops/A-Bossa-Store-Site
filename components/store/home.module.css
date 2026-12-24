@@ -282,11 +282,13 @@
   }
 }
 
-/* Celular baixo em pé: ao abrir o painel, a página para já sem o respiro acima da cabeça da modelo,
-   para a camisa e o número 1 ficarem à vista entre o cabeçalho e o painel. */
-@media (max-width: 899px) and (max-height: 700px) and (orientation: portrait) {
+/* Painel na base: ao abrir, a página sobe além do topo do look só o quanto falta para o número 1 e parte da camisa
+   ficarem acima do painel expandido (70% da janela). O número 1 fica a 29% da altura do look; 28 px são o disco e o ar
+   abaixo dele. O limite de 9% é o respiro acima da cabeça da modelo. */
+@media (max-width: 899px) {
   .look {
-    scroll-margin-top: calc(var(--header-h) - var(--look-h) * 0.09);
+    --sobe: clamp(0px, calc(var(--header-h) + var(--look-h) * 0.29 + 28px - 30svh), calc(var(--look-h) * 0.09));
+    scroll-margin-top: calc(var(--header-h) - var(--sobe));
   }
 }
 
@@ -295,6 +297,7 @@
 @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
   .look {
     --look-h: max(calc(100vh - var(--header-h)), 220px);
+    scroll-margin-top: var(--header-h);
   }
 }
 
