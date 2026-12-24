@@ -285,18 +285,17 @@
   /* Só imagem: nunca recebe o ponteiro no lugar de um comando. */
   pointer-events: none;
 }
-/* O palco tem a proporção do retrato principal (1600 × 1645), menos um fio na base, onde o arquivo da foto
-   traz uma linha escura. Cada foto se posiciona dentro dele. */
+/* O palco tem a proporção do retrato principal, do alto do cabelo à base. A folga de fundo acima do cabelo fica
+   para fora do palco, no topo. Cada foto se posiciona dentro dele. */
 .palco {
-  /* Largura do palco, para o que precisa ser medido por ela (a máscara do retrato). */
-  --w: min(100cqw, 620px);
   position: relative;
   flex: none;
   width: min(100%, 620px);
   max-height: 100%;
-  aspect-ratio: 1600 / 1636;
-  /* Corta só na base (e no topo): para os lados a figura pode passar do palco, sem aresta reta na manga. */
-  clip-path: inset(0 -100vw);
+  aspect-ratio: 1600 / 1632;
+  /* Corta só na base: para os lados e para cima a figura pode passar do palco, sem aresta reta na manga
+     nem no cabelo. */
+  clip-path: inset(-6% -100vw 0);
 }
 @container (max-height: 139px) {
   .palco {
@@ -353,32 +352,26 @@
   object-fit: contain;
   object-position: 50% 100%;
 }
-/* O arquivo do retrato do blazer corta o alto do cabelo em linha reta. A máscara troca essa aresta por um
-   arco (tira no máximo 10 px da foto original, só no topo): a cabeça fica inteira, como na referência. */
-.quadro[data-foto='blazer'] img {
-  -webkit-mask:
-    radial-gradient(ellipse 20.6% 12.11% at 46.7% 12.11%, #000 calc(100% - 1.5px), transparent 100%) no-repeat,
-    linear-gradient(#000, #000) 0 100% / 100% 97.56% no-repeat;
-  mask:
-    radial-gradient(ellipse 20.6% 12.11% at 46.7% 12.11%, #000 calc(100% - 1.5px), transparent 100%) no-repeat,
-    linear-gradient(#000, #000) 0 100% / 100% 97.56% no-repeat;
+/* Enquadramentos. O retrato do blazer sobe a altura da folga do arquivo, para o cabelo sair inteiro.
+   O retrato da camisa foi ampliado e deslocado até o rosto ficar na escala e no eixo do
+   retrato do blazer: a imagem troca e o rosto não muda de tamanho nem de lugar. */
+.quadro[data-foto='blazer'] {
+  --y: -4.15%;
 }
-/* Com o palco mais baixo que a foto (celular), a máscara é medida pela largura: o arco acompanha a escala da
-   foto, não a altura do quadro. */
+/* O fundo do quadro sobe junto: sem ele a folga da foto não teria com o que se fundir. */
+.quadro[data-foto='blazer']::before {
+  content: '';
+  position: absolute;
+  inset: var(--y) 0 0;
+  background: var(--marfim);
+}
+/* A folga acompanha a escala da foto (largura), não a altura do quadro: com o palco baixo, o rosto não desce. */
 @supports (width: 1cqw) {
-  .quadro[data-foto='blazer'] img {
-    -webkit-mask:
-      radial-gradient(ellipse 20.6% calc(var(--w) * 0.1238) at 46.7% calc(var(--w) * 0.1238), #000 calc(100% - 1.5px), transparent 100%)
-        no-repeat,
-      linear-gradient(#000, #000) 0 calc(var(--w) * 0.025) / 100% 100% no-repeat;
-    mask:
-      radial-gradient(ellipse 20.6% calc(var(--w) * 0.1238) at 46.7% calc(var(--w) * 0.1238), #000 calc(100% - 1.5px), transparent 100%)
-        no-repeat,
-      linear-gradient(#000, #000) 0 calc(var(--w) * 0.025) / 100% 100% no-repeat;
+  .quadro[data-foto='blazer'] {
+    container-type: size;
+    --y: -4.235cqw;
   }
 }
-/* Enquadramentos. O retrato da camisa foi ampliado e deslocado até o rosto ficar na escala e no eixo do
-   retrato do blazer: a imagem troca e o rosto não muda de tamanho nem de lugar. */
 .quadro[data-foto='camisa'] {
   --largura: 109.3%;
   --x: -18.3%;
@@ -439,8 +432,7 @@
   @supports (width: 1cqh) {
     /* Foto inteira: limitada pela largura da metade direita ou pela altura disponível, o que vier antes. */
     .palco {
-      --w: min(100cqw, calc(100cqh * 1600 / 1636));
-      width: min(100%, calc(100cqh * 1600 / 1636));
+      width: min(100%, calc(100cqh * 1600 / 1632));
       max-height: none;
     }
   }
