@@ -23,7 +23,7 @@ import type {
 } from '@/lib/data/types';
 import { pendenciasDaAbertura, recorteDaPeca, type PecaDaAbertura } from '@/lib/domain/abertura';
 import { computeTotals, type Totals } from '@/lib/domain/pricing';
-import { estimatedProfitCents, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
+import { estimatedProfitCents, movimentoDoPedido, suggestPrice, type PriceSuggestion } from '@/lib/domain/finance';
 import { ENQUADRAMENTO_PADRAO, enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { normalizeText } from '@/lib/domain/catalog';
@@ -1230,28 +1230,42 @@ export interface ResumoPeriodo {
   produtosSemCusto: string[];
 }
 
-/** Lucro estimado: margem dos itens pagos menos descontos. Frete não entra (custo não informado). */
+/**
+ * Vendas, ticket e lucro do período, já sem o que voltou ao cliente. A devolução sai no dia em que foi registrada, mesmo
+ * de compra antiga. O ticket é a média dos pedidos do período, para uma devolução antiga não distorcer o valor.
+ */
 export function resumoPeriodo(state: StoreState, now: Date, dias: number, taxasPercent = 0): ResumoPeriodo {
   const limite = now.getTime() - dias * DIA_MS;
-  const noPeriodo = state.orders.filter((o) => new Date(o.createdAt).getTime() >= limite);
-  const pagos = noPeriodo.filter((o) => o.payment.status === 'aprovado');
-  const vendasCents = pagos.reduce((acc, o) => acc + o.totalCents, 0);
+  let vendasCents = 0;
+  let doPeriodoCents = 0;
+  let pagos = 0;
   let lucroCents = 0;
   const semCusto = new Set<string>();
-  for (const o of pagos) {
+  for (const o of state.orders) {
+    const m = movimentoDoPedido(o, limite);
+    vendasCents += m.vendaCents - m.devolvidoCents;
+    lucroCents -= m.devolvidoSemFreteCents;
+    if (m.vendaCents > m.devolvidoCents) {
+      pagos += 1;
+      doPeriodoCents += m.vendaCents - m.devolvidoCents;
+    }
+    if (!m.vendaCents && !m.desfeito) continue;
+    let lucroDaVenda = -o.discountCents;
     for (const i of o.items) {
       const prod = state.products.find((p) => p.id === i.productId);
       const lucroItem = estimatedProfitCents({ priceCents: i.unitPriceCents, costCents: prod?.costCents, feesPercent: taxasPercent });
-      if (lucroItem === null) semCusto.add(prod?.name ?? i.name);
-      else lucroCents += lucroItem * i.qty;
+      if (lucroItem !== null) lucroDaVenda += lucroItem * i.qty;
+      else if (!m.desfeito) semCusto.add(prod?.name ?? i.name);
     }
-    lucroCents -= o.discountCents;
+    if (m.vendaCents) lucroCents += lucroDaVenda;
+    // Desfeito: além do valor, voltam o custo e as taxas que a venda tinha descontado.
+    if (m.desfeito) lucroCents += o.totalCents - o.shippingCents - lucroDaVenda;
   }
   return {
-    pedidos: noPeriodo.length,
-    pagos: pagos.length,
+    pedidos: state.orders.filter((o) => new Date(o.createdAt).getTime() >= limite).length,
+    pagos,
     vendasCents,
-    ticketMedioCents: pagos.length > 0 ? Math.round(vendasCents / pagos.length) : null,
+    ticketMedioCents: pagos > 0 ? Math.round(doPeriodoCents / pagos) : null,
     lucroCents,
     lucroIncompleto: semCusto.size > 0,
     produtosSemCusto: [...semCusto],
@@ -1265,17 +1279,18 @@ export interface PontoSerie {
   vendasCents: number;
 }
 
-/** Série dos últimos N dias civis (padrão 7), pela data de criação do pedido. */
+/** Série dos últimos N dias civis (padrão 7): a venda no dia da compra, a devolução no dia do registro. */
 export function serieDiaria(state: StoreState, now: Date, dias = 7): PontoSerie[] {
   const chaves: string[] = [];
   for (let i = dias - 1; i >= 0; i--) chaves.push(diaLocal(new Date(now.getTime() - i * DIA_MS)));
   return chaves.map((dia) => {
-    const dos = state.orders.filter((o) => diaLocal(new Date(o.createdAt)) === dia);
+    const inicio = Date.parse(`${dia}T00:00:00-03:00`);
+    const doDia = state.orders.map((o) => movimentoDoPedido(o, inicio, inicio + DIA_MS));
     return {
       dia,
       rotulo: `${dia.slice(8, 10)}/${dia.slice(5, 7)}`,
-      pedidos: dos.length,
-      vendasCents: dos.filter((o) => o.payment.status === 'aprovado').reduce((acc, o) => acc + o.totalCents, 0),
+      pedidos: state.orders.filter((o) => diaLocal(new Date(o.createdAt)) === dia).length,
+      vendasCents: doDia.reduce((acc, m) => acc + m.vendaCents - m.devolvidoCents, 0),
     };
   });
 }

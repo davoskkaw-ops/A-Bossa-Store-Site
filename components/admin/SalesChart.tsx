@@ -7,21 +7,25 @@ import { reais } from './format';
 const semana = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'UTC' });
 const inteiro = new Intl.NumberFormat('pt-BR');
 
-/** Escala com marcas redondas, em reais, começando em zero. */
-function marcas(maxCents: number): number[] {
+/** Escala com marcas redondas, em reais. Começa em zero, ou abaixo dele quando um dia teve mais devoluções que vendas. */
+function marcas(minCents: number, maxCents: number): number[] {
   const max = Math.max(maxCents / 100, 100);
-  const bruto = max / 6;
+  const min = Math.min(minCents / 100, 0);
+  const bruto = (max - min) / 6;
   const base = 10 ** Math.floor(Math.log10(bruto));
   const passo = [1, 2, 2.5, 5, 10].map((m) => m * base).find((p) => p >= bruto) ?? bruto;
-  return Array.from({ length: Math.ceil(max / passo) + 1 }, (_, i) => Math.round(i * passo));
+  const primeira = Math.floor(min / passo);
+  return Array.from({ length: Math.ceil(max / passo) - primeira + 1 }, (_, i) => Math.round((primeira + i) * passo));
 }
 
 export function SalesChart({ pontos, titulo, anterior }: { pontos: PontoSerie[]; titulo: string; anterior?: PontoSerie[] }) {
   const n = Math.max(1, pontos.length);
-  const eixo = marcas(Math.max(0, ...pontos.map((p) => p.vendasCents), ...(anterior ?? []).map((p) => p.vendasCents)));
+  const valores = [...pontos, ...(anterior ?? [])].map((p) => p.vendasCents);
+  const eixo = marcas(Math.min(0, ...valores), Math.max(0, ...valores));
   const topo = eixo[eixo.length - 1] * 100;
+  const piso = eixo[0] * 100;
   const x = (i: number) => ((i + 0.5) / n) * 100;
-  const y = (cents: number) => (cents / topo) * 100;
+  const y = (cents: number) => ((cents - piso) / (topo - piso)) * 100;
   const linha = (serie: PontoSerie[]) => serie.map((p, i) => `${x(i).toFixed(2)},${(100 - y(p.vendasCents)).toFixed(2)}`).join(' ');
   const cada = n <= 7 ? 1 : Math.ceil(n / 5);
   const rotulo = (p: PontoSerie, i: number) =>
@@ -31,7 +35,7 @@ export function SalesChart({ pontos, titulo, anterior }: { pontos: PontoSerie[];
       <div className={cls.graficoCorpo} role="img" aria-label={`${titulo}: ${pontos.map((p) => `${p.rotulo} ${reais(p.vendasCents)}`).join('; ')}`}>
         <div className={cls.eixoY}>
           <span>R$ {inteiro.format(eixo[eixo.length - 1])}</span>
-          {eixo.map((v) => <i key={v} style={{ bottom: `${y(v * 100)}%` }}>R$ {inteiro.format(v)}</i>)}
+          {eixo.map((v) => <i key={v} style={{ bottom: `${y(v * 100)}%` }}>{v < 0 ? '-' : ''}R$ {inteiro.format(Math.abs(v))}</i>)}
         </div>
         <div className={cls.area2}>
           {eixo.map((v) => <hr key={v} style={{ bottom: `${y(v * 100)}%` }} />)}

@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { filtrarPedidos, type FiltroExpedicao, type FiltroPagamento } from '@/lib/services/fulfillment';
+import type { Order } from '@/lib/data/types';
+import { movimentoDoPedido } from '@/lib/domain/finance';
 import { contestacaoAberta, expedicaoRetida } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
 import { Badge, BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
@@ -15,25 +17,31 @@ export const metadata = { title: 'Pedidos' };
 type SP = { q?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
-const PAG_OPCOES: FiltroPagamento[] = ['todos', 'pendente', 'aprovado', 'conciliacao', 'contestacao', 'recusado', 'expirado', 'estornado'];
-const ROTULO_PAG: Record<string, string> = { todos: 'Todos', conciliacao: 'Em conciliação', contestacao: 'Em contestação', ...PAYMENT_LABEL };
+const PAG_OPCOES: FiltroPagamento[] = ['todos', 'vendas', 'pendente', 'aprovado', 'conciliacao', 'contestacao', 'recusado', 'expirado', 'estornado'];
+const ROTULO_PAG: Record<string, string> = { todos: 'Todos', vendas: 'Vendas e devoluções', conciliacao: 'Em conciliação', contestacao: 'Em contestação', ...PAYMENT_LABEL };
 const EXP_OPCOES: FiltroExpedicao[] = ['todos', 'a_separar', 'em_separacao', 'embalado', 'enviado', 'entregue', 'cancelado'];
+
+function movimentoNoPeriodo(o: Order, dias: number | undefined, agora: Date): number {
+  const m = movimentoDoPedido(o, dias === undefined ? undefined : agora.getTime() - dias * 86_400_000);
+  return m.vendaCents - m.devolvidoCents;
+}
 
 export default async function Pedidos({ searchParams }: { searchParams: Promise<SP> }) {
   const usuario = await requireRole(['gestao', 'expedicao'], '/admin/pedidos');
   const podeGestao = usuario.roles.includes('gestao');
   const sp = await searchParams;
   const q = um(sp.q).slice(0, 80);
-  // Quem é da expedição sabe que o pedido está retido, mas a contestação em si é da gestão.
-  const opcoesPagamento = PAG_OPCOES.filter((o) => podeGestao || o !== 'contestacao');
+  // Quem é da expedição sabe que o pedido está retido, mas a contestação em si e os valores são da gestão.
+  const opcoesPagamento = PAG_OPCOES.filter((o) => podeGestao || (o !== 'contestacao' && o !== 'vendas'));
   const pagamento = (opcoesPagamento as string[]).includes(um(sp.pagamento)) ? (um(sp.pagamento) as FiltroPagamento) : 'todos';
   const expedicao = (EXP_OPCOES as string[]).includes(um(sp.expedicao)) ? (um(sp.expedicao) as FiltroExpedicao) : 'todos';
   const pagina = Number(um(sp.pagina)) || 1;
   const periodo = lerPeriodo(um(sp.periodo));
   const agora = new Date();
 
+  const dias = periodo ? diasDoPeriodo(periodo, agora) : undefined;
   const pag = await read((s) => {
-    const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina, dias: periodo ? diasDoPeriodo(periodo, agora) : undefined, agora });
+    const r = filtrarPedidos(s.orders, { q, pagamento, expedicao, pagina, dias, agora });
     return {
       ...r,
       temRetirada: s.orders.some((o) => o.pickup),
@@ -50,6 +58,8 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         fulfillment: o.fulfillment,
         retirada: !!o.pickup,
         totalCents: podeGestao ? o.totalCents : 0,
+        // O que este pedido soma ou tira do indicador que abriu a lista.
+        noPeriodoCents: pagamento === 'vendas' ? movimentoNoPeriodo(o, dias, agora) : null,
       })),
     };
   });
@@ -82,7 +92,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         <button type="submit" className="btn">Filtrar</button>
       </form>
 
-      <p className={styles.contagem} aria-live="polite">{pag.total} {pag.total === 1 ? 'pedido' : 'pedidos'}</p>
+      <p className={styles.contagem} aria-live="polite">{pag.total} {pag.total === 1 ? 'pedido' : 'pedidos'}{pagamento === 'vendas' ? `. Vendas menos devoluções: ${reais(pag.movimentoCents)}` : ''}</p>
 
       {pag.itens.length === 0 ? (
         <Vazio>Nenhum pedido com estes filtros. <Link href="/admin/pedidos">Ver todos os pedidos</Link></Vazio>
@@ -109,7 +119,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
                 <td className="num" data-rotulo="Itens">{o.qtdItens}</td>
                 <td data-rotulo="Pagamento"><BadgePagamento status={o.payment} conciliacao={o.conciliacao} contestacao={o.contestacao} /></td>
                 <td data-rotulo="Expedição"><span className={styles.selos}><BadgeExpedicao status={o.fulfillment} retirada={o.retirada} />{o.retida ? <Badge tom="alerta">Retida</Badge> : null}</span></td>
-                {podeGestao ? <td className="num" data-rotulo="Total">{reais(o.totalCents)}</td> : null}
+                {podeGestao ? <td className="num" data-rotulo="Total"><span>{reais(o.totalCents)}{o.noPeriodoCents !== null && o.noPeriodoCents !== o.totalCents ? <span className={styles.sub}>Conta {reais(o.noPeriodoCents)}</span> : null}</span></td> : null}
               </tr>
             ))}
           </tbody>

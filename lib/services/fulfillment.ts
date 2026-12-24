@@ -5,6 +5,7 @@
 // Cada mudança grava operador e horário em order.events e em state.audit.
 import { normalizeText } from '@/lib/domain/catalog';
 import { contestacaoAberta } from '@/lib/domain/contestacao';
+import { movimentoDoPedido } from '@/lib/domain/finance';
 import { canTransitionPayment, recusaDaAcao } from '@/lib/domain/orders';
 import {
   canMarkShipped,
@@ -74,7 +75,7 @@ export function etapaPendenteExpedicao(o: Order): { etapa: PackingStepKey; rotul
   return null;
 }
 
-export type FiltroPagamento = 'todos' | PaymentStatus | 'conciliacao' | 'contestacao';
+export type FiltroPagamento = 'todos' | PaymentStatus | 'conciliacao' | 'contestacao' | 'vendas';
 export type FiltroExpedicao = 'todos' | FulfillmentStatus;
 
 export interface FiltroPedidos {
@@ -94,6 +95,8 @@ export interface PaginaPedidos {
   total: number;
   pagina: number;
   paginas: number;
+  /** Vendas menos devoluções destes pedidos no período, em todas as páginas. */
+  movimentoCents: number;
 }
 
 /** Busca por número (com ou sem #), cliente, produto, SKU e opção. Mais recentes primeiro. */
@@ -102,11 +105,16 @@ export function filtrarPedidos(orders: Order[], f: FiltroPedidos = {}): PaginaPe
   const pagamento = f.pagamento ?? 'todos';
   const expedicao = f.expedicao ?? 'todos';
   const inicioPeriodo = f.dias !== undefined ? (f.agora ?? new Date()).getTime() - f.dias * 86_400_000 : null;
+  const movimento = (o: Order) => movimentoDoPedido(o, inicioPeriodo ?? undefined);
   const filtrados = orders.filter((o) => {
-    if (inicioPeriodo !== null && new Date(o.createdAt).getTime() < inicioPeriodo) return false;
+    if (pagamento === 'vendas') {
+      // Compõem o indicador de vendas: compras pagas do período e devoluções registradas nele, de qualquer compra.
+      const m = movimento(o);
+      if (!m.vendaCents && !m.devolvidoCents) return false;
+    } else if (inicioPeriodo !== null && new Date(o.createdAt).getTime() < inicioPeriodo) return false;
     if (pagamento === 'conciliacao' && !o.reconciliationNeeded) return false;
     if (pagamento === 'contestacao' && !contestacaoAberta(o)) return false;
-    if (pagamento !== 'todos' && pagamento !== 'conciliacao' && pagamento !== 'contestacao' && o.payment.status !== pagamento) return false;
+    if (!['todos', 'conciliacao', 'contestacao', 'vendas'].includes(pagamento) && o.payment.status !== pagamento) return false;
     if (expedicao !== 'todos' && o.fulfillment !== expedicao) return false;
     if (!termo) return true;
     const alvo = normalizeText(
@@ -120,7 +128,8 @@ export function filtrarPedidos(orders: Order[], f: FiltroPedidos = {}): PaginaPe
   const paginas = Math.max(1, Math.ceil(total / porPagina));
   const pedido = Number.isFinite(f.pagina) ? Math.floor(f.pagina as number) : 1;
   const pagina = Math.min(Math.max(1, pedido), paginas);
-  return { itens: ordenados.slice((pagina - 1) * porPagina, pagina * porPagina), total, pagina, paginas };
+  const movimentoCents = filtrados.reduce((soma, o) => soma + movimento(o).vendaCents - movimento(o).devolvidoCents, 0);
+  return { itens: ordenados.slice((pagina - 1) * porPagina, pagina * porPagina), total, pagina, paginas, movimentoCents };
 }
 
 function orderOf(state: StoreState, id: string): Order | null {

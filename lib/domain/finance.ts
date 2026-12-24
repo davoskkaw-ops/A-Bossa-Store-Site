@@ -70,7 +70,7 @@ export function margemSimulada(input: { totalCents: number; custoCents: number |
 
 /** Texto da regra do lucro estimado, mostrado nas telas de financeiro, visão geral e relatórios. */
 export function regraLucroTexto(feesPercent: number): string {
-  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra.`;
+  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra. Devoluções saem das vendas e do lucro no dia em que são registradas; pedido estornado antes do envio sai inteiro da conta.`;
 }
 
 // ---------------------------------------------------------------- Lançamentos (P-49)
@@ -155,6 +155,42 @@ export function conciliarPedidos(orders: Order[]): Divergencia[] {
   return achados;
 }
 
+export interface MovimentoDoPedido {
+  /** Total pago, quando a compra é do intervalo. */
+  vendaCents: number;
+  /** O que voltou ao cliente dentro do intervalo, de compra nova ou antiga. */
+  devolvidoCents: number;
+  /** A parte da devolução que sai do lucro: o frete nunca entrou nele. */
+  devolvidoSemFreteCents: number;
+  /** O pedido foi estornado por inteiro no intervalo e as peças voltaram ao estoque: o custo volta junto. */
+  desfeito: boolean;
+}
+
+const foiPago = (o: Order) => o.payment.status === 'aprovado' || o.payment.status === 'estornado';
+
+/** Quanto um pedido soma e tira das vendas em [desde, ate). A venda conta no dia da compra; a devolução, no dia do registro. */
+export function movimentoDoPedido(o: Order, desde = -Infinity, ate = Infinity): MovimentoDoPedido {
+  const vazio = { vendaCents: 0, devolvidoCents: 0, devolvidoSemFreteCents: 0, desfeito: false };
+  if (!foiPago(o)) return vazio;
+  const dentro = (iso: string) => { const t = Date.parse(iso); return t >= desde && t < ate; };
+  const registradas = (o.refunds ?? []).map((r) => ({ at: r.at, amountCents: r.amountCents }));
+  // Estorno anterior ao registro por valor: conta no dia da própria compra.
+  const semRegistro = totalDevolvido(o) - registradas.reduce((soma, r) => soma + r.amountCents, 0);
+  const devolucoes = semRegistro > 0 ? [{ at: o.createdAt, amountCents: semRegistro }, ...registradas] : registradas;
+  const m = { ...vazio, vendaCents: dentro(o.createdAt) ? o.totalCents : 0 };
+  const produtosCents = o.totalCents - o.shippingCents;
+  let acumulado = 0;
+  for (const d of devolucoes) {
+    const antes = Math.min(acumulado, produtosCents);
+    acumulado += d.amountCents;
+    if (!dentro(d.at)) continue;
+    m.devolvidoCents += d.amountCents;
+    m.devolvidoSemFreteCents += Math.min(acumulado, produtosCents) - antes;
+    if (acumulado >= o.totalCents && o.fulfillment === 'cancelado') m.desfeito = true;
+  }
+  return m;
+}
+
 export interface ResumoConciliacao {
   recebidoCents: number;
   devolvidoCents: number;
@@ -165,7 +201,7 @@ export interface ResumoConciliacao {
 
 /** Dinheiro dos pedidos, pelo mesmo registro que a página de cada um mostra. */
 export function resumoConciliacao(orders: Order[]): ResumoConciliacao {
-  const pagos = orders.filter((o) => o.payment.status === 'aprovado' || o.payment.status === 'estornado');
+  const pagos = orders.filter(foiPago);
   const recebidoCents = pagos.reduce((soma, o) => soma + o.totalCents, 0);
   const devolvidoCents = pagos.reduce((soma, o) => soma + totalDevolvido(o), 0);
   const emContestacaoCents = pagos.reduce((soma, o) => soma + Math.min(contestacaoAberta(o)?.amountCents ?? 0, restanteADevolver(o)), 0);
