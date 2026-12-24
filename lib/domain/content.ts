@@ -136,6 +136,13 @@ export const CHANNEL_LABEL: Record<ContentChannel, string> = {
   meta_ads: 'Meta Ads',
 };
 
+/** Só rascunho e campanha pausada mudam. O que o responsável está conferindo, ou já aprovou, não muda por baixo. */
+export function canEditCampaign(status: CampaignStatus): { ok: boolean; reason?: string } {
+  if (status === 'rascunho' || status === 'pausada') return { ok: true };
+  if (status === 'ativa') return { ok: false, reason: 'Pause a campanha antes de editar.' };
+  return { ok: false, reason: 'Só rascunhos e campanhas pausadas podem ser editados.' };
+}
+
 /** Campanhas: aprovação criativa e autorização de verba são coisas diferentes. */
 export function canRequestCampaignApproval(c: Pick<Campaign, 'status' | 'dailyBudgetCents'>): { ok: boolean; reason?: string } {
   if (c.status !== 'rascunho' && c.status !== 'pausada') return { ok: false, reason: 'A campanha não está em rascunho.' };

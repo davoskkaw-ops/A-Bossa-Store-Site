@@ -22,8 +22,10 @@ import {
   authorizeCampaignBudget,
   changeCampaignBudget,
   createCampaign,
+  editCampaign,
   pauseCampaign,
   requestCampaignApproval,
+  type CampaignInput,
 } from '@/lib/services/campaigns';
 
 export interface StudioState {
@@ -157,29 +159,45 @@ export async function publicarPeca(_prev: StudioState, formData: FormData): Prom
   return { message: 'Peça publicada.' };
 }
 
+function lerCampanha(formData: FormData, dailyBudgetCents: number): CampaignInput {
+  return {
+    name: text(formData, 'nome'),
+    channel: text(formData, 'canal'),
+    productId: text(formData, 'produto') || undefined,
+    objective: text(formData, 'objetivo'),
+    audience: text(formData, 'publico'),
+    startAt: text(formData, 'inicio') || undefined,
+    endAt: text(formData, 'termino') || undefined,
+    dailyBudgetCents,
+    criativos: text(formData, 'criativos') || undefined,
+    textos: text(formData, 'textos') || undefined,
+    paginaDestino: text(formData, 'paginaDestino') || undefined,
+  };
+}
+
+const ORCAMENTO_INVALIDO: StudioState = { error: 'Informe o orçamento diário em reais, por exemplo 50,00.', field: 'orcamento' };
+
 export async function criarCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
   const user = await requireRole([...ROLE], DEST);
   const budget = parseBRLToCents(text(formData, 'orcamento'));
-  if (budget === null) return { error: 'Informe o orçamento diário em reais, por exemplo 50,00.', field: 'orcamento' };
-  const result = await createCampaign(
-    {
-      name: text(formData, 'nome'),
-      channel: text(formData, 'canal'),
-      productId: text(formData, 'produto') || undefined,
-      objective: text(formData, 'objetivo'),
-      audience: text(formData, 'publico'),
-      startAt: text(formData, 'inicio') || undefined,
-      endAt: text(formData, 'termino') || undefined,
-      dailyBudgetCents: budget,
-      criativos: text(formData, 'criativos') || undefined,
-      textos: text(formData, 'textos') || undefined,
-      paginaDestino: text(formData, 'paginaDestino') || undefined,
-    },
-    user.name,
-  );
+  if (budget === null) return ORCAMENTO_INVALIDO;
+  const result = await createCampaign(lerCampanha(formData, budget), user.name);
   if (!result.ok) return { error: result.error, field: result.field };
   refreshStudio();
   return { message: 'Rascunho criado. Peça a aprovação quando estiver pronto.' };
+}
+
+/** Editar rascunho ou campanha pausada. Orçamento em branco só vale enquanto ele nunca foi definido; o serviço confere. */
+export async function editarCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const orcamento = text(formData, 'orcamento');
+  const budget = orcamento === '' ? 0 : parseBRLToCents(orcamento);
+  if (budget === null) return ORCAMENTO_INVALIDO;
+  const result = await editCampaign(text(formData, 'campanha'), lerCampanha(formData, budget), user.name);
+  if (!result.ok) return { error: result.error, field: result.field };
+  if (result.mudou.length === 0) return { message: 'Nada mudou nesta campanha.' };
+  refreshStudio();
+  return { message: `Campanha salva. Mudou: ${result.mudou.join(', ')}.${result.pedeNovaAutorizacao ? ' A verba precisa de nova autorização: peça a aprovação de novo.' : ''}` };
 }
 
 export async function pedirAprovacaoCampanha(_prev: StudioState, formData: FormData): Promise<StudioState> {

@@ -284,6 +284,21 @@
   padding-bottom: 14px;
 }
 
+.edicao {
+  margin-top: 24px;
+  scroll-margin-top: 20px;
+}
+.edicao summary svg:first-child {
+  width: 22px;
+  height: 22px;
+}
+.edicao .abre[open] summary {
+  margin-bottom: 14px;
+}
+.edicao .abre[open] summary svg:first-child {
+  transform: none;
+}
+
 /* Criação automática */
 .cartoes {
   display: grid;

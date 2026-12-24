@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Icone } from '@/components/studio/Icones';
-import { NovaCampanhaForm } from '@/components/studio/StudioForms';
+import { CampanhaForm } from '@/components/studio/StudioForms';
 import { getSessionUser } from '@/lib/auth/session';
 import { formatBRL } from '@/lib/domain/money';
 import { canAuthorizeBudget, listCampaigns } from '@/lib/services/campaigns';
@@ -60,7 +60,7 @@ export default async function CampanhasPage({ searchParams }: { searchParams: Pr
 
       <section id="nova-campanha" className={styles.secao} aria-labelledby="nova-campanha-titulo">
         <h2 id="nova-campanha-titulo">Nova campanha</h2>
-        <NovaCampanhaForm
+        <CampanhaForm
           key={inicial?.id ?? ''}
           produtos={pecas.map((p) => ({ id: p.id, name: p.name }))}
           produtoInicial={inicial?.id}

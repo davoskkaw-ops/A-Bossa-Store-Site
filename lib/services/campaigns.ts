@@ -3,7 +3,7 @@
 // Nenhuma chamada real de API de anúncios: ativação passa pelos adaptadores, que recusam nesta versão.
 import { newId, read, write } from '@/lib/data/repository';
 import type { AuditEntry, Campaign, CampaignStatus, Role, StoreState } from '@/lib/data/types';
-import { authorizeBudget, canActivateCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, isPaginaDestinoValida } from '@/lib/domain/content';
+import { authorizeBudget, canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL, isPaginaDestinoValida } from '@/lib/domain/content';
 import { activateGoogleAdsCampaign, isGoogleAdsConnected } from '@/lib/integrations/google-ads';
 import { activateMetaAdsCampaign, isMetaAdsConnected } from '@/lib/integrations/meta-ads';
 import { formatBRL } from '@/lib/domain/money';
@@ -50,7 +50,7 @@ function validateText(value: string, field: string, label: string, min: number, 
   return null;
 }
 
-export function validateCampaignInput(input: CampaignInput): FieldError | null {
+export function validateCampaignInput(input: CampaignInput, opcoes: { semOrcamento?: boolean } = {}): FieldError | null {
   const name = validateText(input.name, 'nome', 'Nome da campanha', 3, 120);
   if (name) return name;
   if (input.channel !== 'google_ads' && input.channel !== 'meta_ads') return { field: 'canal', message: 'Escolha o canal: Google Ads ou Meta Ads.' };
@@ -70,6 +70,7 @@ export function validateCampaignInput(input: CampaignInput): FieldError | null {
   if (input.startAt && !DATE_RE.test(input.startAt)) return { field: 'inicio', message: 'Data de início inválida.' };
   if (input.endAt && !DATE_RE.test(input.endAt)) return { field: 'termino', message: 'Data de término inválida.' };
   if (input.startAt && input.endAt && input.endAt < input.startAt) return { field: 'termino', message: 'A data de término é anterior ao início.' };
+  if (input.dailyBudgetCents === 0 && opcoes.semOrcamento) return null;
   if (!Number.isSafeInteger(input.dailyBudgetCents) || input.dailyBudgetCents <= 0) {
     return { field: 'orcamento', message: 'Informe um orçamento diário maior que zero.' };
   }
@@ -92,17 +93,7 @@ export async function createCampaign(input: CampaignInput, actor: string, now: D
     const at = now.toISOString();
     const campaign: Campaign = {
       id: newId('camp'),
-      name: input.name.trim(),
-      channel: input.channel as Campaign['channel'],
-      productId: input.productId || undefined,
-      objective: input.objective.trim(),
-      audience: input.audience.trim(),
-      startAt: input.startAt || undefined,
-      endAt: input.endAt || undefined,
-      dailyBudgetCents: input.dailyBudgetCents,
-      criativos: input.criativos?.trim() || undefined,
-      textos: input.textos?.trim() || undefined,
-      paginaDestino: input.paginaDestino?.trim() || undefined,
+      ...dadosDaCampanha(input),
       status: 'rascunho',
       createdAt: at,
       updatedAt: at,
@@ -110,6 +101,70 @@ export async function createCampaign(input: CampaignInput, actor: string, now: D
     s.campaigns.push(campaign);
     audit(s, actor, `Campanha ${campaign.id} criada como rascunho por ${actor}.`, at);
     return { ok: true, campaignId: campaign.id };
+  });
+}
+
+/** Os dados preparados pela equipe, já sem espaços sobrando e com vazio como ausente. */
+function dadosDaCampanha(input: CampaignInput) {
+  return {
+    name: input.name.trim(),
+    channel: input.channel as Campaign['channel'],
+    productId: input.productId || undefined,
+    objective: input.objective.trim(),
+    audience: input.audience.trim(),
+    startAt: input.startAt || undefined,
+    endAt: input.endAt || undefined,
+    dailyBudgetCents: input.dailyBudgetCents,
+    criativos: input.criativos?.trim() || undefined,
+    textos: input.textos?.trim() || undefined,
+    paginaDestino: input.paginaDestino?.trim() || undefined,
+  };
+}
+
+const ROTULO_DADO: [string, (keyof ReturnType<typeof dadosDaCampanha>)[]][] = [
+  ['nome', ['name']],
+  ['canal', ['channel']],
+  ['peça', ['productId']],
+  ['objetivo', ['objective']],
+  ['público', ['audience']],
+  ['período', ['startAt', 'endAt']],
+  ['orçamento', ['dailyBudgetCents']],
+  ['criativos', ['criativos']],
+  ['textos', ['textos']],
+  ['página de destino', ['paginaDestino']],
+];
+
+/**
+ * Editar um rascunho ou uma campanha pausada, sem criar outra. Trocar a conta ou o orçamento derruba a verba já
+ * autorizada: o responsável confirma conta, valor e limite de novo.
+ */
+export async function editCampaign(
+  campaignId: string,
+  input: CampaignInput,
+  actor: string,
+  now: Date = new Date(),
+): Promise<Result<{ mudou: string[]; pedeNovaAutorizacao: boolean }>> {
+  return write((s) => {
+    const c = s.campaigns.find((x) => x.id === campaignId);
+    if (!c) return { ok: false, error: 'Campanha não encontrada.' };
+    const gate = canEditCampaign(c.status);
+    if (!gate.ok) return { ok: false, error: gate.reason ?? 'Esta campanha não pode ser editada agora.' };
+    // Rascunho sem orçamento definido continua assim até alguém definir.
+    const error = validateCampaignInput(input, { semOrcamento: c.dailyBudgetCents === 0 });
+    if (error) return { ok: false, error: error.message, field: error.field };
+    if (input.productId && input.productId !== c.productId && s.products.find((p) => p.id === input.productId)?.status !== 'publicado') {
+      return { ok: false, error: 'Escolha um produto publicado ou deixe em branco.', field: 'produto' };
+    }
+    const dados = dadosDaCampanha(input);
+    const mudou = ROTULO_DADO.filter(([, campos]) => campos.some((k) => c[k] !== dados[k])).map(([rotulo]) => rotulo);
+    if (mudou.length === 0) return { ok: true, mudou, pedeNovaAutorizacao: false };
+    const pedeNovaAutorizacao = c.budgetAuthorization !== undefined && (c.dailyBudgetCents !== dados.dailyBudgetCents || c.channel !== dados.channel);
+    const at = now.toISOString();
+    Object.assign(c, dados);
+    if (pedeNovaAutorizacao) c.budgetAuthorization = undefined;
+    c.updatedAt = at;
+    audit(s, actor, `Campanha ${c.id}: editada por ${actor}. Mudou: ${mudou.join(', ')}.${pedeNovaAutorizacao ? ' Nova autorização de verba necessária.' : ''}`, at);
+    return { ok: true, mudou, pedeNovaAutorizacao };
   });
 }
 

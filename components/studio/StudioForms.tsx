@@ -11,6 +11,7 @@ import {
   autorizarVerba,
   criarCampanha,
   criarConteudo,
+  editarCampanha,
   rejeitarPeca,
   type StudioState,
 } from '@/app/actions/estudio';
@@ -395,22 +396,48 @@ export function RejeitarForm({ jobId }: { jobId: string }) {
   );
 }
 
-export function NovaCampanhaForm({
+/** Valores de partida da campanha, como aparecem nos campos. */
+export interface CampanhaCampos {
+  id: string;
+  nome: string;
+  canal: string;
+  objetivo: string;
+  publico: string;
+  orcamento: string;
+  inicio: string;
+  termino: string;
+  criativos: string;
+  textos: string;
+}
+
+/** Cria uma campanha ou, com `campanha`, edita a que já existe. `foco` é o campo que a pessoa pediu para definir. */
+export function CampanhaForm({
   produtos,
   produtoInicial = '',
   destinoInicial = '',
+  campanha,
+  foco,
 }: {
   produtos: { id: string; name: string }[];
   produtoInicial?: string;
   destinoInicial?: string;
+  campanha?: CampanhaCampos;
+  foco?: string;
 }) {
-  const { state, pending, erro, form } = useEnvio(criarCampanha, true);
+  const { state, pending, erro, form } = useEnvio(campanha ? editarCampanha : criarCampanha, !campanha);
   const id = useId();
+  const formRef = form.ref;
+  useEffect(() => {
+    if (!foco) return;
+    const campo = [...(formRef.current?.elements ?? [])].find((el) => el.getAttribute('name') === foco);
+    (campo as HTMLElement | undefined)?.focus();
+  }, [foco, formRef]);
   return (
     <form {...form} className={`${styles.form} ${styles.formLargo}`}>
+      {campanha && <input type="hidden" name="campanha" value={campanha.id} />}
       <div className={styles.dupla}>
-        <TextField id={`${id}-nome`} name="nome" label="Nome da campanha" type="text" maxLength={120} error={erro('nome')} />
-        <SelectField id={`${id}-canal`} name="canal" label="Canal" defaultValue="google_ads" error={erro('canal')}>
+        <TextField id={`${id}-nome`} name="nome" label="Nome da campanha" type="text" maxLength={120} defaultValue={campanha?.nome} error={erro('nome')} />
+        <SelectField id={`${id}-canal`} name="canal" label="Canal" defaultValue={campanha?.canal ?? 'google_ads'} error={erro('canal')}>
           <option value="google_ads">Google Ads</option>
           <option value="meta_ads">Meta Ads</option>
         </SelectField>
@@ -422,19 +449,24 @@ export function NovaCampanhaForm({
             </option>
           ))}
         </SelectField>
-        <TextField id={`${id}-objetivo`} name="objetivo" label="Objetivo" type="text" maxLength={200} error={erro('objetivo')} />
-        <TextField id={`${id}-publico`} name="publico" label="Público" type="text" maxLength={300} error={erro('publico')} />
+        <TextField id={`${id}-objetivo`} name="objetivo" label="Objetivo" type="text" maxLength={200} defaultValue={campanha?.objetivo} error={erro('objetivo')} />
+        <TextField id={`${id}-publico`} name="publico" label="Público" type="text" maxLength={300} defaultValue={campanha?.publico} error={erro('publico')} />
         <TextField
           id={`${id}-orcamento`}
           name="orcamento"
           label="Orçamento por dia (R$)"
           type="text"
           inputMode="decimal"
-          hint="Só vale depois de autorizado pelo responsável. Ainda não há histórico para sugerir um valor."
+          defaultValue={campanha?.orcamento}
+          hint={
+            campanha
+              ? 'Só vale depois de autorizado pelo responsável. Mudar o valor pede nova autorização.'
+              : 'Só vale depois de autorizado pelo responsável. Ainda não há histórico para sugerir um valor.'
+          }
           error={erro('orcamento')}
         />
-        <TextField id={`${id}-inicio`} name="inicio" type="date" label="Início (opcional)" error={erro('inicio')} />
-        <TextField id={`${id}-termino`} name="termino" type="date" label="Término (opcional)" error={erro('termino')} />
+        <TextField id={`${id}-inicio`} name="inicio" type="date" label="Início (opcional)" defaultValue={campanha?.inicio} error={erro('inicio')} />
+        <TextField id={`${id}-termino`} name="termino" type="date" label="Término (opcional)" defaultValue={campanha?.termino} error={erro('termino')} />
       </div>
       <TextField
         id={`${id}-pagina`}
@@ -453,6 +485,7 @@ export function NovaCampanhaForm({
           label="Criativos"
           rows={3}
           maxLength={500}
+          defaultValue={campanha?.criativos}
           hint="Descreva as peças do anúncio e onde estão. Nada é enviado ao Google ou à Meta daqui."
           error={erro('criativos')}
         />
@@ -462,6 +495,7 @@ export function NovaCampanhaForm({
           label="Textos do anúncio"
           rows={3}
           maxLength={500}
+          defaultValue={campanha?.textos}
           hint="Títulos e descrições. Use só oferta, preço e prazo confirmados pela loja."
           error={erro('textos')}
         />
@@ -469,7 +503,7 @@ export function NovaCampanhaForm({
       <RetornoGeral state={state} />
       <div className={styles.linhaAcoes}>
         <button type="submit" className="btn btn--primary" disabled={pending}>
-          {pending ? 'Criando…' : 'Criar rascunho'}
+          {campanha ? (pending ? 'Salvando…' : 'Salvar campanha') : pending ? 'Criando…' : 'Criar rascunho'}
         </button>
       </div>
     </form>

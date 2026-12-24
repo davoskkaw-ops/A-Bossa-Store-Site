@@ -7,6 +7,7 @@ import {
   campaignReport,
   changeCampaignBudget,
   createCampaign,
+  editCampaign,
   pauseCampaign,
   requestCampaignApproval,
   canAuthorizeBudget,
@@ -168,5 +169,60 @@ describe('relatório honesto', () => {
     expect(rep.message).toBe('Sem medição disponível');
     expect(rep.source).toContain('Meta Ads');
     expect(rep.period).toBe('10/01/2027 a 31/01/2027');
+  });
+});
+
+describe('edição da campanha', () => {
+  async function rascunho() {
+    const c = await createCampaign({ ...base, startAt: undefined, endAt: undefined }, EDITOR.name, NOW);
+    if (!c.ok) throw new Error(c.error);
+    return c.campaignId;
+  }
+  const doId = (id: string) => getState().campaigns.find((x) => x.id === id)!;
+
+  it('rascunho muda na mesma campanha, com o que mudou no histórico', async () => {
+    const id = await rascunho();
+    const total = getState().campaigns.length;
+    const r = await editCampaign(id, { ...base, audience: 'Olinda', textos: 'Linho para o verão' }, EDITOR.name, NOW);
+    expect(r).toMatchObject({ ok: true, mudou: ['público', 'período', 'textos'], pedeNovaAutorizacao: false });
+    expect(getState().campaigns).toHaveLength(total);
+    expect(doId(id)).toMatchObject({ startAt: '2027-01-10', endAt: '2027-01-31', audience: 'Olinda', status: 'rascunho' });
+    expect(getState().audit.at(-1)!.text).toContain('Mudou: público, período, textos');
+  });
+
+  it('sem mudança, não grava histórico', async () => {
+    const id = await rascunho();
+    const antes = getState().audit.length;
+    expect(await editCampaign(id, { ...base, startAt: undefined, endAt: undefined }, EDITOR.name, NOW)).toMatchObject({ ok: true, mudou: [] });
+    expect(getState().audit).toHaveLength(antes);
+  });
+
+  it('o orçamento ainda não definido pode continuar assim no rascunho, mas não pode ser apagado', async () => {
+    expect((await editCampaign('camp-linho-google', { ...base, dailyBudgetCents: 0 }, EDITOR.name, NOW)).ok).toBe(true);
+    const id = await rascunho();
+    const r = await editCampaign(id, { ...base, dailyBudgetCents: 0 }, EDITOR.name, NOW);
+    expect(r).toMatchObject({ ok: false, field: 'orcamento' });
+  });
+
+  it('pausada: mudar orçamento ou conta derruba a autorização; mudar o texto, não', async () => {
+    const id = await campanhaAprovada();
+    doId(id).status = 'pausada';
+    await editCampaign(id, { ...base, textos: 'Novo texto' }, EDITOR.name, NOW);
+    expect(doId(id).budgetAuthorization).toBeDefined();
+    const r = await editCampaign(id, { ...base, textos: 'Novo texto', dailyBudgetCents: 7000 }, EDITOR.name, NOW);
+    expect(r).toMatchObject({ ok: true, mudou: ['orçamento'], pedeNovaAutorizacao: true });
+    expect(doId(id)).toMatchObject({ status: 'pausada', dailyBudgetCents: 7000 });
+    expect(doId(id).budgetAuthorization).toBeUndefined();
+    expect((await activateCampaign(id, 'Ana', NOW, ADS_LIGADO_COM_CREDENCIAL)).ok).toBe(false);
+  });
+
+  it('à espera da verba, aprovada ou ativa não edita; dados inválidos são recusados', async () => {
+    const id = await rascunho();
+    expect(await editCampaign(id, { ...base, objective: '' }, EDITOR.name, NOW)).toMatchObject({ ok: false, field: 'objetivo' });
+    for (const status of ['aguardando_aprovacao', 'aprovada', 'ativa'] as const) {
+      doId(id).status = status;
+      expect((await editCampaign(id, base, EDITOR.name, NOW)).ok).toBe(false);
+    }
+    expect(doId(id).startAt).toBeUndefined();
   });
 });

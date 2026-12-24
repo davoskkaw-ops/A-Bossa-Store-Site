@@ -4,8 +4,10 @@ import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Icone, MarcaCanal, type NomeIcone } from '@/components/studio/Icones';
 import { ActionForm, CriarConteudoForm, OrigemDaPeca } from '@/components/studio/StudioForms';
 import type { ContentChannel, ContentJob, Product } from '@/lib/data/types';
+import { canEditCampaign } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { fotoPrincipal } from '@/lib/domain/fotos';
+import { periodoDaCampanha } from '@/lib/services/campaigns';
 import { isContentFormat, JOB_STATUS_LABEL, listCampaignOrigins, mediaWarnings } from '@/lib/services/content';
 import { dadosDaCriacao, DURACAO_SUGERIDA, fotoDaVersao, fotoDeConteudo, fotoDeDetalhe } from '../dados';
 import styles from '../estudio.module.css';
@@ -23,10 +25,6 @@ const GRUPOS: Grupo[] = [
   { id: 'google', nome: 'Google Ads', detalhe: 'Anúncio de pesquisa', canais: ['google_ads'], formato: 'anuncio' },
   { id: 'meta', nome: 'Meta Ads', detalhe: 'Instagram e Facebook', canais: ['meta_ads'], formato: 'anuncio' },
 ];
-
-function dataCurta(iso?: string): string {
-  return iso ? iso.split('-').reverse().join('/') : '';
-}
 
 /** Enquadramento de detalhe no anúncio da Meta, quando a foto inteira repetiria a do vídeo. */
 const DETALHE: Record<string, string | undefined> = { '/fotos/camisa-de-linho/corpo': styles.detalhePunho };
@@ -139,16 +137,18 @@ export default async function CriarConteudoPage({ searchParams }: { searchParams
   const ativas = campanhas.filter((c) => c.status === 'ativa').length;
   const novaCampanha = `/estudio/campanhas?peca=${encodeURIComponent(peca.id)}#nova-campanha`;
   const daCampanha = campanha ? `/estudio/campanhas/${encodeURIComponent(campanha.id)}` : novaCampanha;
-  const periodo = campanha?.startAt || campanha?.endAt ? [dataCurta(campanha.startAt), dataCurta(campanha.endAt)].filter(Boolean).join(' a ') : undefined;
-  const ajustes: { icone: NomeIcone; rotulo: string; valor?: string; href: string }[] = [
-    { icone: 'publico', rotulo: 'Público', valor: campanha?.audience || undefined, href: daCampanha },
-    {
-      icone: 'moedas',
-      rotulo: 'Orçamento',
-      valor: campanha && campanha.dailyBudgetCents > 0 ? `${formatBRL(campanha.dailyBudgetCents)} por dia` : undefined,
-      href: campanha ? `${daCampanha}#verba` : novaCampanha,
-    },
-    { icone: 'calendario', rotulo: 'Período', valor: periodo, href: periodo ? daCampanha : novaCampanha },
+  const editavel = campanha !== undefined && canEditCampaign(campanha.status).ok;
+  // "Definir" abre o campo na campanha que já existe. Sem campanha, abre o formulário de uma nova.
+  const ajuste = (icone: NomeIcone, rotulo: string, valor: string | undefined, campo: string, parte = '') => ({
+    icone,
+    rotulo,
+    valor: valor ?? (campanha && !editavel ? 'Não definido' : undefined),
+    href: !campanha ? novaCampanha : !valor && editavel ? `${daCampanha}?editar=${campo}#editar` : `${daCampanha}${parte}`,
+  });
+  const ajustes = [
+    ajuste('publico', 'Público', campanha?.audience || undefined, 'publico'),
+    ajuste('moedas', 'Orçamento', campanha && campanha.dailyBudgetCents > 0 ? `${formatBRL(campanha.dailyBudgetCents)} por dia` : undefined, 'orcamento', '#verba'),
+    ajuste('calendario', 'Período', campanha?.startAt || campanha?.endAt ? periodoDaCampanha(campanha) : undefined, 'inicio'),
   ];
   const avisos = mediaWarnings(peca);
 
