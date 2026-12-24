@@ -26,6 +26,7 @@ import {
   editCampaign,
   pauseCampaign,
   requestCampaignApproval,
+  withdrawCampaignRequest,
   type CampaignInput,
 } from '@/lib/services/campaigns';
 
@@ -233,6 +234,15 @@ export async function pedirAprovacaoCampanha(_prev: StudioState, formData: FormD
   if (!result.ok) return { error: result.error };
   refreshVerbas();
   return { message: 'Aprovação pedida ao responsável.' };
+}
+
+export async function retirarPedidoDeVerba(_prev: StudioState, formData: FormData): Promise<StudioState> {
+  const user = await requireRole([...ROLE], DEST);
+  const result = await withdrawCampaignRequest(text(formData, 'campanha'), user.name);
+  // Também quando falha: a gestão pode ter decidido enquanto a tela estava aberta.
+  refreshVerbas();
+  if (!result.ok) return { error: result.error };
+  return { message: 'Pedido de verba retirado. A campanha voltou para rascunho.' };
 }
 
 /** Autorizar verba: só com papel "gestao". O serviço recusa qualquer outro usuário. */

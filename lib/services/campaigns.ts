@@ -183,6 +183,21 @@ export async function requestCampaignApproval(campaignId: string, actor: string,
   });
 }
 
+/** Quem prepara a campanha desiste do pedido de verba enquanto a gestão não decidiu. Volta para rascunho e sai da fila. */
+export async function withdrawCampaignRequest(campaignId: string, actor: string, now: Date = new Date()): Promise<Result> {
+  return write((s) => {
+    const c = s.campaigns.find((x) => x.id === campaignId);
+    if (!c) return { ok: false, error: 'Campanha não encontrada.' };
+    if (c.status !== 'aguardando_aprovacao') return { ok: false, error: 'Este pedido já foi decidido ou retirado.' };
+    const at = now.toISOString();
+    c.status = 'rascunho';
+    c.budgetAuthorization = undefined;
+    c.updatedAt = at;
+    audit(s, actor, `Campanha ${c.id}: pedido de verba retirado por ${actor}.`, at);
+    return { ok: true };
+  });
+}
+
 export interface BudgetInput {
   by: string;
   dailyBudgetCents: number;

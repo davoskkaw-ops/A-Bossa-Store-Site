@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { Icone } from '@/components/studio/Icones';
 import { ActionForm, AlterarVerbaForm, AutorizarVerbaForm, CampanhaForm } from '@/components/studio/StudioForms';
-import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha } from '@/app/actions/estudio';
+import { ativarCampanha, pausarCampanha, pedirAprovacaoCampanha, retirarPedidoDeVerba } from '@/app/actions/estudio';
 import { getSessionUser, requireRole } from '@/lib/auth/session';
 import { canActivateCampaign, canEditCampaign, canRequestCampaignApproval, CAMPAIGN_STATUS_LABEL } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
@@ -115,7 +115,7 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
         ) : (
           <p className={styles.miudo}>
             {edicao.reason}
-            {c.status === 'aguardando_aprovacao' && ' Se algo precisa mudar agora, peça ao responsável para recusar o pedido: a campanha volta para rascunho.'}
+            {c.status === 'aguardando_aprovacao' && ' Se algo precisa mudar agora, retire o pedido de verba: a campanha volta para rascunho.'}
           </p>
         )}
       </section>
@@ -145,6 +145,15 @@ export default async function CampanhaPage({ params, searchParams }: { params: P
           )}
           {c.status === 'aguardando_aprovacao' && !podeAutorizar && (
             <p className="notice notice--alerta">À espera do responsável. O pedido já está na fila de verbas da gestão, e só ela autoriza gasto.</p>
+          )}
+          {c.status === 'aguardando_aprovacao' && (
+            <ActionForm
+              action={retirarPedidoDeVerba}
+              hidden={{ campanha: c.id }}
+              label="Retirar o pedido de verba"
+              pendingText="Retirando…"
+              reason="A campanha volta para rascunho e sai da fila da gestão."
+            />
           )}
 
           {c.status === 'aprovada' && (
