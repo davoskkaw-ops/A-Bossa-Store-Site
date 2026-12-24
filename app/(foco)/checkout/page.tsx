@@ -43,6 +43,7 @@ async function carregarRetomada(userId: string, orderId: string): Promise<Retoma
         uf: o.address.uf,
       },
       method: o.payment.method,
+      cupom: o.requestedCoupon ?? o.couponCode ?? '',
       subtotalCents: o.subtotalCents,
       lines: linhasDoPedido(o),
     };

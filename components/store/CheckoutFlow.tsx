@@ -51,6 +51,8 @@ export interface RetomadaView {
   phone: string;
   address: Omit<SavedAddressView, 'id' | 'label'>;
   method: 'pix' | 'cartao';
+  /** Cupom guardado no pedido: vale em qualquer aba ou sessão. */
+  cupom: string;
   /** Subtotal da última tentativa, para avisar quando o preço dos itens mudou. */
   subtotalCents: number;
   lines: CartLine[];
@@ -243,12 +245,13 @@ export function CheckoutFlow({
   const cepCompleto = digitos(cepAtivo).length === 8;
   const ok: CartQuote | null = quote && quote.ok ? quote : null;
 
-  // Rascunho da sacola: CEP e cupom já usados lá aparecem aqui. Numa nova tentativa, vale o endereço do pedido.
+  // Rascunho da sacola: CEP e cupom já usados lá aparecem aqui. Numa nova tentativa, valem o endereço e o cupom do pedido.
   useEffect(() => {
     const draft = loadCheckoutDraft();
-    setCupom(draft.cupom);
-    setCupomCampo(draft.cupom);
-    setCupomAberto(draft.cupom !== '');
+    const codigo = retomada ? retomada.cupom : draft.cupom;
+    setCupom(codigo);
+    setCupomCampo(codigo);
+    setCupomAberto(codigo !== '');
     if (!retomada) {
       const match = addresses.find((a) => a.cep === digitos(draft.cep));
       if (match) setChoice(match.id);
@@ -261,8 +264,9 @@ export function CheckoutFlow({
   }, []);
 
   useEffect(() => {
-    if (draftReady) saveCheckoutDraft({ cep: cepCompleto ? cepAtivo : '', cupom });
-  }, [draftReady, cepAtivo, cepCompleto, cupom]);
+    // O rascunho é o da sacola: uma nova tentativa de pedido não mexe nele.
+    if (draftReady && !retomada) saveCheckoutDraft({ cep: cepCompleto ? cepAtivo : '', cupom });
+  }, [draftReady, retomada, cepAtivo, cepCompleto, cupom]);
 
   // Mudou o CEP: frete e total anteriores não valem mais. Até a nova cotação, o avanço fica bloqueado.
   useEffect(() => {

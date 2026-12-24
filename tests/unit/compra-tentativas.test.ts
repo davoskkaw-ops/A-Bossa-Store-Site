@@ -179,6 +179,13 @@ describe('tentar de novo', () => {
   });
 });
 
+it('o pedido guarda o cupom aplicado, mesmo quando o desconto do Pix é maior', async () => {
+  getState().settings = { ...getState().settings, pixDiscountPercent: 20 };
+  getState().coupons.push({ code: 'BOSSA10', percent: 10, minSubtotalCents: 0, expiresAt: min(60 * 24).toISOString(), active: true });
+  const a = await comprar('chave-0001', T0, { couponCode: ' bossa10 ' });
+  expect(pedido(a.orderId)).toMatchObject({ couponCode: undefined, requestedCoupon: 'BOSSA10' });
+});
+
 describe('aviso de uma tentativa anterior', () => {
   it('recusa ou vencimento da tentativa antiga não derruba a atual', async () => {
     const a = await comprar('chave-0001', T0);
