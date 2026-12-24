@@ -141,7 +141,7 @@ function IconeCerto() {
 
 /** inicial: look que a prévia da gestão abre no centro. */
 export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: string }) {
-  const { lines, catalog, add, remove, openDrawer } = useCart();
+  const { lines, catalog, add, remove, openDrawer, closeDrawer } = useCart();
   // Com três looks ou mais, a chegada mostra o segundo no centro, com vizinhos dos dois lados (como "02 / 06" no guia).
   const [indice, setIndice] = useState(() => {
     const pedido = looks.findIndex((l) => l.id === inicial);
@@ -304,6 +304,8 @@ export function LookExplorer({ looks, inicial }: { looks: LookView[]; inicial?: 
       if (antiga && varianteAntiga) trocas.push(avisoDaTroca(p, varianteAntiga, v, antiga.qty));
       else feitas.push(p.name);
     }
+    // Com uma troca ou uma falha, a sacola não abre por cima do aviso: a pessoa lê primeiro e abre a sacola pelo botão.
+    if (trocas.length > 0 || falhas.length > 0) closeDrawer();
     if (falhas.length > 0) {
       setAviso({ tom: 'erro', texto: `Sem unidades disponíveis agora: ${listar(falhas)}.` });
       return;
