@@ -255,7 +255,7 @@ export async function autorizarVerba(_prev: StudioState, formData: FormData): Pr
   if (limite === null) return { error: 'Informe o limite em reais.', field: 'limite' };
   const result = await authorizeCampaignBudget(
     text(formData, 'campanha'),
-    { by: user.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true },
+    { by: user.name, dailyBudgetCents: valor, limitCents: limite, accountConfirmed: true, totalPedidoCents: Number(text(formData, 'totalPedido')) || undefined },
     { name: user.name, roles: user.roles },
   );
   if (!result.ok) return { error: result.error, field: result.field };

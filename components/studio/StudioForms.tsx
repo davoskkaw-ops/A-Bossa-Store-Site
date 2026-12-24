@@ -448,8 +448,8 @@ export function CampanhaForm({
           }
           error={erro('orcamento')}
         />
-        <TextField id={`${id}-inicio`} name="inicio" type="date" label="Início (opcional)" defaultValue={campanha?.inicio} error={erro('inicio')} />
-        <TextField id={`${id}-termino`} name="termino" type="date" label="Término (opcional)" defaultValue={campanha?.termino} error={erro('termino')} />
+        <TextField id={`${id}-inicio`} name="inicio" type="date" label="Início" hint="A data só é exigida na hora de pedir a verba." defaultValue={campanha?.inicio} error={erro('inicio')} />
+        <TextField id={`${id}-termino`} name="termino" type="date" label="Término" hint="O total máximo é o orçamento por dia vezes os dias do período." defaultValue={campanha?.termino} error={erro('termino')} />
       </div>
       <TextField
         id={`${id}-pagina`}
@@ -493,12 +493,13 @@ export function CampanhaForm({
   );
 }
 
-export function AutorizarVerbaForm({ campanhaId, pedido, conta }: { campanhaId: string; pedido: string; conta: string }) {
+export function AutorizarVerbaForm({ campanhaId, pedido, conta, dias, totalCents }: { campanhaId: string; pedido: string; conta: string; dias?: string; totalCents?: number }) {
   const { state, pending, erro, form } = useEnvio(autorizarVerba);
   const id = useId();
   return (
     <form {...form} className={styles.form}>
       <input type="hidden" name="campanha" value={campanhaId} />
+      <input type="hidden" name="totalPedido" value={totalCents ?? ''} />
       <div>
         <label className={styles.opcao}>
           <input type="checkbox" name="conta" value="1" aria-invalid={erro('conta') ? true : undefined} aria-describedby={erro('conta') ? `${id}-conta-erro` : undefined} />
@@ -512,7 +513,15 @@ export function AutorizarVerbaForm({ campanhaId, pedido, conta }: { campanhaId: 
       </div>
       <div className={styles.dupla}>
         <TextField id={`${id}-valor`} name="valor" label="Valor por dia (R$)" type="text" inputMode="decimal" hint={`Igual ao pedido: ${pedido}.`} error={erro('valor')} />
-        <TextField id={`${id}-limite`} name="limite" label="Limite por dia (R$)" type="text" inputMode="decimal" error={erro('limite')} />
+        <TextField
+          id={`${id}-limite`}
+          name="limite"
+          label="Limite por dia (R$)"
+          type="text"
+          inputMode="decimal"
+          hint={dias && `O total máximo do período é este limite vezes ${dias}.`}
+          error={erro('limite')}
+        />
       </div>
       <RetornoGeral state={state} />
       <div className={styles.linhaAcoes}>

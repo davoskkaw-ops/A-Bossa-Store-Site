@@ -658,6 +658,8 @@ export interface Campaign {
     by: string;
     dailyBudgetCents: number;
     limitCents: number;
+    /** Total máximo do período: limite por dia vezes os dias da campanha no momento da autorização. */
+    totalCents?: number;
     at: string;
   };
   /** Recusa da verba pelo responsável. Some quando a equipe pede a aprovação de novo. */

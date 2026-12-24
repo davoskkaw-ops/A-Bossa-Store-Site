@@ -62,7 +62,7 @@ describe('estúdio e campanhas', () => {
     expect(canPublish(job, { publishEnabled: true, connected: true }).ok).toBe(true);
   });
   it('verba precisa de autorização com valor igual ao pedido', () => {
-    const c = { status: 'aguardando_aprovacao' as const, dailyBudgetCents: 5000 };
+    const c = { status: 'aguardando_aprovacao' as const, dailyBudgetCents: 5000, startAt: '2027-01-10', endAt: '2027-01-31' };
     expect(authorizeBudget(c, { by: '', dailyBudgetCents: 5000, limitCents: 6000 }).ok).toBe(false);
     expect(authorizeBudget(c, { by: 'Davi', dailyBudgetCents: 6000, limitCents: 6000 }).ok).toBe(false);
     expect(authorizeBudget(c, { by: 'Davi', dailyBudgetCents: 5000, limitCents: 6000 }).ok).toBe(true);
@@ -71,7 +71,9 @@ describe('estúdio e campanhas', () => {
     const c = {
       status: 'aprovada' as const,
       dailyBudgetCents: 5000,
-      budgetAuthorization: { by: 'Davi', dailyBudgetCents: 5000, limitCents: 6000, at: 'x' },
+      startAt: '2027-01-10',
+      endAt: '2027-01-31',
+      budgetAuthorization: { by: 'Davi', dailyBudgetCents: 5000, limitCents: 6000, totalCents: 132000, at: 'x' },
     };
     expect(canActivateCampaign(c, { adsEnabled: false, connected: false }).ok).toBe(false);
     expect(canActivateCampaign(c, { adsEnabled: true, connected: true }).ok).toBe(true);
