@@ -73,13 +73,13 @@ describe('valor da devolução', () => {
 });
 
 describe('andamento pela gestão', () => {
-  const mover = (status: string, texto = '', now = depois(5)) => atualizarProtocolo(state, ultimo().id, { status, texto }, 'Gestão demonstração', now);
+  const mover = (status: string, texto = '', now = depois(5), voltaram?: number) => atualizarProtocolo(state, ultimo().id, { status, texto, voltaram }, 'Gestão demonstração', now);
 
   it('segue solicitada, em análise, aprovada e concluída, com as respostas no protocolo', () => {
     pedir({ kind: 'troca' });
     expect(mover('em_analise').ok).toBe(true);
     expect(mover('aprovada', 'Pode enviar a peça.').ok).toBe(true);
-    expect(mover('concluida').ok).toBe(true);
+    expect(mover('concluida', '', depois(5), 0).ok).toBe(true);
     expect(ultimo().updates!.map((u) => [u.status, u.text])).toEqual([['em_analise', undefined], ['aprovada', 'Pode enviar a peça.'], ['concluida', undefined]]);
     expect(o.events.at(-1)!.text).toContain('concluída');
     expect(mover('em_analise').ok).toBe(false);
@@ -101,7 +101,7 @@ describe('andamento pela gestão', () => {
     mover('aprovada');
     expect(mover('concluida')).toMatchObject({ ok: false, erro: expect.stringContaining('registre em Ações') });
     o.refunds = [{ id: 'r', at: depois(10).toISOString(), amountCents: 100, reason: 'x', by: 'g' } as never];
-    expect(mover('concluida', '', depois(11)).ok).toBe(true);
+    expect(mover('concluida', '', depois(11), 0).ok).toBe(true);
   });
 });
 

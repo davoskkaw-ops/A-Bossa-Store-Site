@@ -158,6 +158,13 @@ export function valorDaDevolucao(
 }
 
 /** Valida um pedido de troca ou devolução de parte do pedido. Não altera nada. */
+/** "1 de 2 unidades voltou ao estoque", igual no histórico e na tela do protocolo. */
+export function textoDaVolta(voltaram: number, total: number): string {
+  const unidades = total === 1 ? 'unidade' : 'unidades';
+  if (voltaram === 0) return total === 1 ? 'a unidade não voltou ao estoque' : `nenhuma das ${total} unidades voltou ao estoque`;
+  return `${voltaram} de ${total} ${unidades} ${voltaram === 1 ? 'voltou' : 'voltaram'} ao estoque`;
+}
+
 export function validarTroca(
   order: Pick<Order, 'items' | 'fulfillment'>,
   input: TrocaInput,
