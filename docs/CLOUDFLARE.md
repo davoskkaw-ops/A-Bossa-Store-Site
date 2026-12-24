@@ -145,6 +145,8 @@ Medido em 2026-12-24 no commit `3f6934a`: 128 arquivos embutidos, 100 arquivos p
 
 Medido de novo em 2026-12-24 no commit `dc25dad` (depois das duas rodadas de correção): com as fontes embutidas o script chegou a 2.767 KiB comprimido, a 305 KiB do limite. Com as 11 fontes no KV ficou em 2.421 KiB (149 arquivos embutidos, 111 arquivos para o KV, 8,41 MB). No teste local (`wrangler dev` com o KV local) as 11 fontes vieram do KV idênticas às do build, com `font/woff2` e cache de um ano; JS, CSS, fotos e bandeiras continuaram respondendo. Meça de novo antes de cada publicação: se passar de 3.072 KiB, o próximo passo é levar também os arquivos de `/_next/static/chunks` para o KV (cerca de 460 KiB), sem contratar plano.
 
+Medido de novo em 2026-12-24 no commit `926315b` (depois da terceira rodada de correção): script com 2.461 KiB comprimido, a 611 KiB do limite, com 150 arquivos embutidos e 111 arquivos para o KV (100 de `public/` e 11 fontes). Só a medição (`wrangler deploy --dry-run`); o teste local com `wrangler dev` não foi repetido neste commit.
+
 ## Limitações conhecidas
 
 - Sem cache incremental (R2/KV) e sem fila: ISR e `revalidatePath` não guardam nada entre instâncias. As páginas dinâmicas são renderizadas a cada requisição.
