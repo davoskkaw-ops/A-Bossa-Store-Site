@@ -12,8 +12,8 @@
   .legais {
     align-items: center;
     row-gap: 0;
-    padding-top: 7px;
-    padding-bottom: calc(17px + env(safe-area-inset-bottom, 0px));
+    padding-top: 7.7px;
+    padding-bottom: calc(16.3px + env(safe-area-inset-bottom, 0px));
   }
 
   .legais a {
