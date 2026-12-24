@@ -279,7 +279,8 @@
 
 .lookGrade {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 0fr);
+  /* A soma dos fr é a mesma de quando o painel abre (56 + 44): só assim a foto desliza por igual, sem saltar. */
+  grid-template-columns: minmax(0, 100fr) minmax(0, 0fr);
   container-type: inline-size;
 }
 
