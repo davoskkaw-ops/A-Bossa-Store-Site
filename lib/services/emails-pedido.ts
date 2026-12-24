@@ -4,6 +4,7 @@
 import { BRAND } from '@/lib/config/brand';
 import type { ModeloDeEmail, Order, OrderEmail, OrderItem, Package, Refund, StoreState, TextoDeEmail } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
+import { valorPago } from '@/lib/domain/recebimento';
 import { totalDevolvido } from '@/lib/domain/reembolso';
 import { EMAILS_EDITAVEIS, preencher, textosDeEmail, type TextosDeEmail } from '@/lib/domain/textos-email';
 import { EMAIL_CAFE, EMAIL_CELULA, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
@@ -49,7 +50,7 @@ function conteudoDe(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail)
         automatico: o.reconciliationNeeded
           ? { abertura: `Recebemos o pagamento do pedido ${pedido}. A equipe está conferindo o pedido antes da separação.` }
           : undefined,
-        destaque: { rotulo: o.payment.method === 'pix' ? 'Valor pago por Pix' : 'Valor pago no cartão', valor: formatBRL(o.totalCents) },
+        destaque: { rotulo: o.payment.method === 'pix' ? 'Valor pago por Pix' : 'Valor pago no cartão', valor: formatBRL(valorPago(o)) },
         itens: o.items,
         linhas: valoresDaCompra(o),
       };

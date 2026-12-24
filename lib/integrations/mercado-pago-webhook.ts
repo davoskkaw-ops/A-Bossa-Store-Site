@@ -51,8 +51,10 @@ export function parseNotification(rawBody: string): ParseResult {
   };
 }
 
-/** Status do Mercado Pago para o status interno. Outros status (pendente, em análise) não mudam o pedido. */
-export function mapMercadoPagoStatus(status: string | undefined): PaymentEvent['status'] | null {
+/** O que o aviso pede. null = andamento normal, sem mudança no pedido. */
+export type AvisoDoPagamento = PaymentEvent['status'] | 'cancelado' | 'contestado' | 'desconhecido' | null;
+
+export function mapMercadoPagoStatus(status: string | undefined): AvisoDoPagamento {
   switch (status) {
     case 'approved':
       return 'aprovado';
@@ -62,9 +64,24 @@ export function mapMercadoPagoStatus(status: string | undefined): PaymentEvent['
       return 'expirado';
     case 'refunded':
       return 'estornado';
-    default:
+    case 'cancelled':
+      return 'cancelado';
+    case 'charged_back':
+      return 'contestado';
+    case 'pending':
+    case 'in_process':
+    case 'authorized':
       return null;
+    default:
+      return 'desconhecido';
   }
+}
+
+/** Nome da situação para a gestão ler. Só passa código simples: o resto do aviso não vai para o registro. */
+export function nomeDaSituacao(status: string | undefined): string {
+  if (!status) return 'não informada';
+  if (status === 'in_mediation') return 'em mediação';
+  return /^[a-z_]{2,40}$/.test(status) ? status : 'não reconhecida';
 }
 
 export interface FetchedPayment {

@@ -11,6 +11,7 @@ import { ContestacaoAcoes, type ContestacaoTela } from './ContestacaoAcoes';
 import { reais } from './format';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
+import { ValorDiferente, type ValorDiferenteTela } from './ValorDiferente';
 import {
   cancelarPedidoAction,
   iniciarSeparacaoAction,
@@ -36,6 +37,8 @@ export interface AcoesPedido {
   emSeparacao: boolean;
   /** Pagamento chegou com reserva vencida: a expedição só libera depois da conciliação. */
   emConciliacao?: boolean;
+  /** Pagamento recebido com outro valor, à espera da decisão. Ausente para a expedição. */
+  valorDiferente?: ValorDiferenteTela;
   /** Ausente para a expedição, que só vê o aviso de retenção. */
   contestacao?: ContestacaoTela;
   /** Peça que já saiu não se estorna pela conciliação. */
@@ -54,6 +57,13 @@ export function OrderActions(a: AcoesPedido) {
   return (
     <div className={styles.stack} style={{ gap: 28 }}>
       <StatusMsg aviso={acao.aviso} />
+
+      {a.valorDiferente ? (
+        <section aria-labelledby="acao-valor" className={cls.stack}>
+          <h3 id="acao-valor">Pagamento com valor diferente</h3>
+          <ValorDiferente orderId={a.orderId} acao={acao} {...a.valorDiferente} />
+        </section>
+      ) : null}
 
       <section aria-labelledby="acao-separacao" className={cls.stack}>
         <h3 id="acao-separacao">Separação</h3>
@@ -104,7 +114,7 @@ export function OrderActions(a: AcoesPedido) {
         ) : null}
       </section>
 
-      {a.podeGestao && a.emConciliacao ? (
+      {a.podeGestao && a.emConciliacao && !a.valorDiferente ? (
         <section aria-labelledby="acao-conciliacao" className={cls.stack}>
           <h3 id="acao-conciliacao">Conciliação</h3>
           <p style={{ margin: 0 }}>{a.podeEstornarConciliacao ? 'Libere para expedição, se houver estoque, ou registre o estorno.' : 'O pedido já saiu da loja: a devolução do valor é registrada em Estorno.'}</p>

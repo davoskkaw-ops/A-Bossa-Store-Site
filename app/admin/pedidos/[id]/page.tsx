@@ -13,6 +13,7 @@ import { TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { contestacaoAberta, devolvivelAgora, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { diaLocal } from '@/lib/services/admin-catalog';
+import { recebimentoEmAberto, valorPago } from '@/lib/domain/recebimento';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { acessosDoPedido, fotosDoPedido } from '@/lib/domain/fotos-expedicao';
@@ -41,6 +42,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
     const o = s.orders.find((x) => x.id === id);
     if (!o) return null;
     const aberta = contestacaoAberta(o);
+    const recebido = recebimentoEmAberto(o);
     return {
       id: o.id,
       number: o.number,
@@ -52,6 +54,10 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       shippingCents: o.shippingCents,
       totalCents: o.totalCents,
       devolvidoCents: totalDevolvido(o),
+      recebidoCents: o.received ? valorPago(o) : undefined,
+      descontoDaLojaCents: o.storeDiscountCents,
+      emConferencia: !!recebido,
+      cobrancaAberta: podeGestao && !!o.chargeToClose,
       contestacoes: podeGestao ? o.disputes ?? [] : [],
       retida: expedicaoRetida(o),
       fotos: podeGestao ? fotosDoPedido(o) : [],
@@ -83,6 +89,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         emSeparacao: o.fulfillment === 'em_separacao',
         podeEstornarConciliacao: !pecaSaiu(o),
         aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0,
+        valorDiferente: podeGestao && recebido ? { totalCents: o.totalCents, recebidoCents: recebido.amountCents } : undefined,
         contestacao: podeGestao
           ? {
               aberta: aberta && { id: aberta.id, valorCents: aberta.amountCents },
@@ -105,7 +112,11 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       </PageHead>
 
       {v.conciliacao ? (
-        <Aviso titulo="Em conciliação">O pagamento chegou fora do prazo ou com valor diferente. A separação fica parada até a decisão.</Aviso>
+        <Aviso titulo="Em conciliação">{v.emConferencia ? 'O pagamento chegou com valor diferente do total.' : 'O pagamento precisa de conferência.'} A separação fica parada até a decisão{podeGestao ? '' : ' da gestão'}.</Aviso>
+      ) : null}
+
+      {v.cobrancaAberta ? (
+        <Aviso titulo="Cobrança ainda aberta">O provedor não confirmou o encerramento da cobrança deste pedido cancelado, e ela ainda pode ser paga. Encerre a cobrança no painel do provedor. Se ela for paga, o pedido volta para a conciliação.</Aviso>
       ) : null}
 
       {v.retida ? <Aviso titulo="Expedição retida">{podeGestao ? 'A cobrança está em contestação. Para seguir antes do resultado, use Liberar mesmo assim, em Ações.' : RETIDA}</Aviso> : null}
@@ -141,11 +152,13 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
               <h2 id="pagamento-titulo">Pagamento</h2>
               <dl className={styles.kv}>
                 <dt>Forma</dt><dd>{METODO[v.method]}{v.parcelas && v.parcelas > 1 ? `, ${textoDaParcela(dividirEmParcelas(v.totalCents, v.parcelas))}` : ''}</dd>
-                <dt>Situação</dt><dd>{PAYMENT_LABEL[v.payment]}</dd>
+                <dt>Situação</dt><dd>{v.emConferencia ? 'Recebido com valor diferente' : PAYMENT_LABEL[v.payment]}</dd>
                 <dt>Subtotal</dt><dd>{reais(v.subtotalCents)}</dd>
                 <dt>Descontos{v.couponCode ? ` (cupom ${v.couponCode})` : ''}</dt><dd>{v.discountCents ? `- ${reais(v.discountCents)}` : reais(0)}</dd>
+                {v.descontoDaLojaCents ? <><dt>Desconto dado pela loja, já incluído</dt><dd>{reais(v.descontoDaLojaCents)}</dd></> : null}
                 <dt>Entrega</dt><dd>{reais(v.shippingCents)}</dd>
                 <dt>Total</dt><dd><strong style={{ fontWeight: 500, fontSize: 18 }}>{reais(v.totalCents)}</strong></dd>
+                {v.recebidoCents !== undefined ? <><dt>Valor recebido</dt><dd>{reais(v.recebidoCents)}</dd></> : null}
                 {v.devolvidoCents > 0 ? <><dt>Devolvido ao cliente</dt><dd>{reais(v.devolvidoCents)}</dd></> : null}
               </dl>
             </section>
@@ -157,7 +170,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
               <ul className={styles.history}>
                 {v.contestacoes.map((d) => (
                   <li key={d.id}>
-                    <time dateTime={d.openedAt}>{dataHora(d.openedAt)}, {d.openedBy}</time>
+                    <time dateTime={d.openedAt}>{dataHora(d.openedAt)}, {quemRegistrou(d.openedBy)}</time>
                     {reais(d.amountCents)}, avisada pelo provedor em {d.notifiedOn.split('-').reverse().join('/')}. Motivo: {d.reason}
                     {d.release ? <span className={styles.sub}>Expedição liberada por {d.release.by} em {dataHora(d.release.at)}. Motivo: {d.release.reason}</span> : null}
                     <span className={styles.sub}>

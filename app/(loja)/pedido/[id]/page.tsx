@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth/session';
 import { formatBRL } from '@/lib/domain/money';
+import { fraseDoRecebimento } from '@/lib/domain/recebimento';
 import { toSnapshot, variantLabel } from '@/lib/domain/snapshot';
 import { canSimulatePayment } from '@/lib/integrations/payment-preview';
 import { expireOverduePix } from '@/lib/services/payments';
@@ -20,7 +21,7 @@ import {
 import { SimularPagamento } from '@/components/store/SimularPagamento';
 import s from '@/components/store/checkout.module.css';
 import { AcompanharPagamento } from './AcompanharPagamento';
-import { situacaoDoPedido } from '../../conta/situacao';
+import { andamentoDoPago, fraseDoCancelado, situacaoDoPedido } from '../../conta/situacao';
 
 export const metadata: Metadata = {
   title: 'Pedido',
@@ -41,7 +42,8 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
   const [order, produtos] = await Promise.all([loadOwnOrder(user.id, id), loadPublishedProducts()]);
   if (!order) notFound();
 
-  const pendente = order.paymentStatus === 'pendente';
+  const recebido = order.recebidoDiferente;
+  const pendente = order.paymentStatus === 'pendente' && !recebido;
   const pixVencido = !!order.pixExpiresAt && new Date(order.pixExpiresAt).getTime() < Date.now();
   const pixAberto = pendente && order.paymentMethod === 'pix' && !!order.pixCopyPaste && !pixVencido;
   const encerradoSemPagar = order.paymentStatus === 'expirado' || (pendente && order.paymentMethod === 'pix' && pixVencido);
@@ -86,12 +88,21 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
         </dl>
 
         <section className={s.estado} aria-labelledby="estado-titulo">
-          {aberto === '1' && pendente ? (
+          {aberto === '1' && (pendente || recebido) ? (
             <p className={`notice ${s.aviso}`} role="status">
-              Esta compra já estava esperando o pagamento. Você está no mesmo pedido e nada foi cobrado de novo.
+              {recebido ? 'Esta compra já tem um pagamento em conferência.' : 'Esta compra já estava esperando o pagamento.'} Você
+              está no mesmo pedido e nada foi cobrado de novo.
             </p>
           ) : null}
-          {pixAberto ? (
+          {recebido ? (
+            <>
+              <h2 id="estado-titulo" className="h2">
+                Pagamento em conferência
+              </h2>
+              <p>{fraseDoRecebimento(recebido.recebidoCents, recebido.totalCents)}</p>
+              <p>Não faça outro pagamento deste pedido enquanto isso.</p>
+            </>
+          ) : pixAberto ? (
             <>
               <h2 id="estado-titulo" className="h2">
                 Pague com Pix
@@ -129,7 +140,7 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
               </h2>
               <p>
                 {cancelado
-                  ? 'Este pedido foi encerrado sem cobrança.'
+                  ? fraseDoCancelado(order)
                   : 'Nada foi cobrado. Você pode tentar de novo neste mesmo pedido, com os itens e os dados de entrega já preenchidos.'}
               </p>
             </>
@@ -155,8 +166,7 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
                 Pagamento aprovado
               </h2>
               <p>
-                Recebemos o pagamento do pedido #{order.number}. Agora ele segue para a separação, e o andamento aparece
-                aqui e em Meus pedidos.
+                Recebemos o pagamento do pedido #{order.number}. {andamentoDoPago(order)}
               </p>
             </>
           ) : order.paymentStatus === 'recusado' ? (
@@ -175,7 +185,7 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
                 Pagamento estornado
               </h2>
               <p>
-                O estorno deste pedido foi registrado. O valor volta pela mesma forma de pagamento, no prazo do banco ou
+                {order.devolvidoCents !== order.totalCents ? `Devolvemos ${formatBRL(order.devolvidoCents)}, o valor que recebemos neste pedido.` : 'O estorno deste pedido foi registrado.'} O valor volta pela mesma forma de pagamento, no prazo do banco ou
                 da operadora.
               </p>
             </>

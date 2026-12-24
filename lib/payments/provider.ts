@@ -71,8 +71,8 @@ export async function createPixCharge(input: PixChargeInput, env: NodeJS.Process
   };
 }
 
-/** Encerra um Pix ainda não pago, trocado por outra tentativa. Na simulação não há cobrança a encerrar. */
-export async function cancelPixCharge(providerRef: string, env: NodeJS.ProcessEnv = process.env): Promise<void> {
+/** Encerra uma cobrança ainda não paga. Sem a confirmação do provedor, lança erro. Na simulação, a confirmação é imediata. */
+export async function cancelCharge(providerRef: string, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (paymentsMode(env) === 'simulado') return;
   // Chamada real à API do Mercado Pago. NÃO TESTADA contra a API real: validar no sandbox antes de produção.
   const res = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(providerRef)}`, {
@@ -80,5 +80,7 @@ export async function cancelPixCharge(providerRef: string, env: NodeJS.ProcessEn
     headers: { Authorization: `Bearer ${env.MERCADO_PAGO_ACCESS_TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: 'cancelled' }),
   });
-  if (!res.ok) throw new Error(`Mercado Pago recusou o encerramento do Pix (${res.status}).`);
+  if (!res.ok) throw new Error(`Mercado Pago recusou o encerramento da cobrança (${res.status}).`);
+  const { status } = (await res.json()) as { status?: string };
+  if (status !== 'cancelled') throw new Error('O Mercado Pago não confirmou o encerramento da cobrança.');
 }

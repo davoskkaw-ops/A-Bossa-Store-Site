@@ -82,11 +82,11 @@ describe('checkout Pix (simulado)', () => {
     const r = await createCheckout({ customer, lines, address, method: 'pix', idempotencyKey: 'late', now, env });
     if (!r.ok) throw new Error('checkout deveria passar');
     // Reserva expira; outra venda consome o estoque restante.
-    await releaseExpiredReservations(new Date(now.getTime() + 20 * 60_000));
+    await releaseExpiredReservations(new Date(now.getTime() + 31 * 60_000));
     const state = getState();
     const v = state.products.find((p) => p.id === 'p-camisa-linho')!.variants.find((x) => x.sku === 'CAM-LIN-MAR-M')!;
     v.stock = 0;
-    await applyPaymentEvent({ eventId: 'evt-late', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, new Date(now.getTime() + 25 * 60_000));
+    await applyPaymentEvent({ eventId: 'evt-late', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, new Date(now.getTime() + 35 * 60_000));
     const order = state.orders.find((o) => o.id === r.orderId)!;
     expect(order.reconciliationNeeded).toBe(true);
     expect(order.stockConsumed).toBe(false);

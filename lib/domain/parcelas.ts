@@ -28,3 +28,8 @@ export function textoDaParcela(p: Parcela): string {
   if (p.primeiraCents === p.demaisCents) return `${p.n}x de ${formatBRL(p.demaisCents)}`;
   return `${p.n}x: a primeira de ${formatBRL(p.primeiraCents)} e as outras de ${formatBRL(p.demaisCents)}`;
 }
+
+/** Para a lista de escolha, que no celular não cabe a frase inteira. A diferença da primeira parcela fica na dica do campo. */
+export function textoCurtoDaParcela(p: Parcela): string {
+  return p.n === 1 ? textoDaParcela(p) : `${p.n}x de ${formatBRL(p.demaisCents)}`;
+}

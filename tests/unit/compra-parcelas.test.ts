@@ -4,7 +4,7 @@ import { COMMERCIAL_DEFAULTS } from '@/lib/config/brand';
 import { getState, resetState } from '@/lib/data/store';
 import type { Address } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
-import { opcoesDeParcelas, textoDaParcela } from '@/lib/domain/parcelas';
+import { opcoesDeParcelas, textoCurtoDaParcela, textoDaParcela } from '@/lib/domain/parcelas';
 import { createCheckout } from '@/lib/services/checkout';
 import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 
@@ -42,6 +42,13 @@ describe('parcelas vigentes', () => {
     const [, duas, tres] = opcoesDeParcelas(10000, { max: 3, minCents: 0 });
     expect(textoDaParcela(duas)).toBe(`2x de ${formatBRL(5000)}`);
     expect(textoDaParcela(tres)).toBe(`3x: a primeira de ${formatBRL(3334)} e as outras de ${formatBRL(3333)}`);
+  });
+
+  it('na lista de escolha o texto é curto e nunca fala da primeira parcela', () => {
+    const [vista, duas, tres] = opcoesDeParcelas(10000, { max: 3, minCents: 0 });
+    expect(textoCurtoDaParcela(vista)).toBe(textoDaParcela(vista));
+    expect(textoCurtoDaParcela(duas)).toBe(`2x de ${formatBRL(5000)}`);
+    expect(textoCurtoDaParcela(tres)).toBe(`3x de ${formatBRL(3333)}`);
   });
 
   it('a cotação mostra parcelas só no cartão', () => {

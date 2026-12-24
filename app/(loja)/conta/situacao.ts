@@ -1,6 +1,7 @@
 // Situação do pedido na linguagem de quem compra: pagamento e entrega são estados distintos (guia, páginas 14 e 15).
 // Funções puras: nada aqui declara o pagamento aprovado antes da confirmação que veio do servidor.
 import type { OrderView } from '@/components/store/data';
+import { fraseDoRecebimento } from '@/lib/domain/recebimento';
 
 export type Tom = 'ok' | 'alerta' | 'erro' | 'neutro';
 
@@ -37,13 +38,40 @@ const RETIRADA: typeof ENTREGA = {
   entregue: { texto: 'Retirado', tom: 'ok', etapas: 4 },
 };
 
+/** Onde está o pedido já pago, em uma frase. */
+export function andamentoDoPago({ fulfillment, retirada, emConciliacao }: Pick<OrderView, 'fulfillment' | 'retirada' | 'emConciliacao'>): string {
+  switch (fulfillment) {
+    case 'a_separar':
+      if (emConciliacao) return 'Antes da separação, a loja está conferindo o pedido. O andamento aparece aqui e em Meus pedidos.';
+      return 'Agora ele segue para a separação, e o andamento aparece aqui e em Meus pedidos.';
+    case 'em_separacao':
+      return 'O pedido está em separação, e o andamento aparece aqui e em Meus pedidos.';
+    case 'embalado':
+      return `O pedido já foi separado e embalado. O próximo passo é ${retirada ? 'ficar disponível para retirada' : 'o envio'}.`;
+    case 'enviado':
+      return retirada ? 'O pedido já está disponível para retirada.' : 'O pedido já foi enviado.';
+    case 'entregue':
+      return retirada ? 'O pedido já foi retirado.' : 'O pedido já foi entregue.';
+    case 'cancelado':
+      return 'O pedido foi encerrado.';
+  }
+}
+
+/** Pedido cancelado antes de pagar: só diz que não há cobrança depois que o provedor confirma o encerramento. */
+export function fraseDoCancelado({ cobrancaAberta, paymentMethod }: Pick<OrderView, 'cobrancaAberta' | 'paymentMethod'>): string {
+  if (!cobrancaAberta) return 'Este pedido foi encerrado sem cobrança.';
+  return `Nada foi cobrado até agora, mas a cobrança ainda não foi encerrada. ${
+    paymentMethod === 'pix' ? 'Não pague o código Pix deste pedido.' : 'Se ela aparecer no cartão, fale com a loja.'
+  }`;
+}
+
 const ENCERRADO: Partial<Record<OrderView['paymentStatus'], { texto: string; tom: Tom }>> = {
   recusado: { texto: 'Recusado', tom: 'erro' },
   expirado: { texto: 'Prazo encerrado', tom: 'neutro' },
   estornado: { texto: 'Estornado', tom: 'neutro' },
 };
 
-type PedidoLido = Pick<OrderView, 'paymentStatus' | 'paymentMethod' | 'pixExpiresAt' | 'fulfillment' | 'retirada'>;
+type PedidoLido = Pick<OrderView, 'paymentStatus' | 'paymentMethod' | 'pixExpiresAt' | 'fulfillment' | 'retirada' | 'recebidoDiferente'>;
 
 export function situacaoDoPedido(o: PedidoLido, agora: Date): SituacaoDoPedido {
   return { ...lerSituacao(o, agora), nomes: o.retirada ? ETAPAS_DA_RETIRADA : ETAPAS };
@@ -54,6 +82,16 @@ function lerSituacao(o: PedidoLido, agora: Date): Omit<SituacaoDoPedido, 'nomes'
   const vencido =
     o.paymentStatus === 'pendente' && !!o.pixExpiresAt && new Date(o.pixExpiresAt).getTime() < agora.getTime();
 
+  if (o.recebidoDiferente) {
+    // Entrou dinheiro: nem "aguardando", nem "não cobrado", até a loja decidir.
+    return {
+      pagamento: { texto: 'Em conferência', tom: 'alerta' },
+      entrega: { texto: 'Começa após a conferência', tom: 'neutro' },
+      destaque: { texto: 'Pagamento em conferência', tom: 'alerta' },
+      etapas: 0,
+      aguardaPagamento: false,
+    };
+  }
   if (o.fulfillment === 'cancelado') {
     // Cancelado antes de pagar também fica com o pagamento "expirado" no servidor: para o cliente, nada foi cobrado.
     const pago = o.paymentStatus === 'aprovado';
@@ -118,9 +156,10 @@ const PRAZO = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Recife', day
 
 /** Situação do pagamento em uma linha, com o meio e o prazo quando ainda falta pagar. */
 export function linhaDoPagamento(
-  o: Pick<OrderView, 'paymentMethod' | 'pixExpiresAt'>,
+  o: Pick<OrderView, 'paymentMethod' | 'pixExpiresAt' | 'recebidoDiferente'>,
   situacao: SituacaoDoPedido,
 ): string {
+  if (o.recebidoDiferente) return fraseDoRecebimento(o.recebidoDiferente.recebidoCents, o.recebidoDiferente.totalCents);
   if (!situacao.aguardaPagamento) {
     return `Pagamento por ${o.paymentMethod === 'pix' ? 'Pix' : 'cartão'}: ${situacao.pagamento.texto.toLowerCase()}`;
   }

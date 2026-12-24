@@ -3,6 +3,7 @@
 import type { StoreState } from '@/lib/data/types';
 import { devolvivelAgora } from '@/lib/domain/contestacao';
 import { formatBRL } from '@/lib/domain/money';
+import { valorPago } from '@/lib/domain/recebimento';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { prepararEmailsDeDevolucao } from './emails-pedido';
@@ -40,7 +41,7 @@ export function registrarReembolso(state: StoreState, orderId: string, input: Re
   const motivo = input.motivo.trim();
   o.refunds = [...(o.refunds ?? []), { id: chave, amountCents: input.valorCents, reason: motivo, actor, at: now.toISOString() }];
   const completo = input.valorCents === restante;
-  const soma = completo ? 'Valor total devolvido.' : `Devolvido até agora: ${formatBRL(totalDevolvido(o))} de ${formatBRL(o.totalCents)}.`;
+  const soma = completo ? 'Valor total devolvido.' : `Devolvido até agora: ${formatBRL(totalDevolvido(o))} de ${formatBRL(valorPago(o))}.`;
   const saiu = pecaSaiu(o);
   if (completo) estornarNoEstado(state, o, now.toISOString());
   registrarNoPedido(

@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe('prazos vencidos aplicados pela leitura', () => {
-  it('qualquer leitura libera a reserva depois de 15 minutos e encerra o Pix depois de 30, sem ninguém abrir o pedido', async () => {
+  it('qualquer leitura libera a reserva e encerra o Pix no mesmo prazo, sem ninguém abrir o pedido', async () => {
     const r = await createCheckout({
       customer: { id: 'u-test', name: 'Teste', email: 't@t.com' },
       lines: [{ productId: 'p-camisa-linho', variantId: SKU, qty: 1 }],
@@ -29,8 +29,8 @@ describe('prazos vencidos aplicados pela leitura', () => {
     });
     if (!r.ok) throw new Error('checkout deveria passar');
     expect(await reservado()).toBe(1);
-    vi.setSystemTime(T0.getTime() + 16 * 60_000);
-    expect(await reservado()).toBe(0);
+    vi.setSystemTime(T0.getTime() + 29 * 60_000);
+    expect(await reservado()).toBe(1);
     expect(await situacao(r.orderId)).toBe('pendente');
     vi.setSystemTime(T0.getTime() + 31 * 60_000);
     expect(await situacao(r.orderId)).toBe('expirado');

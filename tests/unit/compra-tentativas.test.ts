@@ -160,11 +160,11 @@ describe('tentar de novo', () => {
     expect(pago.paymentStatus).toBe('aprovado');
     expect(pedido(a.orderId).previousPayments).toHaveLength(1);
 
-    const c = await comprar('chave-0005', min(43));
+    const c = await comprar('chave-0005', min(43), { confirmarRepetida: true });
     cancelarPedido(getState(), c.orderId, 'Desisti da compra', 'cliente', min(44));
     const cancelado = await createCheckout({ customer, lines, pedidoId: c.orderId, address, method: 'pix', idempotencyKey: 'chave-0006', now: min(45), env });
     expect(cancelado.ok).toBe(false);
-    expect((await comprar('chave-0007', min(46))).orderId).not.toBe(c.orderId);
+    expect((await comprar('chave-0007', min(46), { confirmarRepetida: true })).orderId).not.toBe(c.orderId);
   });
 
   it('o cupom com limite por pessoa vale na nova tentativa e conta um uso só', async () => {
@@ -238,10 +238,21 @@ describe('sacola com Pix aberto', () => {
     variante().stock = 1;
     const a = await comprar('chave-0001', T0);
     const q = cotar(min(5));
-    expect(q.pixAberto).toMatchObject({ id: a.orderId, number: a.orderNumber, totalCents: a.totals.totalCents, mesmaSacola: true });
+    expect(q.pixAberto).toMatchObject({ id: a.orderId, number: a.orderNumber, totalCents: a.totals.totalCents, situacao: 'pix', mesmaSacola: true });
     expect(q.canCheckout).toBe(true);
     expect(cotar(min(5), { cliente: 'u-outra' })).toMatchObject({ pixAberto: undefined, canCheckout: false });
     expect(cotar(min(5), { lines: [{ ...lines[0], qty: 2 }] })).toMatchObject({ canCheckout: false, pixAberto: { mesmaSacola: false } });
+  });
+
+  it('avisa também o cartão em processamento e o pagamento em conferência', async () => {
+    const a = await comprar('chave-0001', T0, { method: 'cartao' });
+    expect(cotar(min(5)).pixAberto).toMatchObject({ id: a.orderId, situacao: 'cartao', mesmaSacola: true, expiresAt: undefined });
+    expect(cotar(min(5), { lines: [{ ...lines[0], qty: 2 }] }).pixAberto).toMatchObject({ id: a.orderId, situacao: 'cartao', mesmaSacola: false });
+    await applyPaymentEvent({ eventId: 'e1', orderId: a.orderId, providerRef: 'mp-1', status: 'aprovado', amountCents: 100 }, min(6));
+    expect(cotar(min(90)).pixAberto).toMatchObject({ id: a.orderId, situacao: 'conferencia', mesmaSacola: true });
+    pedido(a.orderId).received!.decision = { result: 'aceito', by: 'Gestão', at: min(91).toISOString(), reason: 'Conferido' };
+    pedido(a.orderId).payment.status = 'aprovado';
+    expect(cotar(min(92)).pixAberto).toBeUndefined();
   });
 
   it('sem Pix no prazo não há aviso; retomando um pedido, valem os itens dele', async () => {

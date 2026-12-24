@@ -64,7 +64,7 @@ describe('compra: reservas vencidas e Pix vencido', () => {
     const a = await checkout('old-res', T0);
     expect(a.ok).toBe(true);
     expect(variant('CAM-LIN-MAR-M').reserved).toBe(1);
-    const b = await checkout('new-res', minutes(16), { customer: { ...customer, id: 'u-outra' } });
+    const b = await checkout('new-res', minutes(31), { customer: { ...customer, id: 'u-outra' } });
     expect(b.ok).toBe(true);
     expect(orderByKey('old-res')!.reservationExpiresAt).toBeUndefined();
     expect(variant('CAM-LIN-MAR-M').reserved).toBe(1);
@@ -128,8 +128,8 @@ describe('pagamento tardio e conciliação', () => {
   it('aprovação com reserva vencida vai para conciliação mesmo com estoque disponível', async () => {
     const r = await checkout('late-stock', T0);
     if (!r.ok) throw new Error('checkout deveria passar');
-    await releaseExpiredReservations(minutes(20));
-    await applyPaymentEvent({ eventId: 'evt-late-stock', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(25));
+    await releaseExpiredReservations(minutes(31));
+    await applyPaymentEvent({ eventId: 'evt-late-stock', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(35));
     const o = getState().orders.find((x) => x.id === r.orderId)!;
     expect(o.payment.status).toBe('aprovado');
     expect(o.reconciliationNeeded).toBe(true);
@@ -151,9 +151,9 @@ describe('pagamento tardio e conciliação', () => {
   it('liberar uma conciliação com estoque baixa o estoque, limpa a flag e registra motivo no histórico', async () => {
     const r = await checkout('res-lib', T0);
     if (!r.ok) throw new Error('checkout deveria passar');
-    await releaseExpiredReservations(minutes(20));
-    await applyPaymentEvent({ eventId: 'evt-res-lib', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(25));
-    const res = resolverConciliacao(getState(), r.orderId, 'liberar', 'Estoque conferido na prateleira', 'Gestão', minutes(26));
+    await releaseExpiredReservations(minutes(31));
+    await applyPaymentEvent({ eventId: 'evt-res-lib', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(35));
+    const res = resolverConciliacao(getState(), r.orderId, 'liberar', 'Estoque conferido na prateleira', 'Gestão', minutes(36));
     expect(res.ok).toBe(true);
     const o = getState().orders.find((x) => x.id === r.orderId)!;
     expect(o.reconciliationNeeded).toBe(false);
@@ -164,10 +164,10 @@ describe('pagamento tardio e conciliação', () => {
   it('estornar uma conciliação devolve o estoque baixado e encerra o pedido', async () => {
     const r = await checkout('res-est', T0);
     if (!r.ok) throw new Error('checkout deveria passar');
-    await releaseExpiredReservations(minutes(20));
-    await applyPaymentEvent({ eventId: 'evt-res-est', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(25));
+    await releaseExpiredReservations(minutes(31));
+    await applyPaymentEvent({ eventId: 'evt-res-est', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(35));
     const stockBefore = variant('CAM-LIN-MAR-M').stock;
-    const res = resolverConciliacao(getState(), r.orderId, 'estornar', 'Cliente desistiu', 'Gestão', minutes(26));
+    const res = resolverConciliacao(getState(), r.orderId, 'estornar', 'Cliente desistiu', 'Gestão', minutes(36));
     expect(res.ok).toBe(true);
     const o = getState().orders.find((x) => x.id === r.orderId)!;
     expect(o.payment.status).toBe('estornado');
@@ -180,22 +180,22 @@ describe('pagamento tardio e conciliação', () => {
     const r = await checkout('res-neg', T0);
     if (!r.ok) throw new Error('checkout deveria passar');
     expect(resolverConciliacao(getState(), r.orderId, 'liberar', 'Motivo válido', 'Gestão', T0).ok).toBe(false);
-    await releaseExpiredReservations(minutes(20));
-    await applyPaymentEvent({ eventId: 'evt-res-neg', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(25));
-    expect(resolverConciliacao(getState(), r.orderId, 'liberar', 'a', 'Gestão', minutes(26)).ok).toBe(false);
+    await releaseExpiredReservations(minutes(31));
+    await applyPaymentEvent({ eventId: 'evt-res-neg', orderId: r.orderId, status: 'aprovado', amountCents: r.totals.totalCents }, minutes(35));
+    expect(resolverConciliacao(getState(), r.orderId, 'liberar', 'a', 'Gestão', minutes(36)).ok).toBe(false);
   });
 });
 
 describe('regras de pedido (funções puras)', () => {
   const base = {
-    reservationExpiresAt: minutes(15).toISOString(),
+    reservationExpiresAt: minutes(30).toISOString(),
     payment: { method: 'pix' as const, status: 'pendente' as const, providerRef: '', idempotencyKey: 'x', expiresAt: minutes(30).toISOString() },
     fulfillment: 'a_separar' as const,
   };
 
   it('reserva vence no prazo; recusado, expirado, estornado ou cancelado também liberam', () => {
-    expect(shouldReleaseReservation(base, minutes(14))).toBe(false);
-    expect(shouldReleaseReservation(base, minutes(16))).toBe(true);
+    expect(shouldReleaseReservation(base, minutes(29))).toBe(false);
+    expect(shouldReleaseReservation(base, minutes(31))).toBe(true);
     expect(shouldReleaseReservation({ ...base, payment: { ...base.payment, status: 'recusado' } }, minutes(1))).toBe(true);
     expect(shouldReleaseReservation({ ...base, fulfillment: 'cancelado' }, minutes(1))).toBe(true);
   });
@@ -209,8 +209,8 @@ describe('regras de pedido (funções puras)', () => {
   });
 
   it('aprovação com reserva vencida é tardia; com reserva ativa não é', () => {
-    expect(isLateApproval(base, minutes(10))).toBe(false);
-    expect(isLateApproval(base, minutes(20))).toBe(true);
+    expect(isLateApproval(base, minutes(29))).toBe(false);
+    expect(isLateApproval(base, minutes(31))).toBe(true);
     expect(isLateApproval({ ...base, payment: { ...base.payment, status: 'expirado' } }, minutes(10))).toBe(true);
   });
 });

@@ -2,13 +2,14 @@
 
 // Cancelamento pelo cliente (24.03d). Só aparece para pedido não pago e ainda em "a separar"; o servidor confere de novo.
 import { useActionState, useState } from 'react';
-import { cancelarPedidoClienteAction, type AccountState } from '@/app/actions/conta';
+import { cancelarMeuPedidoAction } from '@/app/actions/checkout';
+import type { AccountState } from '@/app/actions/conta';
 import { TextField } from './Field';
 import { enviarSemLimpar } from './conta-envio';
 import styles from './conta.module.css';
 
 export function CancelOrderForm({ orderId }: { orderId: string }) {
-  const [state, formAction, pending] = useActionState<AccountState, FormData>(cancelarPedidoClienteAction, {});
+  const [state, formAction, pending] = useActionState<AccountState, FormData>(cancelarMeuPedidoAction, {});
   const [confirmado, setConfirmado] = useState(false);
   return (
     <form action={formAction} onSubmit={enviarSemLimpar(formAction)} className={styles.formulario} aria-labelledby="titulo-cancelar" noValidate>
