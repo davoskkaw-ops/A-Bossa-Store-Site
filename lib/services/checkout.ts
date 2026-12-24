@@ -114,6 +114,9 @@ function resolveLines(
       name: product.name,
       optionsLabel,
       unitPriceCents: product.priceCents,
+      // Custo do dia da venda: mudar a peça depois não muda o lucro deste pedido.
+      unitCostCents: product.costCents,
+      unitExpenseCents: product.unitExpenseCents,
       qty: line.qty,
     });
     stock.push({ productId: product.id, variantId: variant.sku, qty: line.qty });
