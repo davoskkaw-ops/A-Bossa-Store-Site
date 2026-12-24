@@ -9,7 +9,6 @@ import { startTransition, useActionState, useEffect, useRef, useState, type Form
 import { cadastroAction, loginAction, recuperarAction, type AuthState, type CadastroState, type RecuperarState } from '@/app/actions/auth';
 import { checkPasswordPolicy } from '@/lib/domain/validation';
 import { CODIGO_TAMANHO, CODIGO_VALIDADE_MS, codigoTemFormato, normalizarCodigo } from '@/lib/domain/verificacao-email';
-import { BRAND } from '@/lib/config/brand';
 import { TextField } from './Field';
 import { validateCadastro, validateLogin, type FieldErrors } from './checkout-rules';
 import styles from './acesso.module.css';
@@ -230,7 +229,7 @@ type AcaoRecuperar = 'pedir' | 'redefinir' | 'reenviar' | 'corrigir';
  * O formulário do e-mail nunca é desmontado, então o e-mail continua preenchido se a pessoa voltar para trocá-lo.
  * (Não usa `action` no form: o React limparia os campos depois do envio.)
  */
-export function RecoverForm({ next }: { next: string }) {
+export function RecoverForm({ next, emailDeAtendimento }: { next: string; /** O que a gestão publicou. Vazio = a frase não aparece. */ emailDeAtendimento: string }) {
   const [state, dispatch, pending] = useActionState<RecuperarState, FormData>(recuperarAction, {});
   const [emailErro, setEmailErro] = useState<string | undefined>();
   const [senhaErro, setSenhaErro] = useState<string | undefined>();
@@ -370,12 +369,14 @@ export function RecoverForm({ next }: { next: string }) {
                 {pending && etapa === 'pedir' ? 'Enviando código…' : 'Enviar código'}
               </button>
             </form>
-            <p className={styles.nota}>
-              Não lembra o e-mail da conta? Escreva para{' '}
-              <a className={styles.contato} href={`mailto:${BRAND.supportEmail}`}>
-                {BRAND.supportEmail}
-              </a>
-            </p>
+            {emailDeAtendimento ? (
+              <p className={styles.nota}>
+                Não lembra o e-mail da conta? Escreva para{' '}
+                <a className={styles.contato} href={`mailto:${emailDeAtendimento}`}>
+                  {emailDeAtendimento}
+                </a>
+              </p>
+            ) : null}
             <p className={styles.troca}>
               Lembrou a senha? <Link href={`/entrar?next=${encodeURIComponent(next)}`}>Entrar</Link>
             </p>

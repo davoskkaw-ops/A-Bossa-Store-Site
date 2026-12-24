@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { safeNext } from '@/lib/auth/safe-next';
 import { RecoverForm } from '@/components/store/AuthForms';
+import { read } from '@/lib/data/repository';
+import { LINKS, publicado } from '@/lib/services/textos';
 
 export const metadata: Metadata = {
   title: 'Recuperar acesso',
@@ -15,5 +17,6 @@ export default async function RecuperarPage({
 }) {
   const params = await searchParams;
   const raw = Array.isArray(params.next) ? params.next[0] : params.next;
-  return <RecoverForm next={safeNext(raw ?? null)} />;
+  const { email } = await read((s) => publicado(s, LINKS));
+  return <RecoverForm next={safeNext(raw ?? null)} emailDeAtendimento={email} />;
 }
