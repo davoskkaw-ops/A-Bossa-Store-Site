@@ -314,6 +314,7 @@ export function Bento({ isLoggedIn }: { isLoggedIn: boolean }) {
         className={styles.bubble}
         data-oculto={oculto ? 'true' : 'false'}
         data-recolhido={lugar.recolhido ? 'true' : 'false'}
+        data-passando={lugar.passando ? 'true' : undefined}
         style={{ '--subida': `${-lugar.subida}px` } as CSSProperties}
         aria-label="Abrir conversa com o Bento"
         aria-haspopup="dialog"

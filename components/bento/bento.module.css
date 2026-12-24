@@ -28,9 +28,21 @@
   outline: 2px solid var(--cacau);
   outline-offset: 0;
 }
-/* Sem vão livre (ou com a página rolando): encosta na borda e fica só a ponta, dentro da margem lateral. */
+/* Sem vão livre: encosta na borda com 36 px à vista, o bastante para os dois olhos. */
 .bubble[data-recolhido='true']:not(:focus-visible) {
-  transform: translateX(calc(100% + max(8px, env(safe-area-inset-right)) - env(safe-area-inset-right) - min(var(--gutter), 24px)));
+  transform: translate(calc(max(8px, env(safe-area-inset-right)) - env(safe-area-inset-right) + 20px), var(--subida, 0));
+}
+/* Completa os 44 px de toque. useLugarDoAtalho confere que não há botão, link nem campo embaixo. */
+.bubble[data-recolhido='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 100% 0 auto;
+  width: 8px;
+}
+/* Página rolando: fica só a ponta, dentro da margem lateral, e o toque passa para o que está embaixo. */
+.bubble[data-passando='true']:not(:focus-visible) {
+  transform: translate(calc(100% + max(8px, env(safe-area-inset-right)) - env(safe-area-inset-right) - min(var(--gutter), 24px)), var(--subida, 0));
+  pointer-events: none;
 }
 .bubble[data-oculto='true'],
 .root[inert] .bubble {
@@ -40,8 +52,8 @@
   transition: none;
 }
 @media (hover: hover) {
-  .bubble[data-recolhido='true']:hover {
-    transform: none;
+  .bubble[data-recolhido='true']:not([data-passando='true']):hover {
+    transform: translateY(var(--subida, 0));
   }
 }
 
