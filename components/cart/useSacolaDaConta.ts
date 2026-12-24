@@ -1,38 +1,62 @@
 'use client';
 
-// Liga a sacola deste navegador à sacola da conta. O navegador guarda de quem é a sacola que está nele:
-//   de ninguém, ao entrar: une as duas (maior quantidade); da mesma conta: vale a da conta;
-//   de outra conta: é trocada pela de quem entrou; ao sair: sai do navegador e continua na conta.
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { type CartLine, linhasValidas, mergeLines } from '@/lib/domain/cart';
+// Liga a sacola deste navegador à sacola da conta. Cada linha guardada leva a marca de quem a pôs (lib/domain/cart.ts):
+//   ao entrar: unem-se à conta as linhas de visitante e as que já eram dela; as de outra conta saem do navegador;
+//   ao sair: a sacola fica vazia em todas as abas e continua guardada na conta;
+//   sessão que acaba sozinha: a mudança que não chegou à conta espera marcada, até a mesma conta voltar.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  type CartLine,
+  entrarNaConta,
+  lerSacolaGuardada,
+  linhasValidas,
+  linhasVisiveis,
+  mergeLines,
+  mudarSacola,
+  perderSessao,
+  SACOLA_VAZIA,
+  sacolaConfirmada,
+  type SacolaGuardada,
+} from '@/lib/domain/cart';
 
 const CHAVE = 'bossa.sacola.v1';
 const CHAVE_CONTA = 'bossa.sacola.conta.v1';
 
-interface Dono {
-  conta: string;
-  /** Mudança feita aqui que ainda não chegou à conta (ex.: sem conexão). Vale mais que a da conta. */
-  pendente?: boolean;
+/** Ao sair, quanto se espera pela gravação do que ainda não chegou à conta. */
+const ESPERA_AO_SAIR_MS = 4000;
+
+/** Armazenamento cheio ou bloqueado: a sacola segue só na página aberta. */
+let soNaPagina: SacolaGuardada | null = null;
+
+function ler(): SacolaGuardada {
+  if (soNaPagina) return soNaPagina;
+  const valor = (chave: string): unknown => {
+    try {
+      return JSON.parse(window.localStorage.getItem(chave) ?? 'null');
+    } catch {
+      return null;
+    }
+  };
+  return lerSacolaGuardada(valor(CHAVE), valor(CHAVE_CONTA));
 }
 
-function lerLocal<T>(chave: string): T | null {
+function guardar(g: SacolaGuardada): void {
+  const { linhas, ...conta } = g;
   try {
-    return JSON.parse(window.localStorage.getItem(chave) ?? 'null') as T | null;
+    window.localStorage.setItem(CHAVE, JSON.stringify(linhas));
+    if (conta.conta) window.localStorage.setItem(CHAVE_CONTA, JSON.stringify(conta));
+    else window.localStorage.removeItem(CHAVE_CONTA);
+    soNaPagina = null;
   } catch {
-    return null;
+    soNaPagina = g;
   }
 }
 
-function gravarLocal(chave: string, valor: unknown): void {
-  try {
-    if (valor === null) window.localStorage.removeItem(chave);
-    else window.localStorage.setItem(chave, JSON.stringify(valor));
-  } catch {
-    /* armazenamento cheio ou bloqueado: a sacola segue na página aberta */
-  }
-}
+/** Conta com sessão aberta neste navegador, pelo que as abas anotaram. */
+const contaConectada = (g: SacolaGuardada) => (g.semSessao ? null : (g.conta ?? null));
 
-async function falar(corpo?: { conta: string; linhas: CartLine[]; unir?: boolean }): Promise<{ status: number; conta: string | null; linhas: CartLine[] }> {
+async function falar(corpo?: { conta: string; linhas: CartLine[]; unir: boolean }): Promise<{ status: number; conta: string | null; linhas: CartLine[] }> {
   try {
     const r = await fetch('/api/sacola', corpo ? { method: 'PUT', body: JSON.stringify(corpo), headers: { 'Content-Type': 'application/json' }, keepalive: true } : { cache: 'no-store' });
     const dados = r.ok ? await r.json() : {};
@@ -42,118 +66,182 @@ async function falar(corpo?: { conta: string; linhas: CartLine[]; unir?: boolean
   }
 }
 
-export function useSacolaDaConta(
-  contaId: string | null,
-  lines: CartLine[],
-  setLines: Dispatch<SetStateAction<CartLine[]>>,
-  ready: boolean,
-  setReady: Dispatch<SetStateAction<boolean>>,
-): void {
-  const atuais = useRef<CartLine[]>([]);
-  /** Últimas linhas que a conta confirmou. O que for diferente disso é mudança feita aqui. */
-  const naConta = useRef<string | null>(null);
-  /** Conta gravações, para uma leitura que saiu antes não desfazer uma mudança que chegou depois. */
-  const gravacoes = useRef(0);
-  const gravando = useRef(false);
+export interface SacolaDaConta {
+  lines: CartLine[];
+  ready: boolean;
+  /** Muda a sacola: fica no navegador na hora e segue para a conta. */
+  mudar: (fn: (linhas: CartLine[]) => CartLine[]) => void;
+  /** Antes de "Sair": tenta gravar na conta o que falta. Quando a saída se confirma, a sacola fica vazia aqui. */
+  prepararSaida: () => Promise<void>;
+}
 
-  const mostrar = useCallback(
-    (linhas: CartLine[], dono: Dono | null) => {
-      gravarLocal(CHAVE_CONTA, dono);
-      naConta.current = dono ? JSON.stringify(linhas) : null;
-      if (JSON.stringify(atuais.current) !== JSON.stringify(linhas)) {
-        atuais.current = linhas;
-        setLines(linhas);
-      }
-    },
-    [setLines],
-  );
+export function useSacolaDaConta(contaId: string | null): SacolaDaConta {
+  const router = useRouter();
+  const [lines, setLines] = useState<CartLine[]>([]);
+  const [ready, setReady] = useState(false);
+  const atuais = useRef<CartLine[]>(lines);
+  /** Conta em nome de quem esta aba escreve. Nula para visitante e depois de sair em outra aba. */
+  const conta = useRef<string | null>(null);
+  /** Conta com que o servidor montou a página. */
+  const contaDaPagina = useRef<string | null>(contaId);
+  /** Conta as mudanças, para uma leitura que saiu antes não desfazer o que a pessoa fez depois. */
+  const mudancas = useRef(0);
+  const gravando = useRef<Promise<void> | null>(null);
+  const saindo = useRef(false);
 
-  const gravar = useCallback(async () => {
-    if (gravando.current) return;
-    gravando.current = true;
-    try {
-      for (let dono = lerLocal<Dono>(CHAVE_CONTA); dono; dono = lerLocal<Dono>(CHAVE_CONTA)) {
-        const linhas = atuais.current;
-        if (JSON.stringify(linhas) === naConta.current) break;
-        gravacoes.current += 1;
-        gravarLocal(CHAVE_CONTA, { conta: dono.conta, pendente: true });
-        const r = await falar({ conta: dono.conta, linhas });
-        if (r.status === 200) {
-          naConta.current = JSON.stringify(linhas);
-          gravarLocal(CHAVE_CONTA, { conta: dono.conta });
-        } else {
-          // A sessão terminou com a sacola em uso: as escolhas ficam aqui e se unem à conta quando a pessoa entrar.
-          if (r.status === 401) gravarLocal(CHAVE_CONTA, null);
-          break;
-        }
-      }
-    } finally {
-      gravando.current = false;
-    }
+  const mostrar = useCallback((linhas: CartLine[]) => {
+    if (JSON.stringify(atuais.current) === JSON.stringify(linhas)) return;
+    atuais.current = linhas;
+    setLines(linhas);
   }, []);
 
+  const assumir = useCallback(
+    (id: string) => {
+      const g = entrarNaConta(ler(), id);
+      guardar(g);
+      conta.current = id;
+      mostrar(linhasVisiveis(g, id));
+    },
+    [mostrar],
+  );
+
+  /** O que outra aba fez vale aqui na hora. Se a conta mudou, nada da anterior continua à vista, nem na página. */
+  const acompanhar = useCallback(() => {
+    const g = ler();
+    const conectada = contaConectada(g);
+    const mesma = conta.current ? g.conta === conta.current : !conectada;
+    if (!mesma) {
+      conta.current = conectada === contaDaPagina.current ? conectada : null;
+      if (conectada !== contaDaPagina.current) router.refresh();
+    }
+    mostrar(linhasVisiveis(g, conta.current));
+  }, [mostrar, router]);
+
+  const enviarPendentes = useCallback(async () => {
+    while (conta.current) {
+      const id = conta.current;
+      const antes = ler();
+      if (antes.conta !== id || !antes.pendente || antes.semSessao) return;
+      const linhas = atuais.current;
+      const unir = antes.pendente === 'unir';
+      const r = await falar({ conta: id, linhas, unir });
+      const agora = ler();
+      // Saiu ou trocou de conta enquanto gravava: a resposta não vale mais.
+      if (conta.current !== id || agora.conta !== id) return;
+      if (r.status === 401) guardar(perderSessao(agora));
+      if (r.status === 409) router.refresh();
+      if (r.status !== 200) return;
+      const mudou = atuais.current !== linhas;
+      const finais = !unir ? atuais.current : mudou ? mergeLines(atuais.current, r.linhas) : r.linhas;
+      const confirmada = sacolaConfirmada(agora, id, finais);
+      guardar(mudou ? mudarSacola(confirmada, id, finais) : confirmada);
+      mostrar(finais);
+    }
+  }, [mostrar, router]);
+
+  const gravar = useCallback((): Promise<void> => {
+    gravando.current ??= enviarPendentes().finally(() => {
+      gravando.current = null;
+    });
+    return gravando.current;
+  }, [enviarPendentes]);
+
   const buscar = useCallback(async () => {
-    const antes = gravacoes.current;
+    const antes = mudancas.current;
+    const contaVista = ler().conta;
     const r = await falar();
-    const dono = lerLocal<Dono>(CHAVE_CONTA);
     if (r.status !== 200) return;
-    if (!r.conta) {
-      if (dono?.pendente) gravarLocal(CHAVE_CONTA, null);
-      else if (dono) mostrar([], null);
+    let g = ler();
+    if (r.conta && r.conta === contaDaPagina.current) {
+      if (conta.current !== r.conta || g.conta !== r.conta || g.semSessao) assumir(r.conta);
+      g = ler();
+      if (g.pendente) return gravar();
+      if (mudancas.current !== antes) return;
+      guardar(sacolaConfirmada(g, r.conta, r.linhas));
+      mostrar(r.linhas);
       return;
     }
-    if (dono?.conta === r.conta) {
-      if (dono.pendente || gravando.current) return gravar();
-      if (gravacoes.current === antes) mostrar(r.linhas, { conta: r.conta });
-      return;
+    if (!r.conta && g.conta === contaVista) {
+      g = perderSessao(g);
+      guardar(g);
+      // A sessão acabou com a página aberta: a escolha que ainda não chegou à conta segue nesta tela, com a marca dela.
+      if (conta.current && g.semSessao) return;
     }
-    if (dono || atuais.current.length === 0) return mostrar(r.linhas, { conta: r.conta });
-    const enviadas = atuais.current;
-    const unida = await falar({ conta: r.conta, linhas: enviadas, unir: true });
-    if (unida.status !== 200) return;
-    const mudou = atuais.current !== enviadas;
-    const juntas = mudou ? mergeLines(atuais.current, unida.linhas) : unida.linhas;
-    mostrar(juntas, { conta: r.conta });
-    naConta.current = JSON.stringify(unida.linhas);
-    if (mudou) await gravar();
-  }, [gravar, mostrar]);
+    conta.current = null;
+    mostrar(linhasVisiveis(ler(), null));
+    if (r.conta !== contaDaPagina.current) router.refresh();
+  }, [assumir, gravar, mostrar, router]);
 
   // Ao abrir a página e quando a pessoa entra ou sai.
   useEffect(() => {
-    const locais = linhasValidas(lerLocal(CHAVE));
-    const dono = lerLocal<Dono>(CHAVE_CONTA);
-    atuais.current = locais;
-    setLines(locais);
-    naConta.current = dono && !dono.pendente ? JSON.stringify(locais) : null;
-    const mesmaConta = (dono?.conta ?? null) === contaId;
-    // Com troca de conta, a sacola só aparece depois de conferida: ninguém vê a de outra pessoa.
-    setReady(mesmaConta);
-    if (!contaId && !dono) return;
+    contaDaPagina.current = contaId;
+    if (!contaId) {
+      if (saindo.current) guardar(SACOLA_VAZIA);
+      saindo.current = false;
+      conta.current = null;
+      const g = ler();
+      mostrar(linhasVisiveis(g, null));
+      setReady(true);
+      if (contaConectada(g)) void buscar();
+      return;
+    }
+    const antes = ler();
+    // Com troca de conta, a sacola só aparece depois de conferida com a guardada na conta.
+    setReady(contaConectada(antes) === contaId && antes.pendente !== 'unir');
+    assumir(contaId);
     let vivo = true;
-    void buscar().finally(() => vivo && setReady(true));
+    void (ler().pendente ? gravar() : buscar()).finally(() => vivo && setReady(true));
     return () => {
       vivo = false;
     };
-  }, [contaId, buscar, setLines, setReady]);
+  }, [contaId, assumir, buscar, gravar, mostrar]);
 
-  // Cada mudança fica no navegador e segue para a conta.
+  // Outra aba mudou a sacola, entrou ou saiu.
   useEffect(() => {
-    atuais.current = lines;
-    if (!ready) return;
-    gravarLocal(CHAVE, lines);
-    void gravar();
-  }, [lines, ready, gravar]);
+    const aoGuardar = (e: StorageEvent) => {
+      if (e.key === CHAVE || e.key === CHAVE_CONTA || e.key === null) acompanhar();
+    };
+    window.addEventListener('storage', aoGuardar);
+    return () => window.removeEventListener('storage', aoGuardar);
+  }, [acompanhar]);
 
-  // De volta a esta aba: traz o que mudou em outro navegador.
+  // De volta a esta aba, ou a uma página que o navegador tinha guardado: traz o que mudou em outro lugar.
   useEffect(() => {
     const aoVoltar = () => {
-      if (document.visibilityState === 'visible' && lerLocal(CHAVE_CONTA)) void buscar();
+      if (document.visibilityState !== 'visible') return;
+      acompanhar();
+      if (conta.current || contaDaPagina.current) void buscar();
+    };
+    const aoReabrir = (e: PageTransitionEvent) => {
+      if (e.persisted) aoVoltar();
     };
     document.addEventListener('visibilitychange', aoVoltar);
     window.addEventListener('focus', aoVoltar);
+    window.addEventListener('pageshow', aoReabrir);
     return () => {
       document.removeEventListener('visibilitychange', aoVoltar);
       window.removeEventListener('focus', aoVoltar);
+      window.removeEventListener('pageshow', aoReabrir);
     };
-  }, [buscar]);
+  }, [acompanhar, buscar]);
+
+  const mudar = useCallback(
+    (fn: (linhas: CartLine[]) => CartLine[]) => {
+      acompanhar();
+      const novas = fn(atuais.current);
+      if (novas === atuais.current) return;
+      mudancas.current += 1;
+      guardar(mudarSacola(ler(), conta.current, novas));
+      mostrar(novas);
+      void gravar();
+    },
+    [acompanhar, gravar, mostrar],
+  );
+
+  const prepararSaida = useCallback(async () => {
+    saindo.current = true;
+    await Promise.race([gravar(), new Promise<void>((r) => window.setTimeout(r, ESPERA_AO_SAIR_MS))]);
+  }, [gravar]);
+
+  return { lines, ready, mudar, prepararSaida };
 }

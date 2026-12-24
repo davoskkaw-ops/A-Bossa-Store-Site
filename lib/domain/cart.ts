@@ -138,3 +138,79 @@ export function mergeLines(local: readonly CartLine[], saved: readonly CartLine[
   }
   return [...porItem.values()];
 }
+
+// ------------------------------------------------------------ De quem é cada linha guardada neste navegador
+
+/** Marca da linha posta sem conta. As demais levam o identificador da conta, que não revela nome nem e-mail. */
+export const VISITANTE = 'visitante';
+
+export interface LinhaGuardada extends CartLine {
+  dono: string;
+}
+
+export interface SacolaGuardada {
+  linhas: LinhaGuardada[];
+  /** Conta em uso neste navegador, ou a que ficou com mudança pendente quando a sessão acabou. */
+  conta?: string;
+  /** Mudança que ainda não chegou à conta: "gravar" troca a sacola da conta por esta; "unir" junta as duas. */
+  pendente?: 'gravar' | 'unir';
+  /** A sessão da conta acabou: as linhas dela esperam aqui, fora da vista, até a mesma conta voltar. */
+  semSessao?: boolean;
+}
+
+export const SACOLA_VAZIA: SacolaGuardada = { linhas: [] };
+
+const marcar = (linhas: readonly CartLine[], dono: string): LinhaGuardada[] => linhas.map((l) => ({ ...l, dono }));
+
+/** Linhas de um dono, sem a marca: é o que aparece na tela de quem está na conta, ou do visitante (null). */
+export function linhasVisiveis(g: SacolaGuardada, conta: string | null): CartLine[] {
+  return g.linhas.filter((l) => l.dono === (conta ?? VISITANTE)).map(({ dono: _dono, ...linha }) => linha);
+}
+
+/** Lê o que está no navegador. Linha sem marca, guardada por uma versão anterior, é da conta anotada ao lado dela. */
+export function lerSacolaGuardada(linhas: unknown, anotacao: unknown): SacolaGuardada {
+  const a = Object(anotacao) as { conta?: unknown; pendente?: unknown; semSessao?: unknown };
+  const conta = typeof a.conta === 'string' ? a.conta : undefined;
+  const lista = Array.isArray(linhas) ? linhas : [];
+  const donoDe = (l: { dono?: unknown } | null) => (typeof l?.dono === 'string' ? l.dono : (conta ?? VISITANTE));
+  const g: SacolaGuardada = {
+    linhas: [...new Set(lista.map(donoDe))].flatMap((dono) => marcar(linhasValidas(lista.filter((l) => donoDe(l) === dono)), dono)),
+  };
+  if (!conta) return g;
+  g.conta = conta;
+  if (a.pendente) g.pendente = a.pendente === 'unir' ? 'unir' : 'gravar';
+  if (a.semSessao) g.semSessao = true;
+  return g;
+}
+
+/**
+ * A pessoa entrou numa conta: passam para ela só as linhas de visitante e as que já eram dela e não tinham chegado ao
+ * servidor. As de outra conta saem deste navegador (continuam guardadas na conta de quem as pôs).
+ */
+export function entrarNaConta(g: SacolaGuardada, conta: string): SacolaGuardada {
+  const visitante = linhasVisiveis(g, null);
+  const minhas = g.conta === conta ? linhasVisiveis(g, conta) : [];
+  if (g.conta === conta && !g.semSessao && visitante.length === 0) {
+    return { linhas: marcar(minhas, conta), conta, ...(g.pendente ? { pendente: g.pendente } : {}) };
+  }
+  return { linhas: marcar(mergeLines(visitante, g.pendente ? minhas : []), conta), conta, pendente: 'unir' };
+}
+
+/** A sessão acabou sem a pessoa sair. O que a conta já tem sai do navegador; o que não chegou a ela espera, com a marca. */
+export function perderSessao(g: SacolaGuardada): SacolaGuardada {
+  if (g.conta && g.pendente) return { ...g, pendente: 'unir', semSessao: true };
+  return { linhas: marcar(linhasVisiveis(g, null), VISITANTE) };
+}
+
+/** Mudança feita nesta aba, em nome da conta ou de um visitante (null). As linhas dos outros donos ficam como estão. */
+export function mudarSacola(g: SacolaGuardada, conta: string | null, linhas: readonly CartLine[]): SacolaGuardada {
+  const dono = conta ?? VISITANTE;
+  const nova = { ...g, linhas: [...marcar(linhas, dono), ...g.linhas.filter((l) => l.dono !== dono)] };
+  if (!conta) return nova;
+  return { ...nova, conta, pendente: g.conta === conta && g.pendente !== 'unir' ? 'gravar' : 'unir' };
+}
+
+/** A conta confirmou estas linhas: nada mais está pendente. */
+export function sacolaConfirmada(g: SacolaGuardada, conta: string, linhas: readonly CartLine[]): SacolaGuardada {
+  return { linhas: [...marcar(linhas, conta), ...g.linhas.filter((l) => l.dono === VISITANTE)], conta };
+}
