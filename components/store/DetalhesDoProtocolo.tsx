@@ -6,12 +6,15 @@ import { formatDateTime } from './OrderDetails';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from './conta.module.css';
 
+/** Concluída só existe com o valor já registrado como devolvido. */
+const ROTULO_VALOR: Partial<Record<Exchange['status'], string>> = { recusada: 'Valor pedido', concluida: 'Valor devolvido' };
+
 export function DetalhesDoProtocolo({ protocolo: t }: { protocolo: Exchange }) {
   return (
     <>
       {t.refundCents ? (
         <p className={styles.data}>
-          {t.status === 'recusada' ? 'Valor pedido' : 'Valor a devolver'}: {formatBRL(t.refundCents)}
+          {ROTULO_VALOR[t.status] ?? 'Valor a devolver'}: {formatBRL(t.refundCents)}
         </p>
       ) : null}
       {t.attachment ? (

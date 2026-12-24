@@ -4,6 +4,7 @@
 import { MAX_QTY_PER_LINE, type CartLine } from '@/lib/domain/cart';
 import { rotuloDaExpedicao } from '@/lib/domain/orders';
 import {
+  faltaDevolver,
   gerarProtocolo,
   PROXIMAS_SITUACOES,
   SITUACAO_PROTOCOLO,
@@ -198,9 +199,15 @@ export function atualizarProtocolo(
   if (texto.length > 1000) return falha('A resposta tem no máximo 1000 caracteres.');
   if (status === t.status && texto.length < 3) return falha('Mude a situação ou escreva uma resposta.');
   if (status === 'recusada' && texto.length < 3) return falha('Explique ao cliente por que o pedido foi recusado.');
-  // O cliente não pode ler "concluída" sem que o dinheiro tenha sido registrado como devolvido.
-  if (status === 'concluida' && t.kind === 'devolucao' && !(o.refunds ?? []).some((r) => r.at >= t.createdAt)) {
-    return falha(`Antes de concluir, registre em Ações, no pedido #${o.number}, a devolução de ${formatBRL(t.refundCents ?? 0)}.`);
+  // O cliente não pode ler "concluída" sem que o valor prometido tenha sido registrado como devolvido.
+  const falta = status === 'concluida' ? faltaDevolver(o, t, state.exchanges.filter((x) => x.orderId === o.id)) : 0;
+  if (falta > 0) {
+    const total = formatBRL(t.refundCents ?? 0);
+    return falha(
+      falta === t.refundCents
+        ? `Antes de concluir, registre em Ações, no pedido #${o.number}, a devolução de ${total}.`
+        : `Ainda falta devolver ${formatBRL(falta)} dos ${total} desta devolução. Registre em Ações, no pedido #${o.number}, antes de concluir.`,
+    );
   }
   const voltaram = input.voltaram ?? NaN;
   const volta = status === 'concluida' ? pecaDaVolta(state, o, t, voltaram) : null;

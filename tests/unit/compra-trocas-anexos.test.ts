@@ -108,7 +108,7 @@ describe('andamento pela gestão', () => {
     pedir();
     mover('aprovada');
     expect(mover('concluida')).toMatchObject({ ok: false, erro: expect.stringContaining('registre em Ações') });
-    o.refunds = [{ id: 'r', at: depois(10).toISOString(), amountCents: 100, reason: 'x', by: 'g' } as never];
+    o.refunds = [{ id: 'r', at: depois(10).toISOString(), amountCents: ultimo().refundCents, reason: 'x', by: 'g' } as never];
     expect(mover('concluida', '', depois(11), 0).ok).toBe(true);
   });
 });

@@ -165,7 +165,25 @@ export function valorDaDevolucao(
   return Math.max(0, Math.min(ate(antes + qty) - ate(antes), restanteADevolver(order) - Math.max(0, pedidoEmAberto)));
 }
 
-/** Valida um pedido de troca ou devolução de parte do pedido. Não altera nada. */
+/**
+ * Quanto ainda falta devolver ao cliente para esta devolução poder ser concluída. Vale o dinheiro registrado no pedido
+ * depois da abertura do protocolo, e o mesmo dinheiro não conta para duas devoluções: para cada devolução já concluída,
+ * a soma prometida dali em diante tem de caber no que foi devolvido dali em diante.
+ */
+export function faltaDevolver(order: Pick<Order, 'refunds'>, protocolo: Exchange, protocolosDoPedido: Exchange[]): number {
+  if (protocolo.kind !== 'devolucao') return 0;
+  const prometido = protocolo.refundCents ?? 0;
+  const contam = [protocolo, ...protocolosDoPedido.filter((t) => t.id !== protocolo.id && t.kind === 'devolucao' && t.status === 'concluida')];
+  const faltas = contam
+    .filter((t) => t.createdAt <= protocolo.createdAt)
+    .map(({ createdAt: desde }) => {
+      const promessas = contam.filter((t) => t.createdAt >= desde).reduce((soma, t) => soma + (t.refundCents ?? 0), 0);
+      const devolvido = (order.refunds ?? []).filter((r) => r.at >= desde).reduce((soma, r) => soma + r.amountCents, 0);
+      return promessas - devolvido;
+    });
+  return Math.min(prometido, Math.max(0, ...faltas));
+}
+
 /** "1 de 2 unidades voltou ao estoque", igual no histórico e na tela do protocolo. */
 export function textoDaVolta(voltaram: number, total: number): string {
   const unidades = total === 1 ? 'unidade' : 'unidades';
@@ -173,6 +191,7 @@ export function textoDaVolta(voltaram: number, total: number): string {
   return `${voltaram} de ${total} ${unidades} ${voltaram === 1 ? 'voltou' : 'voltaram'} ao estoque`;
 }
 
+/** Valida um pedido de troca ou devolução de parte do pedido. Não altera nada. */
 export function validarTroca(
   order: Pick<Order, 'items' | 'fulfillment'>,
   input: TrocaInput,
