@@ -1,4 +1,4 @@
-import { normalizeText } from '@/lib/domain/catalog';
+import { contemPalavras } from '@/lib/domain/busca';
 import { restanteADevolver } from '@/lib/domain/reembolso';
 import type { StoreState } from '@/lib/data/types';
 
@@ -19,8 +19,7 @@ export function listarClientes(s: StoreState, q = ''): ClienteLinha[] {
     if (o.createdAt > c.ultimo) c.ultimo = o.createdAt;
     mapa.set(o.customerId, c);
   }
-  const termo = normalizeText(q);
   return [...mapa.values()]
-    .filter((c) => !termo || normalizeText(`${c.nome} ${c.email}`).includes(termo))
+    .filter((c) => contemPalavras(`${c.nome} ${c.email}`, q))
     .sort((a, b) => b.ultimo.localeCompare(a.ultimo) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
