@@ -75,11 +75,18 @@ function listar(nomes: string[]): string {
   return `${nomes.slice(0, -1).join(', ')} e ${nomes[nomes.length - 1]}`;
 }
 
+/**
+ * Telas em que o painel abre ao lado do look (56/44): computador e celular deitado.
+ * A mesma condição está em home.module.css; mude as duas juntas.
+ */
+const PAINEL_AO_LADO = '(min-width: 900px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px)';
+
+/** Tela estreita: o painel sobe da base da janela. */
 function useEstreita(): boolean {
   const [estreita, setEstreita] = useState(false);
   useEffect(() => {
-    const mq = window.matchMedia('(max-width: 899px)');
-    const sincronizar = () => setEstreita(mq.matches);
+    const mq = window.matchMedia(PAINEL_AO_LADO);
+    const sincronizar = () => setEstreita(!mq.matches);
     sincronizar();
     mq.addEventListener('change', sincronizar);
     return () => mq.removeEventListener('change', sincronizar);

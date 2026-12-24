@@ -257,7 +257,23 @@
 
 @media (min-width: 640px) {
   .look {
-    --look-h: clamp(520px, 76.3vw, min(max(calc(100vh - var(--header-h)), 520px), 820px));
+    --look-h: clamp(520px, 76.3vw, min(max(calc(100vh - var(--header-h)), 520px), 1000px));
+  }
+}
+
+/* Celular deitado e janelas baixas: o look cabe na janela e o painel abre ao lado, como no computador
+   (a mesma condição está em LookExplorer.tsx, em PAINEL_AO_LADO). */
+@media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
+  .look {
+    --look-h: max(calc(100vh - var(--header-h)), 280px);
+  }
+}
+
+@supports (height: 100svh) {
+  @media (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
+    .look {
+      --look-h: max(calc(100svh - var(--header-h)), 280px);
+    }
   }
 }
 
@@ -891,7 +907,7 @@
   min-height: 32px;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 900px), (min-width: 640px) and (orientation: landscape) and (max-height: 520px) {
   .look[data-aberto='true'] .lookGrade {
     grid-template-columns: minmax(0, 56fr) minmax(0, 44fr);
   }
