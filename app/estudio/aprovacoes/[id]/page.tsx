@@ -8,7 +8,7 @@ import { refazerPeca } from '@/app/actions/estudio';
 import { canEditVersion, canRegenerate } from '@/lib/domain/content';
 import { formatBRL } from '@/lib/domain/money';
 import { channelSituations, draftText, findJob, formatDateTime, toJobRow } from '@/lib/services/content';
-import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao, semSigla } from '../../dados';
+import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor, mudancasDaVersao } from '../../dados';
 import styles from '../../estudio.module.css';
 
 const NOTA_PREVIA = 'Prévia montada com as fotos da loja. O arquivo final ainda não é gerado aqui.';
@@ -170,7 +170,7 @@ export default async function RevisaoPage({
               <dt>{s.label}</dt>
               <dd>
                 {s.connected ? 'Conectado.' : 'Não conectado.'}
-                {s.pendencias.length > 0 && ` Falta: ${semSigla(s.pendencias.join('; '))}.`}
+                {s.pendencias.length > 0 && ` Falta: ${s.pendencias.join('; ')}.`}
               </dd>
             </div>
           ))}
@@ -195,7 +195,7 @@ export default async function RevisaoPage({
             <a
               className="btn"
               href={`data:text/plain;charset=utf-8,${encodeURIComponent(draftText(job, { name: row.productName, slug: product?.slug }, exportVersion, env))}`}
-              download={`rascunho-${job.id}.txt`}
+              download={`rascunho-${product?.slug ?? 'peca'}-versao-${versions.indexOf(exportVersion) + 1}.txt`}
             >
               Exportar rascunho
             </a>

@@ -172,17 +172,17 @@ export function formatSchedule(iso: string): string {
   return `${s} (horário de Brasília, UTC−03)`;
 }
 
-/** O que falta para o canal publicar ou anunciar. Usado para explicar a pendência, sem falso sucesso. */
+/** O que falta para o canal publicar ou anunciar, em palavras da equipe. Vai para as telas e para o arquivo exportado. */
 export function pendenciasDoCanal(channel: ContentChannel, env: NodeJS.ProcessEnv): string[] {
   const out: string[] = [];
   const connected = isChannelConnected(channel, env);
   if (channel === 'google_ads' || channel === 'meta_ads') {
     if (!connected) out.push('Conta de anúncios conectada');
-    if (env.ADS_ENABLED !== 'true') out.push('Integração de anúncios ligada (ADS_ENABLED)');
+    if (env.ADS_ENABLED !== 'true') out.push('Integração de anúncios ligada');
     out.push('Verba autorizada pelo responsável');
   } else {
     if (!connected) out.push('Conta do canal conectada');
-    if (env.PUBLISH_ENABLED !== 'true') out.push('Autorização do responsável para publicar (PUBLISH_ENABLED)');
+    if (env.PUBLISH_ENABLED !== 'true') out.push('Autorização do responsável para publicar');
   }
   return out;
 }

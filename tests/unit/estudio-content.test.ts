@@ -293,16 +293,19 @@ describe('publicação bloqueada', () => {
   it('pendências do canal dizem o que falta', () => {
     const situ = channelSituations(['instagram', 'google_ads'], env);
     expect(situ[0].connected).toBe(false);
-    expect(situ[0].pendencias.join(' ')).toContain('PUBLISH_ENABLED');
-    expect(situ[1].pendencias.join(' ')).toContain('ADS_ENABLED');
+    expect(situ[0].pendencias).toEqual(['Conta do canal conectada', 'Autorização do responsável para publicar']);
+    expect(situ[1].pendencias).toEqual(['Conta de anúncios conectada', 'Integração de anúncios ligada', 'Verba autorizada pelo responsável']);
   });
 
   it('exportar rascunho traz legenda e o que falta, sem dados de outros clientes', async () => {
-    const id = await novaTarefa(['instagram']);
+    const id = await novaTarefa(['instagram', 'google_ads']);
     const job = (await findJob(id))!.job;
     const texto = draftText(job, { name: 'Camisa de linho' }, job.versions[0], env);
     expect(texto).toContain('Camisa de linho');
-    expect(texto).toContain('Falta para ativar');
+    expect(texto).toContain('Falta para ativar: Conta do canal conectada; Autorização do responsável para publicar');
+    // Quem abre o arquivo não conhece o nome das chaves do sistema nem o código interno da peça.
+    expect(texto).not.toMatch(/[A-Z]+_[A-Z]+/);
+    expect(texto).not.toContain(id);
   });
 });
 
