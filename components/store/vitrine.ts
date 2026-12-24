@@ -1,8 +1,7 @@
 // O que a página inicial mostra, a partir do estado da loja. A prévia da gestão usa a mesma montagem com os rascunhos.
 import { fotoInfo } from '@/components/ui/Foto';
 import type { StoreState } from '@/lib/data/types';
-import { DESTAQUES_DA_ABERTURA } from '@/lib/domain/abertura';
-import { fotoRecorte } from '@/lib/domain/fotos';
+import { DESTAQUES_DA_ABERTURA, recorteDoMomento } from '@/lib/domain/abertura';
 import { posicaoFotoDe } from '@/lib/domain/framing';
 import type { HeroItem } from './HeroSequence';
 import type { LookView } from './LookExplorer';
@@ -40,18 +39,18 @@ export function montarVitrine(s: StoreState, { rascunhos = false, look, email }:
     .flatMap((h) => {
       const p = published(h.productId);
       if (!p) return [];
-      const src = h.src ?? fotoRecorte(p.images)?.src;
-      if (!src) return [];
+      const recorte = recorteDoMomento(s, h, p);
+      if (!recorte) return [];
       return [
         {
           id: h.id,
           name: p.name,
           slug: p.slug,
           alt: h.alt || p.name,
-          src,
-          proporcao: proporcaoDe(src, 0.8),
-          escala: h.escala ?? 1,
-          fundeBase: h.fundeBase === true,
+          src: recorte.src,
+          proporcao: recorte.proporcao ?? proporcaoDe(recorte.src, 0.8),
+          escala: recorte.escala ?? 1,
+          fundeBase: recorte.fundeBase === true,
           recorte: posicaoFotoDe(h.objectPosition),
         },
       ];

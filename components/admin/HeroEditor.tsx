@@ -180,7 +180,10 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
                   </div>
                 </fieldset>
                 {peca && !peca.recorte ? (
-                  <p className={cls.erro} role="alert">{nome} não tem foto recortada, sem fundo, e por isso não entra na abertura. Escolha outra peça.</p>
+                  <p className={cls.erro} role="alert">
+                    {nome} não tem foto recortada, sem fundo, e por isso não entra na abertura.{' '}
+                    <Link href={`/admin/produtos/${peca.id}#recorte`}>Envie a foto recortada na ficha da peça</Link> ou escolha outra.
+                  </p>
                 ) : null}
                 <div className={cls.actions}>
                   <button type="button" className={cls.botaoFoto} disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${nome}`}>Subir</button>
