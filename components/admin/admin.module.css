@@ -678,25 +678,26 @@
   place-items: center;
   cursor: pointer;
 }
+/* O mesmo desenho do número na loja (.marcaPonto em home.module.css): disco marfim com traço café; cheio, só o ativo. */
 .markerDot {
   display: grid;
   place-items: center;
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 1px solid rgba(248, 244, 235, 0.92);
-  background: rgba(57, 39, 31, 0.5);
-  color: var(--marfim);
+  border: 1px solid var(--cafe);
+  background: var(--marfim);
+  color: var(--cafe);
   font-size: 13px;
   font-weight: 500;
   line-height: 1;
 }
 .marker:hover .markerDot {
-  background: rgba(57, 39, 31, 0.72);
+  background: var(--linho);
 }
 .marker[aria-pressed='true'] .markerDot {
   background: var(--cafe);
-  border-color: var(--cafe);
+  color: var(--marfim);
   box-shadow: 0 0 0 1px var(--marfim);
 }
 .marker:focus-visible {
