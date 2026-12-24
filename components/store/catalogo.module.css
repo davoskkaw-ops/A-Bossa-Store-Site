@@ -686,7 +686,7 @@
 }
 
 /* No celular, em pé ou deitado, o painel passa da altura da tela: as ações ficam presas à base enquanto ele rola. */
-@media (max-width: 699.98px), (max-height: 600px) {
+@media (max-width: 699.98px), (max-height: 500px) {
   .painel {
     padding-bottom: 0;
   }
