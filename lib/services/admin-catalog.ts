@@ -233,6 +233,8 @@ export interface ProdutoInput {
   motivoEstoque?: string;
   /** Despesas unitárias em reais (texto). Vazio = zero. */
   unitExpenseText?: string;
+  /** A expedição passa a pedir a foto da proteção aplicada nos pedidos com esta peça. */
+  needsProtection?: boolean;
 }
 
 /** Campos opcionais da peça: só entram quando preenchidos. Diâmetro precisa ser um número inteiro entre 10 e 100 mm. */
@@ -401,6 +403,7 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     priceCents: preco as number,
     costCents: custo,
     unitExpenseCents: despesa,
+    needsProtection: input.needsProtection || undefined,
     images: imagens,
     variants: variantes,
     createdAt: atual?.createdAt ?? now.toISOString(),

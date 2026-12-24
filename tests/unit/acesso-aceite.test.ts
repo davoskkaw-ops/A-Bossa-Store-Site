@@ -37,7 +37,7 @@ type Acao = (...args: unknown[]) => Promise<unknown>;
 const DA_EXPEDICAO = [
   'iniciarSeparacaoAction', 'reabrirSeparacaoAction', 'marcarEnviadoAction', 'marcarDisponivelAction', 'marcarEntregueAction',
   'definirVolumesAction', 'salvarConferenciaAction', 'registrarFotoAction', 'salvarRastreioAction', 'liberarExpedicaoAction',
-  'registrarConsultaAction',
+  'registrarConsultaAction', 'exigirProtecaoAction', 'dispensarProtecaoAction',
 ];
 const { encerrarSessoesDaContaAction, redefinirVerificacaoAction } = Acesso;
 const ACOES: [string, Acao, Quem[]][] = [

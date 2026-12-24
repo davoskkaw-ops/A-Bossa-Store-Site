@@ -11,6 +11,7 @@ import { Icone } from './icones';
 import { Badge, Miniatura } from './ui';
 import { comprimirFoto } from './comprimirFoto';
 import { textoEtapa } from './etapas';
+import { ProtecaoNaEmbalagem } from './ProtecaoNaEmbalagem';
 import { SaidaParaEntrega } from './SaidaParaEntrega';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
@@ -52,7 +53,8 @@ export interface PacoteTela {
 export interface PackingFlowProps {
   orderId: string;
   itens: Item[];
-  precisaProtecao: boolean;
+  /** Proteção extra na caixa: se é exigida, se veio de uma peça e se quem está aqui pode dispensar. */
+  protecao: { exigida: boolean; daPeca: boolean; podeDispensar: boolean };
   retirada: boolean;
   /** Só a transportadora posta a caixa e devolve um código. */
   comRastreio: boolean;
@@ -320,7 +322,7 @@ export function PackingFlow(p: PackingFlowProps) {
     const lacre = pk.fotos.find((f) => f.step === 'caixa_fechada');
     const passo1 = pk.skus.every((s) => pk.marcados.includes(s));
     const passo2 = pk.skus.every((s) => !!fotoProduto(s));
-    const passo3 = !!fotoCaixa('geral') && (!p.precisaProtecao || !!fotoCaixa('protecao'));
+    const passo3 = !!fotoCaixa('geral') && (!p.protecao.exigida || !!fotoCaixa('protecao'));
     const passo4 = !!lacre && (!p.comRastreio || !!pk.rastreio);
     const saida = p.retirada ? 'Disponível' : pk.entregador ? 'Saiu para entrega' : 'Enviado';
     const situacao = pk.enviado ? saida : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
@@ -377,9 +379,10 @@ export function PackingFlow(p: PackingFlowProps) {
           <>
             <p>Foto de cima, com todos os produtos à vista. Sem endereço, telefone ou documentos.</p>
             {renderFoto(pk, { step: 'caixa_aberta', tipo: 'geral', volumeId: vol }, 'Caixa com todos os produtos', '', fotoCaixa('geral'), 'Fotografar', editavel)}
-            {p.precisaProtecao
-              ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Proteção aplicada', 'Obrigatória neste pedido', fotoCaixa('protecao'), 'Fotografar', editavel)
+            {p.protecao.exigida
+              ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Proteção aplicada', p.protecao.daPeca ? 'Obrigatória: exigida por uma peça deste pedido' : 'Obrigatória neste pedido', fotoCaixa('protecao'), 'Fotografar', editavel)
               : null}
+            {editavel ? <ProtecaoNaEmbalagem orderId={p.orderId} volumeId={pk.id} {...p.protecao} acao={acao} /> : null}
           </>
         ))}
 

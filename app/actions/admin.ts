@@ -121,6 +121,15 @@ export async function salvarConferenciaAction(orderId: string, skus: string[], v
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarConferencia(s, orderId, skus, a, n, volumeId));
 }
 
+export async function exigirProtecaoAction(orderId: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.exigirProtecao(s, orderId, a, n));
+}
+
+export async function dispensarProtecaoAction(orderId: string, motivo: string): Promise<Resultado> {
+  const { roles } = await requireRole(GESTAO_E_EXPEDICAO, '/admin/expedicao');
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.dispensarProtecao(s, orderId, motivo, roles.includes('gestao'), a, n));
+}
+
 export async function registrarFotoAction(orderId: string, foto: Expedicao.FotoInput): Promise<Resultado> {
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.registrarFoto(s, orderId, foto, a, n));
 }

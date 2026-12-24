@@ -1,7 +1,7 @@
 // Registro de expedição: conferência, fotos obrigatórias, lacre e rastreio por volume. Validado no servidor.
 // Pedido com um volume usa order.packing e order.trackingCode. Pedido com mais de um volume usa order.packages,
 // e cada volume tem conferência, fotos, lacre e rastreio próprios.
-import type { Courier, Order, Package, Packing, PackingPhoto, PackingStepKey } from '@/lib/data/types';
+import type { Courier, Order, Package, Packing, PackingPhoto, PackingStepKey, Product } from '@/lib/data/types';
 import { expedicaoRetida } from './contestacao';
 import { canStartFulfillment, RETIDA } from './orders';
 import { exigeRastreio } from './shipping';
@@ -25,6 +25,11 @@ export type RegistroVolume = Pick<Packing, 'checkedSkus' | 'photos' | 'released'
 
 export function skusUnicos(items: { sku: string }[]): string[] {
   return Array.from(new Set(items.map((i) => i.sku)));
+}
+
+/** O pedido nasce exigindo proteção quando alguma peça dele exige. */
+export function exigeProtecao(items: { productId: string }[], products: Pick<Product, 'id' | 'needsProtection'>[]): boolean {
+  return items.some((i) => products.find((p) => p.id === i.productId)?.needsProtection);
 }
 
 /** Tamanho aproximado, em bytes, do conteúdo binário de uma data URL base64. */

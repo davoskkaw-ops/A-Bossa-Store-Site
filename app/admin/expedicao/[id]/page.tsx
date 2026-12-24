@@ -60,7 +60,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       comRastreio: exigeRastreio(o),
       endereco: `${o.address.street}, ${o.address.number}${o.address.complement ? `, ${o.address.complement}` : ''}, ${o.address.district}, ${o.address.city}/${o.address.uf}, CEP ${o.address.cep}`,
       itens: itens.map((i) => ({ src: fotoDoItem(s.products, i), sku: i.sku, name: i.name, optionsLabel: i.optionsLabel, qty: i.qty })),
-      precisaProtecao: o.needsProtection,
+      protecao: { exigida: o.needsProtection, daPeca: o.needsProtection && !o.protectionAddedBy },
       fulfillment: o.fulfillment,
       pagamentoOk,
       retida: expedicaoRetida(o),
@@ -103,7 +103,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       <PackingFlow
         orderId={v.id}
         itens={v.itens}
-        precisaProtecao={v.precisaProtecao}
+        protecao={{ ...v.protecao, podeDispensar: !v.protecao.daPeca || usuario.roles.includes('gestao') }}
         retirada={!!v.retirada}
         comRastreio={v.comRastreio}
         recusa={v.recusa}

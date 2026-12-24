@@ -51,6 +51,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
         priceText: fixo(p.priceCents),
         costText: fixo(p.costCents),
         unitExpenseText: fixo(p.unitExpenseCents),
+        needsProtection: !!p.needsProtection,
         status: p.status,
         variants: p.variants.map((x) => ({
           sku: x.sku,

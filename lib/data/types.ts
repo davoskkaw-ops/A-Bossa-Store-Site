@@ -90,6 +90,8 @@ export interface Product {
   fit?: string;
   /** Despesas unitárias (embalagem, separação etc.) somadas ao custo na sugestão de preço. */
   unitExpenseCents?: number;
+  /** A caixa desta peça leva proteção extra: a expedição só libera com a foto da proteção aplicada. */
+  needsProtection?: boolean;
   images: ProductImage[];
   variants: Variant[];
   createdAt: string;
@@ -523,6 +525,8 @@ export interface Order {
   reconciliationNeeded: boolean;
   /** Entrega com proteção (embalagem extra), exige foto da proteção aplicada. */
   needsProtection: boolean;
+  /** Quem ligou a exigência na separação. Ausente = ela veio de uma peça do pedido. */
+  protectionAddedBy?: string;
   trackingCode?: string;
   /** Quem saiu com o pedido de um volume só, na entrega da própria loja. Com volumes, fica em cada um. */
   courier?: Courier;

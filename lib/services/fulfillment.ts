@@ -369,6 +369,38 @@ export function salvarConferencia(
   return ok('Conferência salva.');
 }
 
+/** A caixa precisa de proteção extra: a foto dela passa a ser obrigatória em todos os volumes que ainda não saíram. */
+export function exigirProtecao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const recusa = recusaDaAcao(o, 'registrar');
+  if (recusa) return falha(recusa, 'caixa_aberta');
+  if (o.needsProtection) return falha('Este pedido já exige proteção na embalagem.', 'caixa_aberta');
+  if (o.packages?.some((p) => p.released && !p.shippedAt)) {
+    return falha('Há volume liberado sem a foto da proteção. Reabra esse volume antes de exigir a proteção.', 'caixa_aberta');
+  }
+  o.needsProtection = true;
+  o.protectionAddedBy = actor;
+  log(state, o, actor, 'proteção na embalagem passou a ser exigida.', now);
+  return ok('Proteção exigida. A foto da proteção aplicada passou a ser obrigatória.');
+}
+
+/** Quem separa só desfaz a exigência ligada na separação. A que veio da peça é decisão da gestão. */
+export function dispensarProtecao(state: StoreState, orderId: string, motivo: string, gestao: boolean, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const recusa = recusaDaAcao(o, 'registrar');
+  if (recusa) return falha(recusa, 'caixa_aberta');
+  if (!o.needsProtection) return falha('Este pedido não exige proteção na embalagem.', 'caixa_aberta');
+  if (!o.protectionAddedBy && !gestao) return falha('A proteção é exigida por uma peça deste pedido. Só a gestão pode dispensar.', 'caixa_aberta');
+  const erro = motivoValido(motivo);
+  if (erro) return { ok: false, erro, etapa: 'caixa_aberta', erros: { motivo: erro } };
+  o.needsProtection = false;
+  o.protectionAddedBy = undefined;
+  log(state, o, actor, `proteção na embalagem dispensada: ${motivo.trim()}.`, now);
+  return ok('Proteção dispensada neste pedido.');
+}
+
 export interface FotoInput {
   step: 'fotos_produtos' | 'caixa_aberta' | 'caixa_fechada';
   sku?: string;
