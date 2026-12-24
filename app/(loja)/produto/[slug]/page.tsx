@@ -25,6 +25,7 @@ import {
   loadPublishedProducts,
   loadStoreSettings,
 } from '@/components/store/data';
+import { envioDeEmailConfigurado } from '@/lib/integrations/email-preview';
 import styles from '@/components/store/produto.module.css';
 
 type Params = Promise<{ slug: string }>;
@@ -180,6 +181,7 @@ export default async function ProdutoPage({ params }: { params: Params }) {
         email={user?.email}
         avisosPedidos={avisosPedidos}
         textosDoAviso={settings.avisos}
+        envioDeEmail={envioDeEmailConfigurado(process.env)}
         favorited={favoriteIds.includes(product.id)}
       />
 

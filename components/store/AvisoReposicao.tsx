@@ -27,6 +27,8 @@ export interface AvisoReposicaoProps {
   onFaltaEscolha: () => void;
   /** Frase de autorização e mensagem de confirmação, editadas em Configurações. */
   textos: TextosDoAviso;
+  /** O servidor tem envio de e-mail configurado. Sem ele, a confirmação diz que nada é enviado. */
+  envioConfigurado?: boolean;
 }
 
 export function AvisoReposicao({
@@ -40,6 +42,7 @@ export function AvisoReposicao({
   onPedido,
   onFaltaEscolha,
   textos,
+  envioConfigurado = false,
 }: AvisoReposicaoProps) {
   const [autorizado, setAutorizado] = useState(false);
   const [frase, setFrase] = useState(textos.autorizacao);
@@ -91,7 +94,7 @@ export function AvisoReposicao({
     return (
       <p ref={confirmacao} tabIndex={-1} className={styles.avisoPedido} role="status">
         <strong>{textos.confirmacao}</strong> {opcao ? `${opcao}, para ` : 'Para '}
-        <span className={styles.avisoEmail}>{pedidoPara}</span>. Nesta prévia, nenhum e-mail é enviado.
+        <span className={styles.avisoEmail}>{pedidoPara}</span>.{envioConfigurado ? '' : ' Nesta prévia, nenhum e-mail é enviado.'}
       </p>
     );
   }

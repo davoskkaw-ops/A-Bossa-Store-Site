@@ -7,7 +7,7 @@ import { AvisoReposicao, type AvisoReposicaoProps } from './AvisoReposicao';
 import styles from './institucional.module.css';
 
 const NADA = () => {};
-const EXEMPLO: Omit<AvisoReposicaoProps, 'textos' | 'pedidoPara'> = {
+const EXEMPLO: Omit<AvisoReposicaoProps, 'textos' | 'pedidoPara' | 'envioConfigurado'> = {
   productId: 'exemplo',
   sku: 'exemplo',
   opcao: 'Marfim, tamanho GG',
@@ -17,7 +17,7 @@ const EXEMPLO: Omit<AvisoReposicaoProps, 'textos' | 'pedidoPara'> = {
   onFaltaEscolha: NADA,
 };
 
-export function PreviaDoAviso({ textos }: { textos: TextosDoAviso }) {
+export function PreviaDoAviso({ textos, envioDeEmail }: { textos: TextosDoAviso; envioDeEmail: boolean }) {
   return (
     <div className={styles.pagina}>
       <h1 className="h1">Avisar quando voltar</h1>
@@ -25,7 +25,12 @@ export function PreviaDoAviso({ textos }: { textos: TextosDoAviso }) {
         <section key={titulo} className={styles.bloco} aria-labelledby={`momento-${i}`}>
           <h2 id={`momento-${i}`} className="h3">{titulo}</h2>
           <div inert style={{ maxWidth: 420 }}>
-            <AvisoReposicao {...EXEMPLO} textos={textos} pedidoPara={i === 1 ? 'nome@exemplo.com' : undefined} />
+            <AvisoReposicao
+              {...EXEMPLO}
+              textos={textos}
+              pedidoPara={i === 1 ? 'nome@exemplo.com' : undefined}
+              envioConfigurado={envioDeEmail}
+            />
           </div>
         </section>
       ))}
