@@ -609,12 +609,15 @@ textarea {
   html {
     scroll-behavior: auto;
   }
+  /* Transição em 0 s, sem atraso: a troca é imediata. Com uma duração mínima, a visibilidade herdada ainda estaria
+     "oculta" no mesmo quadro em que um painel abre, e o foco não entraria nele. */
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 }
 

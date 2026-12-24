@@ -162,6 +162,17 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
     }
   }, []);
 
+  /** Leva o foco ao título do painel. Tenta por alguns quadros: o painel pode ainda estar oculto no primeiro. */
+  function focarTitulo() {
+    const tentar = (restam: number) => {
+      const el = titulo.current;
+      if (!el) return;
+      el.focus({ preventScroll: true });
+      if (document.activeElement !== el && restam > 0) window.requestAnimationFrame(() => tentar(restam - 1));
+    };
+    window.requestAnimationFrame(() => tentar(5));
+  }
+
   function irPara(i: number) {
     if (i < 0 || i >= looks.length || i === indice) return;
     setIndice(i);
@@ -192,7 +203,7 @@ export function LookExplorer({ looks }: { looks: LookView[] }) {
         const reduzido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         secao.current?.scrollIntoView({ block: 'start', behavior: reduzido ? 'auto' : 'smooth' });
       }
-      window.requestAnimationFrame(() => titulo.current?.focus({ preventScroll: true }));
+      focarTitulo();
     }
   }
 
