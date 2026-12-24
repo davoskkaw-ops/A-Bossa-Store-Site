@@ -5,7 +5,7 @@ import { TextField } from '@/components/store/Field';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { reais } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
-import { linhasFinanceiro, lerTaxas } from '@/lib/services/admin-catalog';
+import { linhasFinanceiro, lerTaxas, PRODUCT_STATUS_LABEL } from '@/lib/services/admin-catalog';
 import { read } from '@/lib/data/repository';
 import { conciliarPedidos, regraLucroTexto, resumoConciliacao, resumoLancamentos, type PriceSuggestion } from '@/lib/domain/finance';
 import { diaLocal } from '@/lib/services/admin-catalog';
@@ -73,7 +73,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
           cabecalho={['Produto', 'Status', 'Custo (R$)', 'Preço (R$)', 'Preço sugerido (R$)', 'Lucro estimado (R$)', 'Situação']}
           linhas={exibidas.map((l) => [
             l.nome,
-            l.status,
+            PRODUCT_STATUS_LABEL[l.status],
             l.custoCents === null ? '' : (l.custoCents / 100).toFixed(2).replace('.', ','),
             (l.precoCents / 100).toFixed(2).replace('.', ','),
             l.sugestao.status === 'ok' ? (l.sugestao.priceCents / 100).toFixed(2).replace('.', ',') : l.sugestao.status === 'incompleto' ? 'sem custo' : 'bloqueado',
@@ -113,7 +113,7 @@ export default async function Financeiro({ searchParams }: { searchParams: Promi
           <tbody>
             {exibidas.map((l) => (
               <tr key={l.id}>
-                <td><Peca src={dados.fotos[l.id]} nome={l.nome} href={`/admin/produtos/${l.id}`}>{l.status}</Peca></td>
+                <td><Peca src={dados.fotos[l.id]} nome={l.nome} href={`/admin/produtos/${l.id}`}>{PRODUCT_STATUS_LABEL[l.status]}</Peca></td>
                 <td className="num" data-rotulo="Custo">{l.custoCents === null ? 'não informado' : reais(l.custoCents)}</td>
                 <td className="num" data-rotulo="Preço">{reais(l.precoCents)}</td>
                 <td data-rotulo="Preço sugerido">{textoSugestao(l.sugestao)}</td>
