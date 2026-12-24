@@ -311,7 +311,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       couponDiscountCents: totals.couponDiscountCents,
       shippingCents: totals.shippingCents,
       totalCents: totals.totalCents,
-      couponCode: totals.discountSource === 'cupom' ? coupon?.code : undefined,
+      couponCode: totals.couponDiscountCents > 0 ? coupon?.code : undefined,
       requestedCoupon: cupomInformado,
       address,
       shippingLabel: quote.label,
