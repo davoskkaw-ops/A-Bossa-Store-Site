@@ -1,10 +1,10 @@
 // Entrada da loja pública quando o envio de assets do wrangler não está disponível:
-// os arquivos de /_next/static vão embutidos no script (ver gerar-estaticos.mjs) e as fotos e bandeiras
-// de public/ vêm de um namespace do Workers KV, com a chave igual ao caminho público (ver subir-arquivos.mjs).
-// O plano gratuito aceita no máximo 3 MiB de script comprimido, e as fotos somam cerca de 8 MB.
+// o JS e o CSS de /_next/static vão embutidos no script (ver gerar-estaticos.mjs); as fotos e bandeiras de public/
+// e as fontes do build vêm de um namespace do Workers KV, com a chave igual ao caminho público (ver subir-arquivos.mjs).
+// O plano gratuito aceita no máximo 3 MiB de script comprimido; as fotos somam cerca de 8 MB e as fontes 0,35 MB.
 import openNext from '../../.open-next/worker.js';
 import { ESTATICOS } from '../../.open-next/estaticos.mjs';
-import { PREFIXOS_KV } from './prefixos.mjs';
+import { PREFIXOS_KV, PREFIXOS_KV_DO_BUILD } from './prefixos.mjs';
 
 // O Workers exige que as classes de Durable Object sejam exportadas pelo módulo principal.
 export { DOQueueHandler, DOShardedTagCache, BucketCachePurge } from '../../.open-next/worker.js';
@@ -18,6 +18,7 @@ const TIPOS_DO_KV = {
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.avif': 'image/avif',
+  '.woff2': 'font/woff2',
 };
 
 function caminhoDe(url) {
@@ -44,9 +45,11 @@ function respostaEstatica(metodo, caminho) {
   });
 }
 
-/** Fotografia ou bandeira guardada no KV. Devolve null quando o caminho não é desse tipo. */
+/** Fotografia, bandeira ou fonte guardada no KV. Devolve null quando o caminho não é desse tipo. */
 async function respostaDoKv(request, env, ctx, caminho) {
-  if (!PREFIXOS_KV.some((p) => caminho.startsWith(p))) return null;
+  // O nome da fonte leva a marca do conteúdo: pode ficar um ano no navegador, como o resto de /_next/static.
+  const doBuild = PREFIXOS_KV_DO_BUILD.some((p) => caminho.startsWith(p));
+  if (!doBuild && !PREFIXOS_KV.some((p) => caminho.startsWith(p))) return null;
   const ext = caminho.slice(caminho.lastIndexOf('.')).toLowerCase();
   const tipo = TIPOS_DO_KV[ext];
   if (!tipo || caminho.includes('..') || !env.ARQUIVOS) return new Response('Not Found', { status: 404 });
@@ -66,8 +69,11 @@ async function respostaDoKv(request, env, ctx, caminho) {
     headers: {
       'content-type': tipo,
       'content-length': String(dados.byteLength),
-      // Os nomes não levam marca de versão: um dia no navegador, uma semana servindo o antigo enquanto revalida.
-      'cache-control': 'public, max-age=86400, stale-while-revalidate=604800',
+      // Fotos e bandeiras não levam marca de versão no nome: um dia no navegador, uma semana servindo o antigo
+      // enquanto revalida.
+      'cache-control': doBuild
+        ? 'public, max-age=31536000, immutable'
+        : 'public, max-age=86400, stale-while-revalidate=604800',
       'x-content-type-options': 'nosniff',
     },
   });

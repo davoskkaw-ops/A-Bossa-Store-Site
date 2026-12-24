@@ -1,15 +1,18 @@
-// Envia as pastas de public/ servidas pelo KV (fotos e bandeiras) para o namespace, com a chave igual ao caminho público.
+// Envia para o namespace o que a loja pública serve pelo KV, com a chave igual ao caminho público:
+// as pastas de public/ (fotos e bandeiras) e as fontes do build (.open-next/assets/_next/static/media).
+// Rode depois de `npm run cf:build`: sem o build as fontes não existem e o envio para.
 // Uso: node tools/cloudflare/subir-arquivos.mjs                           só lista o que seria enviado
 //      node tools/cloudflare/subir-arquivos.mjs --arquivo <saida.json>    gera o arquivo para `wrangler kv bulk put --local`
 //      node tools/cloudflare/subir-arquivos.mjs <namespace_id>            envia para a Cloudflare
 // O envio lê CLOUDFLARE_ACCOUNT_ID e CLOUDFLARE_API_TOKEN do ambiente e nunca imprime o token.
 // Enviar arquivos para a conta é publicação: só com autorização expressa de Davi.
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PREFIXOS_KV } from './prefixos.mjs';
+import { PREFIXOS_KV, PREFIXOS_KV_DO_BUILD } from './prefixos.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
+const BUILD = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '.open-next', 'assets');
 const [, , primeiro, segundo] = process.argv;
 
 function listar(dir) {
@@ -22,11 +25,25 @@ function listar(dir) {
   return saida;
 }
 
-const arquivos = PREFIXOS_KV.flatMap((p) => listar(join(RAIZ, p))).sort();
-const pares = arquivos.map((arq) => ({
-  key: '/' + relative(RAIZ, arq).split(sep).join('/'),
-  bytes: readFileSync(arq),
-}));
+const emPares = (raiz, arquivos) =>
+  arquivos.map((arq) => ({ key: '/' + relative(raiz, arq).split(sep).join('/'), bytes: readFileSync(arq) }));
+
+const dePublic = emPares(RAIZ, PREFIXOS_KV.flatMap((p) => listar(join(RAIZ, p))).sort());
+const pastasDoBuild = PREFIXOS_KV_DO_BUILD.map((p) => join(BUILD, p));
+const semBuild = pastasDoBuild.filter((p) => !existsSync(p));
+if (semBuild.length) {
+  // Sem as fontes no KV a loja publicada cairia na fonte reserva do navegador.
+  console.error('Build não encontrado (rode `npm run cf:build` antes):');
+  for (const p of semBuild) console.error('  ' + p);
+  process.exit(1);
+}
+const doBuild = emPares(BUILD, pastasDoBuild.flatMap((p) => listar(p)).sort());
+if (!doBuild.length) {
+  console.error('Nenhuma fonte em ' + pastasDoBuild.join(', ') + ': confira o build antes de enviar.');
+  process.exit(1);
+}
+const pares = [...dePublic, ...doBuild];
+console.log(`de public/: ${dePublic.length}; fontes do build: ${doBuild.length}`);
 const total = pares.reduce((s, p) => s + p.bytes.length, 0);
 console.log(`${pares.length} arquivos, ${(total / 1048576).toFixed(2)} MB`);
 

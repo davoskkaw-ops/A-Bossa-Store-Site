@@ -111,10 +111,10 @@ Esses comandos não foram rodados. Para rodar daqui, o ambiente precisa liberar 
 
 O envio de assets do `wrangler` não funcionou a partir do ambiente em que a loja foi construída. Por isso a loja pública (Worker `bossa-site`) é montada de outro jeito:
 
-- os arquivos de `/_next/static` (JS, CSS e fontes) vão embutidos no script do Worker, gerados por `tools/cloudflare/gerar-estaticos.mjs`;
-- as fotos e as bandeiras de `public/` ficam em um namespace do Workers KV, com a chave igual ao caminho público, enviadas por `tools/cloudflare/subir-arquivos.mjs`. O plano gratuito aceita no máximo 3 MiB de script comprimido e as fotos somam cerca de 8 MB;
-- `tools/cloudflare/entrada-kv.mjs` é o `main`: responde os estáticos embutidos, busca fotos e bandeiras no KV (com cache da borda) e passa o resto ao Worker do OpenNext;
-- `tools/cloudflare/prefixos.mjs` lista as pastas de `public/` que vão para o KV. Um arquivo de `public/` fora dessas pastas faz o gerador parar com erro, para não ficar sem destino.
+- o JS e o CSS de `/_next/static` vão embutidos no script do Worker, gerados por `tools/cloudflare/gerar-estaticos.mjs`;
+- as fotos e as bandeiras de `public/` e as fontes do build (`/_next/static/media`) ficam em um namespace do Workers KV, com a chave igual ao caminho público, enviadas por `tools/cloudflare/subir-arquivos.mjs`. O plano gratuito aceita no máximo 3 MiB de script comprimido; as fotos somam cerca de 8 MB e as fontes, que já são comprimidas, custavam 345 KiB desse limite quando iam embutidas;
+- `tools/cloudflare/entrada-kv.mjs` é o `main`: responde os estáticos embutidos, busca fotos, bandeiras e fontes no KV (com cache da borda) e passa o resto ao Worker do OpenNext;
+- `tools/cloudflare/prefixos.mjs` lista as pastas de `public/` e a pasta do build que vão para o KV. Um arquivo de `public/` fora dessas pastas faz o gerador parar com erro, para não ficar sem destino.
 
 As variáveis são as mesmas de `wrangler.publico.jsonc`: contas de demonstração e código na tela desligados.
 
@@ -137,11 +137,13 @@ npx wrangler dev --config wrangler.kv.jsonc
 Publicar (só com autorização expressa de Davi):
 
 1. Criar o namespace KV na conta e colocar o id em `wrangler.kv.jsonc`, no lugar do marcador.
-2. Enviar os arquivos: `node tools/cloudflare/subir-arquivos.mjs <namespace_id>`, com `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` no ambiente.
+2. Enviar os arquivos: `node tools/cloudflare/subir-arquivos.mjs <namespace_id>`, com `CLOUDFLARE_ACCOUNT_ID` e `CLOUDFLARE_API_TOKEN` no ambiente. O envio precisa do build pronto (`npm run cf:build`), porque as fontes saem dele, e tem de ser repetido a cada publicação em que as fontes mudarem: sem elas no KV a loja cai na fonte reserva do navegador.
 3. Publicar: `npx wrangler deploy --config wrangler.kv.jsonc`.
-4. Conferir no endereço publicado: a home com as fotos, a sacola, a recusa das contas de demonstração e a página 404.
+4. Conferir no endereço publicado: a home com as fotos, uma fonte de `/_next/static/media` respondendo 200, a sacola, a recusa das contas de demonstração e a página 404.
 
 Medido em 2026-12-24 no commit `3f6934a`: 128 arquivos embutidos, 100 arquivos para o KV (8,08 MB) e script com 2.495 KiB comprimido, abaixo do limite de 3.072 KiB. No teste local as fotos e as bandeiras vieram do KV, a sacola funcionou, as contas de demonstração foram recusadas, as áreas restritas levaram à tela de entrada e a página inexistente respondeu 404. O envio real para a conta não foi feito.
+
+Medido de novo em 2026-12-24 no commit `dc25dad` (depois das duas rodadas de correção): com as fontes embutidas o script chegou a 2.767 KiB comprimido, a 305 KiB do limite. Com as 11 fontes no KV ficou em 2.421 KiB (149 arquivos embutidos, 111 arquivos para o KV, 8,41 MB). No teste local (`wrangler dev` com o KV local) as 11 fontes vieram do KV idênticas às do build, com `font/woff2` e cache de um ano; JS, CSS, fotos e bandeiras continuaram respondendo. Meça de novo antes de cada publicação: se passar de 3.072 KiB, o próximo passo é levar também os arquivos de `/_next/static/chunks` para o KV (cerca de 460 KiB), sem contratar plano.
 
 ## Limitações conhecidas
 

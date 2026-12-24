@@ -1,9 +1,10 @@
 // Gera .open-next/estaticos.mjs com os arquivos de .open-next/assets/_next/static, para embuti-los no Worker.
+// As fontes (/_next/static/media) ficam fora: vão para o KV com as fotos (ver prefixos.mjs).
 // Uso: node tools/cloudflare/gerar-estaticos.mjs (depois de `npm run cf:build`). Ver docs/CLOUDFLARE.md.
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PREFIXOS_KV } from './prefixos.mjs';
+import { PREFIXOS_KV, PREFIXOS_KV_DO_BUILD } from './prefixos.mjs';
 
 const RAIZ = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ORIGEM = join(RAIZ, '.open-next', 'assets');
@@ -28,6 +29,7 @@ const TIPOS = {
 const linhas = [];
 const semDestino = [];
 let noKv = 0;
+let doBuildNoKv = 0;
 for (const arq of listar(ORIGEM).sort()) {
   const rel = '/' + relative(ORIGEM, arq).split(sep).join('/');
   if (PREFIXOS_KV.some((p) => rel.startsWith(p))) {
@@ -37,6 +39,10 @@ for (const arq of listar(ORIGEM).sort()) {
   if (rel === '/BUILD_ID') continue;
   if (!rel.startsWith('/_next/static/')) {
     semDestino.push(rel);
+    continue;
+  }
+  if (PREFIXOS_KV_DO_BUILD.some((p) => rel.startsWith(p))) {
+    doBuildNoKv += 1;
     continue;
   }
   const ext = rel.slice(rel.lastIndexOf('.'));
@@ -57,4 +63,4 @@ if (semDestino.length) {
 }
 
 writeFileSync(DESTINO, `// Gerado a partir de .open-next/assets. Não editar à mão.\nexport const ESTATICOS = new Map([\n${linhas.join('\n')}\n]);\n`);
-console.log(`${linhas.length} arquivos embutidos em .open-next/estaticos.mjs; ${noKv} arquivos de public/ ficam para o KV`);
+console.log(`${linhas.length} arquivos embutidos em .open-next/estaticos.mjs; ficam para o KV ${noKv} arquivos de public/ e ${doBuildNoKv} fontes do build`);
