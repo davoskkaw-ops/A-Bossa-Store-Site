@@ -59,12 +59,49 @@ describe('cadastro: limite de tentativas por e-mail (A1)', () => {
       await validarCodigoCadastro(e.verificacaoId, errado(e.codigo), DEV);
     }
     vi.setSystemTime(mais(REENVIO_INTERVALO_MS));
-    const reenvio = await reenviarCodigoCadastro(e.verificacaoId, DEV);
-    expect(reenvio).toEqual({ ok: false, error: 'Muitas tentativas para este e-mail. Tente de novo em alguns minutos.' });
-    expect(await emitirCodigoCadastro(dados, DEV)).toEqual({
+    const recusa = {
       ok: false,
-      error: 'Muitas tentativas para este e-mail. Tente de novo em alguns minutos.',
+      error: 'Muitas tentativas para este e-mail. Você pode pedir um novo código a partir das 10:01.',
+      reenvioEmSegundos: 3541,
+    };
+    expect(await reenviarCodigoCadastro(e.verificacaoId, DEV)).toEqual(recusa);
+    expect(await emitirCodigoCadastro(dados, DEV)).toEqual(recusa);
+  });
+
+  it('a quinta recusa já diz a hora do próximo código, e nela o reenvio sai e o código novo vale', async () => {
+    const e = await emitir();
+    let ultima = await validarCodigoCadastro(e.verificacaoId, errado(e.codigo), DEV);
+    expect(ultima).not.toHaveProperty('reenvioEmSegundos');
+    for (let i = 1; i < CODIGO_MAX_TENTATIVAS; i++) ultima = await validarCodigoCadastro(e.verificacaoId, errado(e.codigo), DEV);
+    expect(ultima).toMatchObject({
+      ok: false,
+      error: 'Muitas tentativas com este código. Você pode pedir um novo código a partir das 10:01.',
+      reenvioEmSegundos: 3601,
     });
+    // Um segundo antes ainda é cedo; na contagem informada, o pedido é aceito.
+    vi.setSystemTime(mais(3600 * 1000));
+    expect((await reenviarCodigoCadastro(e.verificacaoId, DEV)).ok).toBe(false);
+    vi.setSystemTime(mais(3601 * 1000));
+    const novo = await reenviarCodigoCadastro(e.verificacaoId, DEV);
+    expect(novo.ok).toBe(true);
+    if (!novo.ok) return;
+    expect((await validarCodigoCadastro(novo.verificacaoId, novo.codigoSimulado, DEV)).ok).toBe(true);
+  });
+
+  it('com erros em dois códigos, a espera acaba quando o mais antigo sai da conta', async () => {
+    const primeiro = await emitir();
+    for (let i = 0; i < 3; i++) await validarCodigoCadastro(primeiro.verificacaoId, errado(primeiro.codigo), DEV);
+    vi.setSystemTime(mais(5 * REENVIO_INTERVALO_MS));
+    const segundo = await reenviarCodigoCadastro(primeiro.verificacaoId, DEV);
+    if (!segundo.ok) throw new Error(segundo.error);
+    await validarCodigoCadastro(segundo.verificacaoId, errado(segundo.codigoSimulado), DEV);
+    // O segundo código ainda vale, mas outro só sai mais tarde: a resposta diz as duas coisas.
+    expect(await validarCodigoCadastro(segundo.verificacaoId, errado(segundo.codigoSimulado), DEV)).toMatchObject({
+      error: 'Código incorreto. Restam 3 tentativas. Você pode pedir um novo código a partir das 10:01.',
+      reenvioEmSegundos: 55 * 60 + 1,
+    });
+    vi.setSystemTime(mais(3601 * 1000));
+    expect((await reenviarCodigoCadastro(segundo.verificacaoId, DEV)).ok).toBe(true);
   });
 
   it('erros de códigos diferentes na mesma hora somam; abaixo de cinco o reenvio ainda sai', async () => {

@@ -4,18 +4,20 @@
 import { createHmac, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { resolveAuthSecret } from '@/lib/auth/session-token';
 import { newId, read, write } from '@/lib/data/repository';
+import type { EmailVerificationRecord } from '@/lib/data/types';
 import {
   calcularExpiracao,
   CODIGO_VALIDADE_MS,
   conferirCodigo,
   encerrarCodigosAtivos,
   gerarCodigo,
-  LIMITE_TENTATIVAS_POR_EMAIL,
+  quandoPedirCodigo,
   REENVIO_INTERVALO_MS,
   removerSenha,
   segundosParaReenvio,
-  tentativasRecentes,
+  segundosPeloLimite,
   type MotivoFalhaCodigo,
+  type ResultadoCodigo,
 } from '@/lib/domain/verificacao-email';
 import { canSimulateEmail, mostraCodigoSimulado } from '@/lib/integrations/email-preview';
 import { EMAIL_CAFE, EMAIL_CELULA, EMAIL_SANS, EMAIL_SERIFA, montarEmail, type ModeloEmail } from './email-moldura';
@@ -44,13 +46,23 @@ export type EmissaoCodigo =
     }
   | { ok: false; error: string; reenvioEmSegundos?: number };
 
-export type ValidacaoCadastro = { ok: true; userId: string } | { ok: false; error: string; tentativasRestantes?: number };
+export interface RecusaDeCodigo {
+  ok: false;
+  error: string;
+  tentativasRestantes?: number;
+  /** Só vem quando o limite de erros do e-mail adia o próximo código. */
+  reenvioEmSegundos?: number;
+}
 
-export const MENSAGEM_FALHA: Record<MotivoFalhaCodigo, string> = {
+export type ValidacaoCadastro = { ok: true; userId: string } | RecusaDeCodigo;
+
+const PEDIR_OUTRO = ' Peça um novo código.';
+
+const MENSAGEM_FALHA: Record<MotivoFalhaCodigo, string> = {
   nao_encontrado: 'Código inválido. Confira os números ou peça um novo código.',
-  usado: 'Este código já foi usado ou substituído. Peça um novo código.',
-  expirado: 'Este código expirou. Peça um novo código.',
-  esgotado: 'Muitas tentativas com este código. Peça um novo código.',
+  usado: 'Este código já foi usado ou substituído.',
+  expirado: 'Este código expirou.',
+  esgotado: 'Muitas tentativas com este código.',
   incorreto: 'Código incorreto.',
 };
 
@@ -64,6 +76,47 @@ export function confereHash(codigo: string, codeHash: string, secret: string): b
   return guardado.length === esperado.length && timingSafeEqual(esperado, guardado);
 }
 
+/**
+ * Resposta a um código recusado, no cadastro e na nova senha. Quando o e-mail chega ao limite de erros, a orientação
+ * é a hora em que outro código pode ser pedido: mandar pedir agora levaria a uma recusa.
+ */
+export function recusarCodigo(
+  resultado: Extract<ResultadoCodigo, { ok: false }>,
+  registros: EmailVerificationRecord[],
+  agora: string,
+): RecusaDeCodigo {
+  const { motivo, registro, tentativasRestantes: restantes } = resultado;
+  const partes = [MENSAGEM_FALHA[motivo]];
+  if (restantes !== undefined) partes.push(restantes === 1 ? ' Resta 1 tentativa.' : ` Restam ${restantes} tentativas.`);
+  const espera = registro ? segundosPeloLimite(registros, registro.email, agora) : 0;
+  if (espera > 0) partes.push(` ${quandoPedirCodigo(agora, espera)}`);
+  else if (registro && restantes === undefined) partes.push(PEDIR_OUTRO);
+  return {
+    ok: false,
+    error: partes.join(''),
+    tentativasRestantes: restantes,
+    ...(espera > 0 ? { reenvioEmSegundos: espera } : {}),
+  };
+}
+
+/** Recusa de um pedido de código: limite de erros do e-mail ou intervalo entre envios. Null quando pode enviar. */
+export function recusarPedidoDeCodigo(
+  registros: EmailVerificationRecord[],
+  email: string,
+  agora: string,
+): Extract<EmissaoCodigo, { ok: false }> | null {
+  // Os erros dos códigos da última hora somam: trocar de código não zera a conta do e-mail.
+  const limite = segundosPeloLimite(registros, email, agora);
+  if (limite > 0) {
+    return { ok: false, error: `Muitas tentativas para este e-mail. ${quandoPedirCodigo(agora, limite)}`, reenvioEmSegundos: limite };
+  }
+  const espera = segundosParaReenvio(registros, email, agora);
+  if (espera > 0) {
+    return { ok: false, error: `Aguarde ${espera} segundos para pedir um novo código.`, reenvioEmSegundos: espera };
+  }
+  return null;
+}
+
 /** Emite um código novo para o e-mail. Os códigos ainda válidos dele são encerrados. */
 export async function emitirCodigoCadastro(dados: DadosCadastro, env: NodeJS.ProcessEnv = process.env): Promise<EmissaoCodigo> {
   // Antes de qualquer escrita: sem envio possível, nada muda e a conta não é criada.
@@ -75,14 +128,8 @@ export async function emitirCodigoCadastro(dados: DadosCadastro, env: NodeJS.Pro
       return { ok: false, error: 'Já existe uma conta com este e-mail. Entre para continuar.' };
     }
     const agora = new Date().toISOString();
-    // Os erros dos códigos da última hora somam: trocar de código não zera a conta do e-mail.
-    if (tentativasRecentes(registros, dados.email, agora) >= LIMITE_TENTATIVAS_POR_EMAIL) {
-      return { ok: false, error: 'Muitas tentativas para este e-mail. Tente de novo em alguns minutos.' };
-    }
-    const espera = segundosParaReenvio(registros, dados.email, agora);
-    if (espera > 0) {
-      return { ok: false, error: `Aguarde ${espera} segundos para pedir um novo código.`, reenvioEmSegundos: espera };
-    }
+    const recusa = recusarPedidoDeCodigo(registros, dados.email, agora);
+    if (recusa) return recusa;
     const codigo = gerarCodigo((max) => randomInt(max));
     const verificacaoId = randomUUID();
     s.emailVerifications = [
@@ -146,14 +193,9 @@ export async function validarCodigoCadastro(
     if (idx >= 0 && resultado.registro) {
       registros[idx] = resultado.ok ? removerSenha(resultado.registro) : resultado.registro;
     }
-    if (!resultado.ok) {
-      const restantes = resultado.tentativasRestantes;
-      const aviso =
-        restantes === undefined ? '' : restantes === 1 ? ' Resta 1 tentativa.' : ` Restam ${restantes} tentativas.`;
-      return { ok: false, error: `${MENSAGEM_FALHA[resultado.motivo]}${aviso}`, tentativasRestantes: restantes };
-    }
+    if (!resultado.ok) return recusarCodigo(resultado, registros, agora);
     const { registro } = resultado;
-    if (!registro.passwordHash) return { ok: false, error: MENSAGEM_FALHA.usado };
+    if (!registro.passwordHash) return { ok: false, error: `${MENSAGEM_FALHA.usado}${PEDIR_OUTRO}` };
     if (s.users.some((u) => u.email === registro.email)) {
       return { ok: false, error: 'Já existe uma conta com este e-mail. Entre para continuar.' };
     }

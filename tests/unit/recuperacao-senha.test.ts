@@ -90,7 +90,12 @@ describe('recuperação de senha por código', () => {
       if (!r.ok) expect(r.tentativasRestantes).toBe(CODIGO_MAX_TENTATIVAS - i);
     }
     const quinta = await redefinirSenhaComCodigo(e.verificacaoId, errado(e.codigo), SENHA_NOVA, DEV);
-    expect(quinta).toEqual({ ok: false, error: 'Muitas tentativas com este código. Peça um novo código.', tentativasRestantes: undefined });
+    expect(quinta).toEqual({
+      ok: false,
+      error: 'Muitas tentativas com este código. Você pode pedir um novo código a partir das 10:01.',
+      tentativasRestantes: undefined,
+      reenvioEmSegundos: 3601,
+    });
     const certo = await redefinirSenhaComCodigo(e.verificacaoId, e.codigo, SENHA_NOVA, DEV);
     expect(certo.ok).toBe(false);
     expect(verifyPassword(SENHA_ANTIGA, contaDaRita().passwordHash)).toBe(true);
@@ -98,8 +103,14 @@ describe('recuperação de senha por código', () => {
     vi.setSystemTime(mais(REENVIO_INTERVALO_MS));
     expect(await emitirCodigoRecuperacao(EMAIL, DEV)).toEqual({
       ok: false,
-      error: 'Muitas tentativas para este e-mail. Tente de novo em alguns minutos.',
+      error: 'Muitas tentativas para este e-mail. Você pode pedir um novo código a partir das 10:01.',
+      reenvioEmSegundos: 3541,
     });
+    // Na hora informada, o reenvio sai e o código novo troca a senha.
+    vi.setSystemTime(mais(3601 * 1000));
+    const novo = await reenviarCodigoRecuperacao(e.verificacaoId, DEV);
+    expect(novo.ok).toBe(true);
+    if (novo.ok) expect((await redefinirSenhaComCodigo(novo.verificacaoId, novo.codigoSimulado, SENHA_NOVA, DEV)).ok).toBe(true);
   });
 
   it('código expirado não troca a senha', async () => {

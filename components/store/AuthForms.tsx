@@ -24,6 +24,12 @@ function emGrupos(codigo: string): string {
   return codigo.replace(/^(\d{3})(\d+)$/, '$1 $2');
 }
 
+/** Contagem no botão: segundos no intervalo comum e minutos na espera depois de muitos erros. */
+function rotuloReenvio(segundos: number): string {
+  if (segundos <= 0) return 'Reenviar código';
+  return segundos <= 60 ? `Reenviar código em ${segundos} s` : `Reenviar código em ${Math.ceil(segundos / 60)} min`;
+}
+
 function IconeOlho({ riscado }: { riscado: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -442,7 +448,7 @@ export function RecoverForm({ next }: { next: string }) {
                 disabled={pending || segundosReenvio > 0}
                 onClick={() => acaoDoCodigo('reenviar')}
               >
-                {segundosReenvio > 0 ? `Reenviar código em ${segundosReenvio} s` : 'Reenviar código'}
+                {rotuloReenvio(segundosReenvio)}
               </button>
               <button type="button" className={styles.textoBotao} disabled={pending} onClick={() => acaoDoCodigo('corrigir')}>
                 Usar outro e-mail
@@ -733,7 +739,7 @@ export function RegisterForm({ next }: { next: string }) {
                 disabled={pending || segundosReenvio > 0}
                 onClick={() => acaoDaVerificacao('reenviar')}
               >
-                {segundosReenvio > 0 ? `Reenviar código em ${segundosReenvio} s` : 'Reenviar código'}
+                {rotuloReenvio(segundosReenvio)}
               </button>
               <button
                 type="button"
