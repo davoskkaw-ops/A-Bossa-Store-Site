@@ -831,8 +831,10 @@ textarea {
 }
 .site-footer__list a {
   display: inline-block;
+  max-width: 100%;
   padding: 3px 4px;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 .site-footer__list a:hover {
   text-decoration: underline;

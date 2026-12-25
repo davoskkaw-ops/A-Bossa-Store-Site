@@ -6,7 +6,7 @@ import type { Exchange, ModeloDeEmail, Order, StoreState, TextoDeEmail } from '@
 import { SITUACAO_PROTOCOLO, TIPO_PROTOCOLO } from '@/lib/domain/atendimento';
 import { formatBRL } from '@/lib/domain/money';
 import { EMAILS_EDITAVEIS, preencher, semLinhaDoValor, textosDeEmail } from '@/lib/domain/textos-email';
-import { EMAIL_CAFE, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
+import { EMAIL_CAFE, EMAIL_QUEBRA, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
 import { botaoDoEmail, fraseDoEmail } from './emails-pedido';
 
 type SituacaoComEmail = Extract<Exchange['status'], 'aprovada' | 'recusada' | 'concluida'>;
@@ -50,7 +50,7 @@ export function modeloEmailProtocolo(o: Order, t: Exchange, status: SituacaoComE
 
   const celula = `background-color:#f8f4eb;color:${EMAIL_CAFE};font-family:${EMAIL_SANS};font-size:15px;line-height:1.45;border-top:1px solid #d5c9ba;`;
   const filas = linhas
-    .map(([rotulo, valor]) => `<tr><td class="linha" align="left" valign="top" style="${celula}padding:12px 12px 12px 0;white-space:nowrap;">${rotulo}</td><td class="linha" align="right" valign="top" style="${celula}padding:12px 0;">${escaparHtml(valor)}</td></tr>\n`)
+    .map(([rotulo, valor]) => `<tr><td class="linha" align="left" valign="top" style="${celula}padding:12px 12px 12px 0;white-space:nowrap;">${rotulo}</td><td class="linha" align="right" valign="top" style="${celula}${EMAIL_QUEBRA}padding:12px 0;">${escaparHtml(valor)}</td></tr>\n`)
     .join('');
   const corpo = `<tr><td style="padding:28px 0 0;background-color:#f8f4eb;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td class="rotulo" align="center" bgcolor="#efe7d9" style="padding:16px 8px 0;background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;font-family:${EMAIL_SANS};font-size:15px;line-height:1.4;">Protocolo</td></tr>

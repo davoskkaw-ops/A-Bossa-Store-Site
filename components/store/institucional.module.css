@@ -5,6 +5,15 @@
   padding: clamp(28px, 4.4vw, 64px) var(--gutter) clamp(64px, 8vw, 120px);
 }
 
+/* Texto que a gestão escreve: uma palavra maior que a coluna quebra dentro dela. */
+.texto,
+.indice,
+.tituloPolitica,
+.perguntas {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 /* ------------------------------ Texto corrido ------------------------------ */
 
 .texto {

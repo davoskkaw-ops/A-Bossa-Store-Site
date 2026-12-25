@@ -637,6 +637,7 @@
   font-size: 15px;
   line-height: 1.45;
   color: var(--cafe);
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .autorizar input {
@@ -656,6 +657,7 @@
   font-size: 16px;
   line-height: 1.5;
   color: var(--cafe);
+  overflow-wrap: anywhere;
 }
 .avisoPedido strong {
   font-weight: 500;

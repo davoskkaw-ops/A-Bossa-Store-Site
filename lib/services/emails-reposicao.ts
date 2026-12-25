@@ -3,7 +3,7 @@ import { BRAND } from '@/lib/config/brand';
 import type { TextoDeEmail } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
 import { EMAILS_EDITAVEIS, preencher } from '@/lib/domain/textos-email';
-import { EMAIL_CAFE, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
+import { EMAIL_CAFE, EMAIL_QUEBRA, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
 import { botaoDoEmail, fraseDoEmail } from './emails-pedido';
 
 const POR_QUE_RECEBEU = 'Você recebeu este e-mail porque pediu este aviso na página da peça.';
@@ -21,7 +21,7 @@ const ESTILOS_AMPLOS = `  .peca { font-size: 48px !important; }
 `;
 
 const sobreLinho = (classe: string, espaco: string, letra: string, texto: string) =>
-  `<tr><td class="${classe}" align="center" bgcolor="#efe7d9" style="padding:${espaco};background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;${letra}">${escaparHtml(texto)}</td></tr>\n`;
+  `<tr><td class="${classe}" align="center" bgcolor="#efe7d9" style="padding:${espaco};background-color:#efe7d9;color:${EMAIL_CAFE};text-align:center;${EMAIL_QUEBRA}${letra}">${escaparHtml(texto)}</td></tr>\n`;
 
 export function modeloEmailReposicao(p: PecaQueVoltou, texto: TextoDeEmail = EMAILS_EDITAVEIS.reposicao.padrao): ModeloEmail {
   const valores = { peca: p.nome, opcao: p.opcao || 'única' };

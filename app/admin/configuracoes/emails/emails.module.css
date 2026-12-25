@@ -1,6 +1,7 @@
 /* Prévia dos e-mails: a mensagem no tamanho de um celular ou de um computador, ao lado da versão em texto simples. */
 .previa {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   scroll-margin-top: 16px;
 }
@@ -13,6 +14,7 @@
   line-height: 1.2;
   font-size: 22px;
   color: var(--cafe);
+  overflow-wrap: anywhere;
 }
 .versoes {
   display: flex;
