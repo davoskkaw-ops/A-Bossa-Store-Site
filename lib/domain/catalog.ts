@@ -43,7 +43,7 @@ export interface SearchableProduct {
   status?: string;
   /**
    * Público, novidade e cores, quando a peça os informa: quem busca "masculino", "novidades" ou "caramelo" acha as
-   * mesmas peças das listas e dos filtros.
+   * mesmas peças dos filtros.
    */
   department?: string;
   unisex?: boolean;
@@ -97,8 +97,8 @@ function coresDe(p: SearchableProduct): string[] {
 }
 
 /**
- * Palavras que dizem para quem é a peça e de que cor ela é. O público segue as listas da loja: peça unissex entra em
- * feminino e em masculino. "Novo" e "lançamentos" valem para o que está em Novidades.
+ * Palavras que dizem para quem é a peça e de que cor ela é. O público segue o filtro Público (matchesPublico): peça
+ * unissex entra em feminino e em masculino, também a de Complementos. "Novo" e "lançamentos" valem para o que está em Novidades.
  */
 function atributos(p: SearchableProduct): string[] {
   const lista: string[] = [];
