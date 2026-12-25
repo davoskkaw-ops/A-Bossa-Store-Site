@@ -5,7 +5,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SearchIcon } from '@/components/site/Icons';
-import { atalhoDaCategoria, atalhoDoTermo, atalhosProximos, type Atalho } from '@/components/site/busca-atalhos';
+import { atalhoDaCategoria, atalhoDoTermo, atalhosDeSecao, atalhosProximos, type Atalho } from '@/components/site/busca-atalhos';
 import s from '@/components/site/busca.module.css';
 import { CatalogPage } from '@/components/store/CatalogPage';
 import { GradeDePecas } from '@/components/store/GradeDePecas';
@@ -152,6 +152,8 @@ export default async function BuscaPage({
 
   // Parte do que foi digitado existe e parte não ("camisa de lino"): a grade aparece e a grafia certa fica à mão.
   const correcao = query.q ? correcaoDaBusca(products, query.q) : null;
+  // O termo cita uma seção ("masculino", "novidades"): além das peças achadas, o link da própria seção.
+  const secoes = query.q ? atalhosDeSecao(query.q) : [];
 
   return (
     <CatalogPage
@@ -162,14 +164,32 @@ export default async function BuscaPage({
       params={params}
       emptyExtra={semResultado}
       aviso={
-        correcao ? (
-          <p className={s.quisDizer}>
-            Você quis dizer{' '}
-            <Link href={atalhoDoTermo(correcao).href} className={s.discreto}>
-              {correcao}
-            </Link>
-            ?
-          </p>
+        correcao || secoes.length > 0 ? (
+          <>
+            {correcao ? (
+              <p className={s.quisDizer}>
+                Você quis dizer{' '}
+                <Link href={atalhoDoTermo(correcao).href} className={s.discreto}>
+                  {correcao}
+                </Link>
+                ?
+              </p>
+            ) : null}
+            {secoes.length > 0 ? (
+              <p className={s.quisDizer}>
+                {secoes.length === 1 ? 'Veja também a seção ' : 'Veja também as seções '}
+                {secoes.map((a, i) => (
+                  <span key={a.chave}>
+                    {i === 0 ? '' : i === secoes.length - 1 ? ' e ' : ', '}
+                    <Link href={a.href} className={s.discreto}>
+                      {a.rotulo}
+                    </Link>
+                  </span>
+                ))}
+                .
+              </p>
+            ) : null}
+          </>
         ) : null
       }
     />

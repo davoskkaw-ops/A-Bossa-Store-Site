@@ -16,7 +16,7 @@ import { formatBRL } from '@/lib/domain/money';
 import type { SnapshotProduct } from '@/lib/domain/snapshot';
 import { BarraPainel } from './BarraPainel';
 import { CloseIcon, SearchIcon } from './Icons';
-import { atalhoDaCategoria, atalhoDaMarca, atalhosProximos, type Atalho } from './busca-atalhos';
+import { type Atalho, atalhoDaCategoria, atalhoDaMarca, atalhosDeSecao, atalhosProximos } from './busca-atalhos';
 import s from './busca.module.css';
 
 /** Quadro da miniatura (largura / altura): quase quadrado, como o das miniaturas da sacola. */
@@ -82,16 +82,20 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
     return all.filter((c) => normalizeText(categoryLabel(c)).includes(q)).slice(0, 4);
   }, [catalog, query, hasQuery]);
 
-  // Termos próximos, sem repetir o que já aparece nos grupos de marcas e de categorias.
-  const proximos = useMemo(
-    () => (hasQuery ? atalhosProximos(catalog, query, [...categories, ...brands]) : []),
-    [catalog, query, hasQuery, categories, brands],
-  );
-
   // O catálogo chega junto com a página. Se não chegou, a busca não tem onde procurar: isso é falha de
   // carregamento, não "nenhum resultado".
   const falhou = catalog.length === 0;
   const noResults = hasQuery && !falhou && total === 0;
+
+  // Seção citada pelo termo ("masculino", "novidades"): com peças na lista, o link dela abre o grupo de categorias;
+  // sem nenhuma peça, ele vai para "Você quis dizer", junto dos termos próximos.
+  const secoes = useMemo(() => (hasQuery && !noResults ? atalhosDeSecao(query) : []), [query, hasQuery, noResults]);
+
+  // Termos próximos, sem repetir o que já aparece nos grupos de marcas e de categorias.
+  const proximos = useMemo(
+    () => (hasQuery ? atalhosProximos(catalog, query, [...secoes.map((a) => a.rotulo), ...categories, ...brands]) : []),
+    [catalog, query, hasQuery, secoes, categories, brands],
+  );
 
   useEffect(() => {
     const conferir = () => setSemRede(!navigator.onLine);
@@ -136,7 +140,7 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
   if (noResults) situacao = `Nenhum resultado para “${termo}”.`;
   else if (hasQuery && total > 0) situacao = `${total} ${total === 1 ? 'peça' : 'peças'} para “${termo}”`;
 
-  const temLateral = brands.length > 0 || categories.length > 0 || (proximos.length > 0 && !noResults);
+  const temLateral = brands.length > 0 || categories.length > 0 || secoes.length > 0 || (proximos.length > 0 && !noResults);
 
   return (
     <div className={s.painel} role="dialog" aria-modal="true" aria-label="Busca">
@@ -279,12 +283,12 @@ export function SearchPanel({ onClose }: { onClose: () => void }) {
                   </section>
                 ) : null}
 
-                {categories.length > 0 ? (
+                {categories.length > 0 || secoes.length > 0 ? (
                   <section aria-labelledby="busca-categorias">
                     <h2 id="busca-categorias" className={s.grupoTitulo}>
                       {hasQuery ? 'Categorias' : 'Sugestões'}
                     </h2>
-                    <Atalhos itens={categories.map(atalhoDaCategoria)} emLinha={!hasQuery} onClose={onClose} />
+                    <Atalhos itens={[...secoes, ...categories.map(atalhoDaCategoria)]} emLinha={!hasQuery} onClose={onClose} />
                   </section>
                 ) : null}
 

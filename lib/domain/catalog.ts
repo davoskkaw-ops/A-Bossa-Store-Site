@@ -41,6 +41,14 @@ export interface SearchableProduct {
   brand: string;
   tags: string[];
   status?: string;
+  /**
+   * Público, novidade e cores, quando a peça os informa: quem busca "masculino", "novidades" ou "caramelo" acha as
+   * mesmas peças das listas e dos filtros.
+   */
+  department?: string;
+  unisex?: boolean;
+  isNew?: boolean;
+  variants?: readonly { sku: string; color?: string }[];
 }
 
 export function availableCount(p: Pick<Product, 'variants'>): number {
@@ -83,16 +91,55 @@ function combina(procurada: string, doTexto: string): boolean {
   return procurada.length > 3 && procurada.endsWith('s') && doTexto.startsWith(procurada.slice(0, -1));
 }
 
-/** Quantas palavras da busca a peça tem e quanto elas pesam: no nome, no tipo (categoria e etiquetas) e na marca. */
+/** Cores das variações de uma peça, sem repetir. */
+function coresDe(p: SearchableProduct): string[] {
+  return Array.from(new Set((p.variants ?? []).map((v) => v.color).filter((c): c is string => !!c)));
+}
+
+/**
+ * Palavras que dizem para quem é a peça e de que cor ela é. O público segue as listas da loja: peça unissex entra em
+ * feminino e em masculino. "Novo" e "lançamentos" valem para o que está em Novidades.
+ */
+function atributos(p: SearchableProduct): string[] {
+  const lista: string[] = [];
+  if (p.unisex) lista.push('unissex');
+  if (p.unisex || p.department === 'feminino') lista.push('feminino');
+  if (p.unisex || p.department === 'masculino') lista.push('masculino');
+  if (p.department === 'complementos') lista.push('complementos');
+  if (p.isNew) lista.push('novidades', 'novo', 'lancamentos');
+  return [...lista, ...coresDe(p).flatMap(palavras)];
+}
+
+/** Sem plural e sem a vogal do gênero: "pretas", "preta" e "preto" são a mesma cor. */
+function radical(palavra: string): string {
+  return palavra.replace(/s$/, '').replace(/[ao]$/, '');
+}
+
+/**
+ * Público e cor concordam com a peça ("camisa masculina", "bolsa preta"): além do começo da palavra, vale a mesma
+ * palavra no outro gênero. Só para esses atributos; nome, tipo e marca seguem a regra de `combina`.
+ */
+function combinaAtributo(procurada: string, doTexto: string): boolean {
+  return combina(procurada, doTexto) || (procurada.length > 3 && radical(procurada) === radical(doTexto));
+}
+
+/**
+ * Quantas palavras da busca a peça tem e quanto elas pesam: no nome, no tipo (categoria e etiquetas) e na marca; a
+ * palavra que não está em nenhum deles ainda pode ser o público ou a cor da peça, com o menor peso.
+ */
 function pontuar(p: SearchableProduct, query: string): { casadas: number; pontos: number } {
   const nome = palavras(p.name);
   const tipo = [p.category, ...p.tags].flatMap(palavras);
   const marca = palavras(p.brand);
+  const doPublicoOuDaCor = atributos(p);
   let casadas = 0;
   let pontos = 0;
   for (const termo of new Set(palavrasDaBusca(query))) {
     const em = (lista: string[]) => lista.some((w) => combina(termo, w));
-    const daPalavra = (em(nome) ? 4 : 0) + (em(tipo) ? 3 : 0) + (em(marca) ? 2 : 0);
+    const base = (em(nome) ? 4 : 0) + (em(tipo) ? 3 : 0) + (em(marca) ? 2 : 0);
+    // Público e cor só entram para a palavra que não está no nome, no tipo nem na marca: a cor "Linho" não faz do
+    // blazer mais "linho" que a camisa de linho.
+    const daPalavra = base > 0 ? base : doPublicoOuDaCor.some((w) => combinaAtributo(termo, w)) ? 1 : 0;
     if (daPalavra > 0) casadas += 1;
     pontos += daPalavra;
   }
@@ -194,8 +241,11 @@ function parecidos(palavra: string, termos: string[]): string[] {
  */
 export function correcaoDaBusca(products: readonly SearchableProduct[], query: string): string | null {
   const pecas = naVitrine(products);
-  // Etiquetas e nomes vêm antes da categoria: guardam os acentos ("calça", não "calca").
-  const termos = pecas.flatMap((p) => [...p.tags, ...p.name.toLowerCase().split(/\s+/), p.category, p.brand]);
+  // Etiquetas e nomes vêm antes da categoria: guardam os acentos ("calça", não "calca"). As cores fecham a lista.
+  const termos = [
+    ...pecas.flatMap((p) => [...p.tags, ...p.name.toLowerCase().split(/\s+/), p.category, p.brand]),
+    ...pecas.flatMap((p) => coresDe(p).map((c) => c.toLowerCase())),
+  ];
   let corrigiu = false;
   const frase = query
     .trim()
@@ -219,6 +269,8 @@ export function suggestionsFor(products: readonly SearchableProduct[], query: st
   const pecas = naVitrine(products);
   const buscadas = palavras(query);
   const termos = Array.from(new Set([...pecas.map((p) => p.category), ...pecas.map((p) => p.brand), ...pecas.flatMap((p) => p.tags)]));
+  // Cor digitada com erro ("caramello") também tem conserto; cor certa já traz as peças e dispensa sugestão.
+  const cores = Array.from(new Set(pecas.flatMap(coresDe))).filter((c) => !termos.some((t) => normalizeText(t) === normalizeText(c)));
   const sugestoes: string[] = [];
 
   const frase = buscadas.length > 1 ? correcaoDaBusca(pecas, query) : null;
@@ -227,7 +279,7 @@ export function suggestionsFor(products: readonly SearchableProduct[], query: st
   for (const palavra of buscadas) {
     if (pecas.some((p) => searchScore(p, palavra) > 0)) {
       if (palavra.length >= 3) sugestoes.push(...termos.filter((t) => combina(palavra, normalizeText(t))));
-    } else sugestoes.push(...parecidos(palavra, termos));
+    } else sugestoes.push(...parecidos(palavra, [...termos, ...cores]));
   }
 
   // Quem busca pela marca já recebe o grupo de marcas: a categoria só ajuda quando o termo descreve a peça.
@@ -235,4 +287,16 @@ export function suggestionsFor(products: readonly SearchableProduct[], query: st
   if (buscadas.length > 0) sugestoes.push(...pecas.filter((p) => buscadas.every((w) => daPeca(p, w))).map((p) => p.category));
 
   return Array.from(new Set(sugestoes)).slice(0, 6);
+}
+
+/**
+ * Nomes de uma lista (as seções da loja, por exemplo) que a busca cita: pelo começo da palavra, a partir de três
+ * letras, no plural, no outro gênero ("masculina") ou com erro de digitação ("masculno").
+ */
+export function nomesCitados(query: string, nomes: readonly string[]): string[] {
+  const buscadas = palavras(query).filter((w) => w.length >= 3);
+  return nomes.filter((nome) => {
+    const n = normalizeText(nome);
+    return buscadas.some((w) => combinaAtributo(w, n) || parecidos(w, [n]).length > 0);
+  });
 }
