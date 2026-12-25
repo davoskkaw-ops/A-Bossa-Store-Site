@@ -7,11 +7,13 @@ import dynamic from 'next/dynamic';
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
+  type RefObject,
 } from 'react';
 import { useCart } from '@/components/cart/CartProvider';
 import { Foto, fotoInfo } from '@/components/ui/Foto';
@@ -20,6 +22,7 @@ import { fotoPrincipal } from '@/lib/domain/fotos';
 import { enquadramentoDaTela, pontoNoPalco, transformDoEnquadramento } from '@/lib/domain/framing';
 import type { Enquadramento } from '@/lib/data/types';
 import { swatchFor } from './labels';
+import { ordemDoPainel } from './look-ordem';
 import type { ReposicaoNoLook } from './look-reposicao';
 import {
   SELECAO_VAZIA,
@@ -123,6 +126,23 @@ function useEstreita(): boolean {
   return estreita;
 }
 
+/**
+ * O CSS deixa a ação junto da linha aberta (painel ao lado da foto) ou presa à base do painel. A resposta vem da posição
+ * calculada do próprio bloco, para o HTML seguir a tela sem repetir aqui as condições do CSS.
+ */
+function useAcaoJuntoDaLinha(acao: RefObject<HTMLDivElement | null>): boolean {
+  const [junto, setJunto] = useState(false);
+  useLayoutEffect(() => {
+    const conferir = () => {
+      if (acao.current) setJunto(window.getComputedStyle(acao.current).position === 'static');
+    };
+    conferir();
+    window.addEventListener('resize', conferir);
+    return () => window.removeEventListener('resize', conferir);
+  }, [acao]);
+  return junto;
+}
+
 function posicaoDe(d: number): 'centro' | 'esq' | 'dir' | 'fora-esq' | 'fora-dir' {
   if (d === 0) return 'centro';
   if (d === -1) return 'esq';
@@ -170,6 +190,7 @@ export function LookExplorer({ looks, reposicao, inicial }: { looks: LookView[];
   const palco = useRef<HTMLDivElement>(null);
   const trilho = useRef<HTMLDivElement>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
+  const acao = useRef<HTMLDivElement>(null);
   const marcas = useRef<Record<number, HTMLButtonElement | null>>({});
   const linhas = useRef<Record<number, HTMLDivElement | null>>({});
   const ultimaMarca = useRef<number | null>(null);
@@ -179,6 +200,7 @@ export function LookExplorer({ looks, reposicao, inicial }: { looks: LookView[];
   const linhaMostrada = useRef<number | null>(null);
   /** Variação de cada produto que este painel pôs na sacola (código do produto: código da variação). */
   const postas = useRef<Record<string, string>>({});
+  const acaoJuntoDaLinha = useAcaoJuntoDaLinha(acao);
 
   // A prévia leva direto ao look pedido. Uma âncora no endereço se perde quando a página chega em partes.
   useEffect(() => {
@@ -460,7 +482,7 @@ export function LookExplorer({ looks, reposicao, inicial }: { looks: LookView[];
   const abertaNoLook = look.hotspots.find((h) => h.n === emEdicao);
   // Só há uma opção esgotada aberta: no lugar de "Adicionar à sacola" vale o "Avisar quando voltar" da linha.
   const semCompra = incluidasNoLook.length === 0 && !!abertaNoLook && esgotamento(abertaNoLook.product, selDe(abertaNoLook)) !== null;
-  const ordemDaAcao = Math.max(0, look.hotspots.findIndex((h) => h.n === linhaDaAcao)) * 2 + 1;
+  const indiceDaAcao = Math.max(0, look.hotspots.findIndex((h) => h.n === linhaDaAcao));
 
   return (
     <section ref={secao} className={styles.look} aria-labelledby="titulo-looks" data-aberto={aberto ? 'true' : 'false'} id="looks">
@@ -596,231 +618,235 @@ export function LookExplorer({ looks, reposicao, inicial }: { looks: LookView[];
 
             <div className={styles.painelCorpo}>
               <div className={styles.painelLista}>
-                {look.hotspots.map((h, k) => {
-                  const p = h.product;
-                  const sel = selDe(h);
-                  const emLinha = emEdicao === h.n;
-                  const incluida = incluidas.includes(h.n);
-                  const esgotada = esgotamento(p, sel);
-                  const falta = esgotada ? missingChoice(p, sel) : null;
-                  const variante = findVariant(p, sel);
-                  const cores = colorsOf(p);
-                  const tamanhos = sizesOf(p, sel.color);
-                  const volumes = volumesOf(p);
-                  const corPadrao = corInicial(h);
-                  const fotoDaCor = sel.color && sel.color !== corPadrao ? fotoPrincipal(p.images, sel.color) : undefined;
-                  const foto = fotoDaCor?.src ?? h.thumb ?? fotoPrincipal(p.images, sel.color)?.src;
-                  const recorte = fotoDaCor ? !!fotoDaCor.recorte : !h.thumb && !!fotoInfo(foto)?.alfa;
-                  const resumo = [sel.color, sel.size, sel.volume].filter(Boolean).join(' · ');
-                  const rotulo = `${h.n}. ${p.name}`;
-                  const outra = outraNaSacola(h);
-                  const varianteNaSacola = outra
-                    ? p.variants.find((v) => v.sku === outra.variantId)
-                    : naSacola(h)
-                      ? findVariant(p, sel)
-                      : undefined;
-                  return (
-                    <div
-                      key={h.n}
-                      ref={(el) => {
-                        linhas.current[h.n] = el;
-                      }}
-                      className={styles.linha}
-                      role="group"
-                      tabIndex={-1}
-                      aria-label={`${h.n}, ${p.name}`}
-                      data-edicao={emLinha ? 'true' : 'false'}
-                      data-primeira={k === 0 ? 'true' : 'false'}
-                      style={{ order: k * 2 }}
-                    >
-                      <span className={`${styles.linhaFoto} ${recorte ? styles.linhaFotoRecorte : ''}`}>
-                        {foto ? <Foto src={foto} alt="" sizes="(min-width: 900px) 150px, 27vw" /> : null}
-                      </span>
-
-                      <div className={styles.linhaCorpo}>
-                        {!emLinha ? (
-                          <button type="button" className={styles.linhaNome} onClick={() => editar(h.n, 'nome')}>
-                            {rotulo}
-                          </button>
-                        ) : (
-                          <p className={styles.linhaNome}>{rotulo}</p>
-                        )}
-                        <p className={styles.linhaPreco}>{formatBRL(p.priceCents)}</p>
-
-                        {esgotada ? (
-                          <p className={styles.linhaAviso}>
-                            {esgotada === 'peca'
-                              ? 'Esgotado'
-                              : esgotada === 'cor'
-                                ? `Esgotado na cor ${sel.color}`
-                                : sel.size
-                                  ? `Tamanho ${sel.size} esgotado`
-                                  : `Volume ${sel.volume} esgotado`}
-                          </p>
-                        ) : null}
-
-                        {!emLinha && incluida && resumo ? <p className={styles.linhaResumo}>{resumo}</p> : null}
-
-                        {varianteNaSacola ? (
-                          <p className={styles.linhaResumo}>
-                            Na sacola{outra ? `: ${diferencaDaVariante(varianteNaSacola, sel)}` : ''} ·{' '}
-                            <button
-                              type="button"
-                              className={styles.textoBotao}
-                              aria-label={`Retirar ${p.name} da sacola`}
-                              onClick={() => retirarDaSacola(h, varianteNaSacola.sku)}
-                            >
-                              Retirar
-                            </button>
-                          </p>
-                        ) : null}
-                      </div>
-
-                      {emLinha ? (
-                        <div className={styles.linhaOpcoes}>
-                            {cores.length > 1 ? (
-                              <fieldset className={`${styles.opcoes} ${styles.opcoesCor}`}>
-                                <legend className={styles.opcoesRotulo}>Cor · {sel.color}</legend>
-                                <div className={styles.cores}>
-                                  {cores.map((c) => (
-                                    <button
-                                      key={c}
-                                      type="button"
-                                      className={styles.cor}
-                                      aria-pressed={sel.color === c}
-                                      aria-label={`Cor ${c}`}
-                                      onClick={() => {
-                                        const r = selectionAfterColorChange(p, sel, c);
-                                        escolher(h, selecaoComOpcoesUnicas(p, r.selection), r.notice);
-                                      }}
-                                    >
-                                      <span className={styles.corPonto} style={{ background: swatchFor(c) }} aria-hidden="true" />
-                                    </button>
-                                  ))}
-                                </div>
-                              </fieldset>
-                            ) : cores.length === 1 ? (
-                              <p className={styles.linhaResumo}>Cor · {cores[0]}</p>
-                            ) : null}
-
-                            {tamanhos.length > 1 ? (
-                              <fieldset className={styles.opcoes}>
-                                <legend className="sr-only">Tamanho de {p.name}</legend>
-                                <div className={styles.tamanhos}>
-                                  {tamanhos.map((t) => {
-                                    const v = findVariant(p, { ...sel, size: t });
-                                    const fora = !v || v.available <= 0;
-                                    return (
-                                      <button
-                                        key={t}
-                                        type="button"
-                                        className={styles.tamanho}
-                                        aria-pressed={sel.size === t}
-                                        disabled={!v}
-                                        data-esgotado={v && fora ? '' : undefined}
-                                        aria-label={fora ? `Tamanho ${t}, esgotado` : `Tamanho ${t}`}
-                                        onClick={() => escolher(h, { ...sel, size: t })}
-                                      >
-                                        {t}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </fieldset>
-                            ) : tamanhos.length === 1 ? (
-                              <p className={styles.linhaResumo}>Tamanho · {tamanhos[0]}</p>
-                            ) : null}
-
-                            {volumes.length > 1 ? (
-                              <fieldset className={styles.opcoes}>
-                                <legend className="sr-only">Volume de {p.name}</legend>
-                                <div className={styles.tamanhos}>
-                                  {volumes.map((vol) => {
-                                    const v = findVariant(p, { ...sel, volume: vol });
-                                    const fora = !v || v.available <= 0;
-                                    return (
-                                      <button
-                                        key={vol}
-                                        type="button"
-                                        className={styles.tamanho}
-                                        aria-pressed={sel.volume === vol}
-                                        disabled={!v}
-                                        data-esgotado={v && fora ? '' : undefined}
-                                        aria-label={fora ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
-                                        onClick={() => escolher(h, { ...sel, volume: vol })}
-                                      >
-                                        {vol}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </fieldset>
-                            ) : volumes.length === 1 ? (
-                              <p className={styles.linhaResumo}>Volume · {volumes[0]}</p>
-                            ) : null}
-
-                            {esgotada && (variante || falta) ? (
-                              <AvisoReposicao
-                                productId={p.id}
-                                sku={falta ? undefined : variante?.sku}
-                                opcao={[sel.color, sel.size && `tamanho ${sel.size}`, sel.volume].filter(Boolean).join(', ')}
-                                faltaEscolher={falta ? ESCOLHA[falta] : undefined}
-                                email={emailDoAviso}
-                                onEmail={setEmailDoAviso}
-                                pedidoPara={variante ? pedidos[variante.sku] : undefined}
-                                onPedido={(sku, para) => setPedidos((atual) => ({ ...atual, [sku]: para }))}
-                                onFaltaEscolha={() => falta && pedirEscolhaDoAviso(h, falta)}
-                                textos={reposicao.textos}
-                                envioConfigurado={reposicao.envioConfigurado}
-                              />
-                            ) : null}
-                        </div>
-                      ) : null}
-
-                      <button
-                        type="button"
-                        className={styles.linhaSinal}
-                        aria-pressed={incluida}
-                        aria-label={incluida ? `Retirar ${p.name} da seleção` : `Incluir ${p.name}`}
-                        disabled={esgotada !== null}
-                        onClick={() => alternarInclusao(h.n)}
+                {ordemDoPainel(
+                  look.hotspots.map((h, k) => {
+                    const p = h.product;
+                    const sel = selDe(h);
+                    const emLinha = emEdicao === h.n;
+                    const incluida = incluidas.includes(h.n);
+                    const esgotada = esgotamento(p, sel);
+                    const falta = esgotada ? missingChoice(p, sel) : null;
+                    const variante = findVariant(p, sel);
+                    const cores = colorsOf(p);
+                    const tamanhos = sizesOf(p, sel.color);
+                    const volumes = volumesOf(p);
+                    const corPadrao = corInicial(h);
+                    const fotoDaCor = sel.color && sel.color !== corPadrao ? fotoPrincipal(p.images, sel.color) : undefined;
+                    const foto = fotoDaCor?.src ?? h.thumb ?? fotoPrincipal(p.images, sel.color)?.src;
+                    const recorte = fotoDaCor ? !!fotoDaCor.recorte : !h.thumb && !!fotoInfo(foto)?.alfa;
+                    const resumo = [sel.color, sel.size, sel.volume].filter(Boolean).join(' · ');
+                    const rotulo = `${h.n}. ${p.name}`;
+                    const outra = outraNaSacola(h);
+                    const varianteNaSacola = outra
+                      ? p.variants.find((v) => v.sku === outra.variantId)
+                      : naSacola(h)
+                        ? findVariant(p, sel)
+                        : undefined;
+                    return (
+                      <div
+                        key={h.n}
+                        ref={(el) => {
+                          linhas.current[h.n] = el;
+                        }}
+                        className={styles.linha}
+                        role="group"
+                        tabIndex={-1}
+                        aria-label={`${h.n}, ${p.name}`}
+                        data-edicao={emLinha ? 'true' : 'false'}
+                        data-primeira={k === 0 ? 'true' : 'false'}
+                        style={{ order: k * 2 }}
                       >
-                        <span className={styles.sinalCaixa}>{incluida ? <IconeCerto /> : <IconeMais />}</span>
-                      </button>
-                    </div>
-                  );
-                })}
-
-                <div
-                  className={styles.acao}
-                  style={{ ['--ordem' as string]: ordemDaAcao } as CSSProperties}
-                  hidden={semCompra && !aviso}
-                >
-                  {mostrarTotal ? (
-                    <p className={styles.total}>
-                      <span>
-                        Total · {incluidasNoLook.length} {incluidasNoLook.length === 1 ? 'peça' : 'peças'}
-                      </span>
-                      <strong>{formatBRL(total)}</strong>
-                    </p>
-                  ) : null}
-                  {semCompra ? null : tudoNaSacola ? (
-                    <button type="button" className={`${styles.botao} ${styles.botaoClaro}`} onClick={openDrawer}>
-                      Ver sacola
-                    </button>
-                  ) : (
-                    <button type="button" className={styles.botao} onClick={adicionar}>
-                      Adicionar à sacola
-                    </button>
-                  )}
-                  <p
-                    className={`${styles.aviso} ${aviso?.tom === 'erro' ? styles.avisoErro : ''}`}
-                    role={aviso?.tom === 'erro' ? 'alert' : 'status'}
-                    hidden={!aviso}
+                        <span className={`${styles.linhaFoto} ${recorte ? styles.linhaFotoRecorte : ''}`}>
+                          {foto ? <Foto src={foto} alt="" sizes="(min-width: 900px) 150px, 27vw" /> : null}
+                        </span>
+  
+                        <div className={styles.linhaCorpo}>
+                          {!emLinha ? (
+                            <button type="button" className={styles.linhaNome} onClick={() => editar(h.n, 'nome')}>
+                              {rotulo}
+                            </button>
+                          ) : (
+                            <p className={styles.linhaNome}>{rotulo}</p>
+                          )}
+                          <p className={styles.linhaPreco}>{formatBRL(p.priceCents)}</p>
+  
+                          {esgotada ? (
+                            <p className={styles.linhaAviso}>
+                              {esgotada === 'peca'
+                                ? 'Esgotado'
+                                : esgotada === 'cor'
+                                  ? `Esgotado na cor ${sel.color}`
+                                  : sel.size
+                                    ? `Tamanho ${sel.size} esgotado`
+                                    : `Volume ${sel.volume} esgotado`}
+                            </p>
+                          ) : null}
+  
+                          {!emLinha && incluida && resumo ? <p className={styles.linhaResumo}>{resumo}</p> : null}
+  
+                          {varianteNaSacola ? (
+                            <p className={styles.linhaResumo}>
+                              Na sacola{outra ? `: ${diferencaDaVariante(varianteNaSacola, sel)}` : ''} ·{' '}
+                              <button
+                                type="button"
+                                className={styles.textoBotao}
+                                aria-label={`Retirar ${p.name} da sacola`}
+                                onClick={() => retirarDaSacola(h, varianteNaSacola.sku)}
+                              >
+                                Retirar
+                              </button>
+                            </p>
+                          ) : null}
+                        </div>
+  
+                        {emLinha ? (
+                          <div className={styles.linhaOpcoes}>
+                              {cores.length > 1 ? (
+                                <fieldset className={`${styles.opcoes} ${styles.opcoesCor}`}>
+                                  <legend className={styles.opcoesRotulo}>Cor · {sel.color}</legend>
+                                  <div className={styles.cores}>
+                                    {cores.map((c) => (
+                                      <button
+                                        key={c}
+                                        type="button"
+                                        className={styles.cor}
+                                        aria-pressed={sel.color === c}
+                                        aria-label={`Cor ${c}`}
+                                        onClick={() => {
+                                          const r = selectionAfterColorChange(p, sel, c);
+                                          escolher(h, selecaoComOpcoesUnicas(p, r.selection), r.notice);
+                                        }}
+                                      >
+                                        <span className={styles.corPonto} style={{ background: swatchFor(c) }} aria-hidden="true" />
+                                      </button>
+                                    ))}
+                                  </div>
+                                </fieldset>
+                              ) : cores.length === 1 ? (
+                                <p className={styles.linhaResumo}>Cor · {cores[0]}</p>
+                              ) : null}
+  
+                              {tamanhos.length > 1 ? (
+                                <fieldset className={styles.opcoes}>
+                                  <legend className="sr-only">Tamanho de {p.name}</legend>
+                                  <div className={styles.tamanhos}>
+                                    {tamanhos.map((t) => {
+                                      const v = findVariant(p, { ...sel, size: t });
+                                      const fora = !v || v.available <= 0;
+                                      return (
+                                        <button
+                                          key={t}
+                                          type="button"
+                                          className={styles.tamanho}
+                                          aria-pressed={sel.size === t}
+                                          disabled={!v}
+                                          data-esgotado={v && fora ? '' : undefined}
+                                          aria-label={fora ? `Tamanho ${t}, esgotado` : `Tamanho ${t}`}
+                                          onClick={() => escolher(h, { ...sel, size: t })}
+                                        >
+                                          {t}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </fieldset>
+                              ) : tamanhos.length === 1 ? (
+                                <p className={styles.linhaResumo}>Tamanho · {tamanhos[0]}</p>
+                              ) : null}
+  
+                              {volumes.length > 1 ? (
+                                <fieldset className={styles.opcoes}>
+                                  <legend className="sr-only">Volume de {p.name}</legend>
+                                  <div className={styles.tamanhos}>
+                                    {volumes.map((vol) => {
+                                      const v = findVariant(p, { ...sel, volume: vol });
+                                      const fora = !v || v.available <= 0;
+                                      return (
+                                        <button
+                                          key={vol}
+                                          type="button"
+                                          className={styles.tamanho}
+                                          aria-pressed={sel.volume === vol}
+                                          disabled={!v}
+                                          data-esgotado={v && fora ? '' : undefined}
+                                          aria-label={fora ? `Volume ${vol}, esgotado` : `Volume ${vol}`}
+                                          onClick={() => escolher(h, { ...sel, volume: vol })}
+                                        >
+                                          {vol}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </fieldset>
+                              ) : volumes.length === 1 ? (
+                                <p className={styles.linhaResumo}>Volume · {volumes[0]}</p>
+                              ) : null}
+  
+                              {esgotada && (variante || falta) ? (
+                                <AvisoReposicao
+                                  productId={p.id}
+                                  sku={falta ? undefined : variante?.sku}
+                                  opcao={[sel.color, sel.size && `tamanho ${sel.size}`, sel.volume].filter(Boolean).join(', ')}
+                                  faltaEscolher={falta ? ESCOLHA[falta] : undefined}
+                                  email={emailDoAviso}
+                                  onEmail={setEmailDoAviso}
+                                  pedidoPara={variante ? pedidos[variante.sku] : undefined}
+                                  onPedido={(sku, para) => setPedidos((atual) => ({ ...atual, [sku]: para }))}
+                                  onFaltaEscolha={() => falta && pedirEscolhaDoAviso(h, falta)}
+                                  textos={reposicao.textos}
+                                  envioConfigurado={reposicao.envioConfigurado}
+                                />
+                              ) : null}
+                          </div>
+                        ) : null}
+  
+                        <button
+                          type="button"
+                          className={styles.linhaSinal}
+                          aria-pressed={incluida}
+                          aria-label={incluida ? `Retirar ${p.name} da seleção` : `Incluir ${p.name}`}
+                          disabled={esgotada !== null}
+                          onClick={() => alternarInclusao(h.n)}
+                        >
+                          <span className={styles.sinalCaixa}>{incluida ? <IconeCerto /> : <IconeMais />}</span>
+                        </button>
+                      </div>
+                    );
+                  }),
+                  <div
+                    key="acao"
+                    ref={acao}
+                    className={styles.acao}
+                    style={{ ['--ordem' as string]: indiceDaAcao * 2 + 1 } as CSSProperties}
+                    hidden={semCompra && !aviso}
                   >
-                    {aviso?.texto}
-                  </p>
-                </div>
+                    {mostrarTotal ? (
+                      <p className={styles.total}>
+                        <span>
+                          Total · {incluidasNoLook.length} {incluidasNoLook.length === 1 ? 'peça' : 'peças'}
+                        </span>
+                        <strong>{formatBRL(total)}</strong>
+                      </p>
+                    ) : null}
+                    {semCompra ? null : tudoNaSacola ? (
+                      <button type="button" className={`${styles.botao} ${styles.botaoClaro}`} onClick={openDrawer}>
+                        Ver sacola
+                      </button>
+                    ) : (
+                      <button type="button" className={styles.botao} onClick={adicionar}>
+                        Adicionar à sacola
+                      </button>
+                    )}
+                    <p
+                      className={`${styles.aviso} ${aviso?.tom === 'erro' ? styles.avisoErro : ''}`}
+                      role={aviso?.tom === 'erro' ? 'alert' : 'status'}
+                      hidden={!aviso}
+                    >
+                      {aviso?.texto}
+                    </p>
+                  </div>,
+                  acaoJuntoDaLinha ? indiceDaAcao : null,
+                )}
               </div>
             </div>
           </div>

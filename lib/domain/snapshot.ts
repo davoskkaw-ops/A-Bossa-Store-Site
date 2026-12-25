@@ -8,6 +8,8 @@ export interface SnapshotVariant {
   sku: string;
   label: string;
   available: number;
+  /** Cor da variação, para a busca achar a peça pela cor. */
+  color?: string;
 }
 
 export interface SnapshotProduct {
@@ -25,6 +27,8 @@ export interface SnapshotProduct {
   category: string;
   department: Department;
   unisex: boolean;
+  /** Está em Novidades: a busca por "novidades" acha a peça. */
+  isNew?: boolean;
   variants: SnapshotVariant[];
 }
 
@@ -56,6 +60,7 @@ export function toSnapshot(p: Product): SnapshotProduct {
     category: p.category,
     department: p.department,
     unisex: p.unisex,
-    variants: p.variants.map((v) => ({ sku: v.sku, label: variantLabel(v), available: availableOf(v) })),
+    isNew: p.isNew,
+    variants: p.variants.map((v) => ({ sku: v.sku, label: variantLabel(v), available: availableOf(v), color: v.color })),
   };
 }
