@@ -1,5 +1,6 @@
 // Limites por endereço IP e por conta aplicados ao estado, e os alertas de acesso que a gestão vê.
-import { createHmac } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
+import { enderecoValido } from '@/lib/auth/endereco';
 import { resolveAuthSecret } from '@/lib/auth/session-token';
 import type { AccessAttempt, AuditEntry, StoreState } from '@/lib/data/types';
 import {
@@ -14,12 +15,13 @@ import {
 } from '@/lib/domain/limite-de-acesso';
 import { normalizeEmail } from '@/lib/domain/validation';
 import { horaDepoisDe, quandoPedirCodigo } from '@/lib/domain/verificacao-email';
+import { falha, ok, type Resultado } from './fulfillment';
 
 const DIAS_DE_ALERTA = 7;
 
-const BLOQUEIO: Record<AccessAttempt['kind'], (ip: string) => string> = {
-  entrada: (ip) => `Entrada bloqueada para o endereço ${ip}: ${LIMITES.entrada.maximo} tentativas sem sucesso em 15 minutos.`,
-  codigo: (ip) => `Pedidos de código bloqueados para o endereço ${ip}: ${LIMITES.codigo.maximo} pedidos em 1 hora.`,
+const BLOQUEIO: Record<AccessAttempt['kind'], (endereco: string) => string> = {
+  entrada: (endereco) => `Entrada bloqueada para ${endereco}: ${LIMITES.entrada.maximo} tentativas sem sucesso em 15 minutos.`,
+  codigo: (endereco) => `Pedidos de código bloqueados para ${endereco}: ${LIMITES.codigo.maximo} pedidos em 1 hora.`,
 };
 
 export function recusaPorLimite(s: StoreState, ip: string, kind: AccessAttempt['kind'], agora: Date): { error: string; segundos: number } | null {
@@ -37,7 +39,7 @@ export function recusaPorLimite(s: StoreState, ip: string, kind: AccessAttempt['
 export function registrarTentativa(s: StoreState, ip: string, kind: AccessAttempt['kind'], agora: Date): void {
   s.accessAttempts = acrescentar(s.accessAttempts ?? [], ip, kind, agora);
   if (segundosDeEspera(s.accessAttempts, ip, kind, agora) <= 0) return;
-  const text = BLOQUEIO[kind](ip);
+  const text = BLOQUEIO[kind](enderecoValido(ip) ? `o endereço ${ip}` : 'endereço não informado');
   const jaAvisado = s.audit.some((a) => a.text === text && agora.getTime() - Date.parse(a.at) <= LIMITES[kind].janelaMs);
   if (!jaAvisado) alertarAcesso(s, 'sistema', text, agora);
 }
@@ -104,13 +106,39 @@ export function comLimiteDeEntrada<T extends { ok: true } | { ok: false; tentati
   return r;
 }
 
-/** Alerta de acesso: fica na auditoria e aparece em Avisos. */
+/** Alerta de acesso: fica na auditoria e aparece em Avisos até a gestão marcar como visto. */
 export function alertarAcesso(s: StoreState, actor: string, text: string, agora: Date): void {
-  s.audit.push({ at: agora.toISOString(), actor, area: 'acesso', text });
+  s.audit.push({ at: agora.toISOString(), actor, area: 'acesso', text, id: randomUUID() });
 }
 
-/** Alertas de acesso dos últimos sete dias, do mais novo para o mais antigo. */
+/** Alertas de acesso dos últimos sete dias ainda não vistos, do mais novo para o mais antigo. */
 export function alertasDeAcesso(s: StoreState, agora: Date): AuditEntry[] {
   const desde = agora.getTime() - DIAS_DE_ALERTA * 86_400_000;
-  return s.audit.filter((a) => a.area === 'acesso' && Date.parse(a.at) >= desde).reverse();
+  return s.audit.filter((a) => a.area === 'acesso' && !a.seen && Date.parse(a.at) >= desde).reverse();
+}
+
+/** Tira o alerta da contagem. O registro continua na auditoria, com quem viu e quando. */
+export function marcarAlertaVisto(s: StoreState, gestor: string, id: string, agora: Date): Resultado {
+  const alerta = s.audit.find((a) => a.area === 'acesso' && a.id === id);
+  if (!alerta) return falha('Alerta não encontrado. Atualize a página.');
+  if (alerta.seen) return falha(`Este alerta já foi marcado como visto por ${alerta.seen.by}.`);
+  alerta.seen = { at: agora.toISOString(), by: gestor };
+  s.audit.push({ at: agora.toISOString(), actor: gestor, area: 'conta', text: `Alerta de acesso marcado como visto: ${alerta.text}` });
+  return ok('Alerta marcado como visto.');
+}
+
+/** Marca todos até `ate`, o horário do mais novo na tela: o que chegou depois ninguém viu ainda. */
+export function marcarAlertasVistos(s: StoreState, gestor: string, ate: string, agora: Date): Resultado {
+  const limite = Date.parse(ate);
+  const alertas = alertasDeAcesso(s, agora).filter((a) => Date.parse(a.at) <= limite);
+  if (alertas.length === 0) return falha('Estes alertas já foram marcados como vistos. Atualize a página.');
+  for (const a of alertas) a.seen = { at: agora.toISOString(), by: gestor };
+  const um = alertas.length === 1;
+  s.audit.push({
+    at: agora.toISOString(),
+    actor: gestor,
+    area: 'conta',
+    text: um ? `Alerta de acesso marcado como visto: ${alertas[0].text}` : `${alertas.length} alertas de acesso marcados como vistos.`,
+  });
+  return ok(um ? 'Alerta marcado como visto.' : `${alertas.length} alertas marcados como vistos.`);
 }

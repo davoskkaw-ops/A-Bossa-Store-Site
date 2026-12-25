@@ -1,8 +1,10 @@
 import { exigirGestao } from '@/components/admin/access';
+import { AlertasDeAcesso } from '@/components/admin/AlertasDeAcesso';
 import { PendenciasDosLinks } from '@/components/admin/PendenciasDosLinks';
-import { LinhaResolver, PageHead } from '@/components/admin/ui';
+import { LinhaResolver, PageHead, Paginacao } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
 import { read } from '@/lib/data/repository';
+import { paginar } from '@/lib/domain/paginacao';
 import { pendenciasDosLinks } from '@/lib/domain/textos';
 import { contagensParaResolver } from '@/lib/services/admin-catalog';
 import { verbasAguardando } from '@/lib/services/campaigns';
@@ -12,8 +14,9 @@ import styles from '../admin.module.css';
 
 export const metadata = { title: 'Avisos' };
 
-export default async function Avisos() {
+export default async function Avisos({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   await exigirGestao();
+  const { pagina } = await searchParams;
   const d = await read((s) => {
     const alertas = s.audit.filter((a) => a.area === 'integracoes');
     const para = contagensParaResolver(s);
@@ -27,6 +30,7 @@ export default async function Avisos() {
       ultimos: alertas.slice(-5).reverse().map((a) => ({ at: a.at, text: a.text })),
     };
   });
+  const acesso = paginar(d.acesso, Number(pagina), 10);
   return (
     <>
       <PageHead titulo="Avisos" />
@@ -47,13 +51,10 @@ export default async function Avisos() {
       <section aria-labelledby="avisos-acesso" className={styles.secao}>
         <h2 id="avisos-acesso">Acesso</h2>
         <ul className={styles.resolver}>
-          <LinhaResolver numero={d.acesso.length} unidade="alertas" texto="Alertas de acesso nos últimos sete dias" apoio="Bloqueios por excesso de tentativas, códigos errados e mudanças no acesso da equipe." />
+          <LinhaResolver numero={d.acesso.length} unidade="alertas" texto="Alertas de acesso ainda não vistos" apoio="Dos últimos sete dias: bloqueios por excesso de tentativas, senhas e códigos errados e mudanças no acesso da equipe." />
         </ul>
-        {d.acesso.length > 0 ? (
-          <ol className={styles.history} aria-label="Últimos alertas de acesso">
-            {d.acesso.slice(0, 5).map((a, i) => <li key={`${a.at}-${i}`}><time dateTime={a.at}>{dataHora(a.at)}, {a.actor}</time>{a.text}</li>)}
-          </ol>
-        ) : null}
+        <AlertasDeAcesso alertas={acesso.itens} total={acesso.total} ate={d.acesso[0]?.at} />
+        <Paginacao base="/admin/avisos" pagina={acesso.pagina} paginas={acesso.paginas} query={{}} />
       </section>
       <section aria-labelledby="avisos-campanhas" className={styles.secao}>
         <h2 id="avisos-campanhas">Campanhas</h2>

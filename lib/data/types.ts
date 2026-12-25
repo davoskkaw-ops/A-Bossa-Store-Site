@@ -876,6 +876,10 @@ export interface AuditEntry {
   actor: string;
   area: 'pedidos' | 'estoque' | 'produtos' | 'vitrine' | 'conteudo' | 'campanhas' | 'conta' | 'config' | 'integracoes' | 'acesso';
   text: string;
+  /** Só nos alertas de acesso: identifica o alerta para a gestão marcar como visto. */
+  id?: string;
+  /** Alerta de acesso já visto: quem marcou e quando. */
+  seen?: { at: string; by: string };
 }
 
 /** Estado completo do armazenamento de demonstração. */

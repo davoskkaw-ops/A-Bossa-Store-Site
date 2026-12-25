@@ -20,7 +20,7 @@ import {
   type FalhaDeAcesso,
 } from '@/lib/services/acesso';
 import type { Resultado } from '@/lib/services/fulfillment';
-import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
+import { comLimiteDeEntrada, marcarAlertasVistos, marcarAlertaVisto } from '@/lib/services/limite-de-acesso';
 
 export interface VerificacaoState {
   error?: string;
@@ -77,4 +77,20 @@ export async function encerrarSessoesDaContaAction(userId: string): Promise<Resu
 
 export async function redefinirVerificacaoAction(userId: string): Promise<Resultado> {
   return pelaGestao(redefinirVerificacao, userId);
+}
+
+async function verAlertas(marcar: typeof marcarAlertaVisto, qual: string): Promise<Resultado> {
+  const gestor = await requireRole(['gestao'], '/admin/avisos');
+  const r = await write((s) => marcar(s, gestor.name, String(qual), new Date()));
+  if (r.ok) revalidatePath('/admin', 'layout');
+  return r;
+}
+
+export async function marcarAlertaVistoAction(id: string): Promise<Resultado> {
+  return verAlertas(marcarAlertaVisto, id);
+}
+
+/** `ate`: horário do alerta mais novo que estava na tela. */
+export async function marcarAlertasVistosAction(ate: string): Promise<Resultado> {
+  return verAlertas(marcarAlertasVistos, ate);
 }
