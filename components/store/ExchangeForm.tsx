@@ -4,7 +4,7 @@
 // vêm calculados do servidor, que confere tudo de novo ao receber.
 import { useEffect, useRef, useState } from 'react';
 import { solicitarTrocaAction } from '@/app/actions/conta';
-import { TIPO_PROTOCOLO, type TipoDeProtocolo } from '@/lib/domain/atendimento';
+import { MESMA_OPCAO, TIPO_PROTOCOLO, type TipoDeProtocolo } from '@/lib/domain/atendimento';
 import { formatBRL } from '@/lib/domain/money';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { focoDaMiniatura, PROPORCAO_MINIATURA } from '@/components/cart/miniatura';
@@ -20,6 +20,8 @@ export interface ItemTrocavel {
   devolucaoCents: number[];
   /** Cor e tamanho comprados, para distinguir duas variações da mesma peça. */
   opcoes?: string;
+  /** Cores e tamanhos da peça, para dizer qual quer na troca. */
+  variacoes: { sku: string; rotulo: string; esgotada: boolean }[];
   /** Fotografia da peça na cor comprada (caminho-base). */
   src?: string;
 }
@@ -29,6 +31,7 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
   const [tipo, setTipo] = useState<TipoDeProtocolo>('troca');
   const [sku, setSku] = useState(itens[0]?.sku ?? '');
   const [qty, setQty] = useState('1');
+  const [quer, setQuer] = useState('');
   const [motivo, setMotivo] = useState('');
   const item = itens.find((i) => i.sku === sku) ?? itens[0];
   const valor = item?.devolucaoCents[Number(qty) - 1];
@@ -40,6 +43,7 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
   useEffect(() => {
     if (!state.ok) return;
     setMotivo('');
+    setQuer('');
     setQty('1');
     if (anexo.current) anexo.current.value = '';
     // Era a última peça: o formulário deu lugar à resposta, e é para ela que a pessoa vai.
@@ -95,6 +99,7 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
             value={item?.sku ?? ''}
             onChange={(e) => {
               setSku(e.target.value);
+              setQuer('');
               setQty('1');
             }}
             error={state.errors?.sku ?? state.errors?.pedido}
@@ -119,6 +124,29 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
             onChange={(e) => setQty(e.target.value)}
             error={state.errors?.qty}
           />
+          {tipo === 'troca' && item ? (
+            <SelectField
+              id="troca-quer"
+              name="quer"
+              label="Quero receber"
+              hint="A mesma peça, em outra cor ou tamanho."
+              value={quer}
+              onChange={(e) => setQuer(e.target.value)}
+              error={state.errors?.quer}
+              required
+            >
+              <option value="">Escolha a opção</option>
+              {item.variacoes
+                .filter((v) => v.sku !== item.sku)
+                .map((v) => (
+                  <option key={v.sku} value={v.sku} disabled={v.esgotada}>
+                    {v.rotulo}
+                    {v.esgotada ? ', esgotada' : ''}
+                  </option>
+                ))}
+              <option value={item.sku}>{MESMA_OPCAO}</option>
+            </SelectField>
+          ) : null}
         </div>
       </div>
       <div aria-live="polite">
@@ -131,7 +159,7 @@ export function ExchangeForm({ orderId, itens }: { orderId: string; itens: ItemT
       </div>
       <div className={styles.area}>
         <label htmlFor="troca-motivo" className={styles.rotulo}>
-          {tipo === 'troca' ? 'Motivo, com a cor ou o tamanho que você quer' : 'Motivo'}
+          Motivo
         </label>
         <textarea
           id="troca-motivo"

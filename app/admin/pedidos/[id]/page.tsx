@@ -3,13 +3,13 @@ import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
-import { dataHora, quemRegistrou, reais } from '@/components/admin/format';
+import { dataHora, quemRegistrou, reais, telefone } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
 import { FotosDaExpedicao } from '@/components/admin/FotosDaExpedicao';
 import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
 import styles from '@/app/admin/admin.module.css';
-import { faltaDevolver, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
+import { faltaDevolver, opcoesDaPeca, TEMAS_ATENDIMENTO } from '@/lib/domain/atendimento';
 import { contestacaoAberta, devolvivelAgora, expedicaoRetida, RESULTADO_CONTESTACAO } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { diaLocal } from '@/lib/services/admin-catalog';
@@ -18,6 +18,7 @@ import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { acessosDoPedido, fotosDoPedido } from '@/lib/domain/fotos-expedicao';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
+import { historicoDoPedido, protocoloPorPapel, semValores } from '@/lib/services/historico';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 
 export const metadata = { title: 'Pedido' };
@@ -32,14 +33,18 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
 
   const comunicacao = await read((s) => ({
     itens: s.orders.find((o) => o.id === id)?.items ?? [],
-    mensagens: s.messages.filter((m) => m.orderId === id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    mensagens: s.messages
+      .filter((m) => m.orderId === id)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((m) => (podeGestao ? m : { ...m, body: semValores(m.body), reply: m.reply && { ...m.reply, text: semValores(m.reply.text) } })),
     trocas: s.exchanges
       .filter((t) => t.orderId === id)
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((t, _i, todas) => {
         const pedido = s.orders.find((o) => o.id === id);
         // Quanto falta registrar em Ações para a devolução poder ser concluída: só a gestão trata de dinheiro.
-        return { t, falta: podeGestao && pedido ? faltaDevolver(pedido, t, todas) : undefined };
+        const opcoes = podeGestao ? opcoesDaPeca(s.products, pedido?.items.find((i) => i.sku === t.sku)?.productId) : [];
+        return { t: protocoloPorPapel(t, podeGestao), opcoes, falta: podeGestao && pedido ? faltaDevolver(pedido, t, todas) : undefined };
       }),
     emails: (podeGestao ? s.orderEmails ?? [] : [])
       .filter((m) => m.orderId === id)
@@ -54,6 +59,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       id: o.id,
       number: o.number,
       customerName: o.customerName,
+      telefone: o.customerPhone,
+      email: s.users.find((u) => u.id === o.customerId)?.email,
       createdAt: o.createdAt,
       items: o.items.map((i) => ({ src: fotoDoItem(s.products, i), name: i.name, sku: i.sku, optionsLabel: i.optionsLabel, qty: i.qty, unitPriceCents: i.unitPriceCents })),
       subtotalCents: o.subtotalCents,
@@ -80,10 +87,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       fulfillment: o.fulfillment,
       trackingCode: o.trackingCode,
       needsProtection: o.needsProtection,
-      events: o.events
-        .filter((e) => podeGestao || (e.actor !== 'pagamento' && !e.soGestao))
-        .map((e) => ({ at: e.at, actor: e.actor, text: e.text }))
-        .reverse(),
+      events: historicoDoPedido(o, podeGestao).reverse(),
       acoes: {
         recusa: {
           iniciar: recusaDaAcao(o, 'iniciar'),
@@ -94,8 +98,10 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         },
         emVolumes: !!o.packages?.length,
         emSeparacao: o.fulfillment === 'em_separacao',
+        estorno: o.payment.status === 'estornado' ? { em: o.refunds?.at(-1)?.at, por: o.refunds?.at(-1)?.actor, ...(podeGestao ? { ref: o.estornoRef } : {}) } : undefined,
         podeEstornarConciliacao: !pecaSaiu(o),
-        aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0,
+        // Fora da gestão o campo nem vai para o navegador.
+        ...(podeGestao ? { aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0 } : {}),
         valorDiferente: podeGestao && recebido ? { totalCents: o.totalCents, recebidoCents: recebido.amountCents } : undefined,
         contestacao: podeGestao
           ? {
@@ -118,7 +124,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />
       </PageHead>
 
-      {v.conciliacao ? (
+      {v.conciliacao && v.acoes.estorno ? (
+        <Aviso titulo="Em conciliação">O pagamento foi estornado, e ainda há outro valor deste pedido para conferir{podeGestao ? ', em Ações' : ' pela gestão'}.</Aviso>
+      ) : v.conciliacao ? (
         <Aviso titulo="Em conciliação">{v.emConferencia ? 'O pagamento chegou com valor diferente do total.' : 'O pagamento precisa de conferência.'} A separação fica parada até a decisão{podeGestao ? '' : ' da gestão'}.</Aviso>
       ) : null}
 
@@ -211,6 +219,13 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                 </dl>
               </>
             )}
+            {/* Quem combina a entrega ou a retirada precisa falar com o cliente. */}
+            <dl className={styles.kv}>
+              <dt style={{ alignSelf: 'center' }}>Telefone do cliente</dt>
+              <dd>{v.telefone ? <a href={`tel:+55${v.telefone}`} className={styles.linkAcao}>{telefone(v.telefone)}</a> : 'não informado'}</dd>
+              <dt style={{ alignSelf: 'center' }}>E-mail do cliente</dt>
+              <dd>{v.email ? <a href={`mailto:${v.email}`} className={styles.linkAcao} style={{ overflowWrap: 'anywhere' }}>{v.email}</a> : 'não informado'}</dd>
+            </dl>
           </section>
 
           <section className={styles.secao} aria-labelledby="comunicacao-titulo">
@@ -232,9 +247,9 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
             ) : null}
             {comunicacao.trocas.length > 0 ? (
               <ul className={styles.lista} aria-label="Trocas e devoluções do pedido">
-                {comunicacao.trocas.map(({ t, falta }) => (
+                {comunicacao.trocas.map(({ t, falta, opcoes }) => (
                   <li key={t.id} className={styles.mensagem}>
-                    <ProtocoloTroca protocolo={t} item={comunicacao.itens.find((i) => i.sku === t.sku)} faltaCents={falta} podeGestao={podeGestao} />
+                    <ProtocoloTroca protocolo={t} item={comunicacao.itens.find((i) => i.sku === t.sku)} faltaCents={falta} opcoes={opcoes} podeGestao={podeGestao} />
                   </li>
                 ))}
               </ul>

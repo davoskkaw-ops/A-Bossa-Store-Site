@@ -3,7 +3,7 @@ import type { FinanceEntry, Order, OrderItem, Product } from '@/lib/data/types';
 import { contestacaoAberta } from './contestacao';
 import { formatBRL } from './money';
 import { recebimentoEmAberto, valorPago } from './recebimento';
-import { restanteADevolver, totalDevolvido } from './reembolso';
+import { itensQueNaoSairam, restanteADevolver, totalDevolvido } from './reembolso';
 
 export interface PriceInput {
   costCents: number | undefined;
@@ -86,7 +86,7 @@ export function margemSimulada(input: { totalCents: number; custoCents: number |
 
 /** Texto da regra do lucro estimado, mostrado nas telas de financeiro, visão geral e relatórios. */
 export function regraLucroTexto(feesPercent: number): string {
-  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra. Custo e despesas são os do dia da venda; em pedido antigo, os atuais da peça. Devoluções saem das vendas e do lucro no dia em que são registradas; pedido estornado antes do envio sai inteiro da conta.`;
+  return `Lucro estimado = preço − custo − despesas unitárias − taxas (${feesPercent.toLocaleString('pt-BR')}% do preço) − descontos concedidos. Frete não entra. Custo e despesas são os do dia da venda; em pedido antigo, os atuais da peça. Devoluções saem das vendas e do lucro no dia em que são registradas. O custo de uma peça só volta ao lucro quando ela volta ao estoque: pedido estornado antes do envio sai inteiro da conta, e na troca entra o custo da peça nova que sai.`;
 }
 
 // ---------------------------------------------------------------- Lançamentos (P-49)
@@ -203,10 +203,15 @@ export interface MovimentoDoPedido {
   vendaCents: number;
   /** O que voltou ao cliente dentro do intervalo, de compra nova ou antiga. */
   devolvidoCents: number;
-  /** A parte da devolução que sai do lucro: o frete nunca entrou nele. */
+  /** O que sai do lucro: a devolução sem o frete, que nunca entrou nele, menos o custo das unidades que voltaram ao estoque. */
   devolvidoSemFreteCents: number;
-  /** O pedido foi estornado por inteiro no intervalo e as peças voltaram ao estoque: o custo volta junto. */
+  /** O pedido foi estornado por inteiro no intervalo sem que nada saísse da loja: o custo e as taxas voltam junto. */
   desfeito: boolean;
+}
+
+/** Custo e despesa das unidades, no dia da venda. Pedido antigo, que não guardou o custo, conta zero. */
+function custoGuardado(itens: OrderItem[]): number {
+  return itens.reduce((soma, i) => soma + (i.unitCostCents === undefined ? 0 : i.unitCostCents + (i.unitExpenseCents ?? 0)) * i.qty, 0);
 }
 
 const foiPago = (o: Order) => o.payment.status === 'aprovado' || o.payment.status === 'estornado';
@@ -230,8 +235,11 @@ export function movimentoDoPedido(o: Order, desde = -Infinity, ate = Infinity): 
     if (!dentro(d.at)) continue;
     m.devolvidoCents += d.amountCents;
     m.devolvidoSemFreteCents += Math.min(acumulado, produtosCents) - antes;
-    if (acumulado >= valorCents && o.fulfillment === 'cancelado') m.desfeito = true;
+    if (acumulado < valorCents || o.fulfillment !== 'cancelado') continue;
+    if (o.packages?.some((p) => !!p.shippedAt)) m.devolvidoSemFreteCents -= custoGuardado(itensQueNaoSairam(o));
+    else m.desfeito = true;
   }
+  for (const c of o.returnedCosts ?? []) if (dentro(c.at)) m.devolvidoSemFreteCents -= c.amountCents;
   return m;
 }
 

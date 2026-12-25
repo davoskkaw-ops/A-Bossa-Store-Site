@@ -10,7 +10,7 @@ import { DetalhesDoProtocolo } from '@/components/store/DetalhesDoProtocolo';
 import { ExchangeForm, type ItemTrocavel } from '@/components/store/ExchangeForm';
 import { RebuyButton } from '@/components/store/RebuyButton';
 import { pedidoDoCliente } from '@/lib/services/atendimento';
-import { quantidadeTrocavel, SITUACAO_PROTOCOLO, SITUACOES_TROCA, TIPO_PROTOCOLO, valorDaDevolucao } from '@/lib/domain/atendimento';
+import { opcoesDaPeca, quantidadeTrocavel, SITUACAO_PROTOCOLO, SITUACOES_TROCA, TIPO_PROTOCOLO, valorDaDevolucao } from '@/lib/domain/atendimento';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import styles from '@/components/store/conta.module.css';
 import { Andamento, Destaque } from '../../Andamento';
@@ -40,6 +40,8 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
           sku,
           nome: item?.name ?? sku,
           opcoes: item?.optionsLabel || undefined,
+          // Quantas unidades há de cada opção é dado da loja: a pessoa só precisa saber se está esgotada.
+          variacoes: opcoesDaPeca(s.products, item?.productId).map((v) => ({ sku: v.sku, rotulo: v.rotulo, esgotada: v.disponivel === 0 })),
           src: peca ? srcPrincipal(peca.images, cor) : undefined,
           maximo,
           devolucaoCents: Array.from({ length: maximo }, (_, n) => valorDaDevolucao(o, sku, n + 1, trocas)),

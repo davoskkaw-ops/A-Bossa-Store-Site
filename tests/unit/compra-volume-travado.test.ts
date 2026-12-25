@@ -13,7 +13,7 @@ const address: Address = { id: 'a1', label: 'Casa', cep: '50050000', street: 'Ru
 const T0 = new Date('2026-12-23T12:00:00Z');
 const min = (m: number) => new Date(T0.getTime() + m * 60_000);
 const SKUS = ['CAM-LIN-MAR-M', 'CAM-LIN-MAR-P'];
-const PAGAMENTO = 'O pagamento ainda não foi aprovado.';
+const ESTORNADO = ['O pedido não está em separação nem embalado.', 'O pedido está cancelado: não há expedição a fazer.'];
 const CONCILIACAO = 'O pagamento está em conciliação. Conclua a conciliação antes da expedição.';
 
 let o: Order;
@@ -38,10 +38,10 @@ beforeEach(async () => {
   expect(enviar('vol-1', 2).ok).toBe(true);
 });
 
-const recusado = (motivo: string) => {
+const recusado = (motivo: string, aoEnviar = motivo) => {
   const antes = emails();
   expect(canMarkVolumeShipped(o, o.packages![1], 'BR12345678')).toEqual({ ok: false, reason: motivo });
-  expect(enviar('vol-2', 5)).toMatchObject({ ok: false, erro: motivo });
+  expect(enviar('vol-2', 5)).toMatchObject({ ok: false, erro: aoEnviar });
   expect(o.packages![1].shippedAt).toBeUndefined();
   expect(emails()).toBe(antes);
 };
@@ -49,11 +49,11 @@ const recusado = (motivo: string) => {
 describe('P4: o segundo volume só sai com pagamento aprovado e sem retenção', () => {
   it('estorno total avisado pelo provedor', async () => {
     await applyPaymentEvent({ eventId: 'estorno', orderId: o.id, status: 'estornado', amountCents: o.totalCents }, min(3));
-    recusado(PAGAMENTO);
+    recusado(ESTORNADO[0], ESTORNADO[1]);
   });
   it('estorno total registrado no painel', () => {
     expect(registrarReembolso(getState(), o.id, { chave: 'k', valorCents: o.totalCents, motivo: 'Desistência' }, 'Gestão', min(3)).ok).toBe(true);
-    recusado(PAGAMENTO);
+    recusado(ESTORNADO[0], ESTORNADO[1]);
   });
   it('pagamento em conciliação', () => {
     o.reconciliationNeeded = true;

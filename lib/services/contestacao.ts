@@ -142,7 +142,10 @@ export function encerrarContestacao(
   if (amountCents > 0) {
     o.refunds = [...(o.refunds ?? []), { id: `contestacao-${d.id}`, amountCents, reason: `Contestação perdida: ${d.reason}`, actor, at }];
     if (amountCents === restante) estornarNoEstado(state, o, at);
-    else pushEvent(o, actor, `devolução de ${formatBRL(amountCents)} registrada.`, at);
+    else {
+      pushEvent(o, actor, `devolução de ${formatBRL(amountCents)} registrada.`, at);
+      o.events.at(-1)!.semValor = 'Devolução registrada.';
+    }
     prepararEmailsDeDevolucao(state, o, now);
   }
   return ok(`Contestação encerrada. O valor de ${formatBRL(amountCents)} conta como devolvido.`);

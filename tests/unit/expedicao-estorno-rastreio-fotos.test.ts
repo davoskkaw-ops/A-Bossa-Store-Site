@@ -80,25 +80,25 @@ function estoque(sku: string): number {
 describe('estorno após envio parcial (E1)', () => {
   beforeEach(() => resetState());
 
-  it('com volume já enviado, não repõe estoque, não cancela e manda o pedido para conciliação', async () => {
+  it('com volume já enviado, repõe só o que não saiu, encerra o pedido e não o deixa em conciliação', async () => {
     const o = pedidoComVolumeEnviado();
     const antesA = estoque(SKU_A);
     const antesB = estoque(SKU_B);
     const r = await applyPaymentEvent({ eventId: 'evt-est-parcial-1', orderId: o.id, status: 'estornado' }, AGORA);
     expect(r.ok).toBe(true);
     expect(o.payment.status).toBe('estornado');
-    expect(o.reconciliationNeeded).toBe(true);
-    expect(o.fulfillment).toBe('em_separacao');
-    expect(o.stockConsumed).toBe(true);
+    expect(o.reconciliationNeeded).toBe(false);
+    expect(o.fulfillment).toBe('cancelado');
+    expect(o.stockConsumed).toBe(false);
     expect(estoque(SKU_A)).toBe(antesA);
-    expect(estoque(SKU_B)).toBe(antesB);
-    expect(o.events.map((e) => e.text)).toContain('Pagamento estornado depois do envio de parte do pedido. A loja está conferindo.');
+    expect(estoque(SKU_B)).toBe(antesB + 1);
+    expect(o.events.map((e) => e.text)).toContain('Pagamento estornado depois do envio de parte do pedido. O restante não será enviado.');
     expect(o.events.map((e) => e.text)).not.toContain('Pagamento estornado.');
   });
 
   it('conciliação manual com estornar repõe só o que não saiu no volume enviado', async () => {
     const o = pedidoComVolumeEnviado();
-    await applyPaymentEvent({ eventId: 'evt-est-parcial-2', orderId: o.id, status: 'estornado' }, AGORA);
+    o.reconciliationNeeded = true;
     const antesA = estoque(SKU_A);
     const antesB = estoque(SKU_B);
     const res = resolverConciliacao(getState(), o.id, 'estornar', 'Cliente desistiu do restante', ATOR, AGORA);

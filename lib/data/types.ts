@@ -331,6 +331,8 @@ export interface OrderEvent {
   text: string;
   /** Anotação só da gestão: a expedição e o cliente não recebem. */
   soGestao?: true;
+  /** Preenchido quando `text` traz valor em dinheiro, que é da gestão e do próprio cliente. Os outros papéis leem esta frase. */
+  semValor?: string;
 }
 
 export type PackingStepKey =
@@ -423,6 +425,8 @@ export interface Refund {
   reason: string;
   actor: string;
   at: string;
+  /** Identificador desta devolução no provedor de pagamento. */
+  providerRef?: string;
 }
 
 /** Pagamento aprovado pelo provedor com valor diferente do total do pedido. Nenhum centavo dele fica sem destino. */
@@ -499,6 +503,8 @@ export interface Order {
   requestedCoupon?: string;
   /** Devoluções de dinheiro, da mais antiga para a mais nova. Ausente = nada foi devolvido. */
   refunds?: Refund[];
+  /** Custo das unidades repostas numa troca ou devolução, menos o das que saíram na troca. Soma ao lucro no dia do registro. */
+  returnedCosts?: { protocolo: string; at: string; amountCents: number }[];
   /** Contestações da cobrança, da mais antiga para a mais nova. Ausente = nenhuma. */
   disputes?: Dispute[];
   /** Preenchido quando a pessoa ou a equipe cancelou o pedido: ele não recebe nova tentativa. */
@@ -513,7 +519,7 @@ export interface Order {
   /** Entrega com proteção (embalagem extra), exige foto da proteção aplicada. */
   needsProtection: boolean;
   trackingCode?: string;
-  /** Identificador do estorno no provedor de pagamento (T06e, item 22.14). */
+  /** Identificador, no provedor de pagamento, da devolução que completou o estorno. Ausente = a gestão ainda precisa informar. */
   estornoRef?: string;
   /** Registro de um volume só (pedido comum). Com mais de um volume, o registro fica em packages. */
   packing: Packing;
@@ -826,8 +832,12 @@ export interface Exchange {
   /** Valor a devolver, calculado pelo servidor quando a devolução foi pedida. */
   refundCents?: number;
   attachment?: AttachmentRef;
+  /** Só na troca: a opção da mesma peça que o cliente quer. Ausente nos protocolos em que ele não disse. */
+  wanted?: { sku: string; label: string };
   /** Unidades que voltaram em condição de venda, informadas ao concluir. Zero também é resposta. */
   restocked?: { qty: number; by: string; at: string };
+  /** Só na troca: a opção da mesma peça que saiu do estoque. Ausente na troca concluída antes deste registro. */
+  sent?: { sku: string; label: string; qty: number; by: string; at: string };
   /** Mudanças de situação e respostas da equipe, em ordem. O cliente vê a situação e o texto, nunca o nome de quem respondeu. */
   updates?: ExchangeUpdate[];
   status: 'solicitada' | 'em_analise' | 'aprovada' | 'recusada' | 'concluida';

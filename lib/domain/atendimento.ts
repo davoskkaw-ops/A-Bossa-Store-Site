@@ -1,6 +1,7 @@
 // Atendimento do cliente (C-14, C-16) e trocas (C-02, C-12, P-11). Funções puras, sem escrita.
-import type { CustomerFile, Exchange, FulfillmentStatus, Order, SupportMessage } from '@/lib/data/types';
+import type { CustomerFile, Exchange, FulfillmentStatus, Order, Product, SupportMessage } from '@/lib/data/types';
 import { restanteADevolver, totalDevolvido } from './reembolso';
+import { availableOf } from './stock';
 
 export const TEMAS_ATENDIMENTO: Record<SupportMessage['tema'], string> = {
   pedido: 'Pedido',
@@ -141,6 +142,8 @@ export interface TrocaInput {
   qty: number;
   motivo: string;
   attachment?: AnexoInput;
+  /** Na troca, o código da opção que o cliente quer. Vazio = não escolheu. Ausente = quem pediu não perguntou. */
+  quer?: string;
 }
 
 /** Quantidade comprada de um SKU menos a que já está em protocolo de troca ou devolução (recusadas não contam). */
@@ -191,6 +194,50 @@ export function faltaDevolver(order: Pick<Order, 'refunds'>, protocolo: Exchange
     });
   return Math.min(prometido, Math.max(0, ...faltas));
 }
+
+export interface OpcaoDaPeca {
+  sku: string;
+  /** Cor, tamanho ou volume. */
+  rotulo: string;
+  disponivel: number;
+}
+
+/** As opções da peça trocada, com o que há para enviar. Peça que saiu do cadastro não tem nenhuma. */
+export function opcoesDaPeca(products: readonly Product[], productId: string | undefined): OpcaoDaPeca[] {
+  const peca = products.find((p) => p.id === productId);
+  return (peca?.variants ?? []).map((v) => ({
+    sku: v.sku,
+    rotulo: [v.color, v.size, v.volume].filter(Boolean).join(' · ') || 'Opção única',
+    disponivel: availableOf(v),
+  }));
+}
+
+/** Confere a opção que o cliente pediu na troca. A mesma opção sempre vale: a peça veio com defeito, e a equipe vê se há outra. */
+export function opcaoPedida(opcoes: OpcaoDaPeca[], input: Pick<TrocaInput, 'kind' | 'sku' | 'qty' | 'quer'>): { wanted?: Exchange['wanted']; erro?: string } {
+  if (input.kind !== 'troca' || input.quer === undefined) return {};
+  const x = opcoes.find((o) => o.sku === input.quer);
+  if (input.quer === input.sku) return { wanted: { sku: input.sku, label: x?.rotulo ?? '' } };
+  if (!x) return { erro: 'Escolha a opção que você quer receber.' };
+  if (x.disponivel < input.qty) {
+    return { erro: x.disponivel === 0 ? 'Esta opção está esgotada. Escolha outra.' : `Desta opção, ${x.disponivel === 1 ? 'resta 1 unidade' : `restam ${x.disponivel} unidades`}. Escolha outra ou diminua a quantidade.` };
+  }
+  return { wanted: { sku: x.sku, label: x.rotulo } };
+}
+
+export const MESMA_OPCAO = 'A mesma opção (peça com defeito)';
+
+/** O que o cliente pediu na troca, para a gestão e para ele. Null quando ele não disse ou a troca virou devolução do valor. */
+export function textoDaOpcaoPedida(t: Pick<Exchange, 'kind' | 'sku' | 'wanted'>): string | null {
+  if (!t.wanted || t.kind === 'devolucao') return null;
+  return t.wanted.sku === t.sku ? MESMA_OPCAO.charAt(0).toLowerCase() + MESMA_OPCAO.slice(1) : t.wanted.label;
+}
+
+/** Troca concluída sem dizer qual peça foi: o estoque ainda conta uma unidade que já não está na loja. */
+export function faltaSaidaDaTroca(t: Pick<Exchange, 'kind' | 'status' | 'sent'>): boolean {
+  return t.kind !== 'devolucao' && t.status === 'concluida' && !t.sent;
+}
+
+export const emUnidades = (qty: number) => (qty === 1 ? '1 unidade' : `${qty} unidades`);
 
 /** "1 de 2 unidades voltou ao estoque", igual no histórico e na tela do protocolo. */
 export function textoDaVolta(voltaram: number, total: number): string {

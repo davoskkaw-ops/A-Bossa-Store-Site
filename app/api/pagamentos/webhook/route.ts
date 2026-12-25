@@ -2,7 +2,7 @@
 // Em modo Mercado Pago o status e o valor vêm da consulta à API, nunca do corpo do aviso.
 // Pendência: confirmar no sandbox o formato do cabeçalho de assinatura (x-signature) e os campos da consulta.
 import { fetchMercadoPagoPayment, mapMercadoPagoStatus, nomeDaSituacao, parseNotification, toCents } from '@/lib/integrations/mercado-pago-webhook';
-import { paymentsMode } from '@/lib/payments/provider';
+import { paymentsMode, simulatedRefundRef } from '@/lib/payments/provider';
 import { verifyWebhookSignature } from '@/lib/payments/webhook-signature';
 import { contestacaoDoProvedor } from '@/lib/services/contestacao';
 import { applyPaymentEvent, recordIntegrationAlert, registrarSituacaoDesconhecida } from '@/lib/services/payments';
@@ -32,6 +32,7 @@ export async function POST(request: Request): Promise<Response> {
   let status: string | undefined;
   let orderId: string | undefined;
   let amountCents: number | undefined;
+  let refundRef: string | undefined;
 
   const token = process.env.MERCADO_PAGO_ACCESS_TOKEN;
   if (paymentsMode(process.env) === 'mercado_pago' && token) {
@@ -45,6 +46,7 @@ export async function POST(request: Request): Promise<Response> {
       status = payment.status;
       orderId = payment.orderId;
       amountCents = payment.transactionAmountCents;
+      refundRef = payment.refundId;
     } catch {
       // 502 faz o provedor reenviar o aviso mais tarde.
       await recordIntegrationAlert(`Não foi possível consultar o pagamento ${notification.paymentId} no provedor. Ele vai avisar de novo.`, new Date());
@@ -55,6 +57,7 @@ export async function POST(request: Request): Promise<Response> {
     status = notification.bodyStatus;
     orderId = notification.bodyOrderId;
     amountCents = notification.bodyAmount !== undefined ? toCents(notification.bodyAmount) : undefined;
+    refundRef = notification.bodyRefundId ?? simulatedRefundRef();
   }
 
   const mapped = mapMercadoPagoStatus(status);
@@ -68,7 +71,7 @@ export async function POST(request: Request): Promise<Response> {
   const outcome =
     mapped === 'contestado'
       ? await contestacaoDoProvedor(aviso, new Date())
-      : await applyPaymentEvent(mapped === 'cancelado' ? { ...aviso, status: 'expirado', cancelada: true } : { ...aviso, status: mapped }, new Date());
+      : await applyPaymentEvent(mapped === 'cancelado' ? { ...aviso, status: 'expirado', cancelada: true } : { ...aviso, status: mapped, refundRef }, new Date());
   if (!outcome.ok) {
     await recordIntegrationAlert(`O provedor avisou o pagamento ${notification.paymentId}, mas nenhum pedido da loja corresponde a ele. Confira no painel do provedor.`, new Date());
     return reply({ error: outcome.error }, 404);

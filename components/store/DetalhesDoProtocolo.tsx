@@ -1,6 +1,6 @@
 // Acompanhamento de uma troca ou devolução para o cliente: motivo, valor, anexo e respostas da equipe.
 import type { Exchange } from '@/lib/data/types';
-import { SITUACAO_PROTOCOLO } from '@/lib/domain/atendimento';
+import { SITUACAO_PROTOCOLO, textoDaOpcaoPedida } from '@/lib/domain/atendimento';
 import { formatBRL } from '@/lib/domain/money';
 import { formatDateTime } from './OrderDetails';
 import { LinkDoAnexo } from '@/components/ui/LinkDoAnexo';
@@ -10,8 +10,10 @@ import styles from './conta.module.css';
 const ROTULO_VALOR: Partial<Record<Exchange['status'], string>> = { recusada: 'Valor pedido', concluida: 'Valor devolvido' };
 
 export function DetalhesDoProtocolo({ protocolo: t }: { protocolo: Exchange }) {
+  const quer = textoDaOpcaoPedida(t);
   return (
     <>
+      {quer ? <p className={styles.data}>Você pediu: {quer}</p> : null}
       {t.refundCents ? (
         <p className={styles.data}>
           {ROTULO_VALOR[t.status] ?? 'Valor a devolver'}: {formatBRL(t.refundCents)}

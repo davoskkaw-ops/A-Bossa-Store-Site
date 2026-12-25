@@ -5,7 +5,7 @@ import { arquivarTentativa } from '@/lib/domain/tentativas';
 import { formatBRL } from '@/lib/domain/money';
 import { canTransitionPayment, isLateApproval, PAYMENT_LABEL } from '@/lib/domain/orders';
 import { recebimentoEmAberto, valorPago } from '@/lib/domain/recebimento';
-import { anotarRestante } from '@/lib/domain/reembolso';
+import { anotarRestante, itensQueNaoSairam, temOutroPagamento } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
 import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';
@@ -22,10 +22,12 @@ export type PaymentEvent = {
   amountCents?: number;
   /** Com 'expirado': o provedor cancelou a cobrança antes do prazo. */
   cancelada?: boolean;
+  /** Com 'estornado': o identificador da devolução no provedor. */
+  refundRef?: string;
 };
 
 /** Aviso do provedor sobre um pagamento, antes de saber o que ele pede. */
-export type AvisoDoProvedor = Omit<PaymentEvent, 'status' | 'cancelada'> & { providerRef: string };
+export type AvisoDoProvedor = Omit<PaymentEvent, 'status' | 'cancelada' | 'refundRef'> & { providerRef: string };
 
 export type PaymentOutcome =
   | { ok: true; duplicate: boolean; orderId: string; note: string }
@@ -60,10 +62,11 @@ function anotarRecebido(order: Order, amountCents: number, ref: string | undefin
 }
 
 /** Devolve o valor recebido a mais ou a menos, cancela o pedido e solta a peça. Dentro de uma escrita. */
-export function devolverRecebidoNoEstado(state: StoreState, order: Order, id: string, motivo: string, actor: string, now: Date): void {
+export function devolverRecebidoNoEstado(state: StoreState, order: Order, id: string, motivo: string, actor: string, now: Date, refundRef?: string): void {
   const at = now.toISOString();
   order.received!.decision = { result: 'devolvido', by: actor, at, reason: motivo };
-  anotarRestante(order, { id, reason: motivo, actor, at });
+  anotarRestante(order, { id, reason: motivo, actor, at, providerRef: refundRef });
+  order.estornoRef = refundRef;
   if (order.reservationExpiresAt) {
     state.products = releaseReservation(state.products, itemsOf(order));
     order.reservationExpiresAt = undefined;
@@ -72,6 +75,7 @@ export function devolverRecebidoNoEstado(state: StoreState, order: Order, id: st
   order.fulfillment = 'cancelado';
   order.reconciliationNeeded = false;
   pushEvent(order, actor, `Valor recebido devolvido: ${formatBRL(order.received!.amountCents)}. Pedido cancelado.`, at);
+  order.events.at(-1)!.semValor = 'Valor recebido devolvido. Pedido cancelado.';
   prepararEmailsDeDevolucao(state, order, now);
 }
 
@@ -131,24 +135,27 @@ function aplicarNaTentativaAnterior(
   return feito('Tentativa anterior paga: enviado para conciliação.');
 }
 
-/** Pagamento estornado por inteiro: devolve o estoque do que não saiu e encerra o pedido. Dentro de uma escrita. */
+/**
+ * Pagamento estornado por inteiro: devolve o estoque do que não saiu, encerra o pedido e a conferência do pagamento.
+ * Dentro de uma escrita. Um segundo pagamento ainda preso ao pedido mantém a conferência aberta.
+ */
 export function estornarNoEstado(state: StoreState, order: Order, at: string): void {
   const naoEntregue = !pecaSaiu(order);
+  const parteEnviada = naoEntregue && (order.packages ?? []).some((p) => !!p.shippedAt);
   order.payment.status = 'estornado';
-  if (naoEntregue && (order.packages ?? []).some((p) => !!p.shippedAt)) {
-    // Parte do pedido já saiu: as unidades enviadas não voltam ao estoque e o pedido não é cancelado sozinho.
-    // A conciliação manual decide o que repor (resolverConciliacao, com 'estornar').
-    order.reconciliationNeeded = true;
-    pushEvent(order, 'pagamento', 'Pagamento estornado depois do envio de parte do pedido. A loja está conferindo.', at);
-    return;
-  }
+  order.reconciliationNeeded = temOutroPagamento(order);
   if (order.stockConsumed && naoEntregue) {
-    state.products = restock(state.products, itemsOf(order));
-    // Sem isto, fechar a conciliação do mesmo pedido devolveria as peças ao estoque outra vez.
+    state.products = restock(state.products, itemsOf({ ...order, items: itensQueNaoSairam(order) }));
+    // Sem isto, outro encerramento do mesmo pedido devolveria as peças ao estoque outra vez.
     order.stockConsumed = false;
   }
   if (naoEntregue) order.fulfillment = 'cancelado';
-  pushEvent(order, 'pagamento', 'Pagamento estornado.', at);
+  pushEvent(
+    order,
+    'pagamento',
+    parteEnviada ? 'Pagamento estornado depois do envio de parte do pedido. O restante não será enviado.' : 'Pagamento estornado.',
+    at,
+  );
 }
 
 export function tentativaDoAviso(o: Order, providerRef: string | undefined): PaymentAttempt | undefined {
@@ -185,7 +192,7 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
         return anotarRecebido(order, event.amountCents ?? tentativa?.totalCents ?? order.totalCents, event.providerRef, at);
       }
       if (event.status === 'estornado') {
-        devolverRecebidoNoEstado(state, order, event.eventId, 'Estorno avisado pelo provedor de pagamento', 'pagamento', now);
+        devolverRecebidoNoEstado(state, order, event.eventId, 'Estorno avisado pelo provedor de pagamento', 'pagamento', now, event.refundRef);
         return semMudanca('Valor recebido devolvido.');
       }
       return semMudanca('Aviso ignorado: o pedido tem um valor recebido em conferência.');
@@ -209,6 +216,12 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
       pushEvent(order, 'pagamento', 'Cobrança encerrada.', at);
     }
     if (current === event.status) {
+      // Estorno registrado antes à mão: o aviso traz o identificador que faltava.
+      if (current === 'estornado' && event.refundRef && !order.estornoRef) {
+        order.estornoRef = event.refundRef;
+        order.events.push({ at, actor: 'pagamento', soGestao: true, text: `Identificador do estorno no provedor: ${event.refundRef}.` });
+        order.updatedAt = at;
+      }
       return { ok: true, duplicate: false, orderId: order.id, note: 'O pagamento já estava nesta situação.' };
     }
     // Pix vencido que é pago mesmo assim: o dinheiro entrou, então a aprovação segue para conciliação.
@@ -267,7 +280,8 @@ export async function applyPaymentEvent(event: PaymentEvent, now: Date): Promise
       if (order.fulfillment === 'a_separar') order.fulfillment = 'cancelado';
       pushEvent(order, 'pagamento', event.status === 'recusado' ? 'Pagamento recusado.' : event.cancelada ? 'Cobrança cancelada pelo provedor de pagamento.' : 'Pagamento expirado.', at);
     } else if (event.status === 'estornado') {
-      anotarRestante(order, { id: event.eventId, reason: 'Estorno avisado pelo provedor de pagamento', actor: 'pagamento', at });
+      anotarRestante(order, { id: event.eventId, reason: 'Estorno avisado pelo provedor de pagamento', actor: 'pagamento', at, providerRef: event.refundRef });
+      order.estornoRef = event.refundRef;
       estornarNoEstado(state, order, at);
       prepararEmailsDeDevolucao(state, order, now);
     }
