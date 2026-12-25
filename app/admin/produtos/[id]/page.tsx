@@ -6,6 +6,7 @@ import { ProductForm } from '@/components/admin/ProductForm';
 import { ProductActions } from '@/components/admin/ProductActions';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
+import { fotoParaAbertura, recortePreparado } from '@/lib/domain/abertura';
 import { enderecoDeVolta } from '@/lib/domain/listas';
 import { PRODUCT_STATUS_LABEL, temVersaoAnterior, ultimaReposicao, type ProdutoInput } from '@/lib/services/admin-catalog';
 import { historicoDaPeca } from '@/lib/services/historico';
@@ -21,6 +22,7 @@ export default async function EditarProduto({ params, searchParams }: { params: 
   const v = await read((s) => {
     const p = s.products.find((x) => x.id === id);
     if (!p) return null;
+    const recorte = fotoParaAbertura(p);
     return {
       id: p.id,
       name: p.name,
@@ -32,6 +34,7 @@ export default async function EditarProduto({ params, searchParams }: { params: 
       temPedidos: s.orders.some((o) => o.items.some((i) => i.productId === p.id)),
       pedidos: s.orders.filter((o) => o.items.some((i) => i.productId === p.id)).length,
       historico: historicoDaPeca(s, p.id),
+      naLoja: { preparado: recortePreparado(s, p), destaque: s.hero.some((h) => h.productId === p.id) },
       inicial: {
         id: p.id,
         name: p.name,
@@ -65,7 +68,8 @@ export default async function EditarProduto({ params, searchParams }: { params: 
           dimensionsText: x.dimensionsCm ? `${x.dimensionsCm.length}x${x.dimensionsCm.width}x${x.dimensionsCm.height}` : '',
           minStockText: x.minStock === undefined ? '' : String(x.minStock),
         })),
-        images: p.images.map((im) => ({ alt: im.alt, art: im.art, kind: im.kind, placeholder: im.placeholder, src: im.src, color: im.color ?? '', recorte: !!im.recorte })),
+        images: p.images.filter((im) => !im.paraAbertura).map((im) => ({ alt: im.alt, art: im.art, kind: im.kind, placeholder: im.placeholder, src: im.src, color: im.color ?? '', recorte: !!im.recorte, width: im.width, height: im.height, autorizada: !!im.autorizada })),
+        recorte: recorte ? { alt: recorte.alt, src: recorte.src, color: recorte.color ?? '', width: recorte.width, height: recorte.height, autorizada: !!recorte.autorizada } : null,
         motivoEstoque: '',
       },
     };
@@ -81,7 +85,7 @@ export default async function EditarProduto({ params, searchParams }: { params: 
 
       {v.costCents === undefined ? <Aviso titulo="Falta o custo">O lucro desta peça fica incompleto na visão geral e no financeiro.</Aviso> : null}
 
-      <ProductForm modo="editar" produtoId={v.id} inicial={v.inicial} reposicao={v.reposicao} />
+      <ProductForm modo="editar" produtoId={v.id} inicial={v.inicial} reposicao={v.reposicao} naLoja={v.naLoja} />
       <ProductActions id={v.id} status={v.status} temVersao={v.temVersao} temPedidos={v.temPedidos} />
 
       <section className={styles.secao} aria-labelledby="historico-produto">

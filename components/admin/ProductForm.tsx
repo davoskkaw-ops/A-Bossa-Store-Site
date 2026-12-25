@@ -1,13 +1,15 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
-import { comprimirFoto } from './comprimirFoto';
+import { DadosDaFoto } from './DadosDaFoto';
+import { prepararFoto } from './comprimirFoto';
+import { RecorteDaPeca, type RecorteNaLoja } from './RecorteDaPeca';
 import { StatusMsg } from './StatusMsg';
 import type { Aviso } from './useAcao';
 import { salvarProdutoAction } from '@/app/actions/admin';
@@ -41,10 +43,12 @@ export interface ProductFormProps {
   inicial: ProdutoInput;
   /** Muda quando a peça é restaurada ou arquivada fora do formulário: os campos passam a mostrar os valores atuais. */
   reposicao?: string;
+  /** Como a abertura mostra a peça hoje, com os arquivos da loja, e se ela é um dos destaques. */
+  naLoja?: RecorteNaLoja;
 }
 
 /** Formulário de produto. Preço em reais é convertido no servidor (parseBRLToCents). Erros aparecem no campo. */
-export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductFormProps) {
+export function ProductForm({ modo, produtoId, inicial, reposicao, naLoja }: ProductFormProps) {
   const router = useRouter();
   const [v, setV] = useState<ProdutoInput>(inicial);
   const [erros, setErros] = useState<Erros>({});
@@ -61,6 +65,13 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
     setErros({});
     setAviso(null);
   }
+
+  // Os avisos da vitrine e do estúdio apontam para as fotos da ficha. A tela de carregamento gasta a rolagem do endereço
+  // antes de os campos existirem: ao aparecer, a ficha desce até o bloco pedido.
+  useEffect(() => {
+    const bloco = window.location.hash.slice(1);
+    if (bloco === 'fotos' || bloco === 'recorte') document.getElementById(bloco)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, []);
 
   const set = <K extends keyof ProdutoInput>(k: K, val: ProdutoInput[K]) => setV((atual) => ({ ...atual, [k]: val }));
   const setVar = (i: number, patch: Partial<Variante>) =>
@@ -93,12 +104,13 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
     setPreparando(true);
     try {
       for (const arquivo of arquivos) {
-        const src = await comprimirFoto(arquivo, LIMITE_FOTO_BYTES);
-        if (indice !== undefined) setImg(indice, { src, recorte: false, placeholder: false });
+        const foto = await prepararFoto(arquivo, LIMITE_FOTO_BYTES);
+        // Foto nova começa sem autorização: a marca vale para a foto, e não para o lugar dela na lista.
+        if (indice !== undefined) setImg(indice, { ...foto, autorizada: false, recorte: false, placeholder: false });
         else {
           setV((atual) => ({
             ...atual,
-            images: [...atual.images.filter((im) => im.src || im.alt.trim()), { alt: '', art: atual.category, kind: 'frente', placeholder: false, src, color: '', recorte: false }],
+            images: [...atual.images.filter((im) => im.src || im.alt.trim()), { alt: '', art: atual.category, kind: 'frente', placeholder: false, ...foto, color: '', recorte: false, autorizada: false }],
           }));
         }
       }
@@ -151,7 +163,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
     <form onSubmit={salvar} noValidate aria-label={modo === 'novo' ? 'Novo produto' : 'Editar produto'}>
       <StatusMsg aviso={aviso} />
 
-      <fieldset className={styles.fieldset}>
+      <fieldset id="fotos" className={styles.fieldset}>
         <legend>Fotos</legend>
         <p className="hint" style={{ margin: '0 0 16px' }}>A primeira foto da peça em repouso é a principal da loja. Envie JPG, PNG ou WebP.</p>
         <input
@@ -187,6 +199,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
                 {im.src ? (
                   <Marcar checked={im.placeholder} onChange={(e) => setImg(i, { placeholder: e.target.checked })}>Foto de exemplo, ainda será trocada</Marcar>
                 ) : null}
+                {im.src ? <DadosDaFoto id={`foto-${i}`} foto={im} onAutorizar={(autorizada) => setImg(i, { autorizada })} /> : null}
                 <div className={cls.actions}>
                   {im.src ? <button type="button" className={cls.botaoFoto} disabled={preparando} onClick={() => escolher(i)} aria-label={`Trocar a foto ${i + 1}`}>Trocar</button> : null}
                   <button type="button" className={cls.botaoFoto} disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Mover a foto ${i + 1} para antes`}>Mover para antes</button>
@@ -201,6 +214,17 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
         {erros.images ? <p className={cls.erro} role="alert">{erros.images}</p> : null}
         <button type="button" className="btn" style={{ marginTop: 8 }} disabled={preparando} onClick={() => escolher()}>{preparando ? 'Preparando…' : 'Adicionar fotos'}</button>
       </fieldset>
+
+      <RecorteDaPeca
+        key={reposicao}
+        valor={v.recorte ?? null}
+        peca={{ nome: v.name, categoria: v.category, cor: v.variants.find((x) => x.color)?.color ?? '' }}
+        naLoja={naLoja}
+        erros={erros}
+        ocupado={preparando}
+        onOcupado={setPreparando}
+        onChange={(recorte) => set('recorte', recorte)}
+      />
 
       <fieldset className={styles.fieldset}>
         <legend>Dados do produto</legend>

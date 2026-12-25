@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
@@ -15,7 +15,7 @@ import {
   restaurarVersaoVitrineAction,
   salvarVitrineAction,
 } from '@/app/actions/admin';
-import { pendenciasDaAbertura, type PecaDaAbertura } from '@/lib/domain/abertura';
+import { pendenciasDaAbertura, type AvisoDaAbertura, type PecaDaAbertura } from '@/lib/domain/abertura';
 import { POSICAO_FOTO_PADRAO } from '@/lib/domain/framing';
 import type { PosicaoFoto } from '@/lib/data/types';
 
@@ -34,7 +34,7 @@ const limite = (v: string) => Math.min(100, Math.max(0, Number(v) || 0));
  * Os quatro destaques da abertura, na ordem de exibição: rascunho, comparação com a loja, publicação e restauração.
  * A ordem muda por botões de subir e descer (sem arrastar), com 44 px de alvo.
  */
-export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, temVersao, reposicao, versao, recusa }: {
+export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, temVersao, reposicao, versao, recusa, avisos }: {
   /** O rascunho, quando existe; senão, a abertura publicada. */
   momentos: MomentoEditavel[];
   naLoja: MomentoEditavel[];
@@ -47,6 +47,8 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
   versao: string;
   /** O rascunho veio de uma publicação recusada: quem mudou a loja antes, e quando. */
   recusa: MudancaDaVersao | null;
+  /** Peças da abertura que está na loja e que mudaram depois da publicação. */
+  avisos: AvisoDaAbertura[];
 }) {
   const acao = useAcao();
   const [itens, setItens] = useState<MomentoEditavel[]>(inicial);
@@ -54,12 +56,13 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
   // A marca é a da abertura que esta tela mostrou: só muda quando a própria tela publica ou repõe os campos.
   const [vista, setVista] = useState(versao);
   const [antiga, setAntiga] = useState(false);
-  /** Destaques com texto alternativo escrito nesta edição. */
-  const altEscrito = useRef(new Set<string>());
+  /** Texto alternativo escrito nesta edição para cada peça: volta com ela se o destaque trocar de peça e desistir. */
+  const [escritos, setEscritos] = useState<Record<string, string>>({});
   const [reposto, setReposto] = useState(reposicao);
   if (reposto !== reposicao) {
     setReposto(reposicao);
     setItens(inicial);
+    setEscritos({});
     setComparando(false);
     setVista(versao);
     setAntiga(false);
@@ -86,13 +89,13 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
     });
   const alterar = (i: number, patch: Partial<MomentoEditavel>) =>
     setItens((atual) => atual.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
-  /** O recorte por tela e o texto alternativo são da peça que saiu: voltam ao padrão da nova, salvo texto escrito nesta edição. */
+  /** O recorte por tela e o texto alternativo são de cada peça: a que entra traz os dela, e a que volta encontra os seus. */
   const trocarPeca = (i: number, productId: string) => {
     const antes = [...inicial, ...naLoja].find((x) => x.productId === productId);
     alterar(i, {
       productId,
       enquadramento: antes?.enquadramento ?? POSICAO_FOTO_PADRAO,
-      ...(altEscrito.current.has(itens[i].id) ? {} : { alt: antes?.alt ?? nomeDe(productId) }),
+      alt: (escritos[productId] || antes?.alt) ?? pecaDe(productId)?.texto ?? nomeDe(productId),
     });
   };
   const alterarFoco = (i: number, tela: 'desktop' | 'mobile', eixo: 'x' | 'y', valor: string) => {
@@ -103,6 +106,18 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
   return (
     <div>
       {recusa && temRascunho ? <OutraVersao mudanca={recusa} oque="a abertura" /> : null}
+      {avisos.length > 0 ? (
+        <div className={`notice notice--alerta ${cls.aviso}`}>
+          <p style={{ margin: 0 }}>A abertura que está na loja pede atenção:</p>
+          <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
+            {avisos.map((a) => (
+              <li key={a.detalhe}>
+                {a.item}. {a.detalhe} {a.href === '/admin/vitrine' ? <a href="#destaques">{a.acao}</a> : <Link href={a.href}>{a.acao}</Link>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       <div className={cls.situacao}>
         <p>{temRascunho ? 'Você está editando um rascunho. A loja continua com a abertura publicada.' : 'Esta é a abertura que está na loja.'}</p>
         <button type="button" className={cls.botaoFoto} aria-expanded={comparando} aria-controls="abertura-na-loja" onClick={() => setComparando((x) => !x)}>
@@ -125,7 +140,7 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
         </ol>
       </div>
 
-      <ol className={cls.itens} aria-label="Destaques da abertura, na ordem de exibição">
+      <ol id="destaques" className={cls.itens} aria-label="Destaques da abertura, na ordem de exibição">
         {itens.map((m, i) => {
           const nome = nomeDe(m.productId);
           const peca = pecaDe(m.productId);
@@ -148,7 +163,7 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
                     label="Texto alternativo *"
                     value={m.alt}
                     onChange={(e) => {
-                      altEscrito.current.add(m.id);
+                      setEscritos((x) => ({ ...x, [m.productId]: e.target.value }));
                       alterar(i, { alt: e.target.value });
                     }}
                     maxLength={160}
@@ -180,7 +195,10 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
                   </div>
                 </fieldset>
                 {peca && !peca.recorte ? (
-                  <p className={cls.erro} role="alert">{nome} não tem foto recortada, sem fundo, e por isso não entra na abertura. Escolha outra peça.</p>
+                  <p className={cls.erro} role="alert">
+                    {nome} não tem foto recortada, sem fundo, e por isso não entra na abertura.{' '}
+                    <Link href={`/admin/produtos/${peca.id}#recorte`}>Envie a foto recortada na ficha da peça</Link> ou escolha outra.
+                  </p>
                 ) : null}
                 <div className={cls.actions}>
                   <button type="button" className={cls.botaoFoto} disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Subir ${nome}`}>Subir</button>
