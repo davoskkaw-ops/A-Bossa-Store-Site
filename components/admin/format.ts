@@ -20,6 +20,9 @@ export function dataHora(iso: string | undefined | null): string {
 
 const ORIGEM: Record<string, string> = { cliente: 'Cliente', sistema: 'Sistema', pagamento: 'Pagamento' };
 
+/** Telefone com DDD, guardado só com os números. */
+export const telefone = (numeros: string): string => numeros.replace(/^(\d\d)(\d{4,5})(\d{4})$/, '($1) $2-$3');
+
 /** Quem fez o registro, sem o código interno da conta do cliente. */
 export const quemRegistrou = (ator: string): string => (ator.startsWith('cliente:') ? 'Cliente' : ORIGEM[ator] ?? ator);
 

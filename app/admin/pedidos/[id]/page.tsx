@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
 import { Aviso, BadgeExpedicao, BadgePagamento, fotoDoItem, PageHead, Peca, Voltar } from '@/components/admin/ui';
-import { dataHora, quemRegistrou, reais } from '@/components/admin/format';
+import { dataHora, quemRegistrou, reais, telefone } from '@/components/admin/format';
 import { OrderActions } from '@/components/admin/OrderActions';
 import { FotosDaExpedicao } from '@/components/admin/FotosDaExpedicao';
 import { ProtocoloTroca } from '@/components/admin/ProtocoloTroca';
@@ -59,6 +59,8 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       id: o.id,
       number: o.number,
       customerName: o.customerName,
+      telefone: o.customerPhone,
+      email: s.users.find((u) => u.id === o.customerId)?.email,
       createdAt: o.createdAt,
       items: o.items.map((i) => ({ src: fotoDoItem(s.products, i), name: i.name, sku: i.sku, optionsLabel: i.optionsLabel, qty: i.qty, unitPriceCents: i.unitPriceCents })),
       subtotalCents: o.subtotalCents,
@@ -217,6 +219,13 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                 </dl>
               </>
             )}
+            {/* Quem combina a entrega ou a retirada precisa falar com o cliente. */}
+            <dl className={styles.kv}>
+              <dt style={{ alignSelf: 'center' }}>Telefone do cliente</dt>
+              <dd>{v.telefone ? <a href={`tel:+55${v.telefone}`} className={styles.linkAcao}>{telefone(v.telefone)}</a> : 'não informado'}</dd>
+              <dt style={{ alignSelf: 'center' }}>E-mail do cliente</dt>
+              <dd>{v.email ? <a href={`mailto:${v.email}`} className={styles.linkAcao} style={{ overflowWrap: 'anywhere' }}>{v.email}</a> : 'não informado'}</dd>
+            </dl>
           </section>
 
           <section className={styles.secao} aria-labelledby="comunicacao-titulo">
