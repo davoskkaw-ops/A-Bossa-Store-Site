@@ -172,7 +172,7 @@ export function canMarkVolumeShipped(
   if (expedicaoRetida(o)) return { ok: false, reason: RETIDA };
   const portao = canStartFulfillment(o);
   if (!portao.ok) return portao;
-  if (!volume.released) return { ok: false, reason: 'Libere este volume antes de marcar como enviado.' };
+  if (!volume.released) return { ok: false, reason: `Libere este volume antes de ${exigeRastreio(o) ? 'marcar como enviado' : 'registrar a saída para entrega'}.` };
   if (volume.shippedAt) return { ok: false, reason: 'Este volume já foi marcado como enviado.' };
   if (exigeRastreio(o) && !trackingCode?.trim()) return { ok: false, reason: 'Informe o código de rastreio após a postagem real.' };
   return { ok: true };

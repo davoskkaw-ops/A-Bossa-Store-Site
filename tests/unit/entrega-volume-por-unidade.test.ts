@@ -120,6 +120,13 @@ describe('depois da divisão, cada caixa responde pelas unidades dela', () => {
     expect(fotos('vol-1')).toEqual([true, true, true]);
   });
 
+  it('a caixa que não foi liberada não sai pela outra', () => {
+    sair('vol-1');
+    const r = marcarEnviado(s, o.id, { postado: true, entregador: 'João Silva', volumeId: 'vol-2' }, ATOR, T0);
+    expect(r).toMatchObject({ ok: false, erro: 'Libere este volume antes de registrar a saída para entrega.' });
+    expect(o.packages![1].shippedAt).toBeUndefined();
+  });
+
   it('o e-mail e o relatório do volume dizem quantas unidades vão nele', () => {
     sair('vol-1');
     const email = s.orderEmails!.find((m) => m.kind === 'envio')!;
