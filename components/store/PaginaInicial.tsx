@@ -4,8 +4,12 @@ import { FotoDirigida } from '@/components/ui/Foto';
 import { BRAND } from '@/lib/config/brand';
 import { HeroSequence } from './HeroSequence';
 import { LookExplorer } from './LookExplorer';
+import { ManterSecaoAoGirar } from './ManterSecaoAoGirar';
 import type { Vitrine } from './vitrine';
 import styles from './home.module.css';
+
+/** Seções cuja altura depende da janela, na ordem da página: abertura, faixa "A Bossa" e look. */
+const SECOES_DA_PAGINA = ['abertura', 'a-bossa', 'looks'] as const;
 
 export function PaginaInicial({ heroes, looks, reposicao, lookInicial }: Vitrine & { lookInicial?: string }) {
   return (
@@ -34,6 +38,8 @@ export function PaginaInicial({ heroes, looks, reposicao, lookInicial }: Vitrine
       </section>
 
       {looks.length > 0 ? <LookExplorer looks={looks} reposicao={reposicao} inicial={lookInicial} /> : null}
+
+      <ManterSecaoAoGirar ids={SECOES_DA_PAGINA} />
     </>
   );
 }

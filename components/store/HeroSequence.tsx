@@ -154,7 +154,13 @@ export function HeroSequence({ items }: { items: HeroItem[] }) {
   }, [n]);
 
   return (
-    <section ref={secao} className={styles.abertura} style={{ ['--n' as string]: n } as CSSProperties} aria-label="Abertura">
+    <section
+      ref={secao}
+      id="abertura"
+      className={styles.abertura}
+      style={{ ['--n' as string]: n } as CSSProperties}
+      aria-label="Abertura"
+    >
       <div className={styles.palco}>
         <a href="#a-bossa" className={styles.pular}>
           Pular a abertura
