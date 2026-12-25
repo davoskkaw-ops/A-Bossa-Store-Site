@@ -1,7 +1,7 @@
 // Registro de expedição: conferência, fotos obrigatórias, lacre e rastreio por volume. Validado no servidor.
 // Pedido com um volume usa order.packing e order.trackingCode. Pedido com mais de um volume usa order.packages,
 // e cada volume tem conferência, fotos, lacre e rastreio próprios.
-import type { Courier, Order, Package, Packing, PackingPhoto, PackingStepKey, Product } from '@/lib/data/types';
+import type { Courier, Order, OrderItem, Package, Packing, PackingPhoto, PackingStepKey, Product } from '@/lib/data/types';
 import { expedicaoRetida } from './contestacao';
 import { canStartFulfillment, RETIDA } from './orders';
 import { exigeRastreio } from './shipping';
@@ -25,6 +25,25 @@ export type RegistroVolume = Pick<Packing, 'checkedSkus' | 'photos' | 'released'
 
 export function skusUnicos(items: { sku: string }[]): string[] {
   return Array.from(new Set(items.map((i) => i.sku)));
+}
+
+/** Unidades de cada SKU no pedido inteiro. */
+export function unidadesDoPedido(items: Pick<OrderItem, 'sku' | 'qty'>[]): Record<string, number> {
+  const total: Record<string, number> = {};
+  for (const i of items) total[i.sku] = (total[i.sku] ?? 0) + i.qty;
+  return total;
+}
+
+/** Unidades de cada SKU em um volume. */
+export function unidadesDoVolume(items: Pick<OrderItem, 'sku' | 'qty'>[], volume: Pick<Package, 'skus' | 'qtys'>): Record<string, number> {
+  const total = unidadesDoPedido(items);
+  return Object.fromEntries(volume.skus.map((sku) => [sku, volume.qtys?.[sku] ?? total[sku] ?? 0]));
+}
+
+/** Itens de um volume, um por SKU, com a quantidade que vai nele. */
+export function itensDoVolume(items: OrderItem[], volume: Pick<Package, 'skus' | 'qtys'>): OrderItem[] {
+  const unidades = unidadesDoVolume(items, volume);
+  return skusUnicos(items).filter((sku) => unidades[sku]).map((sku) => ({ ...items.find((i) => i.sku === sku)!, qty: unidades[sku] }));
 }
 
 /** O pedido nasce exigindo proteção quando alguma peça dele exige. */
@@ -166,6 +185,9 @@ export interface PacoteVista {
   /** true quando o pedido tem mais de um volume. */
   multiplo: boolean;
   skus: string[];
+  /** Unidades de cada SKU neste volume, e quantas delas já foram conferidas. */
+  unidades: Record<string, number>;
+  conferidas: Record<string, number>;
   checkedSkus: string[];
   photos: PackingPhoto[];
   released: boolean;
@@ -173,6 +195,13 @@ export interface PacoteVista {
   trackingCode?: string;
   courier?: Courier;
   lastSavedAt?: string;
+}
+
+function contagem(unidades: Record<string, number>, reg: Pick<Packing, 'checkedSkus' | 'checkedQtys'>) {
+  const conferidas = Object.fromEntries(
+    Object.entries(unidades).map(([sku, qty]) => [sku, reg.checkedSkus.includes(sku) ? qty : reg.checkedQtys?.[sku] ?? 0]),
+  );
+  return { unidades, conferidas };
 }
 
 export function pacotesDoPedido(
@@ -185,6 +214,7 @@ export function pacotesDoPedido(
         numero: 1,
         multiplo: false,
         skus: skusUnicos(o.items),
+        ...contagem(unidadesDoPedido(o.items), o.packing),
         checkedSkus: o.packing.checkedSkus,
         photos: o.packing.photos,
         released: o.packing.released,
@@ -200,6 +230,7 @@ export function pacotesDoPedido(
     numero: p.numero,
     multiplo: true,
     skus: p.skus,
+    ...contagem(unidadesDoVolume(o.items, p), p),
     checkedSkus: p.checkedSkus,
     photos: p.photos,
     released: p.released,

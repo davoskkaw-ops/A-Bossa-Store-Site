@@ -1,0 +1,49 @@
+/* Conferência por unidade: a contagem fica à direita da peça e desce para a linha de baixo no celular. */
+.linha {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 10px 0;
+}
+.contador {
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(57, 39, 31, 0.4);
+  border-radius: var(--raio);
+  width: fit-content;
+}
+.contador button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--cafe);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+.contador button:focus-visible {
+  outline-offset: -4px;
+}
+.contador button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.contador span {
+  min-width: 64px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.contador span[data-completa='true'] {
+  font-weight: 500;
+}
+@media (max-width: 560px) {
+  .linha {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .contador {
+    grid-column: 2;
+  }
+}

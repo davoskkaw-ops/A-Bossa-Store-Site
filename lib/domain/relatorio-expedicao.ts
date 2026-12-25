@@ -2,7 +2,7 @@
 // Sem endereço nem telefone: quem analisa a embalagem não precisa deles.
 import type { Order, OrderEvent } from '@/lib/data/types';
 import { fotosDoPedido } from './fotos-expedicao';
-import { pacotesDoPedido, skusUnicos } from './packing';
+import { itensDoVolume, pacotesDoPedido } from './packing';
 
 const DA_EXPEDICAO = /separação|conferência|foto registrada|código de rastreio registrado|expedição liberada|marcado como|saiu para entrega|pedido dividido/i;
 
@@ -20,10 +20,7 @@ export function relatorioDaExpedicao(o: Order) {
     const prefixo = p.multiplo ? `Volume ${p.numero} · ` : '';
     return {
       numero: p.numero,
-      itens: skusUnicos(o.items.filter((i) => p.skus.includes(i.sku))).map((sku) => {
-        const iguais = o.items.filter((i) => i.sku === sku);
-        return { sku, name: iguais[0].name, optionsLabel: iguais[0].optionsLabel, qty: iguais.reduce((s, i) => s + i.qty, 0), conferido: p.checkedSkus.includes(sku) };
-      }),
+      itens: itensDoVolume(o.items, { skus: p.skus, qtys: p.unidades }).map(({ sku, name, optionsLabel, qty }) => ({ sku, name, optionsLabel, qty, conferido: p.checkedSkus.includes(sku), conferidas: p.conferidas[sku] })),
       rastreio: p.trackingCode,
       liberado: p.released ? marco(o, `${prefixo}expedição liberada`) : null,
       entregador: p.courier?.name,

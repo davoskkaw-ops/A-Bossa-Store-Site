@@ -381,7 +381,10 @@ export interface PackingPhoto {
 }
 
 export interface Packing {
+  /** Peças com todas as unidades conferidas. */
   checkedSkus: string[];
+  /** Unidades já contadas das peças que ainda não fecharam. */
+  checkedQtys?: Record<string, number>;
   photos: PackingPhoto[];
   /** Estado parcial salvo para retomar após falha de conexão. */
   lastSavedAt?: string;
@@ -401,6 +404,8 @@ export interface Package extends Packing {
   numero: number;
   /** SKUs que estão neste volume. */
   skus: string[];
+  /** Unidades de cada SKU nesta caixa. Ausente (divisão antiga) = todas as unidades do pedido. */
+  qtys?: Record<string, number>;
   trackingCode?: string;
   /** Preenchido quando o volume é marcado como enviado. */
   shippedAt?: string;

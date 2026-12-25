@@ -32,9 +32,7 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
         cidade: o.pickup ? 'Retirada' : `${o.address.city}/${o.address.uf}`,
         fulfillment: o.fulfillment,
         retirada: !!o.pickup,
-        // Com volumes, conta por volume: cada caixa tem a própria conferência.
-        conferidos: pacotesDoPedido(o).reduce((n, v) => n + v.checkedSkus.filter((s) => v.skus.includes(s)).length, 0),
-        totalSkus: pacotesDoPedido(o).reduce((n, v) => n + v.skus.length, 0),
+        conferidas: pacotesDoPedido(o).flatMap((v) => Object.values(v.conferidas)).reduce((n, q) => n + q, 0),
         proxima: retida ? 'Aguardar a gestão' : pacotesDoPedido(o).every((v) => v.released)
           ? o.pickup ? 'Liberado: avisar que está disponível' : exigeRastreio(o) ? 'Liberado: aguardando postagem' : 'Liberado: registrar a saída para entrega'
           : pendente
@@ -79,7 +77,7 @@ export default async function Expedicao({ searchParams }: { searchParams: Promis
                 </td>
                 <td data-rotulo="Situação"><span className={styles.selos}><BadgeExpedicao status={p.fulfillment} retirada={p.retirada} />{p.retida ? <Badge tom="alerta">Retida</Badge> : null}</span></td>
                 <td data-rotulo="Próxima etapa">{p.proxima}</td>
-                <td data-rotulo="Conferidos">{p.conferidos} de {p.totalSkus} {p.totalSkus === 1 ? 'item' : 'itens'}</td>
+                <td data-rotulo="Conferidos">{p.conferidas} de {p.unidades} {p.unidades === 1 ? 'unidade' : 'unidades'}</td>
                 <td data-rotulo="Cidade">{p.cidade}</td>
                 <td data-rotulo="Criado em">{dataHora(p.criadoEm)}</td>
               </tr>

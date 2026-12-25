@@ -74,7 +74,7 @@ export default async function RelatorioDaExpedicao({ params }: { params: Promise
                   <td>{[i.name, i.optionsLabel].filter(Boolean).join(', ')}</td>
                   <td data-rotulo="Código">{i.sku}</td>
                   <td data-rotulo="Quantidade" className="num">{i.qty}</td>
-                  <td data-rotulo="Conferência">{i.conferido ? 'Conferido' : 'Falta conferir'}</td>
+                  <td data-rotulo="Conferência">{i.conferido ? 'Conferido' : i.conferidas ? `${i.conferidas} de ${i.qty} unidades` : 'Falta conferir'}</td>
                 </tr>
               ))}
             </tbody>

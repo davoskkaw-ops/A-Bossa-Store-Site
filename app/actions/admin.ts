@@ -113,12 +113,12 @@ export async function marcarEntregueAction(orderId: string): Promise<Resultado> 
 }
 
 /** Divide o pedido em volumes: grupos[i] são os SKUs do volume i+1. */
-export async function definirVolumesAction(orderId: string, grupos: string[][]): Promise<Resultado> {
+export async function definirVolumesAction(orderId: string, grupos: Expedicao.UnidadesDaPeca[][]): Promise<Resultado> {
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.definirVolumes(s, orderId, grupos, a, n));
 }
 
-export async function salvarConferenciaAction(orderId: string, skus: string[], volumeId?: string): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarConferencia(s, orderId, skus, a, n, volumeId));
+export async function salvarConferenciaAction(orderId: string, contadas: Expedicao.UnidadesDaPeca[], volumeId?: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarConferencia(s, orderId, contadas, a, n, volumeId));
 }
 
 export async function exigirProtecaoAction(orderId: string): Promise<Resultado> {

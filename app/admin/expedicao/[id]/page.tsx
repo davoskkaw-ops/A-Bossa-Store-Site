@@ -5,7 +5,7 @@ import { expedicaoRetida } from '@/lib/domain/contestacao';
 import { recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { exigeRastreio } from '@/lib/domain/shipping';
 import * as Expedicao from '@/lib/services/fulfillment';
-import { etapaPendenteRegistro, evaluateRegistro, pacotesDoPedido } from '@/lib/domain/packing';
+import { etapaPendenteRegistro, evaluateRegistro, pacotesDoPedido, unidadesDoPedido } from '@/lib/domain/packing';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { Aviso, BadgeExpedicao, fotoDoItem, PageHead, Voltar } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
@@ -39,7 +39,8 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
         numero: p.numero,
         multiplo: p.multiplo,
         skus: p.skus,
-        marcados: p.checkedSkus,
+        unidades: p.unidades,
+        conferidas: p.conferidas,
         fotos: p.photos.map((f) => ({ id: f.id, step: f.step, sku: f.sku, label: f.label, takenAt: f.takenAt, imagem: !!f.dataUrl })),
         liberado: p.released,
         enviado: p.enviado,
@@ -51,7 +52,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       };
     });
     const ultimoSalvamento = pacotes.map((p) => p.ultimoSalvamento).filter(Boolean).sort().at(-1);
-    const jaRegistrou = pacotes.some((p) => p.marcados.length > 0 || p.fotos.length > 0);
+    const jaRegistrou = pacotes.some((p) => p.fotos.length > 0 || Object.values(p.conferidas).some((n) => n > 0));
     return {
       id: o.id,
       number: o.number,
@@ -59,13 +60,13 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
       retirada: o.pickup?.instructions,
       comRastreio: exigeRastreio(o),
       endereco: `${o.address.street}, ${o.address.number}${o.address.complement ? `, ${o.address.complement}` : ''}, ${o.address.district}, ${o.address.city}/${o.address.uf}, CEP ${o.address.cep}`,
-      itens: itens.map((i) => ({ src: fotoDoItem(s.products, i), sku: i.sku, name: i.name, optionsLabel: i.optionsLabel, qty: i.qty })),
+      itens: itens.map((i) => ({ src: fotoDoItem(s.products, i), sku: i.sku, name: i.name, optionsLabel: i.optionsLabel, qty: unidadesDoPedido(o.items)[i.sku] })),
       protecao: { exigida: o.needsProtection, daPeca: o.needsProtection && !o.protectionAddedBy },
       fulfillment: o.fulfillment,
       pagamentoOk,
       retida: expedicaoRetida(o),
       pacotes,
-      podeDividir: !recusaDaAcao(o, 'dividir') && !o.packages?.length && !jaRegistrou && Expedicao.skusDoPedido(o).length >= 2,
+      podeDividir: !recusaDaAcao(o, 'dividir') && !o.packages?.length && !jaRegistrou && o.items.reduce((n, i) => n + i.qty, 0) >= 2,
       ultimoSalvamento,
       recusa: {
         iniciar: recusaDaAcao(o, 'iniciar'),

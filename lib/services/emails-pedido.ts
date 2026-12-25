@@ -4,6 +4,7 @@
 import { BRAND } from '@/lib/config/brand';
 import type { ModeloDeEmail, Order, OrderEmail, OrderItem, Package, Refund, StoreState, TextoDeEmail } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
+import { itensDoVolume } from '@/lib/domain/packing';
 import { valorPago } from '@/lib/domain/recebimento';
 import { totalDevolvido } from '@/lib/domain/reembolso';
 import { EMAILS_EDITAVEIS, entreChaves, preencher, textosDeEmail, type TextosDeEmail } from '@/lib/domain/textos-email';
@@ -81,7 +82,7 @@ function conteudoDe(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail)
             }
           : undefined,
         destaque: codigo ? { rotulo: 'Código de rastreio', valor: codigo, codigo: true } : { rotulo: 'Número do pedido', valor: pedido },
-        itens: volume ? o.items.filter((i) => volume.skus.includes(i.sku)) : o.items,
+        itens: volume ? itensDoVolume(o.items, volume) : o.items,
         linhas: [['Entrega', o.shippingLabel], ['Endereço', `${o.address.street}, ${o.address.number}, ${o.address.city}/${o.address.uf}`]],
       };
     }
