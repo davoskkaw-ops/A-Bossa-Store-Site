@@ -9,7 +9,7 @@ import type { Role, StoreState } from '@/lib/data/types';
 import { cancelarPedidoComCobranca } from '@/lib/services/cancelamento';
 import * as Contestacao from '@/lib/services/contestacao';
 import { aceitarRecebido, devolverRecebido } from '@/lib/services/recebimento';
-import { concluirConferenciaDoEstornado, registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
+import { concluirConferenciaDoEstornado, informarIdentificadorDoEstorno, registrarReembolso, type ReembolsoInput } from '@/lib/services/reembolso';
 import { salvarConfiguracoes, type ConfigLojaInput } from '@/lib/services/configuracoes';
 import * as Catalogo from '@/lib/services/admin-catalog';
 import * as Expedicao from '@/lib/services/fulfillment';
@@ -82,6 +82,11 @@ export async function cancelarPedidoAction(orderId: string, motivo: string): Pro
 /** Devolução de parte ou de todo o valor. Ao completar o total, o pagamento fica estornado. */
 export async function registrarReembolsoAction(orderId: string, input: ReembolsoInput): Promise<Resultado> {
   return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => registrarReembolso(s, orderId, input, a, n));
+}
+
+/** Estorno registrado sem o identificador do provedor: a gestão informa depois. */
+export async function informarIdentificadorAction(orderId: string, identificador: string): Promise<Resultado> {
+  return executar(SO_GESTAO, '/admin/pedidos', (s, a, n) => informarIdentificadorDoEstorno(s, orderId, identificador, a, n));
 }
 
 /** Contestação da cobrança: só a gestão registra, libera a expedição e encerra. Nada vai para o provedor. */

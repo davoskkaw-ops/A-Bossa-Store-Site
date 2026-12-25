@@ -12,6 +12,7 @@ export interface ParsedNotification {
   bodyStatus?: string;
   bodyOrderId?: string;
   bodyAmount?: number;
+  bodyRefundId?: string;
 }
 
 export type ParseResult = { ok: true; value: ParsedNotification } | { ok: false; error: string };
@@ -20,6 +21,11 @@ function asId(v: unknown): string | null {
   if (typeof v === 'string' && v.trim()) return v.trim();
   if (typeof v === 'number' && Number.isFinite(v)) return String(v);
   return null;
+}
+
+/** Identificador da devolução mais recente do pagamento, a que completou o estorno. */
+function ultimoEstorno(refunds: unknown): string | undefined {
+  return Array.isArray(refunds) ? asId((refunds.at(-1) as { id?: unknown } | undefined)?.id) ?? undefined : undefined;
 }
 
 /** Lê o JSON do aviso. Exige id do evento e data.id do pagamento. */
@@ -47,6 +53,7 @@ export function parseNotification(rawBody: string): ParseResult {
       bodyStatus: typeof data.status === 'string' ? data.status : undefined,
       bodyOrderId: typeof data.external_reference === 'string' ? data.external_reference : undefined,
       bodyAmount: typeof data.transaction_amount === 'number' ? data.transaction_amount : undefined,
+      bodyRefundId: ultimoEstorno(data.refunds),
     },
   };
 }
@@ -90,6 +97,8 @@ export interface FetchedPayment {
   transactionAmountCents: number;
   currencyId: string;
   orderId?: string;
+  /** Só em pagamento estornado. */
+  refundId?: string;
 }
 
 /** Converte o valor decimal da API para centavos inteiros, só na borda. */
@@ -106,7 +115,7 @@ export async function fetchMercadoPagoPayment(
   accessToken: string,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FetchedPayment> {
-  // Pendência de sandbox: confirmar campos (status, transaction_amount, currency_id, external_reference) com um pagamento de teste.
+  // Pendência de sandbox: confirmar campos (status, transaction_amount, currency_id, external_reference, refunds) com um pagamento de teste.
   const res = await fetchImpl(`${MP_PAYMENTS_URL}/${encodeURIComponent(paymentId)}`, {
     method: 'GET',
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -118,6 +127,7 @@ export async function fetchMercadoPagoPayment(
     transaction_amount?: number;
     currency_id?: string;
     external_reference?: string;
+    refunds?: unknown;
   };
   if (String(data.id) !== paymentId) throw new Error('Pagamento consultado não confere com o aviso.');
   return {
@@ -126,5 +136,6 @@ export async function fetchMercadoPagoPayment(
     transactionAmountCents: toCents(Number(data.transaction_amount ?? 0)),
     currencyId: data.currency_id ?? '',
     orderId: data.external_reference,
+    refundId: ultimoEstorno(data.refunds),
   };
 }

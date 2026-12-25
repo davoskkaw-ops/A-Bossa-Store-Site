@@ -15,6 +15,7 @@ import { ValorDiferente, type ValorDiferenteTela } from './ValorDiferente';
 import {
   cancelarPedidoAction,
   concluirConferenciaAction,
+  informarIdentificadorAction,
   iniciarSeparacaoAction,
   marcarDisponivelAction,
   marcarEntregueAction,
@@ -43,7 +44,7 @@ export interface AcoesPedido {
   /** Ausente para a expedição, que só vê o aviso de retenção. */
   contestacao?: ContestacaoTela;
   /** Preenchido quando todo o valor voltou ao cliente. */
-  estorno?: { em?: string; por?: string };
+  estorno?: { em?: string; por?: string; ref?: string };
   /** Peça que já saiu não se estorna pela conciliação. */
   podeEstornarConciliacao: boolean;
 }
@@ -121,6 +122,11 @@ export function OrderActions(a: AcoesPedido) {
         <section aria-labelledby="acao-estornado" className={cls.stack}>
           <h3 id="acao-estornado">Estorno</h3>
           <p style={{ margin: 0 }}>{textoDoEstorno(a.estorno)}</p>
+          {!a.podeGestao ? null : a.estorno.ref ? (
+            <p style={{ margin: 0, overflowWrap: 'anywhere' }}>Identificador do estorno no provedor: {a.estorno.ref}.</p>
+          ) : (
+            <IdentificadorForm orderId={a.orderId} acao={acao} />
+          )}
         </section>
       ) : null}
 
@@ -192,9 +198,29 @@ function textoDoEstorno({ em, por }: { em?: string; por?: string }): string {
   return `O pagamento foi estornado por inteiro em ${dataHora(em)}, ${por === 'pagamento' ? 'por aviso do provedor de pagamento' : `por ${quemRegistrou(por)}`}.`;
 }
 
+/** Sem o identificador, o pedido fica para conferir na Conciliação. */
+function IdentificadorForm({ orderId, acao }: { orderId: string; acao: ReturnType<typeof useAcao> }) {
+  const [identificador, setIdentificador] = useState('');
+  const [erros, setErros] = useState<Record<string, string>>({});
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        setErros({});
+        acao.executar(() => informarIdentificadorAction(orderId, identificador), undefined, (r) => setErros(r?.erros ?? {}));
+      }}
+    >
+      <TextField id="identificador-informar" label="Identificador do estorno no provedor" autoComplete="off" maxLength={64} value={identificador} onChange={(e) => setIdentificador(e.target.value)} error={erros.identificador} hint="O código que o painel do provedor mostra para esta devolução. Sem ele, o pedido fica para conferir na Conciliação." required />
+      <button type="submit" className="btn" disabled={acao.pendente}>Informar identificador do estorno</button>
+    </form>
+  );
+}
+
 function EstornoForm({ orderId, restanteCents, emContestacao, acao }: { orderId: string; restanteCents: number; emContestacao: boolean; acao: ReturnType<typeof useAcao> }) {
   const [valor, setValor] = useState((restanteCents / 100).toFixed(2).replace('.', ','));
   const [motivo, setMotivo] = useState('');
+  const [identificador, setIdentificador] = useState('');
   const [confirma, setConfirma] = useState(false);
   const [erros, setErros] = useState<Record<string, string>>({});
   // Uma chave por formulário aberto: clique repetido ou nova tentativa após queda de conexão não devolve duas vezes.
@@ -206,7 +232,7 @@ function EstornoForm({ orderId, restanteCents, emContestacao, acao }: { orderId:
         e.preventDefault();
         setErros({});
         acao.executar(
-          () => registrarReembolsoAction(orderId, { valorCents: parseBRLToCents(valor) ?? 0, motivo, chave }),
+          () => registrarReembolsoAction(orderId, { valorCents: parseBRLToCents(valor) ?? 0, motivo, chave, identificador }),
           undefined,
           (r) => setErros(r?.erros ?? {}),
         );
@@ -214,6 +240,7 @@ function EstornoForm({ orderId, restanteCents, emContestacao, acao }: { orderId:
     >
       <TextField id="valor-estorno" label="Valor a devolver (R$)" inputMode="decimal" autoComplete="off" value={valor} onChange={(e) => setValor(e.target.value)} error={erros.valor} hint={`Pode devolver até ${reais(restanteCents)}. ${emContestacao ? 'O valor em contestação espera o resultado.' : 'Devolver tudo encerra o pedido que ainda não saiu.'}`} required />
       <AreaField id="motivo-estorno" label="Motivo do estorno" value={motivo} onChange={(e) => setMotivo(e.target.value)} error={erros.motivo} required minLength={3} maxLength={200} />
+      <TextField id="identificador-estorno" label="Identificador do estorno no provedor (opcional)" autoComplete="off" maxLength={64} value={identificador} onChange={(e) => setIdentificador(e.target.value)} error={erros.identificador} hint="O código que o painel do provedor mostra para esta devolução. Dá para informar depois." />
       <Marcar checked={confirma} onChange={(e) => setConfirma(e.target.checked)}>Confirmo que este valor já foi devolvido no painel do provedor de pagamento.</Marcar>
       <button type="submit" className="btn" style={{ marginTop: 8 }} disabled={acao.pendente || !confirma}>Registrar devolução</button>
     </form>

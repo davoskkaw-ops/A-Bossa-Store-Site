@@ -425,6 +425,8 @@ export interface Refund {
   reason: string;
   actor: string;
   at: string;
+  /** Identificador desta devolução no provedor de pagamento. */
+  providerRef?: string;
 }
 
 /** Pagamento aprovado pelo provedor com valor diferente do total do pedido. Nenhum centavo dele fica sem destino. */
@@ -517,7 +519,7 @@ export interface Order {
   /** Entrega com proteção (embalagem extra), exige foto da proteção aplicada. */
   needsProtection: boolean;
   trackingCode?: string;
-  /** Identificador do estorno no provedor de pagamento (T06e, item 22.14). */
+  /** Identificador, no provedor de pagamento, da devolução que completou o estorno. Ausente = a gestão ainda precisa informar. */
   estornoRef?: string;
   /** Registro de um volume só (pedido comum). Com mais de um volume, o registro fica em packages. */
   packing: Packing;

@@ -71,6 +71,11 @@ export async function createPixCharge(input: PixChargeInput, env: NodeJS.Process
   };
 }
 
+/** O que o provedor simulado devolve num estorno. O começo diz que é de teste, como nos pagamentos simulados. */
+export function simulatedRefundRef(): string {
+  return `sim-estorno-${randomBytes(3).toString('hex')}`;
+}
+
 /** Encerra uma cobrança ainda não paga. Sem a confirmação do provedor, lança erro. Na simulação, a confirmação é imediata. */
 export async function cancelCharge(providerRef: string, env: NodeJS.ProcessEnv = process.env): Promise<void> {
   if (paymentsMode(env) === 'simulado') return;

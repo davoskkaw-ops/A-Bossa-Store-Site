@@ -96,7 +96,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
         },
         emVolumes: !!o.packages?.length,
         emSeparacao: o.fulfillment === 'em_separacao',
-        estorno: o.payment.status === 'estornado' ? { em: o.refunds?.at(-1)?.at, por: o.refunds?.at(-1)?.actor } : undefined,
+        estorno: o.payment.status === 'estornado' ? { em: o.refunds?.at(-1)?.at, por: o.refunds?.at(-1)?.actor, ...(podeGestao ? { ref: o.estornoRef } : {}) } : undefined,
         podeEstornarConciliacao: !pecaSaiu(o),
         // Fora da gestão o campo nem vai para o navegador.
         ...(podeGestao ? { aDevolverCents: o.payment.status === 'aprovado' ? devolvivelAgora(o) : 0 } : {}),

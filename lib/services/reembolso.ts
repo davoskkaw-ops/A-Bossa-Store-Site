@@ -4,7 +4,7 @@ import type { StoreState } from '@/lib/data/types';
 import { devolvivelAgora } from '@/lib/domain/contestacao';
 import { formatBRL } from '@/lib/domain/money';
 import { valorPago } from '@/lib/domain/recebimento';
-import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
+import { lerIdentificadorDoEstorno, restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { prepararEmailsDeDevolucao } from './emails-pedido';
 import { falha, log as registrarNoPedido, motivoValido, ok, type Resultado } from './fulfillment';
@@ -15,6 +15,8 @@ export interface ReembolsoInput {
   motivo: string;
   /** Identifica o envio do formulário: repetido (clique duplo, conexão ruim), não devolve de novo. */
   chave: string;
+  /** Identificador da devolução no provedor, quando a gestão já o tem. */
+  identificador?: string;
 }
 
 export function registrarReembolso(state: StoreState, orderId: string, input: ReembolsoInput, actor: string, now: Date): Resultado {
@@ -36,24 +38,42 @@ export function registrarReembolso(state: StoreState, orderId: string, input: Re
   else if (input.valorCents > restante) erros.valor = `O valor passa do que ainda pode ser devolvido: ${formatBRL(restante)}.`;
   const erroMotivo = motivoValido(String(input.motivo ?? ''));
   if (erroMotivo) erros.motivo = erroMotivo;
+  const { ref, erro: erroRef } = lerIdentificadorDoEstorno(input.identificador);
+  if (erroRef) erros.identificador = erroRef;
   if (Object.keys(erros).length > 0) return { ok: false, erro: 'Revise os campos destacados.', erros };
 
   const motivo = input.motivo.trim();
-  o.refunds = [...(o.refunds ?? []), { id: chave, amountCents: input.valorCents, reason: motivo, actor, at: now.toISOString() }];
+  o.refunds = [...(o.refunds ?? []), { id: chave, amountCents: input.valorCents, reason: motivo, actor, at: now.toISOString(), ...(ref ? { providerRef: ref } : {}) }];
   const completo = input.valorCents === restante;
   const soma = completo ? 'Valor total devolvido.' : `Devolvido até agora: ${formatBRL(totalDevolvido(o))} de ${formatBRL(valorPago(o))}.`;
   const saiu = pecaSaiu(o);
-  if (completo) estornarNoEstado(state, o, now.toISOString());
+  if (completo) {
+    estornarNoEstado(state, o, now.toISOString());
+    o.estornoRef = ref;
+  }
   registrarNoPedido(
     state,
     o,
     actor,
-    `devolução de ${formatBRL(input.valorCents)} registrada: ${motivo}. ${soma}${completo && saiu ? ' Pedido já entregue ou enviado: a devolução física é tratada fora do painel.' : ''}`,
+    `devolução de ${formatBRL(input.valorCents)} registrada: ${motivo}. ${soma}${ref ? ` Identificador no provedor: ${ref}.` : ''}${completo && saiu ? ' Pedido já entregue ou enviado: a devolução física é tratada fora do painel.' : ''}`,
     now,
   );
   o.events.at(-1)!.semValor = 'Devolução registrada.';
   prepararEmailsDeDevolucao(state, o, now);
   return ok(completo ? 'Devolução registrada. O valor total do pedido foi devolvido.' : 'Devolução registrada.');
+}
+
+/** Estorno registrado sem o identificador do provedor: a gestão informa depois, uma vez, e o pedido sai da Conciliação. */
+export function informarIdentificadorDoEstorno(state: StoreState, orderId: string, texto: string, actor: string, now: Date): Resultado {
+  const o = state.orders.find((x) => x.id === orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  if (o.payment.status !== 'estornado') return falha('Só o pedido estornado por inteiro tem identificador de estorno.');
+  if (o.estornoRef) return falha('O identificador deste estorno já foi informado.');
+  const { ref, erro } = lerIdentificadorDoEstorno(texto);
+  if (!ref) return { ok: false, erro: 'Revise o campo destacado.', erros: { identificador: erro ?? 'Informe o identificador que o painel do provedor mostra.' } };
+  o.estornoRef = ref;
+  registrarNoPedido(state, o, actor, `identificador do estorno no provedor informado: ${ref}.`, now, true);
+  return ok('Identificador registrado. O pedido saiu da lista para conferir.');
 }
 
 /** Pedido já estornado que ainda tinha dinheiro para conferir (segundo pagamento ou aviso com outro valor): a gestão diz o que fez. */

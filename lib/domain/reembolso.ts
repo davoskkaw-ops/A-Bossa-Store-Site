@@ -14,6 +14,13 @@ export function restanteADevolver(o: PedidoComValor): number {
   return Math.max(0, valorPago(o) - totalDevolvido(o));
 }
 
+/** Identificador escrito à mão, como o painel do provedor mostra. Vazio = ausente. */
+export function lerIdentificadorDoEstorno(texto: unknown): { ref?: string; erro?: string } {
+  const ref = String(texto ?? '').trim();
+  if (!ref) return {};
+  return /^[\w.:-]{3,64}$/.test(ref) ? { ref } : { erro: 'O identificador tem de 3 a 64 letras, números, pontos ou traços, sem espaços.' };
+}
+
 /** Itens que ainda estavam na loja: os de volume já enviado foram embora. Fora daqui, o pedido inteiro saiu ou não (pecaSaiu). */
 export function itensQueNaoSairam(o: Pick<Order, 'items' | 'packages'>): OrderItem[] {
   const enviados = new Set((o.packages ?? []).filter((p) => !!p.shippedAt).flatMap((p) => p.skus));
