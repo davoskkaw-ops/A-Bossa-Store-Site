@@ -203,7 +203,7 @@ export async function solicitarTrocaAction(_prev: AccountState, formData: FormDa
       s,
       user.id,
       orderId,
-      { kind: field(formData, 'kind'), sku: field(formData, 'sku'), qty, motivo: field(formData, 'motivo'), attachment },
+      { kind: field(formData, 'kind'), sku: field(formData, 'sku'), qty, motivo: field(formData, 'motivo'), attachment, quer: formData.has('quer') ? field(formData, 'quer') : undefined },
       new Date(),
     ),
   );

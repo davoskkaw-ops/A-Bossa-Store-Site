@@ -9,10 +9,12 @@ import {
   faltaDevolver,
   faltaSaidaDaTroca,
   gerarProtocolo,
+  opcaoPedida,
   opcoesDaPeca,
   protocoloAberto,
   PROXIMAS_SITUACOES,
   SITUACAO_PROTOCOLO,
+  textoDaOpcaoPedida,
   textoDaVolta,
   tipoDoArquivo,
   TEMAS_ATENDIMENTO,
@@ -139,11 +141,15 @@ export function solicitarTroca(
   // Antes de conferir a quantidade: o primeiro envio já ocupou a unidade, e a pessoa leria um erro no lugar do protocolo.
   // Protocolo já encerrado pela equipe não conta: pedir de novo depois da recusa é um pedido novo.
   const igual = doPedido.find(
-    (t) => protocoloAberto(t) && t.kind === input.kind && t.sku === input.sku && t.qty === input.qty && t.motivo === input.motivo.trim() && envioRepetido(t, input.attachment, now),
+    (t) => protocoloAberto(t) && t.kind === input.kind && t.sku === input.sku && t.qty === input.qty && t.motivo === input.motivo.trim() && (input.kind !== 'troca' || t.wanted?.sku === input.quer) && envioRepetido(t, input.attachment, now),
   );
   if (igual) return { ok: true, mensagem: `Este pedido já foi registrado. Protocolo ${igual.protocolo}. ${ESPERE_A_RESPOSTA}`, id: igual.protocolo };
   const valida = validarTroca(o, input, doPedido);
-  if (!valida.ok) return { ok: false, erro: Object.values(valida.erros)[0], erros: valida.erros };
+  const { wanted, erro: erroDaOpcao } = opcaoPedida(opcoesDaPeca(state.products, o.items.find((i) => i.sku === input.sku)?.productId), input);
+  if (!valida.ok || erroDaOpcao) {
+    const erros = { ...(valida.ok ? {} : valida.erros), ...(erroDaOpcao ? { quer: erroDaOpcao } : {}) };
+    return { ok: false, erro: Object.values(erros)[0], erros };
+  }
   const kind = input.kind as TipoDeProtocolo;
   const refundCents = kind === 'devolucao' ? valorDaDevolucao(o, input.sku, input.qty, doPedido) : undefined;
   if (refundCents === 0) {
@@ -165,12 +171,14 @@ export function solicitarTroca(
     kind,
     refundCents,
     attachment: guardarAnexo(state, userId, input.attachment, at),
+    wanted,
     status: 'solicitada',
     createdAt: at,
     updatedAt: at,
   };
   state.exchanges.push(troca);
-  o.events.push({ at, actor: `cliente:${userId}`, text: `${TIPO_PROTOCOLO[kind]} solicitada (${protocolo}): ${input.qty}× ${input.sku}.` });
+  const quer = textoDaOpcaoPedida(troca);
+  o.events.push({ at, actor: `cliente:${userId}`, text: `${TIPO_PROTOCOLO[kind]} solicitada (${protocolo}): ${input.qty}× ${input.sku}.${quer ? ` Quer ${quer}.` : ''}` });
   o.updatedAt = at;
   state.audit.push({ at, actor: `cliente:${userId}`, area: 'pedidos', text: `Pedido #${o.number}: ${TIPO_PROTOCOLO[kind].toLowerCase()} ${protocolo} solicitada.` });
   return {
@@ -213,11 +221,11 @@ interface SaidaConferida extends SaidaDaTroca {
 }
 
 /**
- * Confere a peça que sai, sem alterar nada. Sem escolha, vale a mesma opção e a quantidade do protocolo. `voltaram` são as
+ * Confere a peça que sai, sem alterar nada. Sem escolha, vale a opção que o cliente pediu, ou a mesma, e a quantidade do protocolo. `voltaram` são as
  * unidades que a mesma operação repõe antes: elas também podem sair.
  */
 function conferirSaida(state: StoreState, o: Order, t: Exchange, pedida: SaidaDaTroca | undefined, voltaram: number): SaidaConferida | { erros: Record<string, string> } {
-  const { sku, qty } = pedida ?? { sku: t.sku, qty: t.qty };
+  const { sku, qty } = pedida ?? { sku: t.wanted?.sku ?? t.sku, qty: t.qty };
   const item = o.items.find((i) => i.sku === t.sku);
   const opcao = opcoesDaPeca(state.products, item?.productId).find((x) => x.sku === sku);
   const erros: Record<string, string> = {};

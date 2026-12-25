@@ -832,6 +832,8 @@ export interface Exchange {
   /** Valor a devolver, calculado pelo servidor quando a devolução foi pedida. */
   refundCents?: number;
   attachment?: AttachmentRef;
+  /** Só na troca: a opção da mesma peça que o cliente quer. Ausente nos protocolos em que ele não disse. */
+  wanted?: { sku: string; label: string };
   /** Unidades que voltaram em condição de venda, informadas ao concluir. Zero também é resposta. */
   restocked?: { qty: number; by: string; at: string };
   /** Só na troca: a opção da mesma peça que saiu do estoque. Ausente na troca concluída antes deste registro. */

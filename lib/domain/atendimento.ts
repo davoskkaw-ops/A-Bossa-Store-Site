@@ -142,6 +142,8 @@ export interface TrocaInput {
   qty: number;
   motivo: string;
   attachment?: AnexoInput;
+  /** Na troca, o código da opção que o cliente quer. Vazio = não escolheu. Ausente = quem pediu não perguntou. */
+  quer?: string;
 }
 
 /** Quantidade comprada de um SKU menos a que já está em protocolo de troca ou devolução (recusadas não contam). */
@@ -208,6 +210,26 @@ export function opcoesDaPeca(products: readonly Product[], productId: string | u
     rotulo: [v.color, v.size, v.volume].filter(Boolean).join(' · ') || 'Opção única',
     disponivel: availableOf(v),
   }));
+}
+
+/** Confere a opção que o cliente pediu na troca. A mesma opção sempre vale: a peça veio com defeito, e a equipe vê se há outra. */
+export function opcaoPedida(opcoes: OpcaoDaPeca[], input: Pick<TrocaInput, 'kind' | 'sku' | 'qty' | 'quer'>): { wanted?: Exchange['wanted']; erro?: string } {
+  if (input.kind !== 'troca' || input.quer === undefined) return {};
+  const x = opcoes.find((o) => o.sku === input.quer);
+  if (input.quer === input.sku) return { wanted: { sku: input.sku, label: x?.rotulo ?? '' } };
+  if (!x) return { erro: 'Escolha a opção que você quer receber.' };
+  if (x.disponivel < input.qty) {
+    return { erro: x.disponivel === 0 ? 'Esta opção está esgotada. Escolha outra.' : `Desta opção, ${x.disponivel === 1 ? 'resta 1 unidade' : `restam ${x.disponivel} unidades`}. Escolha outra ou diminua a quantidade.` };
+  }
+  return { wanted: { sku: x.sku, label: x.rotulo } };
+}
+
+export const MESMA_OPCAO = 'A mesma opção (peça com defeito)';
+
+/** O que o cliente pediu na troca, para a gestão e para ele. Null quando ele não disse. */
+export function textoDaOpcaoPedida(t: Pick<Exchange, 'sku' | 'wanted'>): string | null {
+  if (!t.wanted) return null;
+  return t.wanted.sku === t.sku ? MESMA_OPCAO.charAt(0).toLowerCase() + MESMA_OPCAO.slice(1) : t.wanted.label;
 }
 
 /** Troca concluída sem dizer qual peça foi: o estoque ainda conta uma unidade que já não está na loja. */
