@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import styles from '@/app/admin/admin.module.css';
 import cls from './admin.module.css';
-import { RecarregarPagina } from './OutraVersao';
+import { OutraVersaoAoPublicar, RecarregarPagina, type MudancaDaVersao } from './OutraVersao';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { Foto, fotoInfo } from '@/components/ui/Foto';
@@ -49,7 +49,7 @@ const percentual = (v: number) => Math.round(v * 100);
  * Editor de look sobre a fotografia publicada. Na vista de computador, o toque cria ou move um número;
  * na de celular, ajusta a posição do número selecionado. Salvar guarda um rascunho; a loja só muda ao publicar.
  */
-export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVersao, reposicao, versao }: {
+export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVersao, reposicao, versao, recusa }: {
   look: LookEditavel;
   produtos: ProdutoLook[];
   temVersao: boolean;
@@ -57,6 +57,8 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
   reposicao: string;
   /** Marca da versão gravada. */
   versao: string;
+  /** O rascunho veio de uma publicação recusada: quem mudou o look antes, e quando. */
+  recusa: MudancaDaVersao | null;
 }) {
   const acao = useAcao();
   // A marca é a da versão que esta tela mostrou: só muda quando a própria tela grava ou repõe os campos.
@@ -343,6 +345,7 @@ export function LookEditor({ look: { edicao, gravada, ...look }, produtos, temVe
           {!versaoMovel ? <p className="hint" style={{ margin: '4px 0 0' }}>Para publicar, veja a prévia em Celular e marque a opção acima.</p> : null}
         </fieldset>
 
+        {recusa && look.temRascunho ? <OutraVersaoAoPublicar mudanca={recusa} oque="este look" /> : null}
         <StatusMsg aviso={acao.aviso} />
         {antiga && acao.aviso?.tipo === 'erro' ? <RecarregarPagina /> : null}
         <div className={cls.publicar}>

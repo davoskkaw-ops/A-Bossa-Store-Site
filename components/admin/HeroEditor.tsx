@@ -6,7 +6,7 @@ import cls from './admin.module.css';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
 import { CenaDaAbertura } from './CenaDaAbertura';
-import { OutraVersao, RecarregarPagina, type MudancaDaVersao } from './OutraVersao';
+import { OutraVersao, OutraVersaoAoPublicar, RecarregarPagina, type MudancaDaVersao } from './OutraVersao';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import {
@@ -217,6 +217,7 @@ export function HeroEditor({ momentos: inicial, naLoja, produtos, temRascunho, t
           <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>{faltas.map((f) => <li key={f}>{f}</li>)}</ul>
         </div>
       ) : null}
+      {recusa && temRascunho ? <OutraVersaoAoPublicar mudanca={recusa} oque="a abertura" /> : null}
       <StatusMsg aviso={acao.aviso} />
       {antiga && acao.aviso?.tipo === 'erro' ? <RecarregarPagina /> : null}
       <div className={cls.publicar}>

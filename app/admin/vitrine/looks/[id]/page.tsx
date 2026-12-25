@@ -47,7 +47,7 @@ export default async function EditorLook({ params }: { params: Promise<{ id: str
         {v.look.temRascunho ? <Badge tom="alerta">Rascunho pendente</Badge> : null}
       </PageHead>
       {v.recusa && v.look.temRascunho ? <OutraVersao mudanca={v.recusa} oque="este look" /> : null}
-      <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} reposicao={v.reposicao} versao={v.versao} />
+      <LookEditor look={v.look} produtos={v.produtos} temVersao={v.temVersao} reposicao={v.reposicao} versao={v.versao} recusa={v.recusa} />
       <section className={styles.secao} aria-labelledby="historico-look">
         <h2 id="historico-look">Histórico</h2>
         <Historico itens={v.historico} />
