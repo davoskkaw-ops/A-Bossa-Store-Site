@@ -4,19 +4,19 @@ import { read, write } from '@/lib/data/repository';
 import { expedicaoRetida } from '@/lib/domain/contestacao';
 import { recusaDaAcao, RETIDA } from '@/lib/domain/orders';
 import { exigeRastreio } from '@/lib/domain/shipping';
+import { voltaDaExpedicao } from '@/lib/domain/volta-expedicao';
 import * as Expedicao from '@/lib/services/fulfillment';
 import { etapaPendenteRegistro, evaluateRegistro, pacotesDoPedido, unidadesDoPedido } from '@/lib/domain/packing';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { Aviso, BadgeExpedicao, fotoDoItem, PageHead, Voltar } from '@/components/admin/ui';
 import { dataHora } from '@/components/admin/format';
 import { PackingFlow } from '@/components/admin/PackingFlow';
-import { lerPeriodo } from '@/components/admin/periodo';
 import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Registro de expedição' };
 
-export default async function RegistroExpedicao({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ periodo?: string }> }) {
-  const periodo = lerPeriodo((await searchParams).periodo);
+export default async function RegistroExpedicao({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ volta?: string }> }) {
+  const { volta } = await searchParams;
   const { id } = await params;
   const usuario = await requireRole(['gestao', 'expedicao'], `/admin/expedicao/${id}`);
   // Cada abertura do registro fica no histórico com operador e horário (registro de acessos, etapa 6).
@@ -86,7 +86,7 @@ export default async function RegistroExpedicao({ params, searchParams }: { para
 
   return (
     <>
-      <Voltar href={`/admin/expedicao${periodo ? `?periodo=${periodo}` : ''}`}>Expedição</Voltar>
+      <Voltar href={voltaDaExpedicao(volta)}>Expedição</Voltar>
       <PageHead titulo={`Pedido #${v.number}`} texto={`${v.customerName}. ${v.pacotes.length > 1 ? `${v.pacotes.length} volumes` : 'Um volume'}. Operador: ${usuario.name}.`}>
         <BadgeExpedicao status={v.fulfillment} retirada={!!v.retirada} />
       </PageHead>

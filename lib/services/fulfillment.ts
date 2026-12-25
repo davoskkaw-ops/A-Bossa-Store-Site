@@ -3,8 +3,9 @@
 // Regras do guia (página 18): conferência por SKU, fotos, caixa aberta, caixa fechada com lacre e rastreio,
 // liberação validada no servidor. Pedido com mais de um volume registra cada volume separadamente.
 // Cada mudança grava operador e horário em order.events e em state.audit.
+import { contemPalavras } from '@/lib/domain/busca';
 import { normalizeText } from '@/lib/domain/catalog';
-import { contestacaoAberta } from '@/lib/domain/contestacao';
+import { contestacaoAberta, expedicaoRetida } from '@/lib/domain/contestacao';
 import { movimentoDoPedido } from '@/lib/domain/finance';
 import { acharOriginal, comVersaoAnterior, origemDoAcesso, rotuloDaFoto } from '@/lib/domain/fotos-expedicao';
 import { canTransitionPayment, recusaDaAcao } from '@/lib/domain/orders';
@@ -20,6 +21,7 @@ import {
   validarFotoDataUrl,
   type RegistroVolume,
 } from '@/lib/domain/packing';
+import { paginar, type Pagina } from '@/lib/domain/paginacao';
 import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
@@ -59,6 +61,25 @@ export function estaNaFilaExpedicao(o: Pick<Order, 'payment' | 'fulfillment' | '
 
 export function filaExpedicao(orders: Order[]): Order[] {
   return orders.filter(estaNaFilaExpedicao).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export const SITUACOES_DA_FILA = ['a_separar', 'em_separacao', 'embalado', 'retida'] as const;
+export type SituacaoDaFila = (typeof SITUACOES_DA_FILA)[number];
+
+export interface PaginaDaFila extends Pagina<Order> {
+  /** Pedidos na fila inteira, antes da busca e do filtro. */
+  naFila: number;
+}
+
+/** Fila da expedição, dez por página. Busca por número (com ou sem #), cliente, peça, opção ou código, em qualquer ordem. */
+export function filtrarFila(orders: Order[], f: { q?: string; situacao?: SituacaoDaFila; pagina?: number } = {}): PaginaDaFila {
+  const fila = filaExpedicao(orders);
+  const q = (f.q ?? '').replace(/#(?=\d)/g, '');
+  const achados = fila.filter((o) => {
+    if (f.situacao === 'retida' ? !expedicaoRetida(o) : f.situacao && o.fulfillment !== f.situacao) return false;
+    return contemPalavras([`${o.number}`, o.customerName, ...o.items.flatMap((i) => [i.name, i.sku, i.optionsLabel])].join(' '), q);
+  });
+  return { ...paginar(achados, f.pagina, 10), naFila: fila.length };
 }
 
 /** Primeira etapa (1 a 4) pendente em algum volume que ainda não foi enviado. Null quando tudo está pronto. */
