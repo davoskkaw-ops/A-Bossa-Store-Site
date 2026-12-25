@@ -5,7 +5,8 @@ import styles from '@/app/admin/admin.module.css';
 import cls from './admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
 import { Marcar } from './campos';
-import { Badge, Vazio } from './ui';
+import { ListaComFiltros } from './Lista';
+import { Badge } from './ui';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { salvarCupomAction } from '@/app/actions/admin';
@@ -15,6 +16,7 @@ import { parseBRLToCents } from '@/lib/domain/money';
 import { reais } from './format';
 import { opcoesDeParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 import type { Coupon, SiteSettings } from '@/lib/data/types';
+import type { Escolhas, ListaFiltrada } from '@/lib/domain/listas';
 
 export interface CupomLinha {
   code: string;
@@ -30,7 +32,10 @@ export interface CupomLinha {
 }
 
 export interface CouponFormProps {
+  /** Os cupons da página, já filtrados pelo servidor. */
   cupons: CupomLinha[];
+  lista: Pick<ListaFiltrada<CupomLinha>, 'total' | 'deTotal' | 'pagina' | 'paginas'>;
+  escolhas: Escolhas;
   pixDescontoPercent: number;
   acumula: boolean;
   entregaCents: number;
@@ -56,7 +61,7 @@ interface Campos {
 const VAZIO: Campos = { code: '', tipo: 'percentual', valor: '', minimo: '', inicio: '', validade: '', limitePorCliente: '', categorias: [], ativo: false };
 
 /** Cupom com simulação do total antes de ativar. A simulação usa o mesmo cálculo do checkout. */
-export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, taxasPercent, parcelas, agoraIso, categorias }: CouponFormProps) {
+export function CouponForm({ cupons, lista, escolhas, pixDescontoPercent, acumula, entregaCents, taxasPercent, parcelas, agoraIso, categorias }: CouponFormProps) {
   const acao = useAcao();
   const [erros, setErros] = useState<Record<string, string>>({});
   const [c, setC] = useState<Campos>(VAZIO);
@@ -126,9 +131,31 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
 
       <section className={styles.secao} style={{ marginTop: 0 }} aria-labelledby="cupons-titulo">
         <h2 id="cupons-titulo">Cupons</h2>
-        {cupons.length === 0 ? (
-          <Vazio>Nenhum cupom criado.</Vazio>
-        ) : (
+        <ListaComFiltros
+          base="/admin/promocoes"
+          lista={lista}
+          escolhas={escolhas}
+          filtros={['q', 'tipo', 'situacao']}
+          unidade={['cupom', 'cupons']}
+          campos={
+            <>
+              <TextField id="cupons-busca" name="q" type="search" label="Código" defaultValue={escolhas.q} />
+              <SelectField id="cupons-tipo" name="tipo" label="Desconto" defaultValue={escolhas.tipo}>
+                <option value="">Todos</option>
+                <option value="percentual">Percentual</option>
+                <option value="valor">Valor fixo</option>
+              </SelectField>
+              <SelectField id="cupons-situacao" name="situacao" label="Situação" defaultValue={escolhas.situacao}>
+                <option value="">Todas</option>
+                <option value="ativo">Ativo</option>
+                <option value="inativo">Inativo</option>
+              </SelectField>
+            </>
+          }
+          semDados="Nenhum cupom criado."
+          semResultado="Nenhum cupom com estes filtros."
+          verTodos="Ver todos os cupons"
+        >
           <table className={styles.tabela}>
             <caption className="sr-only">Cupons</caption>
             <thead>
@@ -147,7 +174,7 @@ export function CouponForm({ cupons, pixDescontoPercent, acumula, entregaCents, 
               ))}
             </tbody>
           </table>
-        )}
+        </ListaComFiltros>
       </section>
 
       <form

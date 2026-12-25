@@ -1,12 +1,17 @@
 import { exigirGestao } from '@/components/admin/access';
+import { ListaComFiltros } from '@/components/admin/Lista';
+import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { Badge, PageHead } from '@/components/admin/ui';
 import { ConfigForm } from '@/components/admin/ConfigForm';
 import { NavConfiguracoes } from '@/components/admin/NavConfiguracoes';
 import { dataHora } from '@/components/admin/format';
 import styles from '@/app/admin/admin.module.css';
+import { SelectField, TextField } from '@/components/store/Field';
 import { read } from '@/lib/data/repository';
+import { naPagina, opcaoDoFiltro, textoDoFiltro, type Parametro } from '@/lib/domain/listas';
 import { ART_KINDS, ART_LABEL } from '@/lib/services/admin-catalog';
 import { historicoRecente } from '@/lib/services/historico';
+import { filtrarHistorico } from '@/lib/services/listas-da-gestao';
 
 export const metadata = { title: 'Configurações' };
 
@@ -38,8 +43,12 @@ function integracoes() {
   ];
 }
 
-export default async function Configuracoes() {
+export default async function Configuracoes({ searchParams }: { searchParams: Promise<Record<string, Parametro>> }) {
   await exigirGestao();
+  const sp = await searchParams;
+  const q = textoDoFiltro(sp.q);
+  const area = opcaoDoFiltro(sp.area, Object.keys(AREA));
+  const periodo = lerPeriodo(textoDoFiltro(sp.periodo));
   const dados = await read((s) => ({
     settings: {
       pixDescontoPercent: String(s.settings.pixDiscountPercent),
@@ -58,8 +67,9 @@ export default async function Configuracoes() {
         ART_KINDS.map((k) => [k, s.settings.marginByCategory?.[k] === undefined ? '' : String(s.settings.marginByCategory[k]).replace('.', ',')]),
       ),
     },
-    historico: historicoRecente(s, 40),
+    historico: historicoRecente(s, s.audit.length),
   }));
+  const historico = filtrarHistorico(dados.historico, { q, area, dias: periodo && diasDoPeriodo(periodo), agora: new Date(), pagina: Number(sp.pagina) });
   const ints = integracoes();
 
   return (
@@ -87,32 +97,40 @@ export default async function Configuracoes() {
       </section>
 
       <section aria-labelledby="historico" className={styles.secao}>
-        <h2 id="historico">Histórico recente</h2>
-        {dados.historico.length === 0 ? <p style={{ margin: 0 }}>Nenhuma alteração registrada.</p> : (
-          <>
-            <ol className={styles.history}>
-              {dados.historico.slice(0, 10).map((e, idx) => (
-                <li key={`${e.at}-${idx}`}>
-                  <time dateTime={e.at}>{dataHora(e.at)}, {e.actor}, {AREA[e.area] ?? e.area}</time>
-                  {e.text}
-                </li>
-              ))}
-            </ol>
-            {dados.historico.length > 10 ? (
-              <details className={styles.dias}>
-                <summary>Ver alterações anteriores</summary>
-            <ol className={styles.history}>
-              {dados.historico.slice(10).map((e, idx) => (
-                <li key={`${e.at}-${idx}`}>
-                  <time dateTime={e.at}>{dataHora(e.at)}, {e.actor}, {AREA[e.area] ?? e.area}</time>
-                  {e.text}
-                </li>
-              ))}
-            </ol>
-              </details>
-            ) : null}
-          </>
-        )}
+        <h2 id="historico">Histórico de alterações</h2>
+        <ListaComFiltros
+          base="/admin/configuracoes"
+          ancora="historico"
+          lista={historico}
+          escolhas={{ q, area, periodo, pagina: naPagina(historico) }}
+          filtros={['q', 'area', 'periodo']}
+          unidade={['alteração', 'alterações']}
+          campos={
+            <>
+              <TextField id="his-busca" name="q" type="search" label="Quem fez ou o que mudou" defaultValue={q} />
+              <SelectField id="his-area" name="area" label="Área" defaultValue={area}>
+                <option value="">Todas</option>
+                {Object.entries(AREA).map(([k, rotulo]) => <option key={k} value={k}>{rotulo}</option>)}
+              </SelectField>
+              <SelectField id="his-periodo" name="periodo" label="Período" defaultValue={periodo ?? ''}>
+                <option value="">Todo o período</option>
+                {PERIODOS.map((p) => <option key={p} value={p}>{PERIODO_LABEL[p]}</option>)}
+              </SelectField>
+            </>
+          }
+          semDados="Nenhuma alteração registrada."
+          semResultado="Nenhuma alteração com estes filtros."
+          verTodos="Ver todas as alterações"
+        >
+          <ol className={styles.history}>
+            {historico.itens.map((e, idx) => (
+              <li key={`${e.at}-${idx}`}>
+                <time dateTime={e.at}>{dataHora(e.at)}, {e.actor}, {AREA[e.area] ?? e.area}</time>
+                {e.text}
+              </li>
+            ))}
+          </ol>
+        </ListaComFiltros>
       </section>
     </>
   );

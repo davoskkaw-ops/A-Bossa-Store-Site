@@ -1,13 +1,17 @@
 import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
+import { ListaComFiltros } from '@/components/admin/Lista';
 import { Aviso, Badge, PageHead } from '@/components/admin/ui';
 import { SalesChart } from '@/components/admin/SalesChart';
 import { reais } from '@/components/admin/format';
 import { CsvButton } from '@/components/admin/CsvButton';
+import { SelectField } from '@/components/store/Field';
 import { regraLucroTexto } from '@/lib/domain/finance';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
+import { enderecoDaLista, naPagina, opcaoDoFiltro, type Parametro } from '@/lib/domain/listas';
 import { resumoPeriodo, serieDiaria, totaisPorSituacao } from '@/lib/services/admin-catalog';
+import { filtrarDias } from '@/lib/services/listas-da-gestao';
 import { FULFILLMENT_LABEL, PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
 import type { FulfillmentStatus, PaymentStatus } from '@/lib/data/types';
 
@@ -15,10 +19,13 @@ export const metadata = { title: 'Relatórios' };
 
 const PERIODOS = [7, 30, 90] as const;
 
-export default async function Relatorios({ searchParams }: { searchParams: Promise<{ periodo?: string }> }) {
+export default async function Relatorios({ searchParams }: { searchParams: Promise<Record<string, Parametro>> }) {
   await exigirGestao();
   const sp = await searchParams;
   const dias = (PERIODOS as readonly number[]).includes(Number(sp.periodo)) ? Number(sp.periodo) : 30;
+  const mostrar = opcaoDoFiltro(sp.mostrar, ['movimento'] as const);
+  // Quem filtra ou troca de página encontra os valores de cada dia ainda abertos.
+  const aberto = sp.ver === 'dias';
   const agora = new Date();
   const dados = await read((s) => ({
     resumo: resumoPeriodo(s, agora, dias, s.settings.feesPercent ?? 0),
@@ -28,6 +35,7 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
     temRetirada: s.orders.some((o) => o.pickup),
   }));
   const { resumo, serie, situacao, taxas, temRetirada } = dados;
+  const porDia = filtrarDias(serie, { comMovimento: mostrar === 'movimento', pagina: Number(sp.pagina) });
 
   return (
     <>
@@ -35,13 +43,13 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
         <CsvButton
           nome={`vendas-${dias}-dias.csv`}
           cabecalho={['Dia', 'Pedidos', 'Vendas pagas (R$)']}
-          linhas={serie.map((p) => [p.dia, p.pedidos, (p.vendasCents / 100).toFixed(2).replace('.', ',')])}
+          linhas={[...porDia.todas].reverse().map((p) => [p.dia, p.pedidos, (p.vendasCents / 100).toFixed(2).replace('.', ',')])}
         />
         <Link href="/admin/financeiro#conciliacao-titulo" className={styles.linkAcao}>Conferir divergências</Link>
       </PageHead>
       <nav aria-label="Período" className={styles.navRow}>
         {PERIODOS.map((d) => (
-          <Link key={d} href={`/admin/relatorios?periodo=${d}`} aria-current={d === dias ? 'true' : undefined}>Últimos {d} dias</Link>
+          <Link key={d} href={enderecoDaLista('/admin/relatorios', { periodo: String(d), ver: aberto ? 'dias' : '', mostrar })} aria-current={d === dias ? 'true' : undefined}>Últimos {d} dias</Link>
         ))}
       </nav>
 
@@ -62,17 +70,35 @@ export default async function Relatorios({ searchParams }: { searchParams: Promi
       <section className={styles.quadro} style={{ marginTop: 24 }} aria-labelledby="vendas-dia">
         <div className={styles.quadroTopo}><h2 id="vendas-dia">Vendas por dia</h2></div>
         <SalesChart pontos={serie} titulo={`Vendas nos últimos ${dias} dias`} />
-        <details className={styles.dias}>
+        <details className={styles.dias} id="valores-por-dia" open={aberto}>
           <summary>Ver os valores de cada dia</summary>
-          <table className={styles.tabela} data-compacta="true">
-            <caption className="sr-only">Vendas por dia, detalhadas</caption>
-            <thead><tr><th scope="col">Dia</th><th scope="col" className="num">Pedidos</th><th scope="col" className="num">Vendas pagas</th></tr></thead>
-            <tbody>
-              {[...serie].reverse().map((p) => (
-                <tr key={p.dia}><td>{p.dia.split('-').reverse().join('/')}</td><td className="num">{p.pedidos}</td><td className="num">{reais(p.vendasCents)}</td></tr>
-              ))}
-            </tbody>
-          </table>
+          <ListaComFiltros
+            base="/admin/relatorios"
+            ancora="valores-por-dia"
+            lista={porDia}
+            escolhas={{ periodo: String(dias), ver: 'dias', mostrar, pagina: naPagina(porDia) }}
+            filtros={['mostrar']}
+            unidade={['dia', 'dias']}
+            campos={
+              <SelectField id="rel-mostrar" name="mostrar" label="Mostrar" defaultValue={mostrar}>
+                <option value="">Todos os dias</option>
+                <option value="movimento">Só dias com pedidos, vendas ou devoluções</option>
+              </SelectField>
+            }
+            semDados="Nenhum dia neste período."
+            semResultado="Nenhum pedido, venda ou devolução neste período."
+            verTodos="Ver todos os dias"
+          >
+            <table className={styles.tabela} data-compacta="true">
+              <caption className="sr-only">Vendas por dia, detalhadas</caption>
+              <thead><tr><th scope="col">Dia</th><th scope="col" className="num">Pedidos</th><th scope="col" className="num">Vendas pagas</th></tr></thead>
+              <tbody>
+                {porDia.itens.map((p) => (
+                  <tr key={p.dia}><td>{p.dia.split('-').reverse().join('/')}</td><td className="num">{p.pedidos}</td><td className="num">{reais(p.vendasCents)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </ListaComFiltros>
         </details>
       </section>
 

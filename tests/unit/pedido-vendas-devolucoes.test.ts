@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getState, resetState } from '@/lib/data/store';
 import type { Order } from '@/lib/data/types';
-import { diasDoPeriodo } from '@/components/admin/periodo';
+import { diasDoPeriodo, janelaDosPedidos } from '@/components/admin/periodo';
 import { movimentoDoPedido, regraLucroTexto } from '@/lib/domain/finance';
-import { resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
+import { inicioDoPeriodo, resumoPeriodo, serieDiaria } from '@/lib/services/admin-catalog';
 import { abrirContestacao, encerrarContestacao } from '@/lib/services/contestacao';
 import { filtrarPedidos } from '@/lib/services/fulfillment';
 import { registrarReembolso } from '@/lib/services/reembolso';
@@ -17,12 +17,12 @@ const ATOR = 'Gestão demonstração';
 let o: Order; // Camisa de linho: R$ 189,00 com R$ 12,00 de frete; custo de R$ 72,00.
 const devolver = (valorCents: number, chave = `d-${valorCents}`) => registrarReembolso(getState(), o.id, { valorCents, motivo: 'Etiqueta manchada', chave }, ATOR, HOJE);
 const resumo = (dias = 7) => resumoPeriodo(getState(), HOJE, dias, 0);
-const hoje = diasDoPeriodo('hoje', HOJE);
+const hoje = diasDoPeriodo('hoje');
 
 /** Teste de aceite da página 16: o que o indicador diz é a soma do que ele abre. */
 function indicadorBateComALista(dias: number) {
-  const lista = filtrarPedidos(getState().orders, { pagamento: 'vendas', dias, agora: HOJE, porPagina: 999 });
-  const desde = HOJE.getTime() - dias * 86_400_000;
+  const lista = filtrarPedidos(getState().orders, { pagamento: 'vendas', ...janelaDosPedidos(dias, HOJE), porPagina: 999 });
+  const desde = inicioDoPeriodo(HOJE, dias);
   const soma = lista.itens.reduce((acc, x) => { const m = movimentoDoPedido(x, desde); return acc + m.vendaCents - m.devolvidoCents; }, 0);
   expect(resumo(dias).vendasCents).toBe(soma);
   expect(lista.movimentoCents).toBe(soma);

@@ -1,29 +1,31 @@
 import Link from 'next/link';
 import { requireRole } from '@/lib/auth/session';
 import { read } from '@/lib/data/repository';
+import { inicioDoPeriodo } from '@/lib/services/admin-catalog';
 import { filtrarPedidos, type FiltroExpedicao, type FiltroPagamento } from '@/lib/services/fulfillment';
 import type { Order } from '@/lib/data/types';
 import { movimentoDoPedido } from '@/lib/domain/finance';
+import { comVolta, enderecoDeVolta, naPagina } from '@/lib/domain/listas';
 import { contestacaoAberta, expedicaoRetida } from '@/lib/domain/contestacao';
 import { PAYMENT_LABEL, rotuloDoFiltro } from '@/lib/domain/orders';
 import { pedidosDaConta } from '@/components/admin/clientes';
 import { Badge, BadgeExpedicao, BadgePagamento, PageHead, Paginacao, Vazio, Voltar } from '@/components/admin/ui';
 import { dataHora, reais } from '@/components/admin/format';
-import { diasDoPeriodo, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
+import { diasDoPeriodo, janelaDosPedidos, lerPeriodo, PERIODO_LABEL, PERIODOS } from '@/components/admin/periodo';
 import { SelectField, TextField } from '@/components/store/Field';
 import styles from '@/app/admin/admin.module.css';
 
 export const metadata = { title: 'Pedidos' };
 
-type SP = { q?: string; cliente?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string };
+type SP = { q?: string; cliente?: string; pagamento?: string; expedicao?: string; pagina?: string; periodo?: string; volta?: string };
 const um = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
 
 const PAG_OPCOES: FiltroPagamento[] = ['todos', 'vendas', 'pendente', 'aprovado', 'conciliacao', 'contestacao', 'recusado', 'expirado', 'estornado'];
 const ROTULO_PAG: Record<string, string> = { todos: 'Todos', vendas: 'Vendas e devoluções', conciliacao: 'Em conciliação', contestacao: 'Em contestação', ...PAYMENT_LABEL };
 const EXP_OPCOES: FiltroExpedicao[] = ['todos', 'a_separar', 'em_separacao', 'embalado', 'enviado', 'entregue', 'cancelado'];
 
-function movimentoNoPeriodo(o: Order, dias: number | undefined, agora: Date): number {
-  const m = movimentoDoPedido(o, dias === undefined ? undefined : agora.getTime() - dias * 86_400_000);
+function movimentoNoPeriodo(o: Order, desde: number | undefined): number {
+  const m = movimentoDoPedido(o, desde);
   return m.vendaCents - m.devolvidoCents;
 }
 
@@ -39,15 +41,21 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
   const pagina = Number(um(sp.pagina)) || 1;
   // "Ver pedidos" em Clientes, que é da gestão.
   const cliente = podeGestao ? um(sp.cliente).slice(0, 80) : '';
+  // A busca e a página de Clientes de onde se veio.
+  const volta = cliente ? um(sp.volta) : '';
   const periodo = lerPeriodo(um(sp.periodo));
   const agora = new Date();
 
-  const dias = periodo ? diasDoPeriodo(periodo, agora) : undefined;
+  const dias = periodo ? diasDoPeriodo(periodo) : undefined;
+  const janela = dias === undefined ? {} : janelaDosPedidos(dias, agora);
+  const desde = dias === undefined ? undefined : inicioDoPeriodo(agora, dias);
   const pag = await read((s) => {
     const conta = cliente ? pedidosDaConta(s, cliente) : null;
-    const r = filtrarPedidos(cliente ? conta?.pedidos ?? [] : s.orders, { q, pagamento, expedicao, pagina, dias, agora });
+    const pedidos = cliente ? conta?.pedidos ?? [] : s.orders;
+    const r = filtrarPedidos(pedidos, { q, pagamento, expedicao, pagina, ...janela });
     return {
       ...r,
+      semPedidos: pedidos.length === 0,
       // O e-mail distingue contas com o mesmo nome.
       conta: conta ? [conta.nome, conta.email].filter(Boolean).join(', ') : '',
       temRetirada: s.orders.some((o) => o.pickup),
@@ -65,28 +73,29 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
         retirada: !!o.pickup,
         totalCents: podeGestao ? o.totalCents : 0,
         // O que este pedido soma ou tira do indicador que abriu a lista.
-        noPeriodoCents: pagamento === 'vendas' ? movimentoNoPeriodo(o, dias, agora) : null,
+        noPeriodoCents: pagamento === 'vendas' ? movimentoNoPeriodo(o, desde) : null,
       })),
     };
   });
   // Os filtros seguem na paginação e na volta do detalhe do pedido.
   const query: Record<string, string> = {
     ...(cliente ? { cliente } : {}),
+    ...(volta ? { volta } : {}),
     ...(q ? { q } : {}),
     ...(pagamento !== 'todos' ? { pagamento } : {}),
     ...(expedicao !== 'todos' ? { expedicao } : {}),
     ...(periodo ? { periodo } : {}),
   };
-  const volta = new URLSearchParams({ ...query, ...(pag.pagina > 1 ? { pagina: String(pag.pagina) } : {}) }).toString();
-  const sufixo = volta ? `?${new URLSearchParams({ volta })}` : '';
+  const escolhas = { ...query, pagina: naPagina(pag) };
 
   return (
     <>
-      {cliente ? <Voltar href="/admin/clientes">Clientes</Voltar> : podeGestao && periodo ? <Voltar href={`/admin?periodo=${periodo}`}>Visão geral</Voltar> : null}
+      {cliente ? <Voltar href={enderecoDeVolta('/admin/clientes', volta)}>Clientes</Voltar> : podeGestao && periodo ? <Voltar href={`/admin?periodo=${periodo}`}>Visão geral</Voltar> : null}
       <PageHead titulo="Pedidos" texto={pag.conta ? `Só os pedidos desta conta: ${pag.conta}.` : undefined}>
         {cliente ? <Link href="/admin/pedidos" className={styles.linkAcao}>Ver os pedidos de todos</Link> : null}
       </PageHead>
-      <form method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar pedidos">
+      {/* A chave refaz os campos quando o filtro muda por um atalho: sem ela, a lista de opções guardaria a escolha antiga. */}
+      <form key={[q, pagamento, expedicao, periodo].join('|')} method="get" role="search" className={styles.toolbar} data-colunas="" aria-label="Filtrar pedidos">
         <TextField id="q" name="q" type="search" label="Número, cliente, produto ou código" defaultValue={q} />
         <SelectField id="pagamento" name="pagamento" label="Pagamento" defaultValue={pagamento}>
           {opcoesPagamento.map((o) => <option key={o} value={o}>{ROTULO_PAG[o]}</option>)}
@@ -99,12 +108,15 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
           {PERIODOS.map((p) => <option key={p} value={p}>{PERIODO_LABEL[p]}</option>)}
         </SelectField>
         {cliente ? <input type="hidden" name="cliente" value={cliente} /> : null}
+        {volta ? <input type="hidden" name="volta" value={volta} /> : null}
         <button type="submit" className="btn">Filtrar</button>
       </form>
 
       <p className={styles.contagem} aria-live="polite">{pag.total} {pag.total === 1 ? 'pedido' : 'pedidos'}{pagamento === 'vendas' ? `. Vendas menos devoluções: ${reais(pag.movimentoCents)}` : ''}</p>
 
-      {pag.itens.length === 0 ? (
+      {pag.semPedidos ? (
+        <Vazio>{cliente ? 'Esta conta ainda não tem pedidos.' : 'Nenhum pedido ainda. Quando alguém comprar na loja, o pedido aparece aqui.'}</Vazio>
+      ) : pag.itens.length === 0 ? (
         <Vazio>Nenhum pedido com estes filtros. <Link href="/admin/pedidos">Ver todos os pedidos</Link></Vazio>
       ) : (
         <table className={styles.tabela}>
@@ -123,7 +135,7 @@ export default async function Pedidos({ searchParams }: { searchParams: Promise<
           <tbody>
             {pag.itens.map((o) => (
               <tr key={o.id}>
-                <td><Link href={`/admin/pedidos/${o.id}${sufixo}`} aria-label={`Pedido ${o.number}`}>#{o.number}</Link></td>
+                <td><Link href={comVolta(`/admin/pedidos/${o.id}`, escolhas)} aria-label={`Pedido ${o.number}`}>#{o.number}</Link></td>
                 <td data-rotulo="Cliente">{o.customerName}</td>
                 <td data-rotulo="Criado em">{dataHora(o.createdAt)}</td>
                 <td className="num" data-rotulo="Itens">{o.qtdItens}</td>

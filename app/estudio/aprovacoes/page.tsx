@@ -1,16 +1,27 @@
 import Link from 'next/link';
-import { listJobs } from '@/lib/services/content';
+import { ListaComFiltros } from '@/components/admin/Lista';
+import { TextField } from '@/components/store/Field';
+import { CHANNEL_LABEL } from '@/lib/domain/content';
+import { comVolta, naPagina, opcaoDoFiltro, textoDoFiltro, type Escolhas, type Parametro } from '@/lib/domain/listas';
+import { CONTENT_CHANNELS, CONTENT_FORMATS, FORMAT_LABEL, JOB_STATUS_LABEL, listJobs } from '@/lib/services/content';
+import { EM_APROVACAO, filtrarAprovacoes } from '@/lib/services/listas-do-estudio';
 import { fotosDasTarefas } from '../dados';
+import { Escolha } from '../Escolha';
 import { Tarefa } from '../Tarefa';
 import styles from '../estudio.module.css';
 import { requireRole } from '@/lib/auth/session';
 
-const EM_REVISAO = ['pronto_para_revisao', 'rejeitado', 'falhou'] as const;
+const SITUACOES = Object.fromEntries(EM_APROVACAO.map((s) => [s, JOB_STATUS_LABEL[s]]));
 
-export default async function AprovacoesPage() {
+export default async function AprovacoesPage({ searchParams }: { searchParams: Promise<Record<string, Parametro>> }) {
   await requireRole(['estudio'], '/estudio');
-  const [todas, fotos] = await Promise.all([listJobs(), fotosDasTarefas()]);
-  const jobs = todas.filter((j) => (EM_REVISAO as readonly string[]).includes(j.status));
+  const [sp, jobs, fotos] = await Promise.all([searchParams, listJobs(), fotosDasTarefas()]);
+  const q = textoDoFiltro(sp.q);
+  const situacao = opcaoDoFiltro(sp.situacao, EM_APROVACAO);
+  const canal = opcaoDoFiltro(sp.canal, CONTENT_CHANNELS);
+  const formato = opcaoDoFiltro(sp.formato, CONTENT_FORMATS);
+  const lista = filtrarAprovacoes(jobs, { q, situacao, canal, formato, pagina: Number(sp.pagina) });
+  const escolhas: Escolhas = { q, situacao, canal, formato, pagina: naPagina(lista) };
 
   return (
     <>
@@ -19,13 +30,31 @@ export default async function AprovacoesPage() {
       </header>
       <p className={styles.apoio}>Abra cada peça, compare as versões e decida. Aprovar aqui não publica nem autoriza verba.</p>
 
-      {jobs.length === 0 ? (
-        <p className={styles.nada}>
-          Nenhuma peça esperando revisão. <Link href="/estudio/criar">Criar conteúdo</Link>
-        </p>
-      ) : (
+      <ListaComFiltros
+        base="/estudio/aprovacoes"
+        lista={lista}
+        escolhas={escolhas}
+        filtros={['q', 'situacao', 'canal', 'formato']}
+        unidade={['peça', 'peças']}
+        campos={
+          <>
+            <TextField id="filtro-q" name="q" type="search" label="Peça" defaultValue={q} />
+            <Escolha nome="situacao" rotulo="Situação" todas="Todas" valor={situacao} opcoes={SITUACOES} />
+            <Escolha nome="canal" rotulo="Canal" todas="Todos" valor={canal} opcoes={CHANNEL_LABEL} />
+            <Escolha nome="formato" rotulo="Formato" todas="Todos" valor={formato} opcoes={FORMAT_LABEL} />
+          </>
+        }
+        semDados={
+          <>
+            Nenhuma peça esperando revisão. <Link href="/estudio/criar">Criar conteúdo</Link>
+          </>
+        }
+        semResultado="Nenhuma peça com estes filtros."
+        verTodos="Ver todas as peças"
+        classeVazio={styles.nada}
+      >
         <ul className={styles.lista}>
-          {jobs.map((j) => (
+          {lista.itens.map((j) => (
             <Tarefa
               key={j.id}
               id={j.id}
@@ -40,7 +69,7 @@ export default async function AprovacoesPage() {
               situacao={j.statusLabel}
               tom={j.status === 'falhou' ? 'erro' : j.status === 'rejeitado' ? 'alerta' : 'ok'}
               acao={
-                <Link href={`/estudio/aprovacoes/${encodeURIComponent(j.id)}`} className="btn" aria-label={`Abrir peça de ${j.productName}, ${j.channelsLabel}`}>
+                <Link href={comVolta(`/estudio/aprovacoes/${encodeURIComponent(j.id)}`, escolhas)} className="btn" aria-label={`Abrir peça de ${j.productName}, ${j.channelsLabel}`}>
                   {j.status === 'pronto_para_revisao' ? 'Revisar' : 'Abrir'}
                 </Link>
               }
@@ -54,7 +83,7 @@ export default async function AprovacoesPage() {
             </Tarefa>
           ))}
         </ul>
-      )}
+      </ListaComFiltros>
     </>
   );
 }

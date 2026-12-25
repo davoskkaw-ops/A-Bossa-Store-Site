@@ -6,6 +6,7 @@ import { ProductForm } from '@/components/admin/ProductForm';
 import { ProductActions } from '@/components/admin/ProductActions';
 import styles from '@/app/admin/admin.module.css';
 import { read } from '@/lib/data/repository';
+import { enderecoDeVolta } from '@/lib/domain/listas';
 import { PRODUCT_STATUS_LABEL, temVersaoAnterior, ultimaReposicao, type ProdutoInput } from '@/lib/services/admin-catalog';
 import { historicoDaPeca } from '@/lib/services/historico';
 
@@ -13,7 +14,7 @@ export const metadata = { title: 'Editar produto' };
 
 const fixo = (cents: number | undefined) => (cents === undefined ? '' : (cents / 100).toFixed(2).replace('.', ','));
 
-export default async function EditarProduto({ params }: { params: Promise<{ id: string }> }) {
+export default async function EditarProduto({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ volta?: string }> }) {
   const { id } = await params;
   await exigirGestao();
 
@@ -73,7 +74,7 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
 
   return (
     <>
-      <Voltar href="/admin/produtos">Produtos</Voltar>
+      <Voltar href={enderecoDeVolta('/admin/produtos', (await searchParams).volta)}>Produtos</Voltar>
       <PageHead titulo={v.name} texto={`Preço ${reais(v.priceCents)}. Custo ${v.costCents === undefined ? 'não informado' : reais(v.costCents)}. ${v.pedidos} ${v.pedidos === 1 ? 'pedido' : 'pedidos'}.`}>
         <Badge tom={v.status === 'publicado' ? 'ok' : 'neutro'}>{PRODUCT_STATUS_LABEL[v.status]}</Badge>
       </PageHead>

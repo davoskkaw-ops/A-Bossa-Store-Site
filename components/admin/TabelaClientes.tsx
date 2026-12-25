@@ -1,9 +1,11 @@
 import Link from 'next/link';
 import styles from '@/app/admin/admin.module.css';
+import { comVolta, type Escolhas } from '@/lib/domain/listas';
 import type { ClienteLinha } from './clientes';
 import { dataHora, reais } from './format';
 
-export function TabelaClientes({ clientes }: { clientes: ClienteLinha[] }) {
+/** "escolhas": a busca e a página de onde a linha saiu, para os pedidos da conta saberem voltar. */
+export function TabelaClientes({ clientes, escolhas }: { clientes: ClienteLinha[]; escolhas: Escolhas }) {
   return (
     <table className={styles.tabela}>
       <caption className="sr-only">Clientes</caption>
@@ -23,7 +25,7 @@ export function TabelaClientes({ clientes }: { clientes: ClienteLinha[] }) {
             <td className="num" data-rotulo="Pedidos">{c.pedidos}</td>
             <td className="num" data-rotulo="Total pago">{reais(c.pagoCents)}</td>
             <td data-rotulo="Último pedido">{c.ultimo ? dataHora(c.ultimo) : 'Nenhum'}</td>
-            <td>{c.pedidos > 0 ? <Link className={styles.linkAcao} href={`/admin/pedidos?${new URLSearchParams({ cliente: c.id })}`} aria-label={`Ver pedidos de ${c.nome}`}>Ver pedidos</Link> : null}</td>
+            <td>{c.pedidos > 0 ? <Link className={styles.linkAcao} href={comVolta(`/admin/pedidos?${new URLSearchParams({ cliente: c.id })}`, escolhas)} aria-label={`Ver pedidos de ${c.nome}`}>Ver pedidos</Link> : null}</td>
           </tr>
         ))}
       </tbody>

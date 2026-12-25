@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { EditorDaPeca } from '@/components/studio/EditorDaPeca';
 import { canEditVersion } from '@/lib/domain/content';
+import { enderecoDaLista } from '@/lib/domain/listas';
 import { findJob, JOB_STATUS_LABEL, toJobRow } from '@/lib/services/content';
 import { baseDoEditor, cenasSugeridas, fotoDaVersao, imagensDoEditor } from '../../../dados';
 import styles from '../../../estudio.module.css';
@@ -13,18 +14,19 @@ export default async function EditarPecaPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ versao?: string }>;
+  searchParams: Promise<{ versao?: string; de?: string; volta?: string }>;
 }) {
   await requireRole(['estudio'], '/estudio');
-  const [{ id }, { versao }] = await Promise.all([params, searchParams]);
+  const [{ id }, { versao, de, volta }] = await Promise.all([params, searchParams]);
   const found = await findJob(id);
   if (!found) notFound();
   const { job, product } = found;
   const row = toJobRow(job, product?.name ?? 'Produto removido');
   const gate = canEditVersion(job.status);
   const base = job.versions.find((v) => v.id === versao) ?? job.versions[job.versions.length - 1];
-  const voltar = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
-  const editar = `/estudio/pecas/${encodeURIComponent(job.id)}/editar`;
+  // A ficha continua sabendo de que lista a peça foi aberta.
+  const voltar = enderecoDaLista(`/estudio/aprovacoes/${encodeURIComponent(job.id)}`, { de, volta });
+  const editar = enderecoDaLista(`/estudio/pecas/${encodeURIComponent(job.id)}/editar`, { de, volta });
 
   if (!gate.ok || !base || !product) {
     return (

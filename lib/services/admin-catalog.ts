@@ -1283,6 +1283,8 @@ export interface LinhaFinanceiro {
   status: ProductStatus;
   precoCents: number;
   custoCents: number | null;
+  /** Margem-alvo usada na conta. Ausente = ninguém informou. */
+  margem?: number;
   sugestao: PriceSuggestion;
   lucroCents: number | null;
   completo: boolean;
@@ -1308,6 +1310,7 @@ export function linhasFinanceiro(
       status: p.status,
       precoCents: p.priceCents,
       custoCents: custo,
+      margem: margemDaLinha,
       sugestao: suggestPrice({
         costCents: custo ?? undefined,
         unitExpenseCents: despesa,
@@ -1320,6 +1323,13 @@ export function linhasFinanceiro(
   });
 }
 
+/** Preço sugerido na planilha: o valor ou, sem ele, o que falta para calcular. */
+export function sugestaoNoCsv({ sugestao, custoCents, margem }: Pick<LinhaFinanceiro, 'sugestao' | 'custoCents' | 'margem'>): string {
+  if (sugestao.status === 'ok') return (sugestao.priceCents / 100).toFixed(2).replace('.', ',');
+  if (sugestao.status === 'invalido') return 'bloqueado';
+  return [custoCents === null && 'sem custo', margem === undefined && 'sem margem-alvo'].filter(Boolean).join(' e ');
+}
+
 // ---------------------------------------------------------------- Indicadores (Visão geral e relatórios)
 
 const TZ = 'America/Recife';
@@ -1328,6 +1338,21 @@ const fmtDia = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric',
 /** Dia civil em Recife, no formato AAAA-MM-DD. */
 export function diaLocal(date: Date): string {
   return fmtDia.format(date);
+}
+
+/**
+ * Meia-noite em que começam os últimos N dias de calendário no Recife, contando hoje. É a janela do indicador, do gráfico,
+ * da tabela, do CSV e da lista de pedidos que o indicador abre. "Últimos 7 dias" são hoje e os seis dias anteriores.
+ */
+export function inicioDoPeriodo(now: Date, dias: number): number {
+  return Date.parse(`${diaLocal(now)}T00:00:00-03:00`) - (dias - 1) * DIA_MS;
+}
+
+/** A data (com hora ou só o dia) cai nos últimos N dias de calendário? Sem período, vale qualquer data. */
+export function dentroDosDias(data: string, dias: number | undefined, now: Date): boolean {
+  if (dias === undefined) return true;
+  const dia = data.length === 10 ? data : diaLocal(new Date(data));
+  return dia >= diaLocal(new Date(inicioDoPeriodo(now, dias))) && dia <= diaLocal(now);
 }
 
 export interface ResumoPeriodo {
@@ -1341,11 +1366,11 @@ export interface ResumoPeriodo {
 }
 
 /**
- * Vendas, ticket e lucro do período, já sem o que voltou ao cliente. A devolução sai no dia em que foi registrada, mesmo
+ * Vendas, ticket e lucro dos últimos N dias de calendário, já sem o que voltou ao cliente. A devolução sai no dia em que foi registrada, mesmo
  * de compra antiga. O ticket é a média dos pedidos do período, para uma devolução antiga não distorcer o valor.
  */
 export function resumoPeriodo(state: StoreState, now: Date, dias: number, taxasPercent = 0): ResumoPeriodo {
-  const limite = now.getTime() - dias * DIA_MS;
+  const limite = inicioDoPeriodo(now, dias);
   let vendasCents = 0;
   let doPeriodoCents = 0;
   let pagos = 0;
@@ -1391,10 +1416,10 @@ export interface PontoSerie {
 
 /** Série dos últimos N dias civis (padrão 7): a venda no dia da compra, a devolução no dia do registro. */
 export function serieDiaria(state: StoreState, now: Date, dias = 7): PontoSerie[] {
-  const chaves: string[] = [];
-  for (let i = dias - 1; i >= 0; i--) chaves.push(diaLocal(new Date(now.getTime() - i * DIA_MS)));
-  return chaves.map((dia) => {
-    const inicio = Date.parse(`${dia}T00:00:00-03:00`);
+  const primeiro = inicioDoPeriodo(now, dias);
+  return Array.from({ length: dias }, (_, i) => {
+    const inicio = primeiro + i * DIA_MS;
+    const dia = diaLocal(new Date(inicio));
     const doDia = state.orders.map((o) => movimentoDoPedido(o, inicio, inicio + DIA_MS));
     return {
       dia,

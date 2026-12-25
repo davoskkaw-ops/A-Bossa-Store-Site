@@ -48,7 +48,7 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
       </PageHead>
 
       <form method="get" role="search" className={styles.toolbar} aria-label="Filtrar estoque">
-        <TextField id="q" name="q" type="search" label="Produto ou código" defaultValue={q} />
+        <TextField key={q} id="q" name="q" type="search" label="Produto ou código" defaultValue={q} />
         {filtro !== 'todas' ? <input type="hidden" name="filtro" value={filtro} /> : null}
         <button type="submit" className="btn">Filtrar</button>
       </form>
@@ -61,7 +61,9 @@ export default async function Estoque({ searchParams }: { searchParams: Promise<
 
       <p className={styles.contagem} aria-live="polite">{total} {total === 1 ? 'variação' : 'variações'}</p>
 
-      {itens.length === 0 ? (
+      {dados.opcoesAjuste.length === 0 ? (
+        <Vazio>Nenhuma variação cadastrada. <Link href="/admin/produtos/novo">Cadastrar o primeiro produto</Link></Vazio>
+      ) : itens.length === 0 ? (
         <Vazio>Nenhuma variação com estes filtros. <Link href="/admin/estoque">Ver todas as variações</Link></Vazio>
       ) : (
         <table className={styles.tabela}>

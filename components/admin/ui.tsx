@@ -59,7 +59,7 @@ export function Paginacao({ base, pagina, paginas, query }: { base: string; pagi
   return (
     <nav aria-label="Paginação" className={styles.pager}>
       {pagina > 1 ? <Link className="btn btn--small" href={href(pagina - 1)}>Página anterior</Link> : <span />}
-      <span>Página {pagina} de {paginas}</span>
+      <span aria-current="page">Página {pagina} de {paginas}</span>
       {pagina < paginas ? <Link className="btn btn--small" href={href(pagina + 1)}>Próxima página</Link> : <span />}
     </nav>
   );

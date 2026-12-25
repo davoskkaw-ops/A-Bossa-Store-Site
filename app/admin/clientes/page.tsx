@@ -5,30 +5,34 @@ import { TabelaClientes } from '@/components/admin/TabelaClientes';
 import { PageHead, Paginacao, Vazio } from '@/components/admin/ui';
 import { TextField } from '@/components/store/Field';
 import { read } from '@/lib/data/repository';
+import { naPagina, textoDoFiltro, type Parametro } from '@/lib/domain/listas';
+import { paginar } from '@/lib/domain/paginacao';
 import styles from '../admin.module.css';
 
 export const metadata = { title: 'Clientes' };
 const POR_PAGINA = 25;
 
-export default async function Clientes({ searchParams }: { searchParams: Promise<{ q?: string; pagina?: string }> }) {
+export default async function Clientes({ searchParams }: { searchParams: Promise<Record<string, Parametro>> }) {
   await exigirGestao();
   const sp = await searchParams;
-  const q = String(sp.q ?? '').slice(0, 80);
-  const todos = await read((s) => listarClientes(s, q));
-  const paginas = Math.max(1, Math.ceil(todos.length / POR_PAGINA));
-  const pagina = Math.min(paginas, Math.max(1, Math.floor(Number(sp.pagina)) || 1));
+  const q = textoDoFiltro(sp.q);
+  const lista = paginar(await read((s) => listarClientes(s, q)), Number(sp.pagina), POR_PAGINA);
   return (
     <>
       <PageHead titulo="Clientes" />
       <form method="get" role="search" className={styles.toolbar} aria-label="Filtrar clientes">
-        <TextField id="q" name="q" type="search" label="Nome ou e-mail" defaultValue={q} />
+        <TextField key={q} id="q" name="q" type="search" label="Nome ou e-mail" defaultValue={q} />
         <button type="submit" className="btn">Filtrar</button>
       </form>
-      <p className={styles.contagem} aria-live="polite">{todos.length} {todos.length === 1 ? 'cliente' : 'clientes'}</p>
-      {todos.length === 0
-        ? <Vazio>Nenhum cliente encontrado. <Link href="/admin/clientes">Limpar busca</Link></Vazio>
-        : <TabelaClientes clientes={todos.slice((pagina - 1) * POR_PAGINA, pagina * POR_PAGINA)} />}
-      <Paginacao base="/admin/clientes" pagina={pagina} paginas={paginas} query={{ q }} />
+      <p className={styles.contagem} aria-live="polite">{lista.total} {lista.total === 1 ? 'cliente' : 'clientes'}</p>
+      {lista.total > 0 ? (
+        <TabelaClientes clientes={lista.itens} escolhas={{ q, pagina: naPagina(lista) }} />
+      ) : q ? (
+        <Vazio>Nenhum cliente encontrado. <Link href="/admin/clientes">Limpar busca</Link></Vazio>
+      ) : (
+        <Vazio>Nenhum cliente ainda. Quem criar uma conta ou comprar na loja aparece aqui.</Vazio>
+      )}
+      <Paginacao base="/admin/clientes" pagina={lista.pagina} paginas={lista.paginas} query={{ ...(q ? { q } : {}) }} />
     </>
   );
 }

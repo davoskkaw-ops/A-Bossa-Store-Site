@@ -1,5 +1,5 @@
-// Período do painel. "Hoje" começa à meia-noite de Recife (UTC-3, sem horário de verão).
-import { diaLocal } from '@/lib/services/admin-catalog';
+// Período do painel. Todo período começa à meia-noite do Recife (UTC-3, sem horário de verão).
+import { inicioDoPeriodo } from '@/lib/services/admin-catalog';
 
 export const PERIODOS = ['hoje', '7', '30', '90'] as const;
 export type Periodo = (typeof PERIODOS)[number];
@@ -7,8 +7,10 @@ export const PERIODO_LABEL: Record<Periodo, string> = { hoje: 'Hoje', '7': '7 di
 
 export const lerPeriodo = (v: string | undefined): Periodo | undefined => PERIODOS.find((p) => p === v);
 
-/** Dias corridos até agora. Para "Hoje" é a fração do dia já passada, e a fila usa a mesma conta do indicador. */
-export function diasDoPeriodo(p: Periodo, agora: Date): number {
-  if (p !== 'hoje') return Number(p);
-  return (agora.getTime() - Date.parse(`${diaLocal(agora)}T00:00:00-03:00`)) / 86_400_000;
+/** Dias de calendário do período, contando hoje. */
+export const diasDoPeriodo = (p: Periodo): number => (p === 'hoje' ? 1 : Number(p));
+
+/** A mesma janela do indicador, na medida que filtrarPedidos usa: os dias corridos desde a meia-noite em que ela começa. */
+export function janelaDosPedidos(dias: number, agora: Date): { dias: number; agora: Date } {
+  return { dias: (agora.getTime() - inicioDoPeriodo(agora, dias)) / 86_400_000, agora };
 }

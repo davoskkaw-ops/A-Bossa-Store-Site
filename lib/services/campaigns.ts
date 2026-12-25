@@ -525,7 +525,6 @@ export async function verbasParaDecidir(env: NodeJS.ProcessEnv): Promise<{ aguar
         if (c.budgetRefusal) return [{ ...base, decisao: 'recusada', por: c.budgetRefusal.by, em: c.budgetRefusal.at, motivo: c.budgetRefusal.reason }];
         return [];
       })
-      .sort((a, b) => b.em.localeCompare(a.em))
-      .slice(0, 10),
+      .sort((a, b) => b.em.localeCompare(a.em)),
   }));
 }
