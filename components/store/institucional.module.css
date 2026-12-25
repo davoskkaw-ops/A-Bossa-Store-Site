@@ -379,6 +379,12 @@
   font-size: 15px;
 }
 
+/* Alvo de toque de 44 px também nas palavras curtas, sem mover o texto. */
+.destinos .link {
+  margin-inline: -4px;
+  padding-inline: 4px;
+}
+
 @media (min-width: 860px) {
   .estado {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
