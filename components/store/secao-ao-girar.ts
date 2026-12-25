@@ -8,7 +8,7 @@ export interface Caixa {
   altura: number;
 }
 
-/** O que a pessoa via: qual seção e que fração da altura dela já tinha passado pelo topo da área útil. */
+/** O que a pessoa via: qual seção e que fração da altura dela já tinha passado pelo encosto (ver `marcar`). */
 export interface Marca {
   indice: number;
   fracao: number;
@@ -20,12 +20,17 @@ function aVista(caixa: Caixa, topoUtil: number, baseUtil: number): number {
 }
 
 /**
- * Seção que a pessoa está vendo: a que ocupa a maior parte da área útil. A `preferida` (o look com o painel aberto)
- * vence as outras enquanto tiver qualquer parte na tela. null = nenhuma delas aparece.
+ * Seção que a pessoa está vendo: a primeira, de cima para baixo, que mostra ao menos metade de si ou enche metade da
+ * área útil (num tablet em pé a faixa e o look cabem juntos: vale a que está no alto). Sem nenhuma assim, a que mais
+ * aparece. A `preferida` (o look com o painel aberto) vence as outras enquanto tiver qualquer parte na tela.
+ * null = nenhuma delas aparece.
  */
 export function secaoEmVista(caixas: readonly (Caixa | null)[], topoUtil: number, baseUtil: number, preferida?: number): number | null {
   const visivel = caixas.map((c) => (c && c.altura > 0 ? aVista(c, topoUtil, baseUtil) : 0));
   if (preferida !== undefined && (visivel[preferida] ?? 0) > 0) return preferida;
+  const metadeDaTela = (baseUtil - topoUtil) / 2;
+  const principal = visivel.findIndex((v, i) => v > 0 && (v >= metadeDaTela || v >= (caixas[i]?.altura ?? 0) / 2));
+  if (principal >= 0) return principal;
   let melhor: number | null = null;
   visivel.forEach((v, i) => {
     if (v > 0 && (melhor === null || v > visivel[melhor])) melhor = i;
@@ -34,14 +39,15 @@ export function secaoEmVista(caixas: readonly (Caixa | null)[], topoUtil: number
 }
 
 /**
- * Posição da janela dentro da seção, em fração da altura dela: 0 = a seção começa junto do cabeçalho; 0,5 = metade dela
- * já passou; negativa = ela começa mais abaixo na tela.
+ * Posição da janela dentro da seção, em fração da altura dela: 0 = a seção está encostada no alto; 0,5 = metade dela
+ * já passou; negativa = ela começa mais abaixo na tela. O `encosto` é onde a página para ao ir até a seção: a base do
+ * cabeçalho ou, no look em celular pequeno, um pouco acima dela.
  */
-export function marcar(caixa: Caixa, topoUtil: number): number {
-  return caixa.altura > 0 ? (topoUtil - caixa.topo) / caixa.altura : 0;
+export function marcar(caixa: Caixa, encosto: number): number {
+  return caixa.altura > 0 ? (encosto - caixa.topo) / caixa.altura : 0;
 }
 
 /** Rolagem da página que devolve a seção, já com a medida nova, à posição guardada. Nunca negativa. */
-export function rolagemPara(caixa: Caixa, fracao: number, topoUtil: number, rolagemAtual: number): number {
-  return Math.max(0, Math.round(rolagemAtual + caixa.topo - topoUtil + fracao * caixa.altura));
+export function rolagemPara(caixa: Caixa, fracao: number, encosto: number, rolagemAtual: number): number {
+  return Math.max(0, Math.round(rolagemAtual + caixa.topo - encosto + fracao * caixa.altura));
 }

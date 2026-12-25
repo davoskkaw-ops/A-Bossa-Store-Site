@@ -17,11 +17,24 @@ function pagina(alturas: number[], rolagem: number): Caixa[] {
 }
 
 describe('seção em vista', () => {
-  it('é a que ocupa a maior parte da área abaixo do cabeçalho', () => {
+  it('é a que ocupa a área abaixo do cabeçalho', () => {
     // Celular em pé, 390 × 844: abertura de 2.007 px, faixa de 640 px e look de 900 px.
     expect(secaoEmVista(pagina([2007, 640, 900], 0), CABECALHO, 844)).toBe(0);
     expect(secaoEmVista(pagina([2007, 640, 900], 2100), CABECALHO, 844)).toBe(1);
     expect(secaoEmVista(pagina([2007, 640, 900], 2647), CABECALHO, 844)).toBe(2);
+  });
+
+  it('com a faixa e o look inteiros na tela (tablet em pé), vale a que está no alto', () => {
+    // 768 × 1024: abertura de 3.165 px, faixa de 252 px e look de 586 px.
+    const alturas = [3165, 252, 586];
+    expect(secaoEmVista(pagina(alturas, 3165), CABECALHO, 1024)).toBe(1);
+    expect(secaoEmVista(pagina(alturas, 3065), CABECALHO, 1024)).toBe(1);
+    // Com mais da metade da faixa já passada, vale o look.
+    expect(secaoEmVista(pagina(alturas, 3310), CABECALHO, 1024)).toBe(2);
+  });
+
+  it('no fim da página, com só a ponta do look à vista, ainda vale o look', () => {
+    expect(secaoEmVista(pagina([2007, 640, 900], 3500), CABECALHO, 844)).toBe(2);
   });
 
   it('o look com o painel aberto vence enquanto tiver alguma parte na tela', () => {
@@ -61,6 +74,14 @@ describe('posição guardada e reposta', () => {
     const volta = girar([936, 318, 318], r.nova, [2007, 640, 900], 2);
     expect(volta.caixa.topo).toBe(CABECALHO);
     expect(volta.nova).toBe(2647);
+  });
+
+  it('celular pequeno: o look encosta um pouco acima da base do cabeçalho e, deitado, volta a encostar nela', () => {
+    // 375 × 667: a página para com o look a 26 px do alto; em 667 × 375, a 72 px.
+    const fracao = marcar({ topo: 26, altura: 506 }, 26);
+    expect(fracao).toBe(0);
+    const nova = rolagemPara({ topo: -300, altura: 303 }, fracao, CABECALHO, 2000);
+    expect(-300 - (nova - 2000)).toBe(CABECALHO);
   });
 
   it('no meio da abertura, a mesma fração da abertura continua no topo: a peça em cena não muda', () => {

@@ -17,6 +17,11 @@ export function ManterSecaoAoGirar({ ids }: { ids: readonly string[] }) {
     // Largura da página, e não da janela visível: ampliar com os dedos não conta como giro.
     const larguraAtual = () => raiz.clientWidth;
     const topoUtil = () => parseFloat(window.getComputedStyle(raiz).getPropertyValue('--header-h')) || 0;
+    // Onde a página para ao ir até a seção (scroll-margin-top). A abertura não define: fica sob o cabeçalho.
+    const encosto = (indice: number) => {
+      const el = document.getElementById(lista[indice]);
+      return (el && parseFloat(window.getComputedStyle(el).scrollMarginTop)) || topoUtil();
+    };
     const secoes = () => lista.map((id) => document.getElementById(id));
     const caixas = (): (Caixa | null)[] =>
       secoes().map((el) => {
@@ -37,12 +42,11 @@ export function ManterSecaoAoGirar({ ids }: { ids: readonly string[] }) {
     const anotar = () => {
       quadroDeAnotar = 0;
       if (larguraAtual() !== largura || emGuarda()) return;
-      const topo = topoUtil();
       const medidas = caixas();
       const aberta = secoes().findIndex((el) => el?.getAttribute('data-aberto') === 'true');
-      const indice = secaoEmVista(medidas, topo, window.innerHeight, aberta >= 0 ? aberta : undefined);
+      const indice = secaoEmVista(medidas, topoUtil(), window.innerHeight, aberta >= 0 ? aberta : undefined);
       const caixa = indice === null ? null : medidas[indice];
-      marca = indice !== null && caixa ? { indice, fracao: marcar(caixa, topo) } : null;
+      marca = indice !== null && caixa ? { indice, fracao: marcar(caixa, encosto(indice)) } : null;
     };
 
     const repor = () => {
@@ -50,7 +54,7 @@ export function ManterSecaoAoGirar({ ids }: { ids: readonly string[] }) {
       if (!marca) return;
       const caixa = caixas()[marca.indice];
       if (!caixa) return;
-      const alvo = rolagemPara(caixa, marca.fracao, topoUtil(), window.scrollY);
+      const alvo = rolagemPara(caixa, marca.fracao, encosto(marca.indice), window.scrollY);
       if (Math.abs(alvo - window.scrollY) > 1) window.scrollTo({ top: alvo, left: window.scrollX, behavior: 'instant' });
     };
     const pedirRepor = () => {
@@ -77,9 +81,11 @@ export function ManterSecaoAoGirar({ ids }: { ids: readonly string[] }) {
       );
     };
 
-    // Qualquer gesto da pessoa encerra a guarda: dali em diante a rolagem é dela.
+    // Qualquer gesto da pessoa encerra a guarda, com a reposição que estiver na fila: dali em diante a rolagem é dela.
     const soltar = () => {
       guardaAte = 0;
+      if (quadroDeRepor) window.cancelAnimationFrame(quadroDeRepor);
+      quadroDeRepor = 0;
     };
 
     anotar();
