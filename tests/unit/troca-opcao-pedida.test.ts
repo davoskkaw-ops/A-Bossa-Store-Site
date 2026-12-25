@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getState, resetState } from '@/lib/data/store';
 import type { Exchange, Order } from '@/lib/data/types';
-import { atualizarProtocolo, solicitarTroca } from '@/lib/services/atendimento';
+import { textoDaOpcaoPedida } from '@/lib/domain/atendimento';
+import { atualizarProtocolo, solicitarTroca, virarDevolucao } from '@/lib/services/atendimento';
 
 vi.mock('server-only', () => ({}));
 
@@ -71,5 +72,13 @@ describe('T7: a opção que o cliente quer', () => {
     expect(atualizarProtocolo(getState(), t.id, { status: 'concluida', texto: '', voltaram: 1 }, ATOR, AGORA).ok).toBe(true);
     expect([variante(M).stock, variante(G).stock]).toEqual([antes[0] + 1, antes[1] - 1]);
     expect(t.sent?.sku).toBe(G);
+  });
+
+  it('troca que virou devolução do valor deixa de dizer que o cliente quer uma opção', () => {
+    pedir(G);
+    const t = protocolo();
+    expect(textoDaOpcaoPedida(t)).toBe('Areia · G');
+    expect(virarDevolucao(getState(), t.id, ATOR, AGORA).ok).toBe(true);
+    expect(textoDaOpcaoPedida(t)).toBeNull();
   });
 });

@@ -226,9 +226,9 @@ export function opcaoPedida(opcoes: OpcaoDaPeca[], input: Pick<TrocaInput, 'kind
 
 export const MESMA_OPCAO = 'A mesma opção (peça com defeito)';
 
-/** O que o cliente pediu na troca, para a gestão e para ele. Null quando ele não disse. */
-export function textoDaOpcaoPedida(t: Pick<Exchange, 'sku' | 'wanted'>): string | null {
-  if (!t.wanted) return null;
+/** O que o cliente pediu na troca, para a gestão e para ele. Null quando ele não disse ou a troca virou devolução do valor. */
+export function textoDaOpcaoPedida(t: Pick<Exchange, 'kind' | 'sku' | 'wanted'>): string | null {
+  if (!t.wanted || t.kind === 'devolucao') return null;
   return t.wanted.sku === t.sku ? MESMA_OPCAO.charAt(0).toLowerCase() + MESMA_OPCAO.slice(1) : t.wanted.label;
 }
 
