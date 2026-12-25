@@ -1,5 +1,5 @@
 // Devolução de dinheiro de um pedido, inteira ou em partes. Funções puras: quem escreve é o serviço.
-import type { Order, OrderItem, Refund } from '@/lib/data/types';
+import type { Order, Refund } from '@/lib/data/types';
 import { valorPago } from './recebimento';
 
 type PedidoComValor = Pick<Order, 'totalCents' | 'refunds' | 'received'> & { payment: Pick<Order['payment'], 'status'> };
@@ -19,12 +19,6 @@ export function lerIdentificadorDoEstorno(texto: unknown): { ref?: string; erro?
   const ref = String(texto ?? '').trim();
   if (!ref) return {};
   return /^[\w.:-]{3,64}$/.test(ref) ? { ref } : { erro: 'O identificador tem de 3 a 64 letras, números, pontos ou traços, sem espaços.' };
-}
-
-/** Itens que ainda estavam na loja: os de volume já enviado foram embora. Fora daqui, o pedido inteiro saiu ou não (pecaSaiu). */
-export function itensQueNaoSairam(o: Pick<Order, 'items' | 'packages'>): OrderItem[] {
-  const enviados = new Set((o.packages ?? []).filter((p) => !!p.shippedAt).flatMap((p) => p.skus));
-  return o.items.filter((i) => !enviados.has(i.sku));
 }
 
 /** Dinheiro de outra tentativa do mesmo pedido que ainda não voltou ao cliente. */

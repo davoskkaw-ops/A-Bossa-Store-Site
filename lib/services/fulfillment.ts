@@ -14,6 +14,7 @@ import {
   canMarkVolumeShipped,
   canReleaseVolume,
   etapaPendenteRegistro,
+  itensQueNaoSairam,
   pacotesDoPedido,
   skusUnicos,
   unidadesDoPedido,
@@ -730,15 +731,6 @@ export function registrarConsultaExpedicao(state: StoreState, orderId: string, a
   return ok('Consulta registrada.');
 }
 
-/** Unidades de cada SKU que continuam na loja, descontadas as dos volumes já enviados. */
-function unidadesQueNaoSairam(o: Order): Record<string, number> {
-  const restam = unidadesDoPedido(o.items);
-  for (const p of o.packages ?? []) {
-    if (p.shippedAt) for (const [sku, qty] of Object.entries(unidadesDoVolume(o.items, p))) restam[sku] -= qty;
-  }
-  return Object.fromEntries(Object.entries(restam).filter(([, qty]) => qty > 0));
-}
-
 export type DecisaoConciliacao = 'liberar' | 'estornar';
 
 /**
@@ -789,7 +781,7 @@ export function resolverConciliacao(
   }
   if (o.stockConsumed) {
     // Unidades de volume já enviado não voltam ao estoque: só repõe o que não saiu.
-    const reposicao = Object.entries(unidadesQueNaoSairam(o)).map(([sku, qty]) => ({ ...items.find((i) => i.variantId === sku)!, qty }));
+    const reposicao = itensQueNaoSairam(o).map((i) => ({ productId: i.productId, variantId: i.sku, qty: i.qty }));
     if (reposicao.length) state.products = restock(state.products, reposicao);
     o.stockConsumed = false;
   }

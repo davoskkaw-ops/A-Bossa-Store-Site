@@ -4,8 +4,9 @@ import type { Order, OrderAmounts, PaymentAttempt, PaymentStatus, StoreState } f
 import { arquivarTentativa } from '@/lib/domain/tentativas';
 import { formatBRL } from '@/lib/domain/money';
 import { canTransitionPayment, isLateApproval, PAYMENT_LABEL } from '@/lib/domain/orders';
+import { itensQueNaoSairam } from '@/lib/domain/packing';
 import { recebimentoEmAberto, valorPago } from '@/lib/domain/recebimento';
-import { anotarRestante, itensQueNaoSairam, temOutroPagamento } from '@/lib/domain/reembolso';
+import { anotarRestante, temOutroPagamento } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
 import { expireOverduePixInState, itemsOf, pushEvent, releaseOverdueReservationsInState } from '@/lib/domain/vencimentos';
 import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';

@@ -2,8 +2,9 @@
 import type { FinanceEntry, Order, OrderItem, Product } from '@/lib/data/types';
 import { contestacaoAberta } from './contestacao';
 import { formatBRL } from './money';
+import { itensQueNaoSairam } from './packing';
 import { recebimentoEmAberto, valorPago } from './recebimento';
-import { itensQueNaoSairam, restanteADevolver, totalDevolvido } from './reembolso';
+import { restanteADevolver, totalDevolvido } from './reembolso';
 
 export interface PriceInput {
   costCents: number | undefined;
