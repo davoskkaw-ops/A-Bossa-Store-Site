@@ -4,6 +4,8 @@ Este documento lista o que **não** está pronto para produção, o que depende 
 
 Regra de base: nada é publicado, nenhum DNS é alterado, nenhum dado é excluído, nenhum serviço é contratado e nenhuma despesa é gerada sem autorização expressa.
 
+**Estado do branch em 25/12/2026.** A versão testada de ponta a ponta e apresentada a Davi continua sendo o commit `926315b` (seções 4, 8 e 9). Os commits depois dele trazem a quarta rodada de correções (troca e estorno, expedição, acesso, textos, listas do painel, catálogo e loja), já unida e com os 1.748 testes automáticos passando, mas ainda em conferência no navegador. Este documento será atualizado quando a conferência terminar. Nada disso está publicado.
+
 ## 1. Depende de autorização ou decisão de Davi
 
 | # | Item | O que é preciso |
