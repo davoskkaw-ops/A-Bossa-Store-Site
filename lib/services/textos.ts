@@ -120,7 +120,7 @@ export function situacaoDe<T>(state: StoreState, g: GrupoDeTexto<T>): SituacaoDo
     recusa: rascunho && recusa ? { ...recusa, muda: listaPorExtenso(g.mudancas(publicado(state, g), rascunho)) } : null,
     temVersao: temVersaoAnterior(state, g.prefixo),
     reposicao: ultimaReposicao(state, g.prefixo),
-    historico: historicoDe(state, g.prefixo),
+    historico: historicoDe(state, g.prefixo, Infinity),
   };
 }
 
