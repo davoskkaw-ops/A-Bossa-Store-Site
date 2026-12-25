@@ -35,9 +35,10 @@ interface Caixa {
 
 const cruza = (a: Caixa, b: Caixa) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+/** O campo do código de seis dígitos é transparente (as casas mostram o que se digita), mas recebe o toque: conta como à vista. */
 function visivel(el: Element): boolean {
   if (typeof el.checkVisibility !== 'function') return true;
-  return el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  return el.checkVisibility({ opacityProperty: !el.matches(DIGITAVEL), visibilityProperty: true });
 }
 
 /** Há texto, controle ou assinatura nesta área da tela? Fotografias e fundos não contam. */
