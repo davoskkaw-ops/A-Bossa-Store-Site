@@ -46,6 +46,22 @@ export function itensDoVolume(items: OrderItem[], volume: Pick<Package, 'skus' |
   return skusUnicos(items).filter((sku) => unidades[sku]).map((sku) => ({ ...items.find((i) => i.sku === sku)!, qty: unidades[sku] }));
 }
 
+/**
+ * Itens que ainda estavam na loja, com as unidades que ficaram: as dos volumes já enviados foram embora, e a mesma peça
+ * pode estar em dois volumes. Fora daqui, o pedido inteiro saiu ou não (pecaSaiu).
+ */
+export function itensQueNaoSairam(o: Pick<Order, 'items' | 'packages'>): OrderItem[] {
+  const sairam: Record<string, number> = {};
+  for (const p of o.packages ?? []) {
+    if (p.shippedAt) for (const [sku, qty] of Object.entries(unidadesDoVolume(o.items, p))) sairam[sku] = (sairam[sku] ?? 0) + qty;
+  }
+  return o.items.flatMap((i) => {
+    const foram = Math.min(i.qty, sairam[i.sku] ?? 0);
+    sairam[i.sku] = (sairam[i.sku] ?? 0) - foram;
+    return i.qty > foram ? [{ ...i, qty: i.qty - foram }] : [];
+  });
+}
+
 /** O pedido nasce exigindo proteção quando alguma peça dele exige. */
 export function exigeProtecao(items: { productId: string }[], products: Pick<Product, 'id' | 'needsProtection'>[]): boolean {
   return items.some((i) => products.find((p) => p.id === i.productId)?.needsProtection);

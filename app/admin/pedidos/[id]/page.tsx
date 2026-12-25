@@ -17,6 +17,7 @@ import { diaLocal } from '@/lib/services/admin-catalog';
 import { recebimentoEmAberto, valorPago } from '@/lib/domain/recebimento';
 import { restanteADevolver, totalDevolvido } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
+import { exigeRastreio } from '@/lib/domain/shipping';
 import { acessosDoPedido, fotosDoPedido } from '@/lib/domain/fotos-expedicao';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
 import { historicoDoPedido, protocoloPorPapel, semValores } from '@/lib/services/historico';
@@ -87,6 +88,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
       shippingLabel: o.shippingLabel,
       fulfillment: o.fulfillment,
       trackingCode: o.trackingCode,
+      comRastreio: !!o.trackingCode || exigeRastreio(o),
       needsProtection: o.needsProtection,
       events: historicoDoPedido(o, podeGestao).reverse(),
       acoes: {
@@ -215,7 +217,7 @@ export default async function PedidoDetalhe({ params, searchParams }: { params: 
                 </p>
                 <dl className={styles.kv}>
                   <dt>Forma de envio</dt><dd>{v.shippingLabel}</dd>
-                  <dt>Código de rastreio</dt><dd>{v.trackingCode ?? 'ainda não informado'}</dd>
+                  {v.comRastreio ? <><dt>Código de rastreio</dt><dd>{v.trackingCode ?? 'ainda não informado'}</dd></> : null}
                   {v.needsProtection ? <><dt>Embalagem</dt><dd>exige proteção</dd></> : null}
                 </dl>
               </>

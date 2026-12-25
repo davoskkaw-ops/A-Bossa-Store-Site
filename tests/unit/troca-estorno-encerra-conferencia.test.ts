@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getState, resetState } from '@/lib/data/store';
 import type { Order } from '@/lib/data/types';
 import { recusaDaAcao } from '@/lib/domain/orders';
-import { itensQueNaoSairam } from '@/lib/domain/reembolso';
+import { itensQueNaoSairam } from '@/lib/domain/packing';
 import { resolverConciliacao } from '@/lib/services/fulfillment';
 import { applyPaymentEvent } from '@/lib/services/payments';
 import { concluirConferenciaDoEstornado, registrarReembolso } from '@/lib/services/reembolso';
