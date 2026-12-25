@@ -7,7 +7,7 @@ export interface EventoDoPedido {
 
 /** Anotações da equipe que não dizem nada a quem comprou (conferência, fotos, códigos internos, conciliação). */
 const EVENTO_INTERNO =
-  /conferência salva|foto registrada|código de rastreio registrado|expedição liberada|separação reaberta|conciliação resolvida: liberado|pedido dividido/i;
+  /conferência salva|foto registrada|proteção na embalagem|código de rastreio registrado|expedição liberada|separação reaberta|conciliação resolvida: liberado|pedido dividido/i;
 
 /** Só os marcos da compra, com a peça pelo nome (no lugar do código interno) e a frase iniciada em maiúscula. */
 export function eventosParaCliente(

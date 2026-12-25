@@ -20,6 +20,7 @@ export const FORMULARIO_VAZIO: ProdutoInput = {
   priceText: '',
   costText: '',
   unitExpenseText: '',
+  needsProtection: false,
   status: 'rascunho',
   variants: [{ sku: '', color: '', size: '', volume: '', stock: 0, weightText: '', dimensionsText: '', minStockText: '' }],
   images: [],

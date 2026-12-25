@@ -3,8 +3,9 @@
 // Regras do guia (página 18): conferência por SKU, fotos, caixa aberta, caixa fechada com lacre e rastreio,
 // liberação validada no servidor. Pedido com mais de um volume registra cada volume separadamente.
 // Cada mudança grava operador e horário em order.events e em state.audit.
+import { contemPalavras } from '@/lib/domain/busca';
 import { normalizeText } from '@/lib/domain/catalog';
-import { contestacaoAberta } from '@/lib/domain/contestacao';
+import { contestacaoAberta, expedicaoRetida } from '@/lib/domain/contestacao';
 import { movimentoDoPedido } from '@/lib/domain/finance';
 import { acharOriginal, comVersaoAnterior, origemDoAcesso, rotuloDaFoto } from '@/lib/domain/fotos-expedicao';
 import { canTransitionPayment, recusaDaAcao } from '@/lib/domain/orders';
@@ -15,12 +16,16 @@ import {
   etapaPendenteRegistro,
   pacotesDoPedido,
   skusUnicos,
+  unidadesDoPedido,
+  unidadesDoVolume,
   validarFotoDataUrl,
   type RegistroVolume,
 } from '@/lib/domain/packing';
+import { paginar, type Pagina } from '@/lib/domain/paginacao';
 import { recebimentoEmAberto } from '@/lib/domain/recebimento';
 import { anotarRestante } from '@/lib/domain/reembolso';
 import { pecaSaiu } from '@/lib/domain/retirada';
+import { exigeRastreio } from '@/lib/domain/shipping';
 import { fotosDisponiveis } from '@/lib/integrations/packing-photos';
 import { consumeStock, releaseReservation, restock, shortagesFor } from '@/lib/domain/stock';
 import { prepararEmail, prepararEmailsDeDevolucao } from './emails-pedido';
@@ -58,8 +63,23 @@ export function filaExpedicao(orders: Order[]): Order[] {
   return orders.filter(estaNaFilaExpedicao).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-export function skusDoPedido(o: Pick<Order, 'items'>): string[] {
-  return skusUnicos(o.items);
+export const SITUACOES_DA_FILA = ['a_separar', 'em_separacao', 'embalado', 'retida'] as const;
+export type SituacaoDaFila = (typeof SITUACOES_DA_FILA)[number];
+
+export interface PaginaDaFila extends Pagina<Order> {
+  /** Pedidos na fila inteira, antes da busca e do filtro. */
+  naFila: number;
+}
+
+/** Fila da expedição, dez por página. Busca por número (com ou sem #), cliente, peça, opção ou código, em qualquer ordem. */
+export function filtrarFila(orders: Order[], f: { q?: string; situacao?: SituacaoDaFila; pagina?: number } = {}): PaginaDaFila {
+  const fila = filaExpedicao(orders);
+  const q = (f.q ?? '').replace(/#(?=\d)/g, '');
+  const achados = fila.filter((o) => {
+    if (f.situacao === 'retida' ? !expedicaoRetida(o) : f.situacao && o.fulfillment !== f.situacao) return false;
+    return contemPalavras([`${o.number}`, o.customerName, ...o.items.flatMap((i) => [i.name, i.sku, i.optionsLabel])].join(' '), q);
+  });
+  return { ...paginar(achados, f.pagina, 10), naFila: fila.length };
 }
 
 /** Primeira etapa (1 a 4) pendente em algum volume que ainda não foi enviado. Null quando tudo está pronto. */
@@ -68,7 +88,7 @@ export function etapaPendenteExpedicao(o: Order): { etapa: PackingStepKey; rotul
     if (v.enviado) continue;
     const pendente = etapaPendenteRegistro(
       v.skus,
-      { checkedSkus: v.checkedSkus, photos: v.photos, released: v.released, trackingCode: v.trackingCode, semRastreio: !!o.pickup },
+      { checkedSkus: v.checkedSkus, photos: v.photos, released: v.released, trackingCode: v.trackingCode, semRastreio: !exigeRastreio(o) },
       o.needsProtection,
     );
     if (pendente) {
@@ -160,6 +180,12 @@ export function normalizarRastreio(raw: string): string | null {
   return /^[A-Z0-9]{8,30}$/.test(c) ? c : null;
 }
 
+/** Quem sai com a caixa: de 2 a 60 letras, com espaço, ponto, hífen ou apóstrofo entre elas. Retorna null quando inválido. */
+export function normalizarEntregador(raw: unknown): string | null {
+  const nome = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ') : '';
+  return nome.length <= 60 && /^\p{L}[\p{L}\p{M} .'’-]*[\p{L}\p{M}.]$/u.test(nome) ? nome : null;
+}
+
 // ---------------------------------------------------------------- Volumes
 
 /** Volume que uma ação de expedição vai alterar: o pedido inteiro (um volume) ou um pacote. */
@@ -167,6 +193,8 @@ interface Alvo {
   numero: number;
   multiplo: boolean;
   skus: string[];
+  /** Unidades de cada SKU neste volume. */
+  unidades: Record<string, number>;
   /** Registro gravável: conferência, fotos, liberação. Para pedido de um volume, é o próprio order.packing. */
   registro: Packing;
   /** Preenchido quando o pedido tem volumes. */
@@ -179,14 +207,22 @@ type ResolucaoAlvo = { ok: true; alvo: Alvo } | { ok: false; resultado: Resultad
 
 function resolverAlvo(o: Order, volumeId?: string): ResolucaoAlvo {
   if (!o.packages?.length) {
-    return { ok: true, alvo: { numero: 1, multiplo: false, skus: skusDoPedido(o), registro: o.packing, rotulo: '' } };
+    return { ok: true, alvo: { numero: 1, multiplo: false, skus: skusUnicos(o.items), unidades: unidadesDoPedido(o.items), registro: o.packing, rotulo: '' } };
   }
   if (!volumeId) return { ok: false, resultado: falha('Escolha o volume do pedido.') };
   const pacote = o.packages.find((p) => p.id === volumeId);
   if (!pacote) return { ok: false, resultado: falha('Volume não encontrado neste pedido.') };
   return {
     ok: true,
-    alvo: { numero: pacote.numero, multiplo: true, skus: pacote.skus, registro: pacote, pacote, rotulo: `Volume ${pacote.numero} · ` },
+    alvo: {
+      numero: pacote.numero,
+      multiplo: true,
+      skus: pacote.skus,
+      unidades: unidadesDoVolume(o.items, pacote),
+      registro: pacote,
+      pacote,
+      rotulo: `Volume ${pacote.numero} · `,
+    },
   };
 }
 
@@ -195,7 +231,7 @@ function rastreioDoAlvo(o: Order, alvo: Alvo): string | undefined {
 }
 
 function registroDoAlvo(o: Order, alvo: Alvo): RegistroVolume {
-  return { ...alvo.registro, trackingCode: rastreioDoAlvo(o, alvo), semRastreio: !!o.pickup };
+  return { ...alvo.registro, trackingCode: rastreioDoAlvo(o, alvo), semRastreio: !exigeRastreio(o) };
 }
 
 function gravarRastreioDoAlvo(o: Order, alvo: Alvo, codigo: string) {
@@ -220,32 +256,45 @@ function codigosDosVolumes(o: Order): string {
   return Array.from(new Set(codigos)).join(', ');
 }
 
+/** Unidades de uma peça. O código sozinho vale pela linha inteira. */
+export type UnidadesDaPeca = string | { sku: string; qty: number };
+
+function lerUnidades(u: UnidadesDaPeca, doTotal: Record<string, number>): { sku: string; qty: number } {
+  return typeof u === 'string' ? { sku: u, qty: doTotal[u] } : u;
+}
+
 /**
- * Divide o pedido em volumes. grupos[i] são os SKUs do volume i+1; cada SKU vai para um volume só.
+ * Divide o pedido em volumes. grupos[i] diz quantas unidades de cada peça vão no volume i+1; cada unidade vai em um só.
  * Só antes de qualquer conferência ou foto, com pagamento aprovado e a separação iniciada.
  */
-export function definirVolumes(state: StoreState, orderId: string, grupos: string[][], actor: string, now: Date): Resultado {
+export function definirVolumes(state: StoreState, orderId: string, grupos: UnidadesDaPeca[][], actor: string, now: Date): Resultado {
   const o = orderOf(state, orderId);
   if (!o) return falha('Pedido não encontrado.');
   const recusa = recusaDaAcao(o, 'dividir');
   if (recusa) return falha(recusa);
   if (o.packages?.length) return falha('O pedido já está dividido em volumes.');
-  if (o.packing.checkedSkus.length || o.packing.photos.length) {
+  if (o.packing.checkedSkus.length || o.packing.checkedQtys || o.packing.photos.length) {
     return falha('Já há conferência ou fotos neste pedido. Divida o pedido antes de registrar.');
   }
   if (grupos.length < 2 || grupos.length > MAX_VOLUMES) return falha(`Informe de 2 a ${MAX_VOLUMES} volumes.`);
   if (grupos.some((g) => g.length === 0)) return falha('Cada volume precisa de pelo menos um item.');
-  const validos = skusDoPedido(o);
-  const usados = grupos.flat();
-  const fora = usados.filter((s) => !validos.includes(s));
-  if (fora.length) return falha(`SKU fora deste pedido: ${fora.join(', ')}.`);
-  if (usados.length !== new Set(usados).size) return falha('Cada item vai para um volume só.');
-  const faltando = validos.filter((s) => !usados.includes(s));
+  const doPedido = unidadesDoPedido(o.items);
+  const validos = Object.keys(doPedido);
+  const pedidas = grupos.flat().map((u) => lerUnidades(u, doPedido));
+  const fora = pedidas.filter((u) => !validos.includes(u.sku));
+  if (fora.length) return falha(`SKU fora deste pedido: ${fora.map((u) => u.sku).join(', ')}.`);
+  if (pedidas.some((u) => !Number.isInteger(u.qty) || u.qty < 1)) return falha('Informe uma quantidade inteira, de pelo menos uma unidade, para cada item do volume.');
+  const usadas = unidadesDoPedido(pedidas);
+  const sobrando = validos.filter((sku) => usadas[sku] > doPedido[sku]);
+  if (sobrando.length) return falha(`Há mais unidades nos volumes do que no pedido: ${sobrando.join(', ')}.`);
+  const faltando = validos.filter((sku) => (usadas[sku] ?? 0) < doPedido[sku]);
   if (faltando.length) return falha(`Falta atribuir a um volume: ${faltando.join(', ')}.`);
-  o.packages = grupos.map((skus, i) => ({
+  const qtysDos = grupos.map((g) => unidadesDoPedido(g.map((u) => lerUnidades(u, doPedido))));
+  o.packages = qtysDos.map((qtys, i) => ({
     id: `vol-${i + 1}`,
     numero: i + 1,
-    skus: [...skus],
+    skus: Object.keys(qtys),
+    qtys,
     checkedSkus: [],
     photos: [],
     released: false,
@@ -339,10 +388,11 @@ function bloqueioEdicao(o: Order, alvo: Alvo): Extract<Resultado, { ok: false }>
   return null;
 }
 
+/** Guarda quantas unidades de cada peça foram conferidas. A linha só conclui com todas; a peça ausente volta a zero. */
 export function salvarConferencia(
   state: StoreState,
   orderId: string,
-  skus: string[],
+  contadas: UnidadesDaPeca[],
   actor: string,
   now: Date,
   volumeId?: string,
@@ -354,12 +404,54 @@ export function salvarConferencia(
   const alvo = res.alvo;
   const bloqueio = bloqueioEdicao(o, alvo);
   if (bloqueio) return { ...bloqueio, etapa: 'conferencia' };
-  const fora = skus.filter((s) => !alvo.skus.includes(s));
-  if (fora.length) return falha(`SKU fora deste ${alvo.multiplo ? 'volume' : 'pedido'}: ${fora.join(', ')}.`, 'conferencia');
-  alvo.registro.checkedSkus = Array.from(new Set(skus));
+  const lidas = contadas.map((u) => lerUnidades(u, alvo.unidades));
+  const onde = alvo.multiplo ? 'volume' : 'pedido';
+  const fora = lidas.filter((u) => !alvo.skus.includes(u.sku));
+  if (fora.length) return falha(`SKU fora deste ${onde}: ${fora.map((u) => u.sku).join(', ')}.`, 'conferencia');
+  if (lidas.some((u) => !Number.isInteger(u.qty) || u.qty < 0 || u.qty > alvo.unidades[u.sku])) {
+    return falha(`Conte de zero até a quantidade de cada peça neste ${onde}.`, 'conferencia');
+  }
+  const conferidas = new Map(lidas.map((u) => [u.sku, u.qty]));
+  const parciais = [...conferidas].filter(([sku, qty]) => qty > 0 && qty < alvo.unidades[sku]);
+  alvo.registro.checkedSkus = alvo.skus.filter((sku) => conferidas.get(sku) === alvo.unidades[sku]);
+  alvo.registro.checkedQtys = parciais.length ? Object.fromEntries(parciais) : undefined;
   alvo.registro.lastSavedAt = now.toISOString();
-  log(state, o, actor, `${alvo.rotulo}conferência salva (${alvo.registro.checkedSkus.length} de ${alvo.skus.length} itens).`, now);
+  const soma = (n: Iterable<number>) => [...n].reduce((a, b) => a + b, 0);
+  const total = soma(Object.values(alvo.unidades));
+  log(state, o, actor, `${alvo.rotulo}conferência salva (${soma(conferidas.values())} de ${total} ${total === 1 ? 'unidade' : 'unidades'}).`, now);
   return ok('Conferência salva.');
+}
+
+/** A caixa precisa de proteção extra: a foto dela passa a ser obrigatória em todos os volumes que ainda não saíram. */
+export function exigirProtecao(state: StoreState, orderId: string, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const recusa = recusaDaAcao(o, 'registrar');
+  if (recusa) return falha(recusa, 'caixa_aberta');
+  if (o.needsProtection) return falha('Este pedido já exige proteção na embalagem.', 'caixa_aberta');
+  if (o.packages?.some((p) => p.released && !p.shippedAt)) {
+    return falha('Há volume liberado sem a foto da proteção. Reabra esse volume antes de exigir a proteção.', 'caixa_aberta');
+  }
+  o.needsProtection = true;
+  o.protectionAddedBy = actor;
+  log(state, o, actor, 'proteção na embalagem passou a ser exigida.', now);
+  return ok('Proteção exigida. A foto da proteção aplicada passou a ser obrigatória.');
+}
+
+/** Quem separa só desfaz a exigência ligada na separação. A que veio da peça é decisão da gestão. */
+export function dispensarProtecao(state: StoreState, orderId: string, motivo: string, gestao: boolean, actor: string, now: Date): Resultado {
+  const o = orderOf(state, orderId);
+  if (!o) return falha('Pedido não encontrado.');
+  const recusa = recusaDaAcao(o, 'registrar');
+  if (recusa) return falha(recusa, 'caixa_aberta');
+  if (!o.needsProtection) return falha('Este pedido não exige proteção na embalagem.', 'caixa_aberta');
+  if (!o.protectionAddedBy && !gestao) return falha('A proteção é exigida por uma peça deste pedido. Só a gestão pode dispensar.', 'caixa_aberta');
+  const erro = motivoValido(motivo);
+  if (erro) return { ok: false, erro, etapa: 'caixa_aberta', erros: { motivo: erro } };
+  o.needsProtection = false;
+  o.protectionAddedBy = undefined;
+  log(state, o, actor, `proteção na embalagem dispensada: ${motivo.trim()}.`, now);
+  return ok('Proteção dispensada neste pedido.');
 }
 
 export interface FotoInput {
@@ -460,6 +552,7 @@ export function salvarRastreio(
   if (!o) return falha('Pedido não encontrado.');
   const recusa = recusaDaAcao(o, 'rastreio');
   if (recusa) return falha(recusa, 'caixa_fechada');
+  if (!exigeRastreio(o)) return falha('A entrega é feita pela própria loja: não há código de rastreio a registrar.', 'caixa_fechada');
   const res = resolverAlvo(o, volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
@@ -494,14 +587,17 @@ export function liberarExpedicao(state: StoreState, orderId: string, actor: stri
   if (alvo.multiplo && !todosLiberados(o)) {
     return ok(`Volume ${alvo.numero} liberado. Os demais volumes ainda precisam ser liberados.`);
   }
-  return ok(`Expedição liberada. Agora é possível marcar como ${o.pickup ? 'disponível para retirada' : 'enviado'}.`);
+  return ok(`Expedição liberada. Agora é possível marcar como ${o.pickup ? 'disponível para retirada' : exigeRastreio(o) ? 'enviado' : 'saiu para entrega'}.`);
 }
 
-/** "Marcar como enviado" só com registro completo, postagem confirmada e código de rastreio. Com volumes, por volume. */
+/**
+ * A caixa saiu da loja: só com registro completo e saída confirmada. Com volumes, por volume. Na transportadora vale o
+ * código de rastreio; na entrega da própria loja, o nome de quem saiu com ela, que não aparece para o cliente.
+ */
 export function marcarEnviado(
   state: StoreState,
   orderId: string,
-  input: { trackingCode: string; postado: boolean; volumeId?: string },
+  input: { postado: boolean; trackingCode?: string; entregador?: string; volumeId?: string },
   actor: string,
   now: Date,
 ): Resultado {
@@ -512,8 +608,9 @@ export function marcarEnviado(
   const res = resolverAlvo(o, input.volumeId);
   if (!res.ok) return res.resultado;
   const alvo = res.alvo;
+  if (!exigeRastreio(o)) return registrarSaidaParaEntrega(state, o, alvo, input, actor, now);
   if (!input.postado) return falha('Confirme que o pacote foi postado antes de avisar o cliente.');
-  const code = normalizarRastreio(input.trackingCode);
+  const code = normalizarRastreio(input.trackingCode ?? '');
   if (!code) return falha('Informe o código de rastreio com 8 a 30 letras ou números.', 'caixa_fechada');
 
   if (!alvo.pacote) {
@@ -538,6 +635,35 @@ export function marcarEnviado(
   log(state, o, actor, `${alvo.rotulo}marcado como enviado. Rastreio ${code}.`, now);
   prepararEmail(state, o, 'envio', now, { volume: alvo.pacote });
   return ok(todos ? 'Pedido marcado como enviado. Todos os volumes foram postados.' : `Volume ${alvo.numero} marcado como enviado.`);
+}
+
+function registrarSaidaParaEntrega(
+  state: StoreState,
+  o: Order,
+  alvo: Alvo,
+  input: { postado: boolean; entregador?: string },
+  actor: string,
+  now: Date,
+): Resultado {
+  const check = alvo.pacote ? canMarkVolumeShipped(o, alvo.pacote, undefined) : canMarkShipped(o);
+  if (!check.ok) return falha(check.reason ?? 'Não é possível registrar a saída.', etapaDoAlvo(o, alvo)?.etapa);
+  const nome = normalizarEntregador(input.entregador);
+  if (!nome) {
+    const erro = 'Informe o nome de quem vai entregar, com 2 a 60 letras.';
+    return { ok: false, erro, erros: { entregador: erro } };
+  }
+  if (!input.postado) return falha('Confirme que o pacote saiu com esta pessoa antes de avisar o cliente.');
+  const at = now.toISOString();
+  const courier = { name: nome, by: actor, at };
+  if (alvo.pacote) Object.assign(alvo.pacote, { courier, shippedAt: at });
+  else o.courier = courier;
+  const todos = !alvo.pacote || pacotesDoPedido(o).every((v) => v.enviado);
+  if (todos) o.fulfillment = 'enviado';
+  log(state, o, actor, `${alvo.rotulo}saiu para entrega.`, now);
+  log(state, o, actor, `${alvo.rotulo}quem entrega: ${nome}.`, now, true);
+  prepararEmail(state, o, 'envio', now, { volume: alvo.pacote });
+  if (!alvo.pacote) return ok('Saída para entrega registrada.');
+  return ok(todos ? 'Saída para entrega registrada. Todos os volumes saíram.' : `Saída do volume ${alvo.numero} registrada.`);
 }
 
 /** Retirada: a peça separada e conferida está pronta para a pessoa buscar. Usa o mesmo passo do envio. */
@@ -604,6 +730,15 @@ export function registrarConsultaExpedicao(state: StoreState, orderId: string, a
   return ok('Consulta registrada.');
 }
 
+/** Unidades de cada SKU que continuam na loja, descontadas as dos volumes já enviados. */
+function unidadesQueNaoSairam(o: Order): Record<string, number> {
+  const restam = unidadesDoPedido(o.items);
+  for (const p of o.packages ?? []) {
+    if (p.shippedAt) for (const [sku, qty] of Object.entries(unidadesDoVolume(o.items, p))) restam[sku] -= qty;
+  }
+  return Object.fromEntries(Object.entries(restam).filter(([, qty]) => qty > 0));
+}
+
 export type DecisaoConciliacao = 'liberar' | 'estornar';
 
 /**
@@ -654,8 +789,7 @@ export function resolverConciliacao(
   }
   if (o.stockConsumed) {
     // Unidades de volume já enviado não voltam ao estoque: só repõe o que não saiu.
-    const enviados = new Set((o.packages ?? []).filter((p) => !!p.shippedAt).flatMap((p) => p.skus));
-    const reposicao = items.filter((i) => !enviados.has(i.variantId));
+    const reposicao = Object.entries(unidadesQueNaoSairam(o)).map(([sku, qty]) => ({ ...items.find((i) => i.variantId === sku)!, qty }));
     if (reposicao.length) state.products = restock(state.products, reposicao);
     o.stockConsumed = false;
   }

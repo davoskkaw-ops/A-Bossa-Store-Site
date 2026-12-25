@@ -36,7 +36,7 @@ const ACOES: Record<Acao, (s: StoreState, id: string) => Resultado> = {
   foto: (s, id) => registrarFoto(s, id, { step: 'fotos_produtos', sku: CAMISA, dataUrl: FOTO.replace('Rg==', 'Rk==') }, ATOR, AGORA),
   rastreio: (s, id) => salvarRastreio(s, id, 'CD123456789BR', ATOR, AGORA),
   liberar: (s, id) => liberarExpedicao(s, id, ATOR, AGORA),
-  enviar: (s, id) => marcarEnviado(s, id, { trackingCode: RASTREIO, postado: true }, ATOR, AGORA),
+  enviar: (s, id) => marcarEnviado(s, id, { trackingCode: RASTREIO, entregador: 'João Silva', postado: true }, ATOR, AGORA),
   'disponível para retirada': (s, id) => marcarDisponivelParaRetirada(s, id, ATOR, AGORA),
   'entregue ou retirado': (s, id) => marcarEntregue(s, id, ATOR, AGORA),
   reabrir: (s, id) => reabrirSeparacao(s, id, 'Peça trocada', ATOR, AGORA),
@@ -59,6 +59,8 @@ const ENTREGA: Record<Acao, Linha> = {
   reabrir: { embalado: 'em_separacao' },
   cancelar: {},
 };
+/** A própria loja entrega: não há código de rastreio a registrar. */
+const ENTREGA_DA_LOJA: Record<Acao, Linha> = { ...ENTREGA, rastreio: {} };
 const RETIRADA: Record<Acao, Linha> = {
   ...ENTREGA,
   'dividir em volumes': {},
@@ -79,15 +81,18 @@ const registro = (completo: boolean, released: boolean, skus = [CAMISA, BOLSA]):
   released,
 });
 
-function pedido(state: StoreState, situacao: FulfillmentStatus, retirada: boolean, completo: boolean): Order {
+type Modo = 'transportadora' | 'loja' | 'retirada';
+
+function pedido(state: StoreState, situacao: FulfillmentStatus, modo: Modo, completo: boolean): Order {
   const o = state.orders.find((x) => x.number === 1042)!;
   const bolsa = state.orders.find((x) => x.number === 1040)!.items[0];
   const liberado = situacao === 'embalado' || situacao === 'enviado' || situacao === 'entregue';
   Object.assign(o, {
     items: [o.items[0], bolsa],
     fulfillment: situacao,
-    pickup: retirada ? { instructions: 'Combine o horário.' } : undefined,
-    trackingCode: !retirada && completo ? RASTREIO : undefined,
+    pickup: modo === 'retirada' ? { instructions: 'Combine o horário.' } : undefined,
+    carrier: modo === 'transportadora' ? 'Transportadora de teste' : undefined,
+    trackingCode: modo === 'transportadora' && completo ? RASTREIO : undefined,
     packing: registro(completo, liberado),
     needsProtection: false,
   } satisfies Partial<Order>);
@@ -97,9 +102,11 @@ function pedido(state: StoreState, situacao: FulfillmentStatus, retirada: boolea
 const novo = (): StoreState => structuredClone(createSeedState());
 
 describe.each([
-  ['entrega', ENTREGA, false],
-  ['retirada', RETIRADA, true],
-] as const)('P1: tabela de situações da expedição, pedido de %s', (_nome, tabela, retirada) => {
+  ['transportadora', ENTREGA],
+  ['loja', ENTREGA_DA_LOJA],
+  ['retirada', RETIRADA],
+] as const)('P1: tabela de situações da expedição, pedido por %s', (modo, tabela) => {
+  const retirada = modo === 'retirada';
   for (const acao of Object.keys(ACOES) as Acao[]) {
     for (const situacao of SITUACOES) {
       const destino = tabela[acao][situacao];
@@ -107,7 +114,7 @@ describe.each([
         const state = novo();
         // Dividir só cabe antes de qualquer registro; as outras ações recebem o registro completo.
         const comRegistro = acao !== 'dividir em volumes' && situacao !== 'a_separar';
-        const o = pedido(state, situacao, retirada, comRegistro);
+        const o = pedido(state, situacao, modo, comRegistro);
         const antes = structuredClone(state);
         const r = ACOES[acao](state, o.id);
         expect(r.ok).toBe(!!destino);
@@ -128,7 +135,7 @@ describe.each([
       for (const acao of daExpedicao) {
         for (const situacao of ['a_separar', 'em_separacao', 'embalado'] as const) {
           const state = novo();
-          const o = pedido(state, situacao, retirada, acao !== 'dividir em volumes' && situacao !== 'a_separar');
+          const o = pedido(state, situacao, modo, acao !== 'dividir em volumes' && situacao !== 'a_separar');
           if ('pagamento' in impedimento) o.payment.status = 'pendente';
           else o.reconciliationNeeded = true;
           const antes = structuredClone(state);
@@ -141,7 +148,7 @@ describe.each([
 
   it('a mesma ação pedida duas vezes não estraga o pedido', () => {
     const state = novo();
-    const o = pedido(state, 'a_separar', retirada, false);
+    const o = pedido(state, 'a_separar', modo, false);
     const passo = (acao: Acao) => {
       expect(ACOES[acao](state, o.id).ok).toBe(true);
       const depois = structuredClone(state);
@@ -150,7 +157,7 @@ describe.each([
     };
     passo('iniciar separação');
     o.packing = registro(true, false);
-    if (!retirada) o.trackingCode = RASTREIO;
+    if (modo === 'transportadora') o.trackingCode = RASTREIO;
     passo('liberar');
     // Outra aba, ainda com a tela antiga.
     expect(ACOES['iniciar separação'](state, o.id).ok).toBe(false);
@@ -163,7 +170,7 @@ describe.each([
 
 describe('P1: pedido em volumes', () => {
   function emVolumes(state: StoreState, situacao: FulfillmentStatus): Order {
-    const o = pedido(state, situacao, false, false);
+    const o = pedido(state, situacao, 'transportadora', false);
     o.packing = registro(false, false);
     o.packages = [
       { id: 'vol-1', numero: 1, skus: [CAMISA], trackingCode: RASTREIO, shippedAt: 'x', ...registro(true, true, [CAMISA]) },
@@ -208,7 +215,7 @@ describe('P1: cancelamento', () => {
   it('só cabe em pedido à espera de pagamento', () => {
     const caso = (status: Order['payment']['status'], situacao: FulfillmentStatus) => {
       const state = novo();
-      const o = pedido(state, situacao, false, false);
+      const o = pedido(state, situacao, 'transportadora', false);
       o.payment.status = status;
       return cancelarPedido(state, o.id, 'Cliente desistiu', ATOR, AGORA).ok;
     };

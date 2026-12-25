@@ -1,9 +1,10 @@
 // Registro de expedição: conferência, fotos obrigatórias, lacre e rastreio por volume. Validado no servidor.
 // Pedido com um volume usa order.packing e order.trackingCode. Pedido com mais de um volume usa order.packages,
 // e cada volume tem conferência, fotos, lacre e rastreio próprios.
-import type { Order, Package, Packing, PackingPhoto, PackingStepKey } from '@/lib/data/types';
+import type { Courier, Order, OrderItem, Package, Packing, PackingPhoto, PackingStepKey, Product } from '@/lib/data/types';
 import { expedicaoRetida } from './contestacao';
 import { canStartFulfillment, RETIDA } from './orders';
+import { exigeRastreio } from './shipping';
 
 /** Limite da foto comprimida, depois da conversão para bytes. */
 export const MAX_FOTO_BYTES = 300 * 1024;
@@ -18,12 +19,36 @@ export interface PackingCheck {
 /** Registro de um volume (ou do pedido, quando há um volume só). */
 export type RegistroVolume = Pick<Packing, 'checkedSkus' | 'photos' | 'released'> & {
   trackingCode?: string;
-  /** Pedido de retirada: não há postagem, então não há código a registrar. */
+  /** Retirada ou entrega da própria loja: não há postagem, então não há código a registrar. */
   semRastreio?: boolean;
 };
 
 export function skusUnicos(items: { sku: string }[]): string[] {
   return Array.from(new Set(items.map((i) => i.sku)));
+}
+
+/** Unidades de cada SKU no pedido inteiro. */
+export function unidadesDoPedido(items: Pick<OrderItem, 'sku' | 'qty'>[]): Record<string, number> {
+  const total: Record<string, number> = {};
+  for (const i of items) total[i.sku] = (total[i.sku] ?? 0) + i.qty;
+  return total;
+}
+
+/** Unidades de cada SKU em um volume. */
+export function unidadesDoVolume(items: Pick<OrderItem, 'sku' | 'qty'>[], volume: Pick<Package, 'skus' | 'qtys'>): Record<string, number> {
+  const total = unidadesDoPedido(items);
+  return Object.fromEntries(volume.skus.map((sku) => [sku, volume.qtys?.[sku] ?? total[sku] ?? 0]));
+}
+
+/** Itens de um volume, um por SKU, com a quantidade que vai nele. */
+export function itensDoVolume(items: OrderItem[], volume: Pick<Package, 'skus' | 'qtys'>): OrderItem[] {
+  const unidades = unidadesDoVolume(items, volume);
+  return skusUnicos(items).filter((sku) => unidades[sku]).map((sku) => ({ ...items.find((i) => i.sku === sku)!, qty: unidades[sku] }));
+}
+
+/** O pedido nasce exigindo proteção quando alguma peça dele exige. */
+export function exigeProtecao(items: { productId: string }[], products: Pick<Product, 'id' | 'needsProtection'>[]): boolean {
+  return items.some((i) => products.find((p) => p.id === i.productId)?.needsProtection);
 }
 
 /** Tamanho aproximado, em bytes, do conteúdo binário de uma data URL base64. */
@@ -86,8 +111,12 @@ export function evaluateRegistro(skus: string[], reg: RegistroVolume, needsProte
 }
 
 /** Pedido com um volume: lista o que falta. */
-export function evaluatePacking(order: Pick<Order, 'items' | 'packing' | 'needsProtection' | 'trackingCode'>): PackingCheck {
-  return evaluateRegistro(skusUnicos(order.items), { ...order.packing, trackingCode: order.trackingCode }, order.needsProtection);
+export function evaluatePacking(order: Pick<Order, 'items' | 'packing' | 'needsProtection' | 'trackingCode' | 'pickup' | 'carrier'>): PackingCheck {
+  return evaluateRegistro(skusUnicos(order.items), registroDoPedido(order), order.needsProtection);
+}
+
+function registroDoPedido(o: Pick<Order, 'packing' | 'trackingCode' | 'pickup' | 'carrier'>): RegistroVolume {
+  return { ...o.packing, trackingCode: o.trackingCode, semRastreio: !exigeRastreio(o) };
 }
 
 type PortaoPedido = Pick<Order, 'payment' | 'fulfillment' | 'reconciliationNeeded'>;
@@ -115,25 +144,25 @@ export function canReleaseVolume(
 
 /** Pedido com um volume: liberação pelo registro em order.packing. */
 export function canReleasePacking(
-  order: Pick<Order, 'items' | 'packing' | 'needsProtection' | 'fulfillment' | 'payment' | 'reconciliationNeeded' | 'trackingCode'>,
+  order: Pick<Order, 'items' | 'packing' | 'needsProtection' | 'fulfillment' | 'payment' | 'reconciliationNeeded' | 'trackingCode' | 'pickup' | 'carrier'>,
 ): { ok: boolean; reasons: string[] } {
-  return canReleaseVolume(order, skusUnicos(order.items), { ...order.packing, trackingCode: order.trackingCode }, order.needsProtection);
+  return canReleaseVolume(order, skusUnicos(order.items), registroDoPedido(order), order.needsProtection);
 }
 
-/** Marcar como enviado (pedido com um volume): só depois de liberado e com código de rastreio informado. */
-export function canMarkShipped(order: Pick<Order, 'packing' | 'trackingCode' | 'fulfillment'>): {
+/** Marcar a saída (pedido com um volume): só depois de liberado e, com transportadora, com o código de rastreio. */
+export function canMarkShipped(order: Pick<Order, 'packing' | 'trackingCode' | 'fulfillment' | 'pickup' | 'carrier'>): {
   ok: boolean;
   reason?: string;
 } {
   if (order.fulfillment !== 'embalado') return { ok: false, reason: 'Libere a expedição antes de marcar como enviado.' };
   if (!order.packing.released) return { ok: false, reason: 'A expedição ainda não foi liberada.' };
-  if (!order.trackingCode?.trim()) return { ok: false, reason: 'Informe o código de rastreio após a postagem real.' };
+  if (exigeRastreio(order) && !order.trackingCode?.trim()) return { ok: false, reason: 'Informe o código de rastreio após a postagem real.' };
   return { ok: true };
 }
 
-/** Marcar um volume como enviado: pagamento aprovado e sem retenção, volume liberado, não enviado e com rastreio. */
+/** Marcar a saída de um volume: pagamento aprovado e sem retenção, volume liberado, não enviado e, com transportadora, com rastreio. */
 export function canMarkVolumeShipped(
-  o: Pick<Order, 'fulfillment' | 'payment' | 'reconciliationNeeded' | 'disputes' | 'pickup'>,
+  o: Pick<Order, 'fulfillment' | 'payment' | 'reconciliationNeeded' | 'disputes' | 'pickup' | 'carrier'>,
   volume: Pick<Package, 'released' | 'shippedAt'>,
   trackingCode: string | undefined,
 ): { ok: boolean; reason?: string } {
@@ -143,9 +172,9 @@ export function canMarkVolumeShipped(
   if (expedicaoRetida(o)) return { ok: false, reason: RETIDA };
   const portao = canStartFulfillment(o);
   if (!portao.ok) return portao;
-  if (!volume.released) return { ok: false, reason: 'Libere este volume antes de marcar como enviado.' };
+  if (!volume.released) return { ok: false, reason: `Libere este volume antes de ${exigeRastreio(o) ? 'marcar como enviado' : 'registrar a saída para entrega'}.` };
   if (volume.shippedAt) return { ok: false, reason: 'Este volume já foi marcado como enviado.' };
-  if (!trackingCode?.trim()) return { ok: false, reason: 'Informe o código de rastreio após a postagem real.' };
+  if (exigeRastreio(o) && !trackingCode?.trim()) return { ok: false, reason: 'Informe o código de rastreio após a postagem real.' };
   return { ok: true };
 }
 
@@ -156,16 +185,27 @@ export interface PacoteVista {
   /** true quando o pedido tem mais de um volume. */
   multiplo: boolean;
   skus: string[];
+  /** Unidades de cada SKU neste volume, e quantas delas já foram conferidas. */
+  unidades: Record<string, number>;
+  conferidas: Record<string, number>;
   checkedSkus: string[];
   photos: PackingPhoto[];
   released: boolean;
   enviado: boolean;
   trackingCode?: string;
+  courier?: Courier;
   lastSavedAt?: string;
 }
 
+function contagem(unidades: Record<string, number>, reg: Pick<Packing, 'checkedSkus' | 'checkedQtys'>) {
+  const conferidas = Object.fromEntries(
+    Object.entries(unidades).map(([sku, qty]) => [sku, reg.checkedSkus.includes(sku) ? qty : reg.checkedQtys?.[sku] ?? 0]),
+  );
+  return { unidades, conferidas };
+}
+
 export function pacotesDoPedido(
-  o: Pick<Order, 'items' | 'packing' | 'packages' | 'trackingCode' | 'fulfillment'>,
+  o: Pick<Order, 'items' | 'packing' | 'packages' | 'trackingCode' | 'courier' | 'fulfillment'>,
 ): PacoteVista[] {
   if (!o.packages?.length) {
     return [
@@ -174,11 +214,13 @@ export function pacotesDoPedido(
         numero: 1,
         multiplo: false,
         skus: skusUnicos(o.items),
+        ...contagem(unidadesDoPedido(o.items), o.packing),
         checkedSkus: o.packing.checkedSkus,
         photos: o.packing.photos,
         released: o.packing.released,
         enviado: o.fulfillment === 'enviado' || o.fulfillment === 'entregue',
         trackingCode: o.trackingCode,
+        courier: o.courier,
         lastSavedAt: o.packing.lastSavedAt,
       },
     ];
@@ -188,11 +230,13 @@ export function pacotesDoPedido(
     numero: p.numero,
     multiplo: true,
     skus: p.skus,
+    ...contagem(unidadesDoVolume(o.items, p), p),
     checkedSkus: p.checkedSkus,
     photos: p.photos,
     released: p.released,
     enviado: !!p.shippedAt,
     trackingCode: p.trackingCode,
+    courier: p.courier,
     lastSavedAt: p.lastSavedAt,
   }));
 }

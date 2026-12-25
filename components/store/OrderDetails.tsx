@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { focoDaMiniatura, PROPORCAO_MINIATURA, PROPORCAO_RESUMO, type Miniatura } from '@/components/cart/miniatura';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { formatBRL } from '@/lib/domain/money';
+import { saiuParaEntrega } from '@/lib/domain/shipping';
 import { dividirEmParcelas, textoDaParcela } from '@/lib/domain/parcelas';
 import type { OrderView } from './data';
 import s from './checkout.module.css';
@@ -148,9 +149,9 @@ export function EntregaDoPedido({ order }: { order: OrderView }) {
             <p>
               Código de rastreio: <strong>{order.trackingCode}</strong>
             </p>
-          ) : (
-            <p className={s.suave}>Código de rastreio: ainda não disponível.</p>
-          )}
+          ) : saiuParaEntrega(order) ? (
+            <p>Seu pedido saiu para entrega.</p>
+          ) : null}
         </>
       )}
     </section>

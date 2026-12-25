@@ -367,6 +367,7 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color'],
     priceCents: 92900,
     costCents: 38000,
+    needsProtection: true,
     images: [foto('i-relogio-1', 'relogio', 'relogio-aco/pedra', 'Relógio de aço dourado, de caixa retangular, apoiado em uma pedra clara', { color: 'Ouro' })],
     variants: [v('REL-ACO-OUR', 4, { color: 'Ouro' })],
   }),
@@ -389,6 +390,7 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['color'],
     priceCents: 68900,
     costCents: 26500,
+    needsProtection: true,
     images: [img('i-relogio-c-1', 'relogio', 'Relógio de couro café, peça em repouso')],
     variants: [v('REL-COU-CAF', 6, { color: 'Café' })],
   }),
@@ -409,6 +411,7 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['volume'],
     priceCents: 45900,
     costCents: 13800,
+    needsProtection: true,
     images: [foto('i-perfume-1', 'perfume', 'perfume-cafe-amadeirado/recorte', 'Frasco quadrado do perfume café amadeirado, líquido âmbar e tampa escura', { recorte: true })],
     variants: [
       v('PER-CAF-50', 10, { volume: '50 ml' }),
@@ -432,6 +435,7 @@ export const SEED_PRODUCTS: Product[] = [
     optionKeys: ['volume'],
     priceCents: 39900,
     costCents: 11600,
+    needsProtection: true,
     images: [
       foto('i-perfume-2', 'perfume', 'perfume-marfim-floral/pedra', 'Frasco do perfume marfim floral com rótulo Bossa, ao lado de uma pedra clara'),
       foto('i-perfume-3', 'perfume', 'perfume-marfim-floral/recorte', 'Frasco do perfume marfim floral, rótulo Bossa eau de parfum 100 ml', { recorte: true }),

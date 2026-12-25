@@ -27,10 +27,10 @@ const SKU = 'CAM-LIN-MAR-M';
 /** Foto comprimida válida (cabeçalho JPEG). Com a gravação de fotos ligada, a ação exige a imagem. */
 const FOTO = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
 
-/** Pedido 1042 do seed: pago, de Ana, com uma camisa M. Colocado em "a separar" e sem registro. */
+/** Pedido 1042 do seed: pago, de Ana, com uma camisa M. Colocado em "a separar", sem registro e com transportadora. */
 function pedidoPago(state: StoreState, patch: Partial<Order> = {}): Order {
   const o = state.orders.find((x) => x.number === 1042)!;
-  Object.assign(o, { fulfillment: 'a_separar', packing: { checkedSkus: [], photos: [], released: false } }, patch);
+  Object.assign(o, { fulfillment: 'a_separar', carrier: 'Transportadora de teste', packing: { checkedSkus: [], photos: [], released: false } }, patch);
   return o;
 }
 

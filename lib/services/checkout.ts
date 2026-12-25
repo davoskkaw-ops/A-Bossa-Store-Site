@@ -6,6 +6,7 @@ import { write } from '@/lib/data/repository';
 import type { Address, Order, OrderItem, Product, StoreState, Variant } from '@/lib/data/types';
 import { type CartLine, MAX_QTY_PER_LINE } from '@/lib/domain/cart';
 import { isFailedAttempt } from '@/lib/domain/orders';
+import { exigeProtecao } from '@/lib/domain/packing';
 import { opcoesDeParcelas } from '@/lib/domain/parcelas';
 import { PRAZO_DO_PAGAMENTO_MIN } from '@/lib/domain/prazos';
 import { computeTotals, itensParaCupom, usosDoCupomPorCliente, type Totals } from '@/lib/domain/pricing';
@@ -40,7 +41,6 @@ export interface CheckoutInput {
   installments?: number;
   couponCode?: string;
   idempotencyKey: string;
-  needsProtection?: boolean;
   /** A pessoa já viu que esta mesma sacola foi paga há pouco e quer outro pedido igual. */
   confirmarRepetida?: boolean;
   /** Total que o cliente viu na revisão. Se o servidor calcular outro valor, nenhum pedido é criado. */
@@ -341,6 +341,7 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
         installments: parcelas,
       },
       fulfillment: 'a_separar',
+      needsProtection: exigeProtecao(resolved.items, state.products),
       reservationExpiresAt: pixExpiry.toISOString(),
       updatedAt: at,
     } satisfies Partial<Order>;
@@ -374,7 +375,6 @@ export async function createCheckout(input: CheckoutInput): Promise<CheckoutResu
       ...compra,
       stockConsumed: false,
       reconciliationNeeded: false,
-      needsProtection: !!input.needsProtection,
       packing: { checkedSkus: [], photos: [], released: false },
       events: [{ at, actor: 'cliente', text: 'Pedido criado. Aguardando pagamento.' }],
       createdAt: at,

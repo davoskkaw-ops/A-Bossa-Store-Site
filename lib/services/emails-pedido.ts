@@ -4,9 +4,10 @@
 import { BRAND } from '@/lib/config/brand';
 import type { ModeloDeEmail, Order, OrderEmail, OrderItem, Package, Refund, StoreState, TextoDeEmail } from '@/lib/data/types';
 import { formatBRL } from '@/lib/domain/money';
+import { itensDoVolume } from '@/lib/domain/packing';
 import { valorPago } from '@/lib/domain/recebimento';
 import { totalDevolvido } from '@/lib/domain/reembolso';
-import { EMAILS_EDITAVEIS, preencher, textosDeEmail, type TextosDeEmail } from '@/lib/domain/textos-email';
+import { EMAILS_EDITAVEIS, entreChaves, preencher, textosDeEmail, type TextosDeEmail } from '@/lib/domain/textos-email';
 import { EMAIL_CAFE, EMAIL_CELULA, EMAIL_SANS, EMAIL_SERIFA, escaparHtml, montarEmail, type ModeloEmail } from './email-moldura';
 
 export const SITUACAO_DO_EMAIL: Record<OrderEmail['status'], string> = {
@@ -24,6 +25,8 @@ interface Conteudo {
   modelo: ModeloDeEmail;
   /** Casos em que a frase depende do pedido e não é editável: volume, retirada feita e pagamento em conferência. */
   automatico?: Partial<Pick<TextoDeEmail, 'assunto' | 'saudacao' | 'abertura'>>;
+  /** Entrega da própria loja: valem no lugar do texto padrão e de cada campo escrito que cite o código de rastreio. */
+  semCodigo?: TextoDeEmail;
   /** Dado principal, sobre linho. Código de rastreio fica selecionável de uma vez. */
   destaque: { rotulo: string; valor: string; codigo?: boolean };
   itens: OrderItem[];
@@ -31,6 +34,13 @@ interface Conteudo {
   /** Texto escrito pela loja, com as quebras de linha dela. */
   instrucoes?: string;
 }
+
+const SAIU_PARA_ENTREGA: TextoDeEmail = {
+  assunto: 'Pedido {numero_do_pedido} saiu para entrega',
+  saudacao: 'Seu pedido saiu para entrega',
+  abertura: 'As peças do pedido {numero_do_pedido} estão a caminho.',
+  fechamento: '',
+};
 
 function valoresDaCompra(o: Order): [string, string][] {
   const linhas: [string, string][] = [['Subtotal', formatBRL(o.subtotalCents)]];
@@ -60,17 +70,19 @@ function conteudoDe(o: Order, kind: OrderEmail['kind'], detalhe: DetalheDoEmail)
       }
       const { volume } = detalhe;
       const total = o.packages?.length ?? 0;
+      const codigo = volume ? volume.trackingCode : o.trackingCode;
       return {
         modelo: 'envio',
+        semCodigo: codigo ? undefined : SAIU_PARA_ENTREGA,
         automatico: volume
           ? {
-              assunto: `Volume ${volume.numero} de ${total} do pedido ${pedido} enviado`,
-              saudacao: 'Parte do seu pedido foi enviada',
+              assunto: `Volume ${volume.numero} de ${total} do pedido ${pedido} ${codigo ? 'enviado' : 'saiu para entrega'}`,
+              saudacao: codigo ? 'Parte do seu pedido foi enviada' : 'Parte do seu pedido saiu para entrega',
               abertura: `O pedido ${pedido} vai em ${total} volumes. Este é o volume ${volume.numero}.`,
             }
           : undefined,
-        destaque: { rotulo: 'Código de rastreio', valor: (volume ? volume.trackingCode : o.trackingCode) ?? '', codigo: true },
-        itens: volume ? o.items.filter((i) => volume.skus.includes(i.sku)) : o.items,
+        destaque: codigo ? { rotulo: 'Código de rastreio', valor: codigo, codigo: true } : { rotulo: 'Número do pedido', valor: pedido },
+        itens: volume ? itensDoVolume(o.items, volume) : o.items,
         linhas: [['Entrega', o.shippingLabel], ['Endereço', `${o.address.street}, ${o.address.number}, ${o.address.city}/${o.address.uf}`]],
       };
     }
@@ -102,12 +114,17 @@ function textoDe(o: Order, c: Conteudo, textos: TextosDeEmail): TextoDeEmail {
     codigo_de_rastreio: c.destaque.codigo ? c.destaque.valor : undefined,
     valor_devolvido: c.modelo === 'devolucao' ? c.destaque.valor : undefined,
   };
-  const t = textos[c.modelo] ?? EMAILS_EDITAVEIS[c.modelo].padrao;
+  const { padrao } = EMAILS_EDITAVEIS[c.modelo];
+  const t = textos[c.modelo] ?? padrao;
+  const campo = (nome: keyof TextoDeEmail) => {
+    const trocar = c.semCodigo && (t[nome] === padrao[nome] || t[nome].includes(entreChaves('codigo_de_rastreio')));
+    return preencher(trocar ? c.semCodigo![nome] : t[nome], valores);
+  };
   return {
-    assunto: preencher(t.assunto, valores),
-    saudacao: preencher(t.saudacao, valores),
-    abertura: preencher(t.abertura, valores),
-    fechamento: preencher(t.fechamento, valores),
+    assunto: campo('assunto'),
+    saudacao: campo('saudacao'),
+    abertura: campo('abertura'),
+    fechamento: campo('fechamento'),
     ...c.automatico,
   };
 }

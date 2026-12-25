@@ -33,6 +33,7 @@ function pedidoDoisItens(state: StoreState): Order {
   ];
   Object.assign(o, {
     fulfillment: 'a_separar',
+    carrier: 'Transportadora de teste',
     reconciliationNeeded: false,
     stockConsumed: true,
     needsProtection: false,
@@ -219,6 +220,7 @@ describe('rastreio em volume ou pedido já liberado (E4)', () => {
     const o = state.orders.find((x) => x.number === 1042)!;
     Object.assign(o, {
       fulfillment: 'a_separar',
+      carrier: 'Transportadora de teste',
       packing: { checkedSkus: [], photos: [], released: false },
       packages: undefined,
       trackingCode: undefined,

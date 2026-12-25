@@ -220,6 +220,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao }: ProductForm
         </div>
         <Marcar checked={v.unisex} onChange={(e) => set('unisex', e.target.checked)}>Unissex: aparece em Feminino e em Masculino, com o mesmo estoque</Marcar>
         <Marcar checked={v.isNew} onChange={(e) => set('isNew', e.target.checked)}>Novidade</Marcar>
+        <Marcar checked={!!v.needsProtection} onChange={(e) => set('needsProtection', e.target.checked)}>Exige proteção na embalagem: a expedição só libera com a foto da proteção</Marcar>
       </fieldset>
 
       <fieldset className={styles.fieldset}>

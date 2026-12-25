@@ -90,6 +90,8 @@ export interface Product {
   fit?: string;
   /** Despesas unitárias (embalagem, separação etc.) somadas ao custo na sugestão de preço. */
   unitExpenseCents?: number;
+  /** A caixa desta peça leva proteção extra: a expedição só libera com a foto da proteção aplicada. */
+  needsProtection?: boolean;
   images: ProductImage[];
   variants: Variant[];
   createdAt: string;
@@ -381,11 +383,21 @@ export interface PackingPhoto {
 }
 
 export interface Packing {
+  /** Peças com todas as unidades conferidas. */
   checkedSkus: string[];
+  /** Unidades já contadas das peças que ainda não fecharam. */
+  checkedQtys?: Record<string, number>;
   photos: PackingPhoto[];
   /** Estado parcial salvo para retomar após falha de conexão. */
   lastSavedAt?: string;
   released: boolean;
+}
+
+/** Entrega da própria loja: quem saiu com a caixa, quem registrou a saída e quando. */
+export interface Courier {
+  name: string;
+  by: string;
+  at: string;
 }
 
 /** Volume independente de um pedido com mais de uma caixa: conferência, fotos, lacre e rastreio próprios. */
@@ -394,9 +406,13 @@ export interface Package extends Packing {
   numero: number;
   /** SKUs que estão neste volume. */
   skus: string[];
+  /** Unidades de cada SKU nesta caixa. Ausente (divisão antiga) = todas as unidades do pedido. */
+  qtys?: Record<string, number>;
   trackingCode?: string;
   /** Preenchido quando o volume é marcado como enviado. */
   shippedAt?: string;
+  /** Quem saiu com este volume. Ausente = ainda não saiu, ou foi por transportadora. */
+  courier?: Courier;
 }
 
 /** Valores e itens de uma tentativa, para saber o que foi cobrado nela. */
@@ -479,6 +495,8 @@ export interface Order {
   shippingLabel: string;
   /** Retirada combinada, com as instruções mostradas na compra. Ausente = entrega no endereço. */
   pickup?: { instructions: string };
+  /** Transportadora que posta o pedido e devolve um código de rastreio. Ausente = a própria loja entrega, ou é retirada. */
+  carrier?: string;
   payment: {
     method: PaymentMethod;
     status: PaymentStatus;
@@ -518,7 +536,11 @@ export interface Order {
   reconciliationNeeded: boolean;
   /** Entrega com proteção (embalagem extra), exige foto da proteção aplicada. */
   needsProtection: boolean;
+  /** Quem ligou a exigência na separação. Ausente = ela veio de uma peça do pedido. */
+  protectionAddedBy?: string;
   trackingCode?: string;
+  /** Quem saiu com o pedido de um volume só, na entrega da própria loja. Com volumes, fica em cada um. */
+  courier?: Courier;
   /** Identificador, no provedor de pagamento, da devolução que completou o estorno. Ausente = a gestão ainda precisa informar. */
   estornoRef?: string;
   /** Registro de um volume só (pedido comum). Com mais de um volume, o registro fica em packages. */

@@ -10,7 +10,10 @@ import { Marcar } from './campos';
 import { Icone } from './icones';
 import { Badge, Miniatura } from './ui';
 import { comprimirFoto } from './comprimirFoto';
+import { ContadorDeUnidades } from './ContadorDeUnidades';
 import { textoEtapa } from './etapas';
+import { ProtecaoNaEmbalagem } from './ProtecaoNaEmbalagem';
+import { SaidaParaEntrega } from './SaidaParaEntrega';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import {
@@ -36,11 +39,15 @@ export interface PacoteTela {
   numero: number;
   multiplo: boolean;
   skus: string[];
-  marcados: string[];
+  /** Unidades de cada peça neste volume, e quantas delas o servidor já tem como conferidas. */
+  unidades: Record<string, number>;
+  conferidas: Record<string, number>;
   fotos: FotoTela[];
   liberado: boolean;
   enviado: boolean;
   rastreio?: string;
+  /** Quem saiu com a caixa, na entrega da própria loja. */
+  entregador?: string;
   faltam: string[];
   etapaPendente: { etapa: string; rotulo: string } | null;
   ultimoSalvamento?: string;
@@ -49,9 +56,11 @@ export interface PacoteTela {
 export interface PackingFlowProps {
   orderId: string;
   itens: Item[];
-  precisaProtecao: boolean;
-  /** Pedido de retirada: não tem postagem nem código de rastreio. */
+  /** Proteção extra na caixa: se é exigida, se veio de uma peça e se quem está aqui pode dispensar. */
+  protecao: { exigida: boolean; daPeca: boolean; podeDispensar: boolean };
   retirada: boolean;
+  /** Só a transportadora posta a caixa e devolve um código. */
+  comRastreio: boolean;
   /** Por que cada passo não cabe agora. Null = cabe, e só então o controle aparece. */
   recusa: Record<'iniciar' | 'registrar' | 'enviar' | 'disponivel' | 'reabrir', string | null>;
   pacotes: PacoteTela[];
@@ -155,8 +164,14 @@ function DividirVolumes({
 }) {
   const [quantidade, setQuantidade] = useState(2);
   const [escolha, setEscolha] = useState<Record<string, number>>({});
-  const volumeDo = (sku: string) => Math.min(escolha[sku] ?? 1, quantidade);
-  const grupos = Array.from({ length: quantidade }, (_, i) => itens.filter((it) => volumeDo(it.sku) === i + 1).map((it) => it.sku));
+  // Uma linha por unidade: duas da mesma peça podem ir em caixas diferentes.
+  const unidades = itens.flatMap((item) => Array.from({ length: item.qty }, (_, i) => ({ item, n: i + 1, chave: `${item.sku}#${i + 1}` })));
+  const maximo = Math.min(MAX_VOLUMES_TELA, unidades.length);
+  const volumeDo = (chave: string) => Math.min(escolha[chave] ?? 1, quantidade);
+  const grupos = Array.from({ length: quantidade }, (_, i) => {
+    const nesta = unidades.filter((u) => volumeDo(u.chave) === i + 1);
+    return itens.map((it) => ({ sku: it.sku, qty: nesta.filter((u) => u.item === it).length })).filter((g) => g.qty > 0);
+  });
   const algumVazio = grupos.some((g) => g.length === 0);
 
   return (
@@ -165,21 +180,21 @@ function DividirVolumes({
       <p>Divida o pedido em volumes. Cada um terá conferência, fotos e lacre próprios.</p>
       <div style={{ maxWidth: 240 }}>
         <SelectField id="quantidade-volumes" label="Quantidade de volumes" value={quantidade} onChange={(e) => setQuantidade(Number(e.target.value))}>
-          {Array.from({ length: MAX_VOLUMES_TELA - 1 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n}</option>)}
+          {Array.from({ length: maximo - 1 }, (_, i) => i + 2).map((n) => <option key={n} value={n}>{n}</option>)}
         </SelectField>
       </div>
       <ul className={cls.checkList}>
-        {itens.map((it) => (
-          <li key={it.sku} className={cls.linhaVolume}>
+        {unidades.map(({ item: it, n, chave }) => (
+          <li key={chave} className={cls.linhaVolume}>
             <Miniatura src={it.src} />
-            <DadosItem item={it} />
+            <DadosItem item={it} quantidade={it.qty > 1 ? `unidade ${n} de ${it.qty}` : undefined} />
             <select
-              aria-label={`Volume de ${it.name}, código ${it.sku}`}
+              aria-label={`Volume de ${it.name}, código ${it.sku}${it.qty > 1 ? `, unidade ${n} de ${it.qty}` : ''}`}
               className="select"
-              value={volumeDo(it.sku)}
+              value={volumeDo(chave)}
               onChange={(e) => {
                 const v = Number(e.target.value);
-                setEscolha((atual) => ({ ...atual, [it.sku]: v }));
+                setEscolha((atual) => ({ ...atual, [chave]: v }));
               }}
             >
               {Array.from({ length: quantidade }, (_, i) => i + 1).map((n) => <option key={n} value={n}>Volume {n}</option>)}
@@ -195,11 +210,11 @@ function DividirVolumes({
   );
 }
 
-function DadosItem({ item }: { item: Item }) {
+function DadosItem({ item, quantidade = `${item.qty} ${item.qty === 1 ? 'unidade' : 'unidades'}` }: { item: Item; quantidade?: string }) {
   return (
     <span>
       <span className={styles.pecaNome}>{item.name}</span>
-      <span className={cls.quantidade}>{item.optionsLabel ? `${item.optionsLabel}, ` : ''}{item.qty} {item.qty === 1 ? 'unidade' : 'unidades'}</span>
+      <span className={cls.quantidade}>{item.optionsLabel ? `${item.optionsLabel}, ` : ''}{quantidade}</span>
       <span className={styles.sub}>Código {item.sku}</span>
     </span>
   );
@@ -209,7 +224,7 @@ function DadosItem({ item }: { item: Item }) {
 export function PackingFlow(p: PackingFlowProps) {
   const acao = useAcao({ atualizarNaRecusa: true });
   const rascunhos = useRascunhos(p.orderId);
-  const [marcadosLocais, setMarcadosLocais] = useState<Record<string, string[]>>({});
+  const [contagemLocal, setContagemLocal] = useState<Record<string, Record<string, number>>>({});
   const [rastreioLocal, setRastreioLocal] = useState<Record<string, string>>({});
   const [postado, setPostado] = useState<Record<string, boolean>>({});
   const [motivoReabrir, setMotivoReabrir] = useState<Record<string, string>>({});
@@ -251,10 +266,8 @@ export function PackingFlow(p: PackingFlowProps) {
     enviarFoto(chaveRascunho(p.orderId, pk.id, foto), foto, dataUrl);
   }
 
-  function alternar(pk: PacoteTela, sku: string) {
-    const atual = marcadosLocais[pk.id] ?? pk.marcados;
-    const proximo = atual.includes(sku) ? atual.filter((s) => s !== sku) : [...atual, sku];
-    setMarcadosLocais((m) => ({ ...m, [pk.id]: proximo }));
+  function contar(pk: PacoteTela, sku: string, n: number) {
+    setContagemLocal((m) => ({ ...m, [pk.id]: { ...(m[pk.id] ?? pk.conferidas), [sku]: n } }));
   }
 
   function renderFoto(pk: PacoteTela, foto: FotoEnvio, titulo: string, apoio: string, feita: FotoTela | undefined, rotuloNovo: string, editavel: boolean) {
@@ -308,17 +321,18 @@ export function PackingFlow(p: PackingFlowProps) {
 
   function renderVolume(pk: PacoteTela) {
     const vol = volDe(pk);
-    const marcados = marcadosLocais[pk.id] ?? pk.marcados;
+    const contadas = contagemLocal[pk.id] ?? pk.conferidas;
     const rastreio = rastreioLocal[pk.id] ?? pk.rastreio ?? '';
     const editavel = !p.recusa.registrar && !pk.liberado && !pk.enviado;
     const fotoProduto = (sku: string) => pk.fotos.find((f) => f.step === 'fotos_produtos' && f.sku === sku);
     const fotoCaixa = (label: string) => pk.fotos.find((f) => f.step === 'caixa_aberta' && f.label === label);
     const lacre = pk.fotos.find((f) => f.step === 'caixa_fechada');
-    const passo1 = pk.skus.every((s) => pk.marcados.includes(s));
+    const passo1 = pk.skus.every((s) => pk.conferidas[s] === pk.unidades[s]);
     const passo2 = pk.skus.every((s) => !!fotoProduto(s));
-    const passo3 = !!fotoCaixa('geral') && (!p.precisaProtecao || !!fotoCaixa('protecao'));
-    const passo4 = !!lacre && (p.retirada || !!pk.rastreio);
-    const situacao = pk.enviado ? 'Enviado' : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
+    const passo3 = !!fotoCaixa('geral') && (!p.protecao.exigida || !!fotoCaixa('protecao'));
+    const passo4 = !!lacre && (!p.comRastreio || !!pk.rastreio);
+    const saida = p.retirada ? 'Disponível' : pk.entregador ? 'Saiu para entrega' : 'Enviado';
+    const situacao = pk.enviado ? saida : pk.liberado ? 'Liberado' : pk.etapaPendente ? `Falta: ${textoEtapa(pk.etapaPendente)}` : 'Pronto para liberar';
 
     const etapa = (n: number, titulo: string, feito: boolean, conteudo: ReactNode, estado = feito ? 'Concluído' : 'Pendente') => (
       <section className={cls.step} aria-labelledby={`${pk.id}-passo-${n}`}>
@@ -340,18 +354,29 @@ export function PackingFlow(p: PackingFlowProps) {
           <>
             <p>Confira a peça, a cor, o tamanho e a quantidade.</p>
             <ul className={cls.checkList}>
-              {p.itens.filter((i) => pk.skus.includes(i.sku)).map((i) => (
-                <li key={i.sku}>
-                  <label>
-                    <input type="checkbox" checked={marcados.includes(i.sku)} onChange={() => alternar(pk, i.sku)} disabled={!editavel} />
-                    <Miniatura src={i.src} />
-                    <DadosItem item={i} />
-                  </label>
-                </li>
-              ))}
+              {p.itens.filter((i) => pk.skus.includes(i.sku)).map((i) => {
+                const total = pk.unidades[i.sku];
+                const dados = <DadosItem item={{ ...i, qty: total }} quantidade={total < i.qty ? `${total} de ${i.qty} unidades neste volume` : undefined} />;
+                return (
+                  <li key={i.sku}>
+                    {total > 1 ? (
+                      <ContadorDeUnidades nome={`${i.name}, código ${i.sku}`} contadas={contadas[i.sku]} total={total} travado={!editavel} aoContar={(n) => contar(pk, i.sku, n)}>
+                        <Miniatura src={i.src} />
+                        {dados}
+                      </ContadorDeUnidades>
+                    ) : (
+                      <label>
+                        <input type="checkbox" checked={contadas[i.sku] === 1} onChange={(e) => contar(pk, i.sku, e.target.checked ? 1 : 0)} disabled={!editavel} />
+                        <Miniatura src={i.src} />
+                        {dados}
+                      </label>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             {editavel ? (
-              <button type="button" className="btn" style={{ marginTop: 16 }} disabled={pendente} onClick={() => acao.executar(() => salvarConferenciaAction(p.orderId, marcados, vol))}>
+              <button type="button" className="btn" style={{ marginTop: 16 }} disabled={pendente} onClick={() => acao.executar(() => salvarConferenciaAction(p.orderId, pk.skus.map((sku) => ({ sku, qty: contadas[sku] })), vol))}>
                 Salvar conferência
               </button>
             ) : null}
@@ -372,18 +397,18 @@ export function PackingFlow(p: PackingFlowProps) {
           <>
             <p>Foto de cima, com todos os produtos à vista. Sem endereço, telefone ou documentos.</p>
             {renderFoto(pk, { step: 'caixa_aberta', tipo: 'geral', volumeId: vol }, 'Caixa com todos os produtos', '', fotoCaixa('geral'), 'Fotografar', editavel)}
-            {p.precisaProtecao
-              ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Proteção aplicada', 'Obrigatória neste pedido', fotoCaixa('protecao'), 'Fotografar', editavel)
+            {p.protecao.exigida
+              ? renderFoto(pk, { step: 'caixa_aberta', tipo: 'protecao', volumeId: vol }, 'Proteção aplicada', p.protecao.daPeca ? 'Obrigatória: exigida por uma peça deste pedido' : 'Obrigatória neste pedido', fotoCaixa('protecao'), 'Fotografar', editavel)
               : null}
+            {editavel ? <ProtecaoNaEmbalagem orderId={p.orderId} volumeId={pk.id} {...p.protecao} acao={acao} /> : null}
           </>
         ))}
 
         {etapa(4, 'Caixa fechada e lacre', passo4, (
           <>
             {renderFoto(pk, { step: 'caixa_fechada', volumeId: vol }, 'Caixa fechada com o lacre', '', lacre, 'Fotografar', editavel)}
-            {p.retirada ? null : !editavel ? (
-              pk.rastreio ? <p style={{ margin: '18px 0 0' }}>Código de rastreio da caixa: {pk.rastreio}</p> : null
-            ) : <form
+            {!editavel && pk.rastreio ? <p style={{ margin: '18px 0 0' }}>Código de rastreio da caixa: {pk.rastreio}</p> : null}
+            {editavel && p.comRastreio ? <form
               style={{ marginTop: 18, maxWidth: 460 }}
               onSubmit={(e) => {
                 e.preventDefault();
@@ -399,7 +424,7 @@ export function PackingFlow(p: PackingFlowProps) {
                 hint="Letras e números, de 8 a 30 caracteres."
               />
               <button type="submit" className="btn" disabled={pendente}>Salvar código</button>
-            </form>}
+            </form> : null}
           </>
         ))}
 
@@ -415,7 +440,7 @@ export function PackingFlow(p: PackingFlowProps) {
                     {pk.faltam.map((f) => <li key={f}>{f}</li>)}
                   </ul>
                 </div>
-              ) : <p>Tudo registrado. {p.retirada ? 'Libere para a retirada.' : 'Libere para postar.'}</p>}
+              ) : <p>Tudo registrado. {p.retirada ? 'Libere para a retirada.' : p.comRastreio ? 'Libere para postar.' : 'Libere para a entrega.'}</p>}
               <button
                 type="button"
                 className="btn btn--primary"
@@ -426,20 +451,20 @@ export function PackingFlow(p: PackingFlowProps) {
               </button>
             </>
           ) : pk.enviado ? (
-            <p style={{ margin: 0 }}>{p.retirada ? 'O cliente já vê o pedido como disponível para retirada.' : `Enviado com o rastreio ${pk.rastreio}.`}</p>
+            <p style={{ margin: 0 }}>{p.retirada ? 'O cliente já vê o pedido como disponível para retirada.' : pk.entregador ? `Saiu para entrega com ${pk.entregador}.` : pk.rastreio ? `Enviado com o rastreio ${pk.rastreio}.` : 'Enviado.'}</p>
           ) : p.recusa[p.retirada ? 'disponivel' : 'enviar'] ? (
             <p style={{ margin: 0 }}>{p.recusa[p.retirada ? 'disponivel' : 'enviar']}</p>
           ) : (
             <div style={{ maxWidth: 460 }}>
-              <p>{p.retirada ? 'Marque quando a peça puder ser retirada. O pedido do cliente passa a mostrar.' : 'Confirme a postagem antes de marcar como enviado.'}</p>
+              <p>{p.retirada ? 'Marque quando a peça puder ser retirada. O pedido do cliente passa a mostrar.' : p.comRastreio ? 'Confirme a postagem antes de marcar como enviado.' : 'Diga quem saiu com a caixa. O cliente passa a ler que o pedido saiu para entrega.'}</p>
               {p.retirada ? (
                 <button type="button" className="btn btn--primary" disabled={pendente} onClick={() => acao.executar(() => marcarDisponivelAction(p.orderId))}>
                   Marcar como disponível
                 </button>
-              ) : <form
+              ) : !p.comRastreio ? <SaidaParaEntrega orderId={p.orderId} volumeId={vol} acao={acao} /> : <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  acao.executar(() => marcarEnviadoAction(p.orderId, rastreio, !!postado[pk.id], vol));
+                  acao.executar(() => marcarEnviadoAction(p.orderId, { trackingCode: rastreio, postado: !!postado[pk.id], volumeId: vol }));
                 }}
               >
                 <TextField id={`rastreio-envio-${pk.id}`} label="Código de rastreio da postagem" value={rastreio} onChange={(e) => setRastreioLocal((m) => ({ ...m, [pk.id]: e.target.value }))} autoComplete="off" />
@@ -470,7 +495,7 @@ export function PackingFlow(p: PackingFlowProps) {
               </form> : null}
             </div>
           )
-        ), pk.enviado ? (p.retirada ? 'Disponível' : 'Enviado') : pk.liberado ? 'Liberado' : 'Bloqueado')}
+        ), pk.enviado ? saida : pk.liberado ? 'Liberado' : 'Bloqueado')}
       </div>
     );
   }

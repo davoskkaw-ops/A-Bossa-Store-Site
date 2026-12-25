@@ -106,10 +106,12 @@ export async function reabrirSeparacaoAction(orderId: string, motivo: string, vo
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.reabrirSeparacao(s, orderId, motivo, a, n, volumeId));
 }
 
-export async function marcarEnviadoAction(orderId: string, trackingCode: string, postado: boolean, volumeId?: string): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) =>
-    Expedicao.marcarEnviado(s, orderId, { trackingCode, postado, volumeId }, a, n),
-  );
+/** Com transportadora vai o código de rastreio; na entrega da própria loja, o nome de quem saiu com a caixa. */
+export async function marcarEnviadoAction(
+  orderId: string,
+  input: { postado: boolean; trackingCode?: string; entregador?: string; volumeId?: string },
+): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.marcarEnviado(s, orderId, input, a, n));
 }
 
 export async function marcarDisponivelAction(orderId: string): Promise<Resultado> {
@@ -121,12 +123,21 @@ export async function marcarEntregueAction(orderId: string): Promise<Resultado> 
 }
 
 /** Divide o pedido em volumes: grupos[i] são os SKUs do volume i+1. */
-export async function definirVolumesAction(orderId: string, grupos: string[][]): Promise<Resultado> {
+export async function definirVolumesAction(orderId: string, grupos: Expedicao.UnidadesDaPeca[][]): Promise<Resultado> {
   return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.definirVolumes(s, orderId, grupos, a, n));
 }
 
-export async function salvarConferenciaAction(orderId: string, skus: string[], volumeId?: string): Promise<Resultado> {
-  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarConferencia(s, orderId, skus, a, n, volumeId));
+export async function salvarConferenciaAction(orderId: string, contadas: Expedicao.UnidadesDaPeca[], volumeId?: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.salvarConferencia(s, orderId, contadas, a, n, volumeId));
+}
+
+export async function exigirProtecaoAction(orderId: string): Promise<Resultado> {
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.exigirProtecao(s, orderId, a, n));
+}
+
+export async function dispensarProtecaoAction(orderId: string, motivo: string): Promise<Resultado> {
+  const { roles } = await requireRole(GESTAO_E_EXPEDICAO, '/admin/expedicao');
+  return executar(GESTAO_E_EXPEDICAO, '/admin/expedicao', (s, a, n) => Expedicao.dispensarProtecao(s, orderId, motivo, roles.includes('gestao'), a, n));
 }
 
 export async function registrarFotoAction(orderId: string, foto: Expedicao.FotoInput): Promise<Resultado> {

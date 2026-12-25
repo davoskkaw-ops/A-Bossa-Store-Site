@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth/session';
 import { formatBRL } from '@/lib/domain/money';
+import { saiuParaEntrega } from '@/lib/domain/shipping';
 import { focoDaMiniatura, PROPORCAO_MINIATURA } from '@/components/cart/miniatura';
 import { loadOwnOrders } from '@/components/store/data';
 import { formatDateTime } from '@/components/store/OrderDetails';
@@ -64,7 +65,7 @@ export default async function PedidosPage() {
                   </div>
                   <div>
                     <dt>Entrega</dt>
-                    <dd data-tom={situacao.entrega.tom}>{situacao.entrega.texto}</dd>
+                    <dd data-tom={situacao.entrega.tom}>{saiuParaEntrega(o) ? 'Saiu para entrega' : situacao.entrega.texto}</dd>
                   </div>
                 </dl>
                 <Link href={`/conta/pedidos/${o.id}`} className={`${styles.link} ${styles.linhaAcao}`}>

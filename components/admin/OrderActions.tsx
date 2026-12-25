@@ -9,6 +9,7 @@ import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
 import { ContestacaoAcoes, type ContestacaoTela } from './ContestacaoAcoes';
 import { dataHora, quemRegistrou, reais } from './format';
+import { SaidaParaEntrega } from './SaidaParaEntrega';
 import { StatusMsg } from './StatusMsg';
 import { useAcao } from './useAcao';
 import { ValorDiferente, type ValorDiferenteTela } from './ValorDiferente';
@@ -33,6 +34,8 @@ export interface AcoesPedido {
   recusa: Record<'iniciar' | 'enviar' | 'disponivel' | 'entregar' | 'cancelar', string | null>;
   /** Pedido de retirada não tem postagem. */
   retirada: boolean;
+  /** Só a transportadora devolve um código de rastreio. Ausente = a própria loja entrega. */
+  comRastreio?: boolean;
   /** Dividido em caixas: cada uma é enviada no registro de expedição. */
   emVolumes: boolean;
   trackingCode?: string;
@@ -94,12 +97,14 @@ export function OrderActions(a: AcoesPedido) {
             <p style={{ margin: 0 }}>{a.recusa.disponivel}</p>
           )
         ) : a.emVolumes && !a.recusa.enviar ? (
-          <p style={{ margin: 0 }}>Cada volume é marcado como enviado no registro de expedição.</p>
+          <p style={{ margin: 0 }}>{a.comRastreio ? 'Cada volume é marcado como enviado' : 'A saída de cada volume é marcada'} no registro de expedição.</p>
+        ) : !a.recusa.enviar && !a.comRastreio ? (
+          <SaidaParaEntrega orderId={a.orderId} acao={acao} />
         ) : !a.recusa.enviar ? (
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              acao.executar(() => marcarEnviadoAction(a.orderId, codigo, postado));
+              acao.executar(() => marcarEnviadoAction(a.orderId, { trackingCode: codigo, postado }));
             }}
           >
             <TextField id="rastreio" label="Código de rastreio" value={codigo} onChange={(e) => setCodigo(e.target.value)} autoComplete="off" hint="Letras e números, informado depois da postagem." required />
