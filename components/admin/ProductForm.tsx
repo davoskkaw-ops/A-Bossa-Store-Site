@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition, type ComponentProps } from 'react';
+import { useEffect, useRef, useState, useTransition, type ComponentProps } from 'react';
 import styles from '@/app/admin/admin.module.css';
 import { SelectField, TextField } from '@/components/store/Field';
 import { FotoPeca } from '@/components/ui/FotoPeca';
@@ -65,6 +65,13 @@ export function ProductForm({ modo, produtoId, inicial, reposicao, naLoja }: Pro
     setErros({});
     setAviso(null);
   }
+
+  // Os avisos da vitrine e do estúdio apontam para as fotos da ficha. A tela de carregamento gasta a rolagem do endereço
+  // antes de os campos existirem: ao aparecer, a ficha desce até o bloco pedido.
+  useEffect(() => {
+    const bloco = window.location.hash.slice(1);
+    if (bloco === 'fotos' || bloco === 'recorte') document.getElementById(bloco)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, []);
 
   const set = <K extends keyof ProdutoInput>(k: K, val: ProdutoInput[K]) => setV((atual) => ({ ...atual, [k]: val }));
   const setVar = (i: number, patch: Partial<Variante>) =>
