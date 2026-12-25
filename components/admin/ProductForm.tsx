@@ -7,7 +7,8 @@ import { SelectField, TextField } from '@/components/store/Field';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import cls from './admin.module.css';
 import { AreaField, Marcar } from './campos';
-import { comprimirFoto } from './comprimirFoto';
+import { DadosDaFoto } from './DadosDaFoto';
+import { prepararFoto } from './comprimirFoto';
 import { RecorteDaPeca, type RecorteNaLoja } from './RecorteDaPeca';
 import { StatusMsg } from './StatusMsg';
 import type { Aviso } from './useAcao';
@@ -96,12 +97,13 @@ export function ProductForm({ modo, produtoId, inicial, reposicao, naLoja }: Pro
     setPreparando(true);
     try {
       for (const arquivo of arquivos) {
-        const src = await comprimirFoto(arquivo, LIMITE_FOTO_BYTES);
-        if (indice !== undefined) setImg(indice, { src, recorte: false, placeholder: false });
+        const foto = await prepararFoto(arquivo, LIMITE_FOTO_BYTES);
+        // Foto nova começa sem autorização: a marca vale para a foto, e não para o lugar dela na lista.
+        if (indice !== undefined) setImg(indice, { ...foto, autorizada: false, recorte: false, placeholder: false });
         else {
           setV((atual) => ({
             ...atual,
-            images: [...atual.images.filter((im) => im.src || im.alt.trim()), { alt: '', art: atual.category, kind: 'frente', placeholder: false, src, color: '', recorte: false }],
+            images: [...atual.images.filter((im) => im.src || im.alt.trim()), { alt: '', art: atual.category, kind: 'frente', placeholder: false, ...foto, color: '', recorte: false, autorizada: false }],
           }));
         }
       }
@@ -154,7 +156,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao, naLoja }: Pro
     <form onSubmit={salvar} noValidate aria-label={modo === 'novo' ? 'Novo produto' : 'Editar produto'}>
       <StatusMsg aviso={aviso} />
 
-      <fieldset className={styles.fieldset}>
+      <fieldset id="fotos" className={styles.fieldset}>
         <legend>Fotos</legend>
         <p className="hint" style={{ margin: '0 0 16px' }}>A primeira foto da peça em repouso é a principal da loja. Envie JPG, PNG ou WebP.</p>
         <input
@@ -190,6 +192,7 @@ export function ProductForm({ modo, produtoId, inicial, reposicao, naLoja }: Pro
                 {im.src ? (
                   <Marcar checked={im.placeholder} onChange={(e) => setImg(i, { placeholder: e.target.checked })}>Foto de exemplo, ainda será trocada</Marcar>
                 ) : null}
+                {im.src ? <DadosDaFoto id={`foto-${i}`} foto={im} onAutorizar={(autorizada) => setImg(i, { autorizada })} /> : null}
                 <div className={cls.actions}>
                   {im.src ? <button type="button" className={cls.botaoFoto} disabled={preparando} onClick={() => escolher(i)} aria-label={`Trocar a foto ${i + 1}`}>Trocar</button> : null}
                   <button type="button" className={cls.botaoFoto} disabled={i === 0} onClick={() => mover(i, -1)} aria-label={`Mover a foto ${i + 1} para antes`}>Mover para antes</button>

@@ -28,6 +28,7 @@ import { custosDoItem, diferencaRecebidaCents, estimatedProfitCents, movimentoDo
 import { ENQUADRAMENTO_PADRAO, enquadramentoValido, pontoDentroDaImagem, posicaoFotoDe, posicaoFotoValida } from '@/lib/domain/framing';
 import { parseBRLToCents } from '@/lib/domain/money';
 import { normalizeText } from '@/lib/domain/catalog';
+import { lerImagemEnviada } from '@/lib/domain/imagem';
 import { RECORTE_COM_FUNDO } from '@/lib/domain/recorte';
 import { availableOf } from '@/lib/domain/stock';
 import { estaNaFilaExpedicao, falha, motivoValido, ok, type Resultado } from './fulfillment';
@@ -194,13 +195,14 @@ export interface ProdutoImagemInput {
   color?: string;
   /** Recorte com transparência real. */
   recorte?: boolean;
-}
-
-export type RecorteInput = Pick<ProdutoImagemInput, 'alt' | 'src' | 'color'> & {
-  /** Medidas lidas no aparelho, para a prévia. O que fica gravado é o que o servidor lê do arquivo. */
+  /** Medidas em pixels lidas no aparelho, para a tela. O que fica gravado é o que o servidor lê do arquivo. */
   width?: number;
   height?: number;
-};
+  /** Uso autorizado em conteúdo. Ausente = manter o que a foto já tem. */
+  autorizada?: boolean;
+}
+
+export type RecorteInput = Pick<ProdutoImagemInput, 'alt' | 'src' | 'color' | 'width' | 'height' | 'autorizada'>;
 
 /** Confere a transparência de uma foto recortada. Só existe no servidor: quem salva a peça entrega. */
 export type ConferirRecorte = (dataUrl: string) => { ok: true; width: number; height: number } | { ok: false; erro: string };
@@ -270,7 +272,7 @@ const estoquesDe = (variantes: Variant[]) => Object.fromEntries(variantes.map((v
 function lerRecorte(input: ProdutoInput, atual: ProductImage | undefined, erros: Erros, conferir: ConferirRecorte): ProductImage | undefined {
   if (input.recorte === undefined) return atual;
   if (input.recorte === null) return undefined;
-  const { alt, color, src = '' } = input.recorte;
+  const { alt, color, src = '', autorizada } = input.recorte;
   if (!alt.trim()) erros['recorte.alt'] = 'Descreva a foto recortada (texto alternativo).';
   const mesma = atual?.src === src ? atual : undefined;
   const conferida = mesma ? { ok: true as const, width: mesma.width, height: mesma.height } : conferir(src);
@@ -290,7 +292,19 @@ function lerRecorte(input: ProdutoInput, atual: ProductImage | undefined, erros:
     width: conferida.width,
     height: conferida.height,
     ...(color?.trim() ? { color: color.trim() } : {}),
+    ...(autorizada ?? mesma?.autorizada ? { autorizada: true } : {}),
   };
+}
+
+/** Registra quantas fotos ganharam ou perderam a autorização de uso. Foto que saiu da peça não conta como retirada. */
+function auditarAutorizacao(state: StoreState, id: string, antes: ProductImage[], depois: ProductImage[], actor: string, now: Date) {
+  const autorizada = (lista: ProductImage[], src?: string) => lista.find((i) => i.src === src)?.autorizada === true;
+  const mudaram = depois.filter((i) => i.src && (i.autorizada === true) !== autorizada(antes, i.src));
+  const fotos = (n: number) => `${n} ${n === 1 ? 'foto' : 'fotos'}`;
+  const dadas = mudaram.filter((i) => i.autorizada).length;
+  const retiradas = mudaram.length - dadas;
+  if (dadas) auditar(state, 'produtos', actor, `Produto ${id}: uso em conteúdo autorizado em ${fotos(dadas)}.`, now);
+  if (retiradas) auditar(state, 'produtos', actor, `Produto ${id}: autorização de uso em conteúdo retirada de ${fotos(retiradas)}.`, now);
 }
 
 /** Sem quem confira a transparência, nenhuma foto recortada nova é aceita. */
@@ -383,7 +397,10 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
     if (!im.alt.trim()) erros[`images.${i}.alt`] = 'Descreva a imagem (texto alternativo).';
     if (!ART_KINDS.includes(im.art)) erros[`images.${i}.art`] = 'Tipo de peça inválido.';
     const src = im.src?.trim() || undefined;
-    if (src && !fotoAceita(src)) erros[`images.${i}.src`] = 'Foto inválida ou grande demais. Envie JPG, PNG ou WebP.';
+    const anterior = src ? comuns.find((x) => x.src === src) : undefined;
+    // Foto nova: tipo e medidas vêm do arquivo. Foto dos arquivos da loja mantém o que o cadastro declara.
+    const lida = src?.startsWith('data:') && !anterior?.width ? lerImagemEnviada(src) : anterior;
+    if (src && (!fotoAceita(src) || lida === null)) erros[`images.${i}.src`] = 'Foto inválida ou grande demais. Envie JPG, PNG ou WebP.';
     const cor = im.color?.trim() || undefined;
     return {
       id: comuns[i]?.id ?? `${id}-img-${i + 1}`,
@@ -394,6 +411,8 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
       placeholder: !src || !!im.placeholder,
       ...(src ? { src } : {}),
       ...(cor ? { color: cor } : {}),
+      ...(lida?.width && lida.height ? { width: lida.width, height: lida.height } : {}),
+      ...(src && (im.autorizada ?? anterior?.autorizada) ? { autorizada: true } : {}),
       // Foto comum enviada pelo painel tem fundo: só vale como recorte a que passa pela conferência, no campo próprio.
       ...(src && im.recorte && !src.startsWith('data:') ? { recorte: true } : {}),
     };
@@ -470,6 +489,7 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
       const feito = !recorte ? 'removida' : recorteAnterior ? 'trocada' : 'enviada';
       auditar(state, 'produtos', actor, `Produto ${id}: foto recortada para a abertura ${feito}.`, now);
     }
+    auditarAutorizacao(state, id, snapshot.images, imagens, actor, now);
     for (const nv of variantes) {
       const av = snapshot.variants.find((x) => x.sku === nv.sku);
       if (av && av.stock !== nv.stock) {
@@ -487,6 +507,7 @@ export function salvarProduto(state: StoreState, input: ProdutoInput, actor: str
 
   state.products.push(produto);
   auditar(state, 'produtos', actor, `Produto ${id}: criado como ${PRODUCT_STATUS_LABEL[produto.status].toLowerCase()} (${nome}).`, now);
+  auditarAutorizacao(state, id, [], imagens, actor, now);
   return { ok: true, mensagem: 'Produto criado.', id };
 }
 

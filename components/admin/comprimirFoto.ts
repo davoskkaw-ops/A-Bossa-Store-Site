@@ -27,8 +27,19 @@ function carregar(arquivo: File): Promise<HTMLImageElement> {
   });
 }
 
+export interface FotoPronta {
+  src: string;
+  width: number;
+  height: number;
+}
+
 /** Retorna data URL JPEG com até 300 KB (ou o limite pedido). Lança FotoNaoLida ou FotoGrande com mensagem para a tela. */
 export async function comprimirFoto(arquivo: File, limite = MAX_FOTO_BYTES): Promise<string> {
+  return (await prepararFoto(arquivo, limite)).src;
+}
+
+/** O mesmo, com as medidas da foto pronta. */
+export async function prepararFoto(arquivo: File, limite = MAX_FOTO_BYTES): Promise<FotoPronta> {
   if (!arquivo.type.startsWith('image/')) throw new FotoNaoLida('O arquivo escolhido não é uma imagem.');
   const img = await carregar(arquivo);
   for (const ladoMax of LADOS_MAXIMOS) {
@@ -45,7 +56,7 @@ export async function comprimirFoto(arquivo: File, limite = MAX_FOTO_BYTES): Pro
     ctx.drawImage(img, 0, 0, largura, altura);
     for (const qualidade of QUALIDADES) {
       const dataUrl = canvas.toDataURL('image/jpeg', qualidade);
-      if (bytesDoDataUrl(dataUrl) <= limite) return dataUrl;
+      if (bytesDoDataUrl(dataUrl) <= limite) return { src: dataUrl, width: largura, height: altura };
     }
   }
   throw new FotoGrande('A foto continua grande demais mesmo comprimida. Tire outra captura, mais de perto.');
@@ -53,12 +64,6 @@ export async function comprimirFoto(arquivo: File, limite = MAX_FOTO_BYTES): Pro
 
 /** Lados tentados para a foto recortada. Abaixo de 600 px a peça perderia nitidez na abertura do computador. */
 const LADOS_DO_RECORTE = [1600, 1280, 1024, 900, 800, 700, 600];
-
-export interface FotoPronta {
-  src: string;
-  width: number;
-  height: number;
-}
 
 function desenhar(img: HTMLImageElement, area: { x: number; y: number; w: number; h: number }, ladoMax: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const escala = Math.min(1, ladoMax / Math.max(area.w, area.h));

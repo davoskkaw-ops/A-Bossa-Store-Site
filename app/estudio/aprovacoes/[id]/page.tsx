@@ -23,7 +23,7 @@ export default async function RevisaoPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ versao?: string }>;
 }) {
-  await requireRole(['estudio'], '/estudio');
+  const usuario = await requireRole(['estudio'], '/estudio');
   const [{ id }, { versao }] = await Promise.all([params, searchParams]);
   const found = await findJob(id);
   if (!found) notFound();
@@ -47,6 +47,8 @@ export default async function RevisaoPage({
   const aqui = `/estudio/aprovacoes/${encodeURIComponent(job.id)}`;
   const editar = `/estudio/pecas/${encodeURIComponent(job.id)}/editar`;
   const src = fotoDaVersao(job, atual, product);
+  // Vale o que a ficha diz agora: a autorização pode ter sido registrada depois de a peça ser gerada.
+  const semAutorizacao = latest?.fotosAutorizadas !== undefined && !(product ? product.images.some((i) => i.autorizada) : latest.fotosAutorizadas);
   const imagens = product ? imagensDoEditor(product, src) : src ? [{ id: 'versao', src, label: atual?.assetAlt ?? row.productName, recorte: false, medida: medidaDaFoto({ src }) }] : [];
 
   return (
@@ -214,10 +216,15 @@ export default async function RevisaoPage({
               {latest?.link && `. Página: ${latest.link}`}
             </dd>
           </div>
-          {latest?.fotosAutorizadas === 0 && (
+          {semAutorizacao && (
             <div>
               <dt>Uso das fotos</dt>
-              <dd>Nenhuma foto desta peça tem autorização registrada. Registre em Produtos, no painel de gestão, antes de publicar.</dd>
+              <dd>
+                Nenhuma foto desta peça tem autorização registrada.{' '}
+                {product && usuario.roles.includes('gestao') ? (
+                  <>Antes de publicar, <Link href={`/admin/produtos/${product.id}#fotos`}>marque Uso autorizado em conteúdo nas fotos da peça</Link>.</>
+                ) : 'Antes de publicar, peça à gestão para marcar Uso autorizado em conteúdo nas fotos da peça, em Produtos.'}
+              </dd>
             </div>
           )}
         </dl>

@@ -66,8 +66,8 @@ export default async function EditarProduto({ params }: { params: Promise<{ id: 
           dimensionsText: x.dimensionsCm ? `${x.dimensionsCm.length}x${x.dimensionsCm.width}x${x.dimensionsCm.height}` : '',
           minStockText: x.minStock === undefined ? '' : String(x.minStock),
         })),
-        images: p.images.filter((im) => !im.paraAbertura).map((im) => ({ alt: im.alt, art: im.art, kind: im.kind, placeholder: im.placeholder, src: im.src, color: im.color ?? '', recorte: !!im.recorte })),
-        recorte: recorte ? { alt: recorte.alt, src: recorte.src, color: recorte.color ?? '', width: recorte.width, height: recorte.height } : null,
+        images: p.images.filter((im) => !im.paraAbertura).map((im) => ({ alt: im.alt, art: im.art, kind: im.kind, placeholder: im.placeholder, src: im.src, color: im.color ?? '', recorte: !!im.recorte, width: im.width, height: im.height, autorizada: !!im.autorizada })),
+        recorte: recorte ? { alt: recorte.alt, src: recorte.src, color: recorte.color ?? '', width: recorte.width, height: recorte.height, autorizada: !!recorte.autorizada } : null,
         motivoEstoque: '',
       },
     };

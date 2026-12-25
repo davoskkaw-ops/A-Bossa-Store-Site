@@ -12,6 +12,7 @@ import type { RecorteInput } from '@/lib/services/admin-catalog';
 import cls from './admin.module.css';
 import { CenaDaAbertura } from './CenaDaAbertura';
 import { prepararRecorte } from './comprimirFoto';
+import { DadosDaFoto } from './DadosDaFoto';
 
 export interface RecorteNaLoja {
   preparado?: RecorteDaAbertura;
@@ -40,7 +41,7 @@ export function RecorteDaPeca({ valor, peca, naLoja, erros, ocupado, onOcupado, 
     try {
       const foto = await prepararRecorte(f);
       const color = valor?.color ?? peca.cor;
-      onChange({ alt: valor?.alt || [peca.nome.trim(), color.toLowerCase()].filter(Boolean).join(', '), color, ...foto });
+      onChange({ alt: valor?.alt || [peca.nome.trim(), color.toLowerCase()].filter(Boolean).join(', '), color, ...foto, autorizada: false });
     } catch (e) {
       setFalha(e instanceof Error ? e.message : 'Não foi possível ler a foto.');
     } finally {
@@ -91,6 +92,7 @@ export function RecorteDaPeca({ valor, peca, naLoja, erros, ocupado, onOcupado, 
               <TextField id="recorte-cor" label="Cor mostrada" value={valor.color ?? ''} onChange={(e) => onChange({ ...valor, color: e.target.value })} list="cores-da-peca" hint="Vazio vale para todas as cores." />
             </div>
           ) : null}
+          {enviado && valor ? <DadosDaFoto id="recorte-foto" foto={valor} onAutorizar={(autorizada) => onChange({ ...valor, autorizada })} /> : null}
           {erro ? <p id="recorte-erro" className={cls.erro} role="alert">{erro}</p> : null}
           <div className={cls.actions}>
             <button type="button" className="btn" disabled={ocupado} aria-describedby={erro ? 'recorte-dica recorte-erro' : 'recorte-dica'} onClick={() => arquivo.current?.click()}>
