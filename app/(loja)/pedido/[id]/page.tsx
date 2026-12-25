@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireUser } from '@/lib/auth/session';
 import { formatBRL } from '@/lib/domain/money';
-import { fraseDoRecebimento } from '@/lib/domain/recebimento';
+import { DEPOIS_DA_CONFERENCIA, fraseDoRecebimento } from '@/lib/domain/recebimento';
 import { toSnapshot, variantLabel } from '@/lib/domain/snapshot';
 import { canSimulatePayment } from '@/lib/integrations/payment-preview';
 import { expireOverduePix } from '@/lib/services/payments';
@@ -100,6 +100,7 @@ export default async function PedidoPage({ params, searchParams }: { params: Par
                 Pagamento em conferência
               </h2>
               <p>{fraseDoRecebimento(recebido.recebidoCents, recebido.totalCents)}</p>
+              <p>{DEPOIS_DA_CONFERENCIA}</p>
               <p>Não faça outro pagamento deste pedido enquanto isso.</p>
             </>
           ) : pixAberto ? (
