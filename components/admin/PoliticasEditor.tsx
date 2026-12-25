@@ -8,19 +8,17 @@ import { LIMITES, PAGINAS_DE_POLITICA, type PoliticasInput } from '@/lib/domain/
 import { PERGUNTA_DE_PAGAMENTO, POLITICAS_PADRAO, type PolicySlug } from '@/lib/domain/textos-padrao';
 import type { PerguntaFrequente } from '@/lib/data/types';
 import { AreaField } from './campos';
-import { BotoesDoTexto, SituacaoDoTexto, useTexto } from './PublicarTexto';
+import { BotoesDoTexto, SituacaoDoTexto, useTexto, type SituacaoDoEditor } from './PublicarTexto';
 
 const AJUDA = 'ajuda';
 
-export function PoliticasEditor({ inicial, reposicao, temRascunho, temVersao, respostaDePagamento }: {
+export function PoliticasEditor({ inicial, situacao, respostaDePagamento }: {
   inicial: PoliticasInput;
-  reposicao: string;
-  temRascunho: boolean;
-  temVersao: boolean;
+  situacao: SituacaoDoEditor;
   /** Montada com a lista de meios que está na loja. */
   respostaDePagamento: string;
 }) {
-  const { valor: v, editar, erros, acao, operar, quadro } = useTexto('politicas', inicial, reposicao);
+  const { valor: v, editar, erros, acao, antiga, operar, quadro } = useTexto('politicas', inicial, situacao);
   const [pagina, setPagina] = useState<PolicySlug | typeof AJUDA>(PAGINAS_DE_POLITICA[0]);
 
   const politica = (slug: PolicySlug, patch: Partial<{ title: string; texto: string }>, campo: string) =>
@@ -46,7 +44,7 @@ export function PoliticasEditor({ inicial, reposicao, temRascunho, temVersao, re
 
   return (
     <div ref={quadro}>
-      <SituacaoDoTexto temRascunho={temRascunho} />
+      <SituacaoDoTexto situacao={situacao} />
       <div className={styles.formGrid} data-duas="">
         <SelectField id="pagina-em-edicao" label="Página em edição" value={pagina} onChange={(e) => setPagina(e.target.value as typeof pagina)} hint="O que você escrever em uma página continua aqui ao trocar para outra.">
           {PAGINAS_DE_POLITICA.map((s) => <option key={s} value={s}>{POLITICAS_PADRAO[s].title}</option>)}
@@ -95,8 +93,10 @@ export function PoliticasEditor({ inicial, reposicao, temRascunho, temVersao, re
 
       <BotoesDoTexto
         nome="políticas e ajuda"
-        situacao={{ temRascunho, temVersao }}
+        situacao={situacao}
         previa={`/admin/configuracoes/previa/${pagina}`}
+        atual="/admin/configuracoes/textos?grupo=politicas"
+        antiga={antiga}
         pendente={acao.pendente}
         aviso={acao.aviso}
         operar={(o) => operar(o, v, abrirOErro)}

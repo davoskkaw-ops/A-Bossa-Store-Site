@@ -16,7 +16,9 @@ export interface ModeloEmail {
 export const EMAIL_SERIFA = "'Bodoni Moda', Didot, 'Bodoni 72', 'Bodoni MT', 'Playfair Display', Georgia, 'Times New Roman', serif";
 export const EMAIL_SANS = "Jost, 'Avenir Next', Avenir, 'Century Gothic', 'Segoe UI', Helvetica, Arial, sans-serif";
 export const EMAIL_CAFE = '#39271f';
-export const EMAIL_CELULA = `background-color:#f8f4eb;color:${EMAIL_CAFE};text-align:center;`;
+/** Uma palavra maior que a coluna quebra dentro dela. As duas regras: há programas de e-mail que só leem a segunda. */
+export const EMAIL_QUEBRA = 'overflow-wrap:anywhere;word-break:break-word;';
+export const EMAIL_CELULA = `background-color:#f8f4eb;color:${EMAIL_CAFE};text-align:center;${EMAIL_QUEBRA}`;
 
 /** Texto de cliente ou de cadastro dentro do HTML: nada do que foi digitado vira marcação. */
 export function escaparHtml(texto: string): string {

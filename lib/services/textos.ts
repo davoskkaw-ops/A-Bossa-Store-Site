@@ -1,11 +1,12 @@
 // Textos e links da loja editados em Configurações: publicado, rascunho, histórico e restauração.
 // Mesmo modelo da vitrine: salvar não muda a loja, publicar guarda na auditoria a versão que sai, e restaurar a devolve.
 // Funções puras sobre StoreState; o papel é conferido em app/actions/textos.ts.
+import { createHash } from 'node:crypto';
 import type { LinksDaLoja, ModeloDeEmail, PerguntaFrequente, PoliticasEAjuda, StoreState, TextoDeEmail, TextosDaLoja, TextosDoAviso, VersoesDeTexto } from '@/lib/data/types';
 import { formasAceitas, lerAvisos, lerLinks, lerPoliticas, listaPorExtenso, mudancasDeAvisos, mudancasDeLinks, mudancasDePoliticas, perguntasDaAjuda, type Leitura } from '@/lib/domain/textos';
 import { EMAILS_EDITAVEIS, ehModeloDeEmail, lerTextoDeEmail, mudancasDeEmail } from '@/lib/domain/textos-email';
 import { AVISOS_PADRAO, LINKS_PADRAO, PERGUNTAS_PADRAO, POLITICAS_PADRAO } from '@/lib/domain/textos-padrao';
-import { auditar, historicoDe, temVersaoAnterior, ultimaReposicao, ultimaVersao } from './admin-catalog';
+import { auditar, historicoDe, publicacaoRecusada, temVersaoAnterior, ultimaReposicao, ultimaVersao } from './admin-catalog';
 import { falha, ok, type Resultado } from './fulfillment';
 
 export interface GrupoDeTexto<T> {
@@ -97,18 +98,34 @@ export interface SituacaoDoGrupo<T> {
   temVersao: boolean;
   /** Muda a cada restauração ou descarte: o formulário aberto repõe os campos. */
   reposicao: string;
+  /** Marca do publicado e do rascunho que a tela mostra. Volta em cada operação, para o servidor conferir. */
+  versao: string;
+  /** O rascunho veio de uma publicação recusada: quem mudou a loja antes, quando, e o que publicar trocaria. */
+  recusa: { at: string; actor: string; muda: string } | null;
   historico: { at: string; actor: string; text: string }[];
 }
 
+const marca = (valor: unknown) => (valor === undefined ? '0' : createHash('sha256').update(JSON.stringify(valor)).digest('hex').slice(0, 16));
+
+/** Duas marcas separadas por ponto: a do conteúdo publicado e a do rascunho (0 = sem rascunho). */
+const versaoDe = <T>(state: StoreState, g: GrupoDeTexto<T>) => `${marca(publicado(state, g))}.${marca(versoesDe(state, g)?.rascunho)}`;
+
 export function situacaoDe<T>(state: StoreState, g: GrupoDeTexto<T>): SituacaoDoGrupo<T> {
+  const rascunho = versoesDe(state, g)?.rascunho;
+  const recusa = rascunho ? publicacaoRecusada(state, g.prefixo) : null;
   return {
     edicao: structuredClone(emEdicao(state, g)),
-    temRascunho: !!versoesDe(state, g)?.rascunho,
+    temRascunho: !!rascunho,
+    versao: versaoDe(state, g),
+    recusa: rascunho && recusa ? { ...recusa, muda: listaPorExtenso(g.mudancas(publicado(state, g), rascunho)) } : null,
     temVersao: temVersaoAnterior(state, g.prefixo),
     reposicao: ultimaReposicao(state, g.prefixo),
-    historico: historicoDe(state, g.prefixo),
+    historico: historicoDe(state, g.prefixo, Infinity),
   };
 }
+
+/** O que o editor precisa além do conteúdo: o histórico e o texto completo não vão de novo para o navegador. */
+export const doEditor = ({ temRascunho, temVersao, reposicao, versao, recusa }: SituacaoDoGrupo<unknown>) => ({ temRascunho, temVersao, reposicao, versao, recusa });
 
 /** Guarda o rascunho. A loja continua com o que está publicado. */
 export function salvar<T>(state: StoreState, g: GrupoDeTexto<T>, novo: T, actor: string, now: Date): Resultado {
@@ -161,21 +178,87 @@ function igualAoPublicado<T>(state: StoreState, g: GrupoDeTexto<T>): Resultado {
 
 export type Operacao = 'salvar' | 'publicar' | 'descartar' | 'restaurar';
 
-function executar<T>(state: StoreState, g: GrupoDeTexto<T>, operacao: string, bruto: unknown, actor: string, now: Date): Resultado {
-  if (operacao === 'descartar') return descartar(state, g, actor, now);
-  if (operacao === 'restaurar') return restaurar(state, g, actor, now);
-  if (operacao !== 'salvar' && operacao !== 'publicar') return falha('Esta operação não existe.');
-  const lido = g.ler(bruto, state, actor, now);
-  if ('erros' in lido) return { ...falha('Nada foi gravado. Revise os campos destacados.'), erros: lido.erros };
-  return operacao === 'salvar' ? salvar(state, g, lido.valor, actor, now) : publicar(state, g, lido.valor, actor, now);
+const NAO_FOI: Record<Operacao, string> = {
+  salvar: 'O rascunho não foi salvo',
+  publicar: 'Nada foi publicado',
+  descartar: 'O rascunho não foi descartado',
+  restaurar: 'A versão anterior não foi restaurada',
+};
+
+const DATA_E_HORA = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Recife',
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+/** Quem mudou o texto depois que a tela foi aberta: a publicação, se ela mudou; senão, o rascunho. */
+function oQueMudou<T>(state: StoreState, g: GrupoDeTexto<T>, versaoVista: string): string {
+  const mudouALoja = versaoVista.split('.')[0] !== marca(publicado(state, g));
+  const fatos = historicoDe(state, g.prefixo, Infinity);
+  const daLoja = fatos.find((e) => /^(publicado|versão anterior)/.test(e.text));
+  const doRascunho = fatos.find((e) => !/^(publicado|versão anterior)/.test(e.text));
+  const e = mudouALoja ? daLoja : doRascunho;
+  if (!e) return 'o texto gravado mudou depois que você abriu esta tela.';
+  const fez = mudouALoja ? 'publicou outra versão' : e.text.startsWith('rascunho descartado') ? 'descartou o rascunho' : 'salvou outro rascunho';
+  return `${e.actor} ${fez} em ${DATA_E_HORA.format(new Date(e.at))}, depois que você abriu esta tela.`;
 }
 
-/** Porta única das ações do painel. `chave` diz o grupo; o que não existe é recusado. */
-export function operar(state: StoreState, chave: string, operacao: string, bruto: unknown, actor: string, now: Date): Resultado {
-  if (chave === 'links') return executar(state, LINKS, operacao, bruto, actor, now);
-  if (chave === 'politicas') return executar(state, POLITICAS, operacao, bruto, actor, now);
-  if (chave === 'avisos') return executar(state, AVISOS, operacao, bruto, actor, now);
+/**
+ * Recusa da operação feita em uma tela aberta antes de outra mudança. A publicação guarda o que foi preenchido como
+ * rascunho quando não há outro, como na abertura e nos looks; nos demais casos, o texto continua na tela de quem escreveu.
+ */
+function recusarTelaAntiga<T>(state: StoreState, g: GrupoDeTexto<T>, operacao: Operacao, versaoVista: string, novo: T | undefined, actor: string, now: Date): Resultado {
+  const mudou = oQueMudou(state, g, versaoVista);
+  const rascunho = versoesDe(state, g)?.rascunho;
+  const jaGuardado = novo !== undefined && rascunho !== undefined && g.mudancas(rascunho, novo).length === 0;
+  const guardado = jaGuardado || (operacao === 'publicar' && novo !== undefined && rascunho === undefined);
+  const erros = { versao: 'A versão mudou.', ...(guardado ? { guardado: 'O que você preencheu está no rascunho.' } : {}) };
+  if (operacao === 'publicar' && guardado) {
+    g.versoes((state.textos ??= {}), true)!.rascunho = novo;
+    auditar(state, 'config', actor, `${g.prefixo} publicação recusada, e o rascunho foi guardado.`, now);
+  }
+  const recarregue = 'Recarregue a página para ver a versão atual e publicar de novo.';
+  if (operacao === 'salvar' && guardado) return { ...falha(`Este rascunho já está guardado, mas ${mudou} ${recarregue}`), erros };
+  const destino = guardado
+    ? `O que você preencheu ficou guardado como rascunho. ${recarregue}`
+    : `${operacao === 'publicar' ? 'Já existe outro rascunho salvo, e ele não foi trocado: o' : 'O'} que você preencheu continua nesta tela. Abra a versão atual para comparar.`;
+  return { ...falha(`${NAO_FOI[operacao]}: ${mudou} ${destino}`), erros };
+}
+
+function executar<T>(state: StoreState, g: GrupoDeTexto<T>, operacao: string, bruto: unknown, actor: string, now: Date, versaoVista?: string): Resultado {
+  if (!Object.prototype.hasOwnProperty.call(NAO_FOI, operacao)) return falha('Esta operação não existe.');
+  const op = operacao as Operacao;
+  let novo: T | undefined;
+  if (op === 'salvar' || op === 'publicar') {
+    const lido = g.ler(bruto, state, actor, now);
+    if ('erros' in lido) return { ...falha('Nada foi gravado. Revise os campos destacados.'), erros: lido.erros };
+    novo = lido.valor;
+  }
+  // O mesmo conteúdo que já está na loja, sem rascunho pendente, não troca nada: a tela antiga pode seguir.
+  const nadaAPerder = novo !== undefined && !versoesDe(state, g)?.rascunho && g.mudancas(publicado(state, g), novo).length === 0;
+  if (versaoVista !== undefined && versaoVista !== versaoDe(state, g) && !nadaAPerder) {
+    return recusarTelaAntiga(state, g, op, versaoVista, novo, actor, now);
+  }
+  const r =
+    op === 'descartar' ? descartar(state, g, actor, now)
+    : op === 'restaurar' ? restaurar(state, g, actor, now)
+    : op === 'salvar' ? salvar(state, g, novo as T, actor, now)
+    : publicar(state, g, novo as T, actor, now);
+  return r.ok ? { ...r, id: versaoDe(state, g) } : r;
+}
+
+/**
+ * Porta única das ações do painel. `chave` diz o grupo; o que não existe é recusado.
+ * versaoVista é a marca do texto que a tela mostrava: se ele mudou desde então, nada é gravado por cima.
+ */
+export function operar(state: StoreState, chave: string, operacao: string, bruto: unknown, actor: string, now: Date, versaoVista?: string): Resultado {
+  if (chave === 'links') return executar(state, LINKS, operacao, bruto, actor, now, versaoVista);
+  if (chave === 'politicas') return executar(state, POLITICAS, operacao, bruto, actor, now, versaoVista);
+  if (chave === 'avisos') return executar(state, AVISOS, operacao, bruto, actor, now, versaoVista);
   const modelo = chave.startsWith('email:') ? chave.slice('email:'.length) : '';
-  if (ehModeloDeEmail(modelo)) return executar(state, grupoDoEmail(modelo), operacao, bruto, actor, now);
+  if (ehModeloDeEmail(modelo)) return executar(state, grupoDoEmail(modelo), operacao, bruto, actor, now, versaoVista);
   return falha('Este texto não existe mais. Recarregue a página.');
 }

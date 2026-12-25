@@ -1,44 +1,35 @@
 import Link from 'next/link';
 import { exigirGestao } from '@/components/admin/access';
+import { AoTrocarDePagina } from '@/components/admin/AoTrocarDePagina';
 import { MODELOS_DE_EMAIL } from '@/components/admin/emails-exemplo';
 import { dataHora } from '@/components/admin/format';
 import { NavConfiguracoes } from '@/components/admin/NavConfiguracoes';
 import { PreviaDoEmail } from '@/components/admin/PreviaDoEmail';
-import { Aviso, Badge, PageHead, Vazio } from '@/components/admin/ui';
+import { Aviso, Badge, PageHead, Paginacao, Vazio } from '@/components/admin/ui';
 import { read } from '@/lib/data/repository';
 import { textosDeEmail } from '@/lib/domain/textos-email';
+import { caixaDeSaida } from '@/lib/services/caixa-de-saida';
 import { SITUACAO_DO_EMAIL } from '@/lib/services/emails-pedido';
 import styles from '../../admin.module.css';
 
 export const metadata = { title: 'E-mails da loja' };
 
-const NA_TELA = 30;
-
 // Modelos de todos os e-mails (com dados de exemplo) e as mensagens preparadas. Nada é enviado daqui.
-export default async function EmailsDaLoja({ searchParams }: { searchParams: Promise<{ modelo?: string; mensagem?: string; tela?: string }> }) {
+export default async function EmailsDaLoja({ searchParams }: { searchParams: Promise<{ modelo?: string; mensagem?: string; tela?: string; pagina?: string }> }) {
   await exigirGestao();
   const sp = await searchParams;
-  const { mensagens, aberta, textos, comRascunho } = await read((s) => {
-    const numero = new Map(s.orders.map((o) => [o.id, o.number]));
-    const peca = new Map(s.products.map((p) => [p.id, p.name]));
-    const caixa = [
-      ...(s.orderEmails ?? []).map((m) => ({ ...m, origem: { href: `/admin/pedidos/${m.orderId}`, rotulo: `pedido #${numero.get(m.orderId)}` } })),
-      ...(s.restockEmails ?? []).map((m) => ({ ...m, id: m.requestId, origem: { href: `/admin/produtos/${m.productId}`, rotulo: `aviso de reposição de ${peca.get(m.productId) ?? 'uma peça'}` } })),
-    ]
-      .reverse()
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return {
-      mensagens: caixa.map(({ html: _html, text: _text, ...m }) => m),
-      aberta: caixa.find((m) => m.id === sp.mensagem),
-      textos: textosDeEmail(s),
-      comRascunho: MODELOS_DE_EMAIL.filter((m) => s.textos?.emails?.[m.chave]?.rascunho).map((m) => m.chave),
-    };
-  });
+  const { lista, aberta, textos, comRascunho } = await read((s) => ({
+    ...caixaDeSaida(s, { mensagem: sp.mensagem, pagina: sp.pagina ? Number(sp.pagina) : undefined }),
+    textos: textosDeEmail(s),
+    comRascunho: MODELOS_DE_EMAIL.filter((m) => s.textos?.emails?.[m.chave]?.rascunho).map((m) => m.chave),
+  }));
   const modelo = MODELOS_DE_EMAIL.find((m) => m.chave === sp.modelo) ?? MODELOS_DE_EMAIL[0];
   const previa = aberta ? { assunto: aberta.subject, html: aberta.html, texto: aberta.text } : modelo.gerar(textos[modelo.chave]);
   const computador = sp.tela === 'computador';
   const daqui: Record<string, string> = aberta ? { mensagem: aberta.id } : { modelo: modelo.chave };
-  const href = (q: Record<string, string>) => `/admin/configuracoes/emails?${new URLSearchParams(q)}#previa`;
+  // Abrir uma mensagem, um modelo ou o outro tamanho mantém a página da lista.
+  const naLista: Record<string, string> = sp.pagina || lista.pagina > 1 ? { pagina: String(lista.pagina) } : {};
+  const href = (q: Record<string, string>) => `/admin/configuracoes/emails?${new URLSearchParams({ ...q, ...naLista })}#previa`;
 
   return (
     <>
@@ -79,7 +70,7 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
 
       <section aria-labelledby="preparadas" className={styles.secao}>
         <h2 id="preparadas">Mensagens preparadas</h2>
-        {mensagens.length === 0 ? (
+        {lista.total === 0 ? (
           <Vazio>Nenhuma mensagem ainda. Elas aparecem quando um pedido é feito, pago, enviado, entregue ou devolvido, e quando volta uma peça que alguém pediu para ser avisado.</Vazio>
         ) : (
           <>
@@ -87,7 +78,7 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
               <caption className="sr-only">Mensagens preparadas</caption>
               <thead><tr><th scope="col">Mensagem</th><th scope="col">Para</th><th scope="col">Preparada em</th><th scope="col">Situação</th></tr></thead>
               <tbody>
-                {mensagens.slice(0, NA_TELA).map((m) => (
+                {lista.itens.map((m) => (
                   <tr key={m.id}>
                     <td><Link href={href({ mensagem: m.id })} className={styles.link} aria-current={m.id === aberta?.id ? 'true' : undefined}>{m.subject}</Link></td>
                     <td data-rotulo="Para">{m.to}</td>
@@ -97,7 +88,8 @@ export default async function EmailsDaLoja({ searchParams }: { searchParams: Pro
                 ))}
               </tbody>
             </table>
-            {mensagens.length > NA_TELA ? <p className={styles.nota}>As {NA_TELA} mais recentes de {mensagens.length}. As de pedido também estão na página de cada pedido.</p> : null}
+            <Paginacao base="/admin/configuracoes/emails" pagina={lista.pagina} paginas={lista.paginas} query={{ ...daqui, ...(computador ? { tela: 'computador' } : {}) }} />
+            {sp.pagina ? <AoTrocarDePagina ancora="preparadas" pagina={lista.pagina} /> : null}
           </>
         )}
       </section>

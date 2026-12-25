@@ -1,5 +1,6 @@
 // Textos padrão da loja: valem enquanto a gestão não publicar outros em Configurações, Textos da loja. O site público não
 // mostra avisos internos: prazos, condições e revisão jurídica que ainda faltam estão em docs/PENDENCIAS.md.
+import { BRAND } from '@/lib/config/brand';
 import type { LinksDaLoja, PerguntaFrequente, PoliticasEAjuda, TextosDoAviso } from '@/lib/data/types';
 
 export const POLITICAS_PADRAO: PoliticasEAjuda['politicas'] = {
@@ -91,7 +92,7 @@ export const LINKS_PADRAO: LinksDaLoja = {
   instagram: '',
   tiktok: '',
   whatsapp: '',
-  email: 'atendimento@abossastore.com.br',
+  email: BRAND.supportEmail,
   meios: ['visa', 'mastercard', 'elo', 'amex', 'hipercard', 'pix'],
 };
 

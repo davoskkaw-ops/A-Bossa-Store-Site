@@ -15,7 +15,7 @@ import {
 import { normalizarPreferencias } from '@/lib/domain/preferences';
 import { ANEXO_LIMITE_BYTES, campoDeArquivoVazio, type AnexoInput } from '@/lib/domain/atendimento';
 import { encerrarAcessos } from '@/lib/services/acesso';
-import { cancelarPeloCliente, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
+import { registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
 import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 
 export interface AccountState {
@@ -221,18 +221,6 @@ export async function solicitarTrocaAction(_prev: AccountState, formData: FormDa
   revalidatePath(`/conta/pedidos/${orderId}`);
   revalidatePath('/conta/trocas');
   return { ok: true, message: result.mensagem };
-}
-
-/** Cancelamento pelo cliente: só antes da separação e sem pagamento aprovado. */
-export async function cancelarPedidoClienteAction(_prev: AccountState, formData: FormData): Promise<AccountState> {
-  const user = await getSessionUser();
-  if (!user) return { ok: false, message: 'Entre na sua conta para cancelar um pedido.' };
-  const orderId = field(formData, 'orderId').trim();
-  const result = await write((s) => cancelarPeloCliente(s, user.id, orderId, field(formData, 'motivo'), new Date()));
-  if (!result.ok) return { ok: false, message: result.erro };
-  revalidatePath(`/conta/pedidos/${orderId}`);
-  revalidatePath('/conta/pedidos');
-  return { ok: true, message: 'Pedido cancelado. A reserva de estoque foi liberada.' };
 }
 
 /** Preferências de canal e alerta. Campos não enviados ficam desligados. */

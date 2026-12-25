@@ -2,7 +2,7 @@
 // o aviso. Quando a opção volta, a mensagem fica pronta na caixa de saída: a loja ainda não tem serviço de e-mail e
 // nada é enviado.
 import type { Product, RestockRequest, StoreState, Variant } from '@/lib/data/types';
-import { normalizeText } from '@/lib/domain/catalog';
+import { contemPalavras } from '@/lib/domain/busca';
 import { srcPrincipal } from '@/lib/domain/fotos';
 import { paginar, type Pagina } from '@/lib/domain/paginacao';
 import { availableOf } from '@/lib/domain/stock';
@@ -156,9 +156,8 @@ export function listarAvisos(
       situacao: aguarda(r) ? 'aguardando' : 'preparado',
     });
   }
-  const termo = normalizeText(f.q);
   const achadas = [...linhas.values()]
-    .filter((l) => !termo || normalizeText(`${l.peca} ${l.opcao}`).includes(termo))
+    .filter((l) => contemPalavras(`${l.peca} ${l.opcao}`, f.q))
     .sort((a, b) => b.ultimo.localeCompare(a.ultimo));
   const de = (s: SituacaoDoAviso) => achadas.filter((l) => l.situacao === s);
   return {

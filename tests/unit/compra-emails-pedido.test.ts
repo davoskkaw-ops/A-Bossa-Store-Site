@@ -127,7 +127,7 @@ describe('A3-01: cada evento do pedido prepara uma mensagem', () => {
 
 describe('A3-01: identidade e versão em texto', () => {
   it('todos os modelos têm marca, ajuda, declaração de cor clara e o mesmo conteúdo em texto simples', () => {
-    expect(MODELOS_DE_EMAIL.map((m) => m.chave)).toEqual(['cadastro', 'recuperacao', 'recebido', 'pagamento', 'envio', 'retirada', 'entrega', 'devolucao', 'reposicao']);
+    expect(MODELOS_DE_EMAIL.map((m) => m.chave)).toEqual(['cadastro', 'recuperacao', 'recebido', 'pagamento', 'envio', 'retirada', 'entrega', 'devolucao', 'protocolo-aprovado', 'protocolo-recusado', 'protocolo-concluido', 'reposicao']);
     for (const m of MODELOS_DE_EMAIL) {
       const { html, texto, assunto } = m.gerar();
       expect(html, m.chave).toContain('>Bossa</td>');

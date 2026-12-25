@@ -12,6 +12,7 @@ import { RebuyButton } from '@/components/store/RebuyButton';
 import { pedidoDoCliente } from '@/lib/services/atendimento';
 import { opcoesDaPeca, quantidadeTrocavel, SITUACAO_PROTOCOLO, SITUACOES_TROCA, TIPO_PROTOCOLO, valorDaDevolucao } from '@/lib/domain/atendimento';
 import { srcPrincipal } from '@/lib/domain/fotos';
+import { DEPOIS_DA_CONFERENCIA } from '@/lib/domain/recebimento';
 import styles from '@/components/store/conta.module.css';
 import { Andamento, Destaque } from '../../Andamento';
 import { eventosParaCliente, formatarDia, situacaoDoPedido } from '../../situacao';
@@ -58,7 +59,9 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
     };
   });
   const situacao = situacaoDoPedido(order, new Date());
-  const podeCancelar = order.paymentStatus === 'pendente' && order.fulfillment === 'a_separar';
+  // Pagamento em conferência: cancelar e comprar de novo esperam a decisão da loja.
+  const emConferencia = !!order.recebidoDiferente;
+  const podeCancelar = !emConferencia && order.paymentStatus === 'pendente' && order.fulfillment === 'a_separar';
   const podeTrocar = !!own && SITUACOES_TROCA.includes(own.fulfillment);
 
   return (
@@ -78,6 +81,8 @@ export default async function PedidoDetalhePage({ params }: { params: Params }) 
             <Link href={`/pedido/${order.id}`} className="btn btn--primary">
               {order.paymentMethod === 'pix' ? 'Abrir o código Pix' : 'Ver o pagamento'}
             </Link>
+          ) : emConferencia ? (
+            <p className={styles.texto}>{DEPOIS_DA_CONFERENCIA}</p>
           ) : (
             <>
               {order.podeTentarDeNovo ? (

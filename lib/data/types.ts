@@ -795,7 +795,19 @@ export interface TextoDeEmail {
   fechamento: string;
 }
 
-export type ModeloDeEmail = 'cadastro' | 'recuperacao' | 'recebido' | 'pagamento' | 'envio' | 'retirada' | 'entrega' | 'devolucao' | 'reposicao';
+export type ModeloDeEmail =
+  | 'cadastro'
+  | 'recuperacao'
+  | 'recebido'
+  | 'pagamento'
+  | 'envio'
+  | 'retirada'
+  | 'entrega'
+  | 'devolucao'
+  | 'protocolo-aprovado'
+  | 'protocolo-recusado'
+  | 'protocolo-concluido'
+  | 'reposicao';
 
 /** Sem versão publicada, vale o texto padrão da loja. O rascunho nunca aparece na loja. */
 export interface VersoesDeTexto<T> {

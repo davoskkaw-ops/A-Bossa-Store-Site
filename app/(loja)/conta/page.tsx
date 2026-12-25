@@ -4,6 +4,7 @@ import { requireUser } from '@/lib/auth/session';
 import type { Product } from '@/lib/data/types';
 import { fotoPrincipal } from '@/lib/domain/fotos';
 import { formatBRL } from '@/lib/domain/money';
+import { DEPOIS_DA_CONFERENCIA } from '@/lib/domain/recebimento';
 import { Foto, fotoInfo } from '@/components/ui/Foto';
 import { FotoPeca } from '@/components/ui/FotoPeca';
 import { loadFavoriteProducts, loadOwnOrders, type OrderView } from '@/components/store/data';
@@ -105,6 +106,13 @@ export default async function ContaPage() {
                     </Link>
                     <Link href={`/conta/pedidos/${last.id}`} className={styles.link}>
                       Ver detalhes
+                    </Link>
+                  </>
+                ) : last.recebidoDiferente ? (
+                  <>
+                    <p className={styles.texto}>{DEPOIS_DA_CONFERENCIA}</p>
+                    <Link href={`/conta/pedidos/${last.id}`} className="btn btn--primary">
+                      Ver pedido
                     </Link>
                   </>
                 ) : (

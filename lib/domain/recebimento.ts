@@ -16,3 +16,7 @@ export function valorPago(o: Pick<Order, 'totalCents' | 'received'>): number {
 export function fraseDoRecebimento(recebidoCents: number, totalCents: number): string {
   return `Recebemos ${formatBRL(recebidoCents)}, diferente do total de ${formatBRL(totalCents)}. A loja está conferindo e fala com você.`;
 }
+
+/** O que acontece depois da conferência: aparece no lugar das ações que esperam a decisão da loja. */
+export const DEPOIS_DA_CONFERENCIA =
+  'Se o valor for aceito, o pedido segue para a separação. Se não for, devolvemos o que recebemos e encerramos o pedido.';
