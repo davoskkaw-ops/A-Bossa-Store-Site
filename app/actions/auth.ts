@@ -50,7 +50,7 @@ export async function loginAction(_prev: AuthState, formData: FormData): Promise
   if (!password) return { error: 'Informe sua senha.', fields: { email } };
 
   const ip = await ipDoPedido();
-  const r = await write((s) => comLimiteDeEntrada(s, ip, new Date(), () => conferirSenha(s, email, password)));
+  const r = await write((s) => comLimiteDeEntrada(s, ip, { email, fatores: ['senha'] }, new Date(), () => conferirSenha(s, email, password)));
   if (!r.ok) return { error: r.error, fields: { email } };
   return seguirDepoisDaSenha(r.userId, safeNext(formData.get('next')));
 }

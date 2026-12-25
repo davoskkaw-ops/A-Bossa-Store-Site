@@ -4,11 +4,12 @@ import { headers } from 'next/headers';
 import { read, write } from '@/lib/data/repository';
 import { recusaPorLimite, registrarTentativa } from '@/lib/services/limite-de-acesso';
 import type { EmissaoCodigo } from '@/lib/services/verificacao-email';
+import { enderecoValido } from './endereco';
 
-/** A Cloudflare informa o endereço em cf-connecting-ip. Sem nenhum cabeçalho, todos dividem o mesmo limite. */
+/** A Cloudflare informa o endereço em cf-connecting-ip. Sem endereço em formato válido, todos dividem o mesmo limite. */
 export function enderecoIp(h: Headers): string {
-  const ip = h.get('cf-connecting-ip') ?? h.get('x-forwarded-for')?.split(',')[0];
-  return ip?.trim().slice(0, 64) || 'local';
+  const ip = (h.get('cf-connecting-ip') ?? h.get('x-forwarded-for')?.split(',')[0])?.trim();
+  return ip && enderecoValido(ip) ? ip : 'local';
 }
 
 export async function ipDoPedido(): Promise<string> {

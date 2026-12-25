@@ -7,6 +7,7 @@ import { redirect } from 'next/navigation';
 import { ipDoPedido } from '@/lib/auth/limite';
 import { getSessionUser, requireRole } from '@/lib/auth/session';
 import { write } from '@/lib/data/repository';
+import type { FatorDaConta } from '@/lib/domain/limite-de-acesso';
 import { lerSegundoFator } from '@/lib/domain/segundo-fator';
 import {
   autorizarTroca,
@@ -19,7 +20,7 @@ import {
   type FalhaDeAcesso,
 } from '@/lib/services/acesso';
 import type { Resultado } from '@/lib/services/fulfillment';
-import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
+import { comLimiteDeEntrada, marcarAlertasVistos, marcarAlertaVisto } from '@/lib/services/limite-de-acesso';
 
 export interface VerificacaoState {
   error?: string;
@@ -40,12 +41,14 @@ export async function verificacaoAction(_prev: VerificacaoState, formData: FormD
 
   const resposta = await write((s): VerificacaoState => {
     const quem = [user.id, user.sessionId] as const;
-    // Senha e código errados aqui somam no mesmo limite da entrada: a tela não serve para adivinhá-los.
-    const limitar = (tentar: () => Resposta) => resumir(comLimiteDeEntrada(s, ip, agora, tentar));
-    if (acao === 'confirmar') return limitar(() => confirmarAplicativo(s, ...quem, fator.codigo ?? '', agora));
-    if (acao === 'trocar') return limitar(() => autorizarTroca(s, ...quem, dados, agora));
-    if (acao === 'codigos') return limitar(() => gerarNovosCodigos(s, ...quem, fator.codigo ?? '', agora));
-    if (acao === 'desligar') return limitar(() => desligarVerificacao(s, ...quem, dados, agora));
+    // Senha e código errados aqui somam nos mesmos limites da entrada: a tela não serve para adivinhá-los.
+    const limitar = (fatores: FatorDaConta[], tentar: () => Resposta) =>
+      resumir(comLimiteDeEntrada(s, ip, fatores.length > 0 ? { email: user.email, fatores } : null, agora, tentar));
+    // O código que confirma um aplicativo novo vem da chave que está na tela: não há segredo da conta a adivinhar.
+    if (acao === 'confirmar') return limitar([], () => confirmarAplicativo(s, ...quem, fator.codigo ?? '', agora));
+    if (acao === 'trocar') return limitar(['senha', 'codigo'], () => autorizarTroca(s, ...quem, dados, agora));
+    if (acao === 'codigos') return limitar(['codigo'], () => gerarNovosCodigos(s, ...quem, fator.codigo ?? '', agora));
+    if (acao === 'desligar') return limitar(['senha', 'codigo'], () => desligarVerificacao(s, ...quem, dados, agora));
     if (acao === 'cancelar') cancelarTroca(s, ...quem);
     return {};
   });
@@ -74,4 +77,20 @@ export async function encerrarSessoesDaContaAction(userId: string): Promise<Resu
 
 export async function redefinirVerificacaoAction(userId: string): Promise<Resultado> {
   return pelaGestao(redefinirVerificacao, userId);
+}
+
+async function verAlertas(marcar: typeof marcarAlertaVisto, qual: string): Promise<Resultado> {
+  const gestor = await requireRole(['gestao'], '/admin/avisos');
+  const r = await write((s) => marcar(s, gestor.name, String(qual), new Date()));
+  if (r.ok) revalidatePath('/admin', 'layout');
+  return r;
+}
+
+export async function marcarAlertaVistoAction(id: string): Promise<Resultado> {
+  return verAlertas(marcarAlertaVisto, id);
+}
+
+/** `ate`: horário do alerta mais novo que estava na tela. */
+export async function marcarAlertasVistosAction(ate: string): Promise<Resultado> {
+  return verAlertas(marcarAlertasVistos, ate);
 }

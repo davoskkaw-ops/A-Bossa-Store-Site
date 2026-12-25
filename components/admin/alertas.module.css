@@ -1,0 +1,15 @@
+/* Alertas de acesso em Avisos: o texto e, ao lado ou embaixo, a ação de marcar como visto. */
+.alerta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 24px;
+}
+.alerta > span {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.resultado:focus {
+  outline: none;
+}

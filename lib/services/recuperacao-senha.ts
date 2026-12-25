@@ -9,6 +9,7 @@ import { read, write } from '@/lib/data/repository';
 import type { Role } from '@/lib/data/types';
 import { isAccountActive } from '@/lib/domain/sessions';
 import { encerrarAcessos } from './acesso';
+import { liberarConta } from './limite-de-acesso';
 import {
   calcularExpiracao,
   conferirCodigo,
@@ -100,6 +101,8 @@ export async function redefinirSenhaComCodigo(
     }
     user.passwordHash = hashPassword(novaSenha);
     encerrarAcessos(s, user.id, new Date(agora));
+    // Quem provou que o e-mail é seu não espera pelos erros da senha antiga.
+    liberarConta(s, { email: user.email, fatores: ['senha'] });
     s.audit.push({ at: agora, actor: user.name, area: 'conta', text: 'Senha redefinida com código enviado ao e-mail da conta.' });
     return { ok: true, userId: user.id, roles: user.roles };
   });

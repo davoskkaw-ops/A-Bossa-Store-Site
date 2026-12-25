@@ -27,12 +27,15 @@ function CampoSegundoFator({
   resposta,
   descritoPor,
   soAplicativo,
+  aoTrocarTipo,
   children,
 }: {
   id: string;
   resposta: RespostaDoCodigo;
   descritoPor: string;
   soAplicativo?: boolean;
+  /** Avisa a tela qual código está sendo pedido, para os textos em volta falarem dele. */
+  aoTrocarTipo?: (recuperacao: boolean) => void;
   /** O que fica entre o campo e a troca de tipo de código: a nota e o botão de enviar. */
   children: ReactNode;
 }) {
@@ -51,7 +54,8 @@ function CampoSegundoFator({
   }, [resposta, id]);
 
   function alternar() {
-    setRecuperacao((v) => !v);
+    setRecuperacao(!recuperacao);
+    aoTrocarTipo?.(!recuperacao);
     setValor('');
     setMexido(true);
   }
@@ -97,6 +101,7 @@ function CampoSegundoFator({
 /** Segundo passo da entrada, na composição de "Confirme seu e-mail". A senha já conferiu; a sessão só nasce aqui. */
 export function SegundoPasso({ next }: { next: string }) {
   const [state, dispatch, pending] = useActionState<SegundoPassoState, FormData>(segundoPassoAction, {});
+  const [recuperacao, setRecuperacao] = useState(false);
 
   function enviar(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
@@ -111,13 +116,17 @@ export function SegundoPasso({ next }: { next: string }) {
           Confirme a entrada
         </h1>
         <p id="passo2-apoio" className={styles.apoio}>
-          Digite o código de seis dígitos do seu aplicativo autenticador.
+          {recuperacao
+            ? 'Digite um dos códigos de recuperação que você guardou ao ligar a verificação. Ele entra no lugar do aplicativo.'
+            : 'Digite o código de seis dígitos do seu aplicativo autenticador.'}
         </p>
         <form onSubmit={enviar} aria-labelledby="passo2-titulo" noValidate>
           <input type="hidden" name="next" value={next} />
-          <CampoSegundoFator id="passo2-codigo" resposta={state} descritoPor="passo2-apoio passo2-nota">
+          <CampoSegundoFator id="passo2-codigo" resposta={state} descritoPor="passo2-apoio passo2-nota" aoTrocarTipo={setRecuperacao}>
             <p id="passo2-nota" className={styles.nota}>
-              O código do aplicativo muda a cada 30 segundos. Não compartilhe com ninguém.
+              {recuperacao
+                ? 'Depois da entrada, este código deixa de valer. Não compartilhe com ninguém.'
+                : 'O código do aplicativo muda a cada 30 segundos. Não compartilhe com ninguém.'}
             </p>
             <button
               type="submit"

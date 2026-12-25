@@ -2,6 +2,7 @@
 
 // Server actions da conta: favoritos, endereços, nome e senha. Sempre limitadas ao cliente da sessão.
 import { revalidatePath } from 'next/cache';
+import { ipDoPedido } from '@/lib/auth/limite';
 import { hashPassword, verifyPassword } from '@/lib/auth/password';
 import { getSessionUser } from '@/lib/auth/session';
 import { newId, read, write } from '@/lib/data/repository';
@@ -15,6 +16,7 @@ import { normalizarPreferencias } from '@/lib/domain/preferences';
 import { ANEXO_LIMITE_BYTES, campoDeArquivoVazio, type AnexoInput } from '@/lib/domain/atendimento';
 import { encerrarAcessos } from '@/lib/services/acesso';
 import { cancelarPeloCliente, registrarMensagem, solicitarTroca } from '@/lib/services/atendimento';
+import { comLimiteDeEntrada } from '@/lib/services/limite-de-acesso';
 
 export interface AccountState {
   ok?: boolean;
@@ -140,12 +142,20 @@ export async function changePasswordAction(_prev: AccountState, formData: FormDa
   const next = field(formData, 'nova');
   const confirm = field(formData, 'confirma');
 
-  const account = await read((s) => s.users.find((u) => u.id === user.id));
-  if (!account) return { ok: false, message: 'Conta não encontrada.' };
+  // A senha atual errada soma nos mesmos limites da entrada: quem toma uma sessão aberta não a descobre por aqui.
+  const ip = await ipDoPedido();
+  const conferida = await write((s) =>
+    comLimiteDeEntrada(s, ip, { email: user.email, fatores: ['senha'] }, new Date(), () => {
+      const hash = s.users.find((u) => u.id === user.id)?.passwordHash;
+      return current && hash && verifyPassword(current, hash)
+        ? ({ ok: true } as const)
+        : ({ ok: false, error: 'Senha atual incorreta.', tentativaErrada: !!current } as const);
+    }),
+  );
 
   // Erros nunca devolvem os valores digitados: senha não volta para a tela.
   const errors: Record<string, string> = {};
-  if (!current || !verifyPassword(current, account.passwordHash)) errors.atual = 'Senha atual incorreta.';
+  if (!conferida.ok) errors.atual = conferida.error;
   const policy = checkPasswordPolicy(next);
   if (!policy.ok) errors.nova = policy.message ?? 'Senha inválida.';
   if (next !== confirm) errors.confirma = 'A confirmação não é igual à nova senha.';
